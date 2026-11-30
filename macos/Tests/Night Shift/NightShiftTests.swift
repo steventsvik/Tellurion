@@ -343,6 +343,20 @@ struct NightShiftTests {
         #expect(swept.note?.contains("aren't committed") == true)
         #expect(try git(["rev-list", "--count", "HEAD"], in: tree) == "1")
 
+        // New files that couldn't be listed are work left behind too, though nothing else failed.
+        try Data("new\n".utf8).write(to: tree.appendingPathComponent("b.txt"))
+        let blind: AgentWorktrees.Git = { arguments, directory in
+            if arguments.first == "ls-files" { return AgentTools.git(["ls-files", "--no-such-option"], in: directory) }
+            return AgentTools.git(arguments, in: directory)
+        }
+        let unlisted = await Task.detached {
+            NightShiftRunner.commitLeftovers(of: NightTask(text: "Change a"), in: record, git: blind)
+        }.value
+        #expect(!unlisted.committed)
+        #expect(try git(["rev-list", "--count", "HEAD"], in: tree) == "1")
+        #expect(NightShiftRunner.ending(swept: unlisted, checkPassed: true, files: 2).state == .failed)
+        try FileManager.default.removeItem(at: tree.appendingPathComponent("b.txt"))
+
         // The work counts as changed files, and the check passed: the task has failed all the same.
         let files = await Task.detached { NightShiftRunner.changes(in: record).files }.value
         #expect(files == 1)

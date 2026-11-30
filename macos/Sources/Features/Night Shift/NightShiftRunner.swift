@@ -512,8 +512,10 @@ final class NightShiftRunner: ObservableObject {
             + "not on its branch, so there is nothing whole to merge. Commit them there, then merge the branch yourself.",
                            committed: false)
         guard git(["add", "-u"], record.path).ok else { return failed }
-        let untracked = git(["ls-files", "--others", "--exclude-standard", "-z"], record.path).output
-            .split(separator: "\0").map(String.init)
+        // A list that couldn't be had isn't an empty one: new files would stay behind unseen.
+        let listed = git(["ls-files", "--others", "--exclude-standard", "-z"], record.path)
+        guard listed.ok else { return failed }
+        let untracked = listed.output.split(separator: "\0").map(String.init)
         let sorted = NightShiftLeftovers.sort(untracked) { path in
             let file = (record.path as NSString).appendingPathComponent(path)
             return ((try? FileManager.default.attributesOfItem(atPath: file))?[.size] as? NSNumber)?.intValue ?? 0
