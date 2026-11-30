@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Codex telemetry for Tellurion. Never decides PermissionRequest hooks.
+"""Codex telemetry for Tellurion. Decides about a tool only where the user wrote a flight
+rule for it (flight_rules.py); with no rules it never approves or denies anything.
 
 Keep rich tool data in private local JSONL; OSC notifications carry only identity and
 status, safely below the terminal's 255-byte body limit. Claude's adapter is independent.
@@ -219,6 +220,43 @@ def localhost_context(payload, event, home):
         "log commands. Do not start another copy."}}
 
 
+def flight_rule(payload, event, home):
+    """What the user's flight rules say about this tool, as Codex takes it. Before a tool
+    runs, a rule can only stop it: Codex (as of 0.166) refuses "allow" and "ask" there.
+    An approval Codex is about to ask for can be given or refused; an "ask" rule leaves
+    it to the user, as does anything no rule covers."""
+    if event not in ("pre_tool_use", "permission_request") or os.environ.get("GHOSTTY_EXTREME_AGENT_EVENTS") != "1":
+        return None
+    try:
+        if os.path.getsize(home / ".ghostty-extreme" / "flight-rules" / "rules.json") == 0:
+            return None
+        sys.dont_write_bytecode = True
+        import flight_rules
+    except (OSError, ImportError):
+        return None
+    decision = flight_rules.decide(payload, flight_rules.load(home))
+    if not decision:
+        return None
+    verdict = decision["verdict"]
+    if event == "pre_tool_use":
+        if verdict != "deny":
+            return None
+        flight_rules.record(decision, "codex", home)
+        return {"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny",
+                                       "permissionDecisionReason": flight_rules.reason(decision)}}
+    arguments = payload.get("tool_input")
+    description = arguments.get("description") if isinstance(arguments, dict) else None
+    if verdict == "allow" and isinstance(description, str) and description.startswith("network-access"):
+        # The command is allowed; reaching the network from it is a separate question.
+        return None
+    flight_rules.record(decision, "codex", home)
+    if verdict == "ask":
+        return None
+    behavior = {"behavior": "allow"} if verdict == "allow" else \
+        {"behavior": "deny", "message": flight_rules.reason(decision)}
+    return {"hookSpecificOutput": {"hookEventName": "PermissionRequest", "decision": behavior}}
+
+
 def shared_memory(payload):
     """What Claude Code remembers about the project, for a new Codex session."""
     cwd = payload.get("cwd")
@@ -255,7 +293,8 @@ def main():
                         stream.write(sequence)
                 except OSError:
                     pass
-        context = localhost_context(payload, event, home)
+        # A flight rule that stops the tool comes before moving a dev server.
+        context = flight_rule(payload, event, home) or localhost_context(payload, event, home)
         if event == "session_start" and os.environ.get("GHOSTTY_EXTREME_AGENT_EVENTS") == "1":
             context = shared_memory(payload)
         if context:

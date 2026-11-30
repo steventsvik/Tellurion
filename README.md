@@ -350,6 +350,18 @@ Give an agent session a cap, and Tellurion stops it there.
 - **At the cap** the agent is paused, frozen mid-turn like a board's Pause all, never killed, or Tellurion just tells you, if you'd rather. **Add $5** or **+50%** lets it carry on; **Remove budget** takes the cap off.
 - **Venice and local models:** Venice sessions use Venice's own prices; a model on this Mac costs nothing, so only a token cap counts there.
 
+### Flight rules
+
+Your own rules for what an agent may do, written once and applied to Claude Code and Codex alike (the tools panel, or the command palette).
+
+- **Written in plain words:** "Never push", "Never touch migrations", "Ask before publishing", "Allow npm test". Tellurion shows what it made of each one, the commands and files it will match, and you can correct that.
+- **Three things a rule can do:** **Stop** the tool and tell the agent why, have the agent **ask first**, or **allow** it so the permission prompt never appears. The strictest rule that fits wins.
+- **A Stop is hard to slip past:** it's found anywhere in a chain of commands, behind `sudo`, inside `sh -c`, `xargs` and `$(...)`, and a rule about a folder also stops a command that would change it.
+- **An Allow is narrow:** it covers a command only when every part of it is something you allowed, with nothing substituted or sent to a file. `npm test && rm -rf ~` still asks.
+- **Everywhere or one project:** a rule can be limited to a project folder. Rules live in Tellurion's own folder; nothing inside a repository can add or loosen one.
+- **What the rules did:** the window lists each time a rule stopped, asked or allowed something, with the command and the agent.
+- **What it isn't:** a sandbox. It catches an agent doing the wrong thing by habit; a command inside a script the agent writes and runs isn't seen. Codex can't be made to ask where it wouldn't by itself, and other agents don't let anything decide for them, so they aren't covered.
+
 ### Search sessions
 
 One search box across every Claude Code and Codex session on this Mac (View → Search Sessions, or the command palette). It reads the session history the agents already keep; nothing is indexed and nothing leaves your Mac.

@@ -150,6 +150,7 @@ enum PaletteExtras {
             }
         }
         options += AgentBudgets.paletteOptions(for: surfaceView)
+        if let rules = FlightRulesWindow.paletteOption() { options.append(rules) }
         options.append(CommandOption(
             title: "Toggle Aurora",
             description: "The light behind the terminal that follows your agents",
