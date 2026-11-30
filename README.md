@@ -576,6 +576,7 @@ is installed, it starts Colima and stops it again afterwards.
 one), each in its own git worktree so they can't touch each other's work or yours. Compare
 their diffs side by side and apply the one you want.
 
+- **A referee:** when the agents finish, the project's check runs in each copy, then your own Claude Code or Codex compares the entries and recommends one, with a line on what each does well and what's risky. The judge is never told whose entry is whose, and an entry whose check failed isn't in the running unless every one's did. You still press **Keep**; turn the judging off in the race's setup, or press **Judge** yourself.
 - **A scoreboard that learns:** every time you keep one agent's work, that's a win for it. The race window shows each agent's track record (wins, win rate, median time to finish) for this project and everywhere, by kind of task (bug fix, new feature, refactor, tests, docs, UI, performance, config).
 - **A suggestion when the record is clear:** "For bug fixes in this project, Codex has won 7 of 9. Race 2 Codex + 1 Claude Code?" It only appears after enough races, and never changes the lineup unless you press Use. **Race Scoreboard** (command palette) lists every decided race; the history keeps a short title and the numbers, not your prompts or the changes.
 
