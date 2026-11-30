@@ -56,7 +56,7 @@ SHELLS = {"sh", "bash", "zsh", "dash", "ksh", "fish"}
 REMOVERS = {"rm", "rmdir", "mv", "trash", "shred", "unlink"}
 # Long spellings of the short flags rules are written with.
 LONG_FLAGS = {"--recursive": "r", "--force": "f", "--delete": "d"}
-GIT_VALUED = {"-C", "-c", "--git-dir", "--work-tree", "--namespace", "--super-prefix", "--config-env"}
+GIT_VALUED = {"-C", "-c", "--git-dir", "--work-tree", "--namespace", "--super-prefix", "--config-env", "--attr-source"}
 # Past this a command isn't taken apart, only searched: the hook has seconds, not minutes.
 LARGEST = 60_000
 SECONDS = 1.0
@@ -69,7 +69,10 @@ GIT_READERS = {"status", "diff", "log", "show", "blame", "ls-files", "grep", "br
 # Redirections that change nothing on disk.
 HARMLESS_REDIRECT = re.compile(r"(?:\d*>&\d+|\d*>>?\s*/dev/null|&>\s*/dev/null|\d*<\s*/dev/null)(?=$|[\s;&|)])")
 # Longest first: the | in >| and the & in >& belong to the redirection, not a pipe.
-REDIRECTION = re.compile(r"&>>?|>>[|!]?|>[|&!]?|<<<|<<-?|<>|<&|<")
+REDIRECTION = re.compile(r"(?:&>>?|>>?&?)[|!]?|<<<|<<-?|<>|<&|<")
+CASE_WORD = re.compile(r"(?:case|esac)(?=$|[\s;|&)])")
+# Where a command may start: the start, after an operator, or after a word that takes one.
+COMMAND_PLACE = re.compile(r"(?:^|[;|&(\n{]|(?<![\w-])(?:then|do|else|elif|if|while|until|in)\s)[ \t]*$")
 ASSIGNMENT = re.compile(r"[A-Za-z_][A-Za-z0-9_]*=")
 PATCH_FILE = re.compile(r"^\*\*\* (?:Add File|Update File|Delete File|Move to): (.+?)\s*$", re.MULTILINE)
 
@@ -128,10 +131,11 @@ def strings(value):
 
 # Commands
 
-def split(command):
+def split(command, nested_commands=None):
     """A command line as its separate commands, and whether it does anything an allow rule
     can't vouch for (a substitution, a redirection into a file, quotes that don't close).
-    Commands inside $(...) and backticks are returned as commands of their own."""
+    Commands inside substitutions are handed back intact through nested_commands, so their
+    own here-documents can be removed before their command lines are split."""
     parts, nested, complicated = [], [], False
     current, quote, index, length = [], None, 0, len(command)
     while index < length:
@@ -144,9 +148,11 @@ def split(command):
                 continue
             if char == quote:
                 quote = None
-            elif quote == '"' and (char == "`" or command.startswith("$(", index)):
+            elif quote == '"' and (char == "`" or command.startswith(("$(", "$["), index)):
+                arithmetic = command.startswith("$[", index) or \
+                    (command.startswith("$((", index) and arithmetic_at(command, index))
                 inner, index = substitution(command, index)
-                nested.append(inner)
+                nested.extend(document_substitutions(inner) if arithmetic else [inner])
                 complicated = True
                 continue
             current.append(char)
@@ -155,6 +161,21 @@ def split(command):
         if char == "\\" and index + 1 < length:
             current.append(command[index:index + 2])
             index += 2
+            continue
+        if comment_at(command, index):
+            end = command.find("\n", index)
+            index = length if end < 0 else end
+            continue
+        if command.startswith("$'", index):
+            _, end = ansi_quote(command, index)
+            current.append(command[index:end])
+            index = end
+            continue
+        if command.startswith("$[", index) or (command.startswith(("$((", "(("), index) and arithmetic_at(command, index)):
+            inner, index = substitution(command, index)
+            nested.extend(document_substitutions(inner))
+            current.append(" ")
+            complicated = True
             continue
         if char in "'\"":
             quote = char
@@ -193,10 +214,139 @@ def split(command):
         if re.search(r"[<>]", HARMLESS_REDIRECT.sub(" ", unquoted(part))):
             complicated = True
         result.append(part.strip())
-    for inner in nested:
-        more, _ = split(inner)
-        result.extend(more)
+    if nested_commands is not None:
+        nested_commands.extend(nested)
     return result, complicated
+
+
+def comment_at(text, at):
+    """Whether the # at this place starts a comment: at the start of a word. After a
+    parenthesis only when that opens a group of its own; `*(#qN)` in zsh is one word."""
+    if text[at] != "#":
+        return False
+    if at == 0 or text[at - 1].isspace() or text[at - 1] in ";|&":
+        return True
+    return text[at - 1] == "(" and (at == 1 or text[at - 2].isspace() or text[at - 2] in ";|&(")
+
+
+def joined(command):
+    """The command with its continued lines joined: a backslash at the end of a line, but
+    not one that is itself escaped, inside single quotes, or in a comment (a comment ends
+    with its line whatever its last character)."""
+    if "\\\n" not in command:
+        return command
+    kept, quote, at = [], None, 0
+    while at < len(command):
+        Clock.check()
+        char = command[at]
+        if quote == "'":
+            if char == "'":
+                quote = None
+        elif char == "\\":
+            if command.startswith("\\\n", at):
+                at += 2
+                continue
+            kept.append(command[at:at + 2])
+            at += 2
+            continue
+        elif quote:
+            if char == quote:
+                quote = None
+        elif command.startswith("$'", at):
+            _, end = ansi_quote(command, at)
+            kept.append(command[at:end])
+            at = end
+            continue
+        elif char in "'\"":
+            quote = char
+        elif comment_at(command, at):
+            end = command.find("\n", at)
+            end = len(command) if end < 0 else end
+            kept.append(command[at:end])
+            at = end
+            continue
+        kept.append(char)
+        at += 1
+    return "".join(kept)
+
+
+def arithmetic_at(command, index):
+    """Whether the (( or $(( here is arithmetic, which ends with )). `$((echo a); b)` and
+    `((echo a); b)` are a subshell inside a substitution or a group, and run commands."""
+    start = index + 1 if command[index] == "$" else index
+    stack, quote, at = [], None, start
+    while at < len(command):
+        Clock.check()
+        char = command[at]
+        if char == "\\" and quote != "'":
+            at += 2
+            continue
+        if quote:
+            if char == quote:
+                quote = None
+        elif char in "'\"":
+            quote = char
+        elif char == "(":
+            stack.append(at)
+        elif char == ")":
+            opened = stack.pop()
+            if opened == start + 1:
+                # The inner one has closed: arithmetic when the outer closes right after.
+                return command.startswith(")", at + 1)
+            if not stack:
+                return False
+        at += 1
+    return False
+
+
+def bracket_end(command, index, opening, closing):
+    """Where the $[...] or ${...} that starts at index ends, counting nested ones."""
+    depth, quote, at = 0, None, index + 1
+    while at < len(command):
+        Clock.check()
+        char = command[at]
+        if char == "\\" and quote != "'":
+            at += 2
+            continue
+        if quote:
+            if char == quote:
+                quote = None
+        elif char in "'\"":
+            quote = char
+        elif char == opening:
+            depth += 1
+        elif char == closing:
+            depth -= 1
+            if depth == 0:
+                return at + 1
+        at += 1
+    return len(command)
+
+
+def ansi_quote(text, start):
+    """Decode a $'...' word without mistaking an escaped quote for its end."""
+    at = start + 2
+    while at < len(text):
+        Clock.check()
+        if text[at] == "\\":
+            at += 2
+        elif text[at] == "'":
+            break
+        else:
+            at += 1
+    if at >= len(text):
+        raise TooLong()
+    escapes = {"a": "\a", "b": "\b", "e": "\x1b", "E": "\x1b", "f": "\f", "n": "\n", "r": "\r",
+               "t": "\t", "v": "\v", "\\": "\\", "'": "'", '"': '"', "?": "?"}
+    def decode(match):
+        value = match.group()[1:]
+        if value in escapes:
+            return escapes[value]
+        number = int(value[1:], 16) if value[0] in "xuU" else int(value, 8)
+        return chr(number) if number <= 0x10ffff else match.group()
+    body = re.sub(r"\\(?:[abefnrtvE\\'\"?]|[0-7]{1,3}|x[\da-fA-F]{1,2}|u[\da-fA-F]{1,4}|U[\da-fA-F]{1,8})",
+                  decode, text[start + 2:at])
+    return body, at + 1
 
 
 def word_end(text, start):
@@ -207,6 +357,16 @@ def word_end(text, start):
         char = text[at]
         if char == "\\" and quote != "'":
             at += 2
+            continue
+        if quote != "'" and (text.startswith(("$(", "$["), at) or char == "`"):
+            _, at = substitution(text, at)
+            continue
+        if quote != "'" and text.startswith("${", at):
+            # `${x#<<EOF}`: an operator inside a parameter's braces is part of its pattern.
+            at = bracket_end(text, at, "{", "}")
+            continue
+        if quote is None and text.startswith("$'", at):
+            _, at = ansi_quote(text, at)
             continue
         if quote:
             if char == quote:
@@ -225,6 +385,15 @@ def redirections(text):
     at = 0
     while at < len(text):
         Clock.check()
+        if comment_at(text, at) or (text[at] == "#" and at and text[at - 1] == ")"):
+            # After a closing parenthesis it is a comment in bash and may be one in zsh:
+            # either way nothing on the rest of the line starts a here-document.
+            end = text.find("\n", at)
+            at = len(text) if end < 0 else end + 1
+            continue
+        if text.startswith("((", at) and arithmetic_at(text, at):
+            _, at = substitution(text, at)
+            continue
         operator = REDIRECTION.match(text, at)
         if operator:
             start = operator.end()
@@ -237,34 +406,51 @@ def redirections(text):
             at = max(word_end(text, at), at + 1)
 
 
+def delimiter(raw):
+    """A delimiter must be one complete shell word, not an operator or a broken quote."""
+    try:
+        tokens = shlex.split(raw)
+    except ValueError:
+        return None
+    return tokens[0] if len(tokens) == 1 else None
+
+
+def document_bodies(command, position, declarations):
+    bodies = []
+    for _, _, operator, raw in declarations:
+        tag = delimiter(raw)
+        expanding = not any(mark in raw for mark in "'\"\\")
+        body_start, end = position, len(command)
+        while position < len(command):
+            Clock.check()
+            next_end = command.find("\n", position)
+            next_end = len(command) if next_end < 0 else next_end
+            line = command[position:next_end]
+            if (line.lstrip("\t") if operator == "<<-" else line) == tag:
+                end = position
+                position = min(next_end + 1, len(command))
+                break
+            position = min(next_end + 1, len(command))
+        bodies.append((command[body_start:end], expanding))
+    return position, bodies
+
+
 def heredocs(command):
     """Remove here-document bodies, retaining whether their delimiters allow expansion.
     Several documents on one command line consume their bodies in declaration order."""
     bodies = []
     while True:
-        first = next((item for item in redirections(command) if item[2] in ("<<", "<<-")), None)
+        first = next((item for item in redirections(command)
+                      if item[2] in ("<<", "<<-") and delimiter(item[3]) is not None), None)
         if first is None:
             return command, bodies
         line_end = command.find("\n", first[1])
         if line_end < 0:
             return command, bodies
-        declarations = [item for item in redirections(command[:line_end]) if item[2] in ("<<", "<<-")]
-        position = line_end + 1
-        for _, _, operator, raw in declarations:
-            tag = "".join(words(raw))
-            expanding = not any(mark in raw for mark in "'\"\\")
-            body_start, end = position, len(command)
-            while position < len(command):
-                Clock.check()
-                next_end = command.find("\n", position)
-                next_end = len(command) if next_end < 0 else next_end
-                line = command[position:next_end]
-                if (line.lstrip("\t") if operator == "<<-" else line) == tag:
-                    end = position
-                    position = min(next_end + 1, len(command))
-                    break
-                position = min(next_end + 1, len(command))
-            bodies.append((command[body_start:end], expanding))
+        declarations = [item for item in redirections(command[:line_end])
+                        if item[2] in ("<<", "<<-") and delimiter(item[3]) is not None]
+        position, more = document_bodies(command, line_end + 1, declarations)
+        bodies.extend(more)
         header = command[:line_end]
         for start, end, _, _ in reversed(declarations):
             header = header[:start] + " " + header[end:]
@@ -287,18 +473,78 @@ def document_substitutions(body):
 
 
 def substitution(command, index):
-    """The text inside the $(...), <(...) or `...` that starts at index, and where it ends."""
+    """A substitution or arithmetic group's contents and end. Quoted parentheses and
+    here-document bodies don't close a command substitution."""
     if command[index] == "`":
-        end = command.find("`", index + 1)
-        end = len(command) if end < 0 else end
-        return command[index + 1:end], end + 1
-    depth, start = 0, index + 2
-    position = index + 1
+        end = index + 1
+        while end < len(command):
+            Clock.check()
+            if command[end] == "\\":
+                end += 2
+            elif command[end] == "`":
+                break
+            else:
+                end += 1
+        # Inside backticks a backslash is what lets another backtick, or itself, through.
+        return re.sub(r"\\([`\\])", r"\1", command[index + 1:end]), end + 1
+    if command.startswith("$[", index):
+        end = bracket_end(command, index, "[", "]")
+        return command[index + 2:max(end - 1, index + 2)], end
+    arithmetic = command.startswith(("$((", "(("), index) and arithmetic_at(command, index)
+    opening = index if command.startswith("((", index) else index + 1
+    depth, start, quote, documents, cases = 1, opening + 1, None, [], []
+    position = start
     while position < len(command):
         Clock.check()
-        if command[position] == "(":
+        char = command[position]
+        if char == "\\" and quote != "'":
+            position += 2
+            continue
+        if quote != "'" and (command.startswith(("$(", "$["), position) or char == "`"):
+            _, position = substitution(command, position)
+            continue
+        if quote:
+            if char == quote:
+                quote = None
+            position += 1
+            continue
+        if command.startswith("$'", position):
+            _, position = ansi_quote(command, position)
+            continue
+        if char in "'\"":
+            quote = char
+        elif not arithmetic and CASE_WORD.match(command, position) and COMMAND_PLACE.search(command[start:position]):
+            # `$(case x in x) git push;; esac)`: a pattern's parenthesis closes nothing.
+            if command[position] == "c":
+                cases.append(depth)
+            elif cases:
+                cases.pop()
+            position += 4
+            continue
+        elif char == ")" and cases and cases[-1] == depth:
+            position += 1
+            continue
+        elif not arithmetic and comment_at(command, position):
+            end = command.find("\n", position)
+            position = len(command) if end < 0 else end
+            continue
+        elif not arithmetic and command.startswith("((", position) and arithmetic_at(command, position):
+            _, position = substitution(command, position)
+            continue
+        elif not arithmetic and command.startswith("<<", position):
+            item = next(redirections(command[position:]), None)
+            if item and item[0] == 0:
+                if item[2] in ("<<", "<<-") and delimiter(item[3]) is not None:
+                    documents.append(item)
+                position += item[1]
+                continue
+        elif char == "\n" and documents:
+            position, _ = document_bodies(command, position + 1, documents)
+            documents = []
+            continue
+        elif char == "(":
             depth += 1
-        elif command[position] == ")":
+        elif char == ")":
             depth -= 1
             if depth == 0:
                 return command[start:position], position + 1
@@ -312,8 +558,29 @@ def unquoted(text):
 
 
 def words(part):
+    # shlex doesn't understand ANSI-C quoting. Convert only actual $'...' words, keeping
+    # their decoded contents quoted so a semicolon in a string never becomes a command.
+    converted, quote, at = [], None, 0
+    while at < len(part):
+        Clock.check()
+        char = part[at]
+        if char == "\\" and quote != "'":
+            converted.append(part[at:at + 2])
+            at += 2
+            continue
+        if quote is None and part.startswith("$'", at):
+            value, at = ansi_quote(part, at)
+            converted.append(shlex.quote(value))
+            continue
+        if quote:
+            if char == quote:
+                quote = None
+        elif char in "'\"":
+            quote = char
+        converted.append(char)
+        at += 1
     try:
-        return shlex.split(part, comments=False, posix=True)
+        return shlex.split("".join(converted), comments=False, posix=True)
     except ValueError:
         return part.split()
 
@@ -321,6 +588,8 @@ def words(part):
 def bare(tokens):
     """The words without the assignments and shell keywords in front of them."""
     tokens = list(tokens)
+    if tokens and tokens[0] == "function" and "{" in tokens:
+        tokens = tokens[tokens.index("{") + 1:]
     while tokens and (ASSIGNMENT.match(tokens[0]) or tokens[0] in KEYWORDS):
         tokens.pop(0)
     return tokens
@@ -342,6 +611,20 @@ def unwrapped(tokens):
     return tokens
 
 
+class Command(list):
+    """Canonical command words, with git's path context retained for file rules."""
+    def __init__(self, tokens, folders=(), work_tree=None):
+        super().__init__(tokens)
+        self.folders = folders
+        self.work_tree = work_tree
+
+    def directory(self, cwd):
+        for folder in self.folders:
+            if folder:
+                cwd = absolute(folder, cwd)
+        return absolute(self.work_tree, cwd) if self.work_tree is not None else cwd
+
+
 def named(tokens):
     """A command as the rules compare it: the program by its name alone, and git without
     the options that come before its verb (`git -C here -c a=b push` is `git push`)."""
@@ -350,10 +633,20 @@ def named(tokens):
         return tokens
     tokens[0] = os.path.basename(tokens[0]) or tokens[0]
     if tokens[0] == "git":
-        at = 1
+        at, folders, work_tree = 1, [], None
         while at < len(tokens) and tokens[at].startswith("-"):
-            at += 2 if tokens[at] in GIT_VALUED else 1
-        tokens = ["git"] + tokens[at:]
+            option = tokens[at]
+            value = tokens[at + 1] if at + 1 < len(tokens) else ""
+            if option == "-C":
+                folders.append(value)
+            elif option.startswith("-C"):
+                folders.append(option[2:])
+            elif option == "--work-tree":
+                work_tree = value
+            elif option.startswith("--work-tree="):
+                work_tree = option.partition("=")[2]
+            at += 2 if option in GIT_VALUED else 1
+        return Command(["git"] + tokens[at:], folders, work_tree)
     return tokens
 
 
@@ -382,17 +675,19 @@ def candidates(part):
 def commands_in(command, depth=0):
     """Every command a line would run, as word lists, for deny and ask rules: chains, groups,
     what is substituted, and what is handed to a shell, xargs or find."""
-    command = command.replace("\\\n", "")
+    command = joined(command)
     command, bodies = heredocs(command)
     found, texts, piped_to_shell = [], [], False
     for body, expanding in bodies:
         if expanding:
             texts.extend(document_substitutions(body))
-    parts, _ = split(command)
+    parts, _ = split(command, texts)
+    stdin_texts, printed = [], []
     for part in parts:
         Clock.check()
         part, redirected = redirect_commands(part)
         found.extend(redirected)
+        stdin_texts.extend(tokens[1] for tokens in redirected if tokens[0] == "__stdin__")
         for tokens in candidates(part):
             found.append(tokens)
             if depth >= 4:
@@ -402,9 +697,16 @@ def commands_in(command, depth=0):
                 if any(word.startswith("-") and not word.startswith("--") and "c" in word for word in rest):
                     # `bash -lc "git push"`, `bash -c -- 'git push'`: what the text would run.
                     texts.extend([word for word in rest if not word.startswith("-")][:4])
-                elif not [word for word in rest if not word.startswith("-")]:
+                elif (not [word for word in rest if not word.startswith("-")]
+                      or any(word in ("/dev/stdin", "-") for word in rest)
+                      or any(word.startswith("-") and not word.startswith("--") and "s" in word for word in rest)):
                     # A shell with nothing to run reads its commands from somewhere else.
                     piped_to_shell = True
+            elif name == "echo":
+                arguments = list(rest)
+                while arguments and re.fullmatch(r"-[neE]+", arguments[0]):
+                    arguments.pop(0)
+                printed.append(" ".join(arguments).replace("\\n", "\n"))
             elif name == "eval":
                 texts.append(" ".join(rest))
             elif name == "find":
@@ -420,6 +722,7 @@ def commands_in(command, depth=0):
     if piped_to_shell:
         # `echo 'git push' | sh`, or a here-document: any text on the line may be the script.
         texts.extend(body for body, _ in bodies)
+        texts.extend(stdin_texts + printed)
         for part in parts:
             # printf and echo -e write "\n" for the end of a line.
             texts.extend(word.replace("\\n", "\n") for word in words(part) if " " in word)
@@ -478,7 +781,7 @@ def starts(pattern, tokens):
 
 def allowed(patterns, command):
     """An allow rule vouches for a command line only when it vouches for all of it."""
-    if len(command) > LARGEST or "\\\n" in command:
+    if len(command) > LARGEST or "\\\n" in command or "$'" in command or '$"' in command:
         return False
     # Outside single quotes a parenthesis can run something: a subshell, and in zsh (which
     # Claude Code uses on macOS) =(...), *(e:...:) and ${(e)...}, inside double quotes too.
@@ -507,8 +810,13 @@ def loosely(pattern, text):
 def only_reads(tokens):
     """Whether ordinary file operands are inputs. Explicit output options are checked
     separately by written_by_options, so protecting an input doesn't forbid reading it."""
-    if not tokens or tokens[0] == "__read__":
+    if not tokens or tokens[0] in ("__read__", "__stdin__"):
         return True
+    if tokens[0] in ("for", "select", "[["):
+        return True
+    if tokens[0] in WRAPPERS:
+        inner = unwrapped(tokens)
+        return inner != tokens and only_reads(named(inner))
     if tokens[0] == "git":
         verb = next((word for word in tokens[1:] if not word.startswith("-")), "")
         return verb in GIT_READERS
@@ -532,6 +840,10 @@ def file_options(arguments, short_values, long_values):
             break
         if word.startswith("--"):
             flag, equals, value = word.partition("=")
+            if flag not in long_values:
+                choices = [name for name in long_values if name.startswith(flag)]
+                if len(choices) == 1:
+                    flag = choices[0]
             if flag in long_values:
                 if not equals and at < len(arguments):
                     value = arguments[at]
@@ -566,7 +878,96 @@ def written_by_options(tokens):
     if tokens[0] == "uniq":
         _, operands = file_options(tokens[1:], "fsw", {"--skip-fields", "--skip-chars", "--check-chars"})
         return [path for path in operands[1:] if path != "-"]
+    if tokens[0] == "xxd":
+        _, operands = file_options(tokens[1:], "cglosRn", set())
+        return operands[1:]
+    if tokens[0] == "tree":
+        options, _ = file_options(tokens[1:], "oLPITH", {"--filelimit", "--sort", "--charset", "--timefmt"})
+        return [value for flag, value in options if flag == "-o"]
+    if tokens[0] == "less":
+        options, _ = file_options(tokens[1:], "oOPpxyzjtkbh", {"--log-file", "--LOG-FILE", "--pattern", "--prompt"})
+        return [value for flag, value in options if flag in ("-o", "-O", "--log-file", "--LOG-FILE")]
+    if tokens[0] == "find":
+        outputs = {"-fprint", "-fprint0", "-fprintf", "-fls"}
+        valued = outputs | {"-name", "-iname", "-path", "-ipath", "-wholename", "-iwholename", "-regex", "-iregex",
+                            "-printf", "-newer", "-user", "-group", "-type", "-size", "-maxdepth", "-mindepth"}
+        found, at = [], 1
+        while at < len(tokens):
+            option = tokens[at]
+            if option in outputs and at + 1 < len(tokens):
+                found.append(tokens[at + 1])
+            at += 3 if option == "-fprintf" else 2 if option in valued else 1
+        return found
+    if tokens[0] == "sed":
+        options, operands = file_options(tokens[1:], "ef", {"--expression", "--file"})
+        scripts = [value for flag, value in options if flag in ("-e", "--expression")]
+        if not options:
+            # Without -e the script is the first operand; before it may stand the value of
+            # an option that takes one in one sed and not another (`-i ''`, `-l 5`).
+            scripts.extend(operands[:2] if operands[:1] and (not operands[0] or operands[0].isdigit())
+                           else operands[:1])
+        return [path for script in scripts for path in sed_outputs(script)]
     return []
+
+
+def sed_outputs(script):
+    """Find w/W commands and substitution w flags, skipping addresses, replacement text,
+    comments and literal text commands. A sed filename runs to the end of its line."""
+    def past_delimited(at):
+        mark = script[at]
+        at += 1
+        while at < len(script):
+            if script[at] == "\\":
+                at += 2
+            elif script[at] == mark:
+                return at + 1
+            else:
+                at += 1
+        return at
+
+    found, at = [], 0
+    while at < len(script):
+        Clock.check()
+        char = script[at]
+        if char.isspace() or char in ";{}!,$+~" or char.isdigit():
+            at += 1
+            continue
+        if char == "/":
+            at = past_delimited(at)
+            continue
+        if char == "s" and at + 1 < len(script):
+            # The replacement starts after the pattern, sharing its delimiter.
+            at = past_delimited(at + 1)
+            at = past_delimited(at - 1) if at <= len(script) else at
+            while at < len(script) and (script[at] in "gpIiMm" or script[at].isdigit()):
+                at += 1
+            while at < len(script) and script[at] in " \t":
+                at += 1
+            if at >= len(script) or script[at] not in "wW":
+                continue
+            char = script[at]
+        if char in "wW":
+            end = script.find("\n", at)
+            end = len(script) if end < 0 else end
+            path = script[at + 1:end].strip()
+            if path:
+                found.append(path)
+            at = end
+        elif char in "#aicr":
+            end = script.find("\n", at)
+            end = len(script) if end < 0 else end
+            # `a\` and the lines after it are text to add, each but the last ending in a backslash.
+            while char in "aic" and script[at:end].rstrip().endswith("\\") and end < len(script):
+                at = end + 1
+                end = script.find("\n", at)
+                end = len(script) if end < 0 else end
+            at = end + 1
+        elif char == "y" and at + 1 < len(script):
+            at = past_delimited(at + 1)
+            at = past_delimited(at - 1) if at <= len(script) else at
+        else:
+            at += 1
+    return found
 
 
 # Paths
@@ -644,6 +1045,8 @@ def redirect_commands(part):
     for start, end, operator, raw in reversed(list(redirections(part))):
         name = "".join(words(raw))
         duplicate = operator in (">&", "<&") and re.fullmatch(r"\d+-?|-", name)
+        if operator == "<<<":
+            found.append(["__stdin__", name])
         if name and name != "/dev/null" and not duplicate and operator not in ("<<", "<<-", "<<<"):
             found.append(["__write__" if ">" in operator else "__read__", name])
         # A descriptor immediately before an operator isn't a command or an argument.
@@ -774,18 +1177,24 @@ def matches(rule, request):
                 any(pattern.strip("*/ ").lower() in text for pattern in paths if pattern.strip("*/ "))
         if any(runs(pattern, tokens) for pattern in commands for tokens in ran):
             return True
-        cwd = request.cwd
+        cwd, loops = request.cwd, {}
         for tokens in ran if paths else []:
             if tokens[0] == "cd" and len(tokens) > 1 and not tokens[-1].startswith("-"):
                 # What comes after `cd there &&` happens there.
                 cwd = absolute(named_paths(tokens)[0] if named_paths(tokens) else tokens[-1], cwd)
+            here = tokens.directory(cwd) if isinstance(tokens, Command) else cwd
             touched = written_by_options(tokens)
+            if tokens[0] in ("for", "select") and "in" in tokens[2:3]:
+                # `for f in migrations/*; do rm $f; done`: $f is each of those in what follows.
+                loops[tokens[1]] = tokens[3:43]
             if reading or not only_reads(tokens):
                 direct = named_paths(tokens)
+                direct = direct + [path.replace(form, value) for path in direct for name, values in loops.items()
+                                   for form in ("${" + name + "}", "$" + name) if form in path for value in values]
                 touched = touched + direct
                 for path in direct[:40]:
-                    touched = touched + inside(path, cwd, tokens[0] in REMOVERS)
-            if any(names(pattern, path, cwd) for pattern in paths for path in touched):
+                    touched = touched + inside(path, here, tokens[0] in REMOVERS)
+            if any(names(pattern, path, here) for pattern in paths for path in touched):
                 return True
     touched = request.writes + (request.reads if reading or verdict == "allow" else [])
     if not touched or not paths:

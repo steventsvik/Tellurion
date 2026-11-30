@@ -193,7 +193,175 @@ class ShapesTests(unittest.TestCase):
         self.assertLess(time.monotonic() - started, 6)
 
 
+class ReviewRegressionTests(unittest.TestCase):
+    never_push = rule("deny", commands=["git push"])
+    protected = rule("deny", paths=["migrations"])
+
+    def test_arithmetic_and_comments_do_not_start_documents(self):
+        for prefix in ("echo $((1<<2))", "((1<<2))", "echo $((1 << 2))", 'echo "$((1<<2))"', "echo hi # <<EOF"):
+            with self.subTest(prefix=prefix):
+                self.assertEqual(verdict(bash(prefix + "\ngit push\nEOF"), self.never_push), "deny")
+                self.assertEqual(verdict(bash(prefix + "\necho hi>migrations/a.sql"), self.protected), "deny")
+                self.assertIsNone(verdict(bash(prefix + "\necho fine"), self.protected))
+        self.assertEqual(verdict(bash("echo $((1 + $(git push)))"), self.never_push), "deny")
+        self.assertEqual(verdict(bash("echo <<\ngit push"), self.never_push), "deny")
+
+    def test_quoted_commit_documents_are_text(self):
+        for message in ("Fix migrations ordering", "Mention `git push` in docs", "A ) and ( in migrations",
+                        "$(git push) and \"quotes\" are examples", "Here is <<ANOTHER\ngit push"):
+            command = f'git commit -m "$(cat <<\'EOF\'\n{message}\nEOF\n)"'
+            with self.subTest(message=message):
+                self.assertIsNone(verdict(bash(command), self.never_push, self.protected))
+                self.assertEqual(verdict(bash(command + "\ngit push"), self.never_push), "deny")
+        # Quoting the outer substitution doesn't quote an unquoted delimiter inside it.
+        self.assertEqual(verdict(bash('echo "$(cat <<EOF\n$(git push)\nEOF\n)"'), self.never_push), "deny")
+
+    def test_shell_stdin_and_function_commands(self):
+        for command in ("bash <<<'git push'", "bash<<<'git push'", "echo git push | sh",
+                        "bash /dev/stdin <<'EOF'\ngit push\nEOF", "bash -s -- a <<'EOF'\ngit push\nEOF",
+                        "function f { git push; }; f", "git --attr-source HEAD push",
+                        'echo $(echo ")"; git push)', 'echo "$(echo \')\'; git push)"'):
+            with self.subTest(command=command):
+                self.assertEqual(verdict(bash(command), self.never_push), "deny")
+        for command in ("cat <<<'git push'", "echo git push", "echo '# git push'", "echo hi # git push",
+                        'echo "$(echo \') git push\')"'):
+            with self.subTest(command=command):
+                self.assertIsNone(verdict(bash(command), self.never_push))
+
+    def test_ansi_quotes_cannot_hide_commands_or_expand_an_allow(self):
+        for command in (r"echo $'\''; git push; echo $'\''", "echo $'it\\'s <<EOF'\ngit push\nEOF"):
+            with self.subTest(command=command):
+                self.assertEqual(verdict(bash(command), self.never_push), "deny")
+        self.assertIsNone(verdict(bash(r"git status $'\'' ; git push ; : $'\''\'"), rule("allow", ["git status"])))
+        self.assertIsNone(verdict(bash('git status $"message"'), rule("allow", ["git status"])))
+        self.assertIsNone(verdict(bash(r"echo $'it\'s git push'"), self.never_push))
+        for target in ("$'migrations/a.sql'", r"$'migr\x61tions/a.sql'"):
+            self.assertEqual(verdict(bash("echo hi>" + target), self.protected), "deny")
+
+    def test_git_paths_use_its_working_directory(self):
+        for command in ("git -C migrations rm a.sql", "git -Cmigrations checkout -- a.sql",
+                        "git -C db -C migrations rm a.sql", "git --work-tree=migrations rm a.sql",
+                        "git --work-tree migrations checkout -- a.sql"):
+            with self.subTest(command=command):
+                self.assertEqual(verdict(bash(command), self.protected), "deny")
+        for command in ("git -C migrations status", "git -C migrations diff a.sql",
+                        "git -C src rm a.sql", "git -C migrations status; rm src/a.sql"):
+            with self.subTest(command=command):
+                self.assertIsNone(verdict(bash(command), self.protected))
+
+    def test_more_readers_with_outputs(self):
+        for command in ("sort --out=migrations/a.sql b", "sort --o migrations/a.sql b",
+                        "xxd b migrations/a.sql", "xxd -r dump migrations/a.sql",
+                        "xxd -c 8 -s 1 b migrations/a.sql", "sed -n 'w migrations/a.sql' b",
+                        "sed -n -e '1,2w migrations/a.sql' b", "sed 's/x/y/w migrations/a.sql' b",
+                        "find . -fprint migrations/a.sql", "find . -fprint0 migrations/a.sql",
+                        "find . -fprintf migrations/a.sql '%p'", "find . -fls migrations/a.sql",
+                        "tree -o migrations/a.sql", "less -o migrations/a.sql b", "less -Omigrations/a.sql b"):
+            with self.subTest(command=command):
+                self.assertEqual(verdict(bash(command), self.protected), "deny")
+        for command in ("sort --out=notes.txt migrations/a.sql", "sort -- --out=migrations/a.sql",
+                        "xxd migrations/a.sql", "xxd -c 8 migrations/a.sql notes.txt",
+                        "sed -n '/w migrations/p' b", "sed 's/x/w migrations/' b",
+                        "sed -e 'p' migrations/a.sql", "find migrations -print",
+                        "find . -name '-fprint' -path migrations/a.sql", "tree migrations",
+                        "tree -o notes.txt migrations", "less migrations/a.sql", "less -o notes.txt migrations/a.sql",
+                        "cat a.sql # > migrations/x"):
+            with self.subTest(command=command):
+                self.assertIsNone(verdict(bash(command), self.protected))
+
+    def test_plain_read_wrappers_and_conditions(self):
+        for command in ("sudo cat migrations/a.sql", "time ls migrations", "command ls migrations",
+                        "for f in migrations/*; do cat $f; done", "[[ -f migrations/a.sql ]] && echo y"):
+            with self.subTest(command=command):
+                self.assertIsNone(verdict(bash(command), self.protected))
+        for command in ("sudo rm migrations/a.sql", "time cp a.sql migrations/a.sql",
+                        "for f in migrations/*; do echo x>migrations/a.sql; done",
+                        "[[ -f migrations/a.sql ]] && rm migrations/a.sql"):
+            with self.subTest(command=command):
+                self.assertEqual(verdict(bash(command), self.protected), "deny")
+
+    def test_what_only_looks_like_a_document_or_a_comment(self):
+        for command in ("echo $[1<<2]\ngit push", 'echo "$[1<<2]"\ngit push', "echo $[1+$(git push)]",
+                        "echo ${x#<<EOF}\ngit push", 'echo "${x#<<EOF}"\ngit push', "echo ${x:-${y#<<A}}\ngit push",
+                        "echo $((echo 1); git push)", "((echo 1); git push)", 'echo "$((echo 1); git push)"',
+                        "echo $((echo 1) | (git push))", "echo $(((1)<<(2)))\ngit push", "(( x = (1<<2) ))\ngit push",
+                        "echo `echo \\`git push\\``", "ls *(#qN); git push", "(echo a)#c <<EOF\ngit push\nEOF",
+                        "(# c\ngit push)", "echo hi #\\\ngit push", "echo hi # x \\\ngit push",
+                        "echo a \\\\\ngit push", "git \\\npush", "echo # \\\\\ngit push",
+                        "echo $(case x in x) git push;; esac)", 'echo "$(case x in x) git push;; esac)"',
+                        "echo $( (case x in x) git push;; esac) )", "echo $(case x in y) echo;; x) git push;; esac)",
+                        "echo $(echo case); git push", "echo $(case x in x) echo;; esac) $(git push)"):
+            with self.subTest(command=command):
+                self.assertEqual(verdict(bash(command), self.never_push), "deny")
+        for command in ("echo $[1<<2]", "echo ${x#<<EOF}", "echo $((1<<2)) # git push", "echo 'a \\\ngit push'",
+                        "echo $(case x in x) echo git push;; esac)", "echo $(echo case git push)",
+                        "echo `echo \\`echo git push\\``", "echo 1 <<2\ngit push"):
+            with self.subTest(command=command):
+                self.assertIsNone(verdict(bash(command), self.never_push))
+        # The lines after these are still looked at for files, too.
+        for prefix in ("echo $[1<<2]", "echo ${x#<<EOF}", "echo hi #\\", "(echo a)#c <<EOF"):
+            with self.subTest(prefix=prefix):
+                self.assertEqual(verdict(bash(prefix + "\nrm migrations/a.sql"), self.protected), "deny")
+                self.assertIsNone(verdict(bash(prefix + "\ncat migrations/a.sql"), self.protected))
+
+    def test_a_loop_over_protected_files(self):
+        for command in ("for f in migrations/*; do rm $f; done", 'for f in migrations/*.sql; do rm "${f}"; done',
+                        "for f in a migrations/b; do mv $f $f.bak; done", "for d in migrations; do rm -rf $d/old; done",
+                        "for f in migrations/*\ndo\n  echo x > $f\ndone"):
+            with self.subTest(command=command):
+                self.assertEqual(verdict(bash(command), self.protected), "deny")
+        for command in ("for f in migrations/*; do cat $f; done", 'for f in migrations/*.sql; do head -1 "$f"; done',
+                        "for f in src/*; do rm $f; done", "for f in migrations/*; do echo $f; done; rm notes.txt",
+                        "for f in migrations/*; do wc -l $f; done | sort -n"):
+            with self.subTest(command=command):
+                self.assertIsNone(verdict(bash(command), self.protected))
+
+    def test_sed_scripts_wherever_they_stand(self):
+        for command in ("sed -i '' 's/a/b/w migrations/a.sql' b", "sed -l 5 'w migrations/a.sql' b",
+                        "sed 'a\\\nfoo\nw migrations/a.sql' b"):
+            with self.subTest(command=command):
+                self.assertEqual(verdict(bash(command), self.protected), "deny")
+        for command in ("sed 'a\\\nw migrations/x' b", "sed -n '1,5p' migrations/a.sql", "sed 5q migrations/a.sql",
+                        "sed 'i\\\nw migrations/x\\\nmore' b"):
+            with self.subTest(command=command):
+                self.assertIsNone(verdict(bash(command), self.protected))
+
+    def test_shells_agree_about_arithmetic_and_quoted_documents(self):
+        # A shell function replaces git: these checks never push or make a commit.
+        mock = 'git() { if [ "$1" = push ]; then printf "REVIEW_PUSH\\n"; fi; };\n'
+        cases = (
+            ("echo $((1<<2))\ngit push", True),
+            ('echo "$(echo \')\'; git push)"', True),
+            (r"echo $'\''; git push; echo $'\''", True),
+            ("cat <<EOF\n$(git push)\nEOF", True),
+            ("echo $[1<<2]\ngit push", True),
+            ("echo ${x#<<EOF}\ngit push", True),
+            ("echo $((echo 1); git push)", True),
+            ("echo `echo \\`git push\\``", True),
+            ("echo hi #\\\ngit push", True),
+            ("echo a \\\\\ngit push", True),
+            ("echo 1 <<2\ngit push", False),
+            ('git commit -m "$(cat <<\'EOF\'\nFix migrations and document `git push`, including )\nEOF\n)"', False),
+        )
+        for shell in ("/bin/bash", "/bin/zsh"):
+            if not Path(shell).is_file():
+                continue
+            for command, runs_push in cases:
+                with self.subTest(shell=shell, command=command):
+                    result = subprocess.run([shell, "-f", "-c", mock + command], capture_output=True, text=True, timeout=5)
+                    self.assertEqual(result.returncode, 0, result.stderr)
+                    self.assertEqual("REVIEW_PUSH" in result.stdout, runs_push)
+                    self.assertEqual(verdict(bash(command), self.never_push, self.protected), "deny" if runs_push else None)
+
+
 class ZshTests(unittest.TestCase):
+    def test_remaining_zsh_redirects(self):
+        never = rule("deny", paths=["migrations"])
+        for operator in ("&>|", ">&|", ">>&", ">>&|", ">&!", "&>!", ">>&!", "&>>|", "&>>!"):
+            with self.subTest(operator=operator):
+                self.assertEqual(verdict(bash(f"echo hi {operator}migrations/a.sql"), never), "deny")
+                self.assertIsNone(verdict(bash(f"echo 'hi {operator}migrations/a.sql'"), never))
+
     def test_an_allow_stops_at_anything_that_can_run_something(self):
         allow = rule("allow", ["npm test"])
         for command in (
