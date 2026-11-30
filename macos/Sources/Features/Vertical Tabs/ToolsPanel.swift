@@ -107,6 +107,7 @@ private struct ToolsPanel: View {
         }
         if !hermes {
             add(.races, "flag.checkered.2.crossed", "Agent races", "One task, several agents, keep the best") { AgentRaces.showSetup(from: owner) }
+            add(.nightShift, "moon.stars", "Night shift", "A list of tasks, worked through while you're away") { NightShiftWindow.show(folder: pwd) }
         }
         add(.review, PixelIcon.inbox.symbol, "Review changes", "Each agent's finished work", ReviewInbox.toggle)
         add(.checks, "checkmark.seal", "Checks", "Done means the project's check passed") { ProjectChecksWindow.show(folder: pwd) }
