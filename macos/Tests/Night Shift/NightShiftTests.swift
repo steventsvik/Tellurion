@@ -118,7 +118,9 @@ struct NightShiftTests {
     @Test func thePromptSaysNobodyIsThere() {
         let task = NightTask(text: "Fix the login bug")
         let prompt = NightShiftPrompt.prompt(for: task, branch: "tellurion/night-1/task-1", check: "npm test")
-        #expect(prompt.hasPrefix("Fix the login bug\n"))
+        #expect(prompt.hasPrefix("Your task:\n\nFix the login bug\n"))
+        // A task that starts with a dash mustn't reach the agent's command line as an option.
+        #expect(!NightShiftPrompt.prompt(for: NightTask(text: "--help me"), branch: "b", check: nil).hasPrefix("-"))
         #expect(prompt.contains("Don't ask questions"))
         #expect(prompt.contains("tellurion/night-1/task-1"))
         #expect(prompt.contains("Don't push"))
@@ -208,5 +210,183 @@ struct NightShiftTests {
         #expect(stats.files == 4)
         #expect(stats.added == 13)
         #expect(stats.removed == 2)
+    }
+
+    // MARK: Lists as people write them
+
+    @Test func checkboxesHeadingsAndDoneItems() {
+        let text = "## Tonight\n- [ ] Fix the login bug\n- [x] Already done\n- [X] Also done\n* [] Add a test\n1. [ ] Update the docs\n"
+        #expect(NightShift.tasks(in: text).map(\.text) == ["Fix the login bug", "Add a test", "Update the docs"])
+        #expect(NightShift.tasks(in: "# Only a heading\n").isEmpty)
+        #expect(NightShift.tasks(in: "one\rtwo\r").map(\.text) == ["one", "two"])
+        // Not a checkbox: the words are kept.
+        #expect(NightShift.tasks(in: "- [WIP] tidy the parser").map(\.text) == ["[WIP] tidy the parser"])
+        #expect(NightShift.tasks(in: "#123 is still broken").map(\.text) == ["#123 is still broken"])
+    }
+
+    // MARK: Agents that go missing
+
+    @Test func aSilentAgentIsGivenUpOn() {
+        let opened = Date(timeIntervalSince1970: 1_000_000)
+        typealias Runner = NightShiftRunner
+        // Still being set up.
+        #expect(Runner.silence(opened: nil, heard: nil, hasAgent: false, now: opened) == nil)
+        // Not reported in yet: given a few minutes.
+        #expect(Runner.silence(opened: opened, heard: nil, hasAgent: false, now: opened + Runner.startGrace - 1) == nil)
+        #expect(Runner.silence(opened: opened, heard: nil, hasAgent: false, now: opened + Runner.startGrace)?
+            .contains("never reported in") == true)
+        // Was there and is gone: it exited.
+        #expect(Runner.silence(opened: opened, heard: opened + 60, hasAgent: false, now: opened + 61)?.contains("exited") == true)
+        // Working, and heard from lately.
+        #expect(Runner.silence(opened: opened, heard: opened + 3600, hasAgent: true, now: opened + 3600 + Runner.quiet - 1) == nil)
+        #expect(Runner.silence(opened: opened, heard: opened + 3600, hasAgent: true, now: opened + 3600 + Runner.quiet) != nil)
+        #expect(Runner.silence(opened: opened, heard: nil, hasAgent: true, now: opened + Runner.quiet) != nil)
+    }
+
+    @Test func unattendedAgentsAreStartedNotToAsk() {
+        let file = URL(fileURLWithPath: "/tmp/night shift/p.md")
+        let plain = NightShiftRunner.command(.claude, promptFile: file, unattended: false)
+        #expect(plain == AgentTools.agentCommand(.claude, promptFile: file))
+        let claude = NightShiftRunner.command(.claude, promptFile: file, unattended: true)
+        #expect(claude.hasPrefix("claude --dangerously-skip-permissions \"$(cat '"))
+        #expect(claude.hasSuffix("\n"))
+        let codex = NightShiftRunner.command(.codex, promptFile: file, unattended: true)
+        #expect(codex.hasPrefix("codex --sandbox workspace-write --ask-for-approval never \"$(cat '"))
+    }
+
+    // MARK: What a sweep-up commit leaves alone
+
+    @Test func secretsAndHugeFilesStayOutOfTheCommit() {
+        typealias Leftovers = NightShiftLeftovers
+        for secret in [".env", "api/.env.local", "prod.env", "certs/server.pem", "deploy.key", "id_ed25519", ".npmrc", "a/credentials.json"] {
+            #expect(Leftovers.looksSecret(secret), "\(secret)")
+        }
+        for fine in [".env.example", ".env.sample", "src/environment.swift", "keyboard.swift", "docs/keys.md", "envelope.txt"] {
+            #expect(!Leftovers.looksSecret(fine), "\(fine)")
+        }
+        let sorted = Leftovers.sort(["src/a.swift", ".env", "dump.sql", ""]) { $0 == "dump.sql" ? Leftovers.largest + 1 : 10 }
+        #expect(sorted.add == ["src/a.swift"])
+        #expect(sorted.leave == [".env", "dump.sql"])
+        #expect(Leftovers.note(leaving: []) == nil)
+        #expect(Leftovers.note(leaving: ["a", "b", "c", "d", "e"])?.contains("a, b, c and 2 more") == true)
+    }
+
+    // MARK: Real git
+
+    private func git(_ arguments: [String], in folder: URL) throws -> String {
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: "/usr/bin/git")
+        process.arguments = ["-C", folder.path, "-c", "user.name=Test", "-c", "user.email=test@example.invalid",
+                             "-c", "commit.gpgsign=false", "-c", "init.defaultBranch=main"] + arguments
+        let pipe = Pipe()
+        process.standardOutput = pipe
+        process.standardError = Pipe()
+        try process.run()
+        let data = pipe.fileHandleForReading.readDataToEndOfFile()
+        process.waitUntilExit()
+        return String(decoding: data, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    /// A repository with one commit, and a worktree of it on its own branch.
+    private func repository() throws -> (root: URL, record: AgentWorktrees.Record) {
+        let base = FileManager.default.temporaryDirectory.appendingPathComponent("night git " + UUID().uuidString, isDirectory: true)
+        let root = base.appendingPathComponent("project"), tree = base.appendingPathComponent("task 1")
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        _ = try git(["init", "-q"], in: root)
+        try Data("one\n".utf8).write(to: root.appendingPathComponent("a.txt"))
+        _ = try git(["add", "-A"], in: root)
+        _ = try git(["commit", "-q", "-m", "first"], in: root)
+        let head = try git(["rev-parse", "HEAD"], in: root)
+        _ = try git(["worktree", "add", "-q", "-b", "night/task-1", tree.path], in: root)
+        // The identity the app's own commits need, where a test Mac may have none.
+        _ = try git(["config", "user.name", "Test"], in: root)
+        _ = try git(["config", "user.email", "test@example.invalid"], in: root)
+        return (root, AgentWorktrees.Record(root: root.path, path: tree.path, branch: "night/task-1", base: head, group: "g", agent: "a"))
+    }
+
+    @Test func leftoversAreCommittedWithoutTheSecrets() async throws {
+        let made = try repository()
+        defer { try? FileManager.default.removeItem(at: made.root.deletingLastPathComponent()) }
+        let tree = URL(fileURLWithPath: made.record.path)
+        try Data("one\ntwo\n".utf8).write(to: tree.appendingPathComponent("a.txt"))
+        try Data("new\n".utf8).write(to: tree.appendingPathComponent("b file.txt"))
+        try Data("KEY=1\n".utf8).write(to: tree.appendingPathComponent(".env"))
+        let record = made.record
+        let note = await Task.detached { NightShiftRunner.commitLeftovers(of: NightTask(text: "Add b"), in: record) }.value
+        #expect(note?.contains(".env") == true)
+        #expect(try git(["log", "-1", "--format=%s"], in: tree) == "Night shift: Add b")
+        #expect(try git(["show", "--name-only", "--format=", "HEAD"], in: tree).split(separator: "\n").sorted() == ["a.txt", "b file.txt"])
+        #expect(try git(["status", "--porcelain"], in: tree) == "?? .env")
+        // Nothing left to sweep up: no empty commit, and still a word about what was left.
+        let again = await Task.detached { NightShiftRunner.commitLeftovers(of: NightTask(text: "Add b"), in: record) }.value
+        #expect(again?.contains(".env") == true)
+        #expect(try git(["rev-list", "--count", "HEAD"], in: tree) == "2")
+    }
+
+    @Test func aMergeThatCannotGoThroughLeavesTheProjectAsItWas() async throws {
+        let made = try repository()
+        defer { try? FileManager.default.removeItem(at: made.root.deletingLastPathComponent()) }
+        let root = made.root, tree = URL(fileURLWithPath: made.record.path)
+        try Data("theirs\n".utf8).write(to: tree.appendingPathComponent("a.txt"))
+        _ = try git(["commit", "-q", "-am", "theirs"], in: tree)
+        func merge() async -> String? {
+            await Task.detached { NightShiftRunner.merge("night/task-1", into: root.path) }.value
+        }
+
+        // Uncommitted work in the project: refused, untouched.
+        try Data("mine, unsaved\n".utf8).write(to: root.appendingPathComponent("a.txt"))
+        #expect(await merge()?.contains("uncommitted changes") == true)
+        #expect(try String(contentsOf: root.appendingPathComponent("a.txt"), encoding: .utf8) == "mine, unsaved\n")
+
+        // A conflict: taken back, the project's own commit still in place.
+        _ = try git(["commit", "-q", "-am", "mine"], in: root)
+        let before = try git(["rev-parse", "HEAD"], in: root)
+        #expect(await merge()?.contains("conflicts") == true)
+        #expect(try git(["rev-parse", "HEAD"], in: root) == before)
+        #expect(try git(["status", "--porcelain"], in: root).isEmpty)
+
+        // No branch checked out: nothing to merge into.
+        _ = try git(["checkout", "-q", "--detach"], in: root)
+        #expect(await merge()?.contains("isn't on a branch") == true)
+        _ = try git(["checkout", "-q", "main"], in: root)
+
+        // A branch that isn't there: the merge never starts.
+        let missing = await Task.detached { NightShiftRunner.merge("night/gone", into: root.path) }.value
+        #expect(missing?.contains("didn't start") == true)
+
+        // And one that goes through.
+        _ = try git(["reset", "-q", "--hard", "HEAD~1"], in: root)
+        #expect(await merge() == nil)
+        #expect(try String(contentsOf: root.appendingPathComponent("a.txt"), encoding: .utf8) == "theirs\n")
+    }
+
+    // MARK: Files from other versions
+
+    @Test func aFileFromAnotherVersionStillLoads() throws {
+        let json = #"""
+        {"shifts":[{"root":"/work/app","state":"napping","later":1,"settings":{"agent":"gemini","atOnce":3},
+          "tasks":[{"text":"Fix it","state":"teleported","extra":true},{"text":"Second","state":"finished","files":2,"merged":true}]}]}
+        """#
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("night-" + UUID().uuidString, isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let url = folder.appendingPathComponent("shifts.json")
+        try Data(json.utf8).write(to: url)
+        let shift = try #require(NightShiftStore(url: url).shifts.first)
+        #expect(shift.state == .interrupted)
+        #expect(shift.settings.agent == .best)
+        #expect(shift.settings.atOnce == 3)
+        #expect(!shift.settings.unattended)
+        #expect(shift.tasks.map(\.state) == [.stopped, .finished])
+        #expect(shift.tasks[1].merged)
+        #expect(NightShiftReport.markdown(shift).contains("**Merged**"))
+    }
+
+    @Test func aTaskCutShortIsNotCalledNotStarted() {
+        var task = NightTask(text: "x")
+        task.state = .stopped
+        #expect(NightShiftReport.label(task) == "Not started")
+        task.started = Date()
+        #expect(NightShiftReport.label(task) == "Cut short")
     }
 }

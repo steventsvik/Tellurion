@@ -588,7 +588,10 @@ Hand over a list of tasks before you leave, and read what each came to when you'
 - **Done means checked:** when an agent finishes, the project's check runs in its worktree. A failure goes back to the agent, twice at most; after that the task is marked as having a failing check.
 - **Under a cap:** a dollar cap per task (at API prices) freezes an agent that reaches it, and the shift can stop starting new work after a total spend or a number of hours.
 - **The right agent:** Claude Code, Codex, or whichever the race scoreboard says wins that kind of task in this project. An agent whose plan limit is used up is passed over, or the shift waits for the limit to reset.
-- **Nobody is asked, nothing is answered for you:** agents are told to make the sensible choice and say which. One that stops at a permission prompt waits ten minutes, then its task is set aside as waiting for you and the next one starts.
+- **Nobody is asked, nothing is answered for you:** agents are told to make the sensible choice and say which. One that stops at a permission prompt waits ten minutes, then its task is set aside as waiting for you and the next one starts. **Don't stop to ask** starts them so they don't prompt at all: Claude Code with its permission prompts skipped, Codex able to write only inside its worktree. Flight rules still stop what they forbid.
+- **A stuck task doesn't hold the shift:** an agent that never starts (a sign-in or trust prompt), exits, or goes quiet for 45 minutes is given up on and the next task starts.
+- **The Mac stays awake:** it's kept from going to sleep by itself while a shift runs. Closing the lid still sleeps it.
+- **Leftovers are committed, carefully:** what an agent leaves uncommitted is committed on its branch before the check runs, except files that look like secrets (`.env`, keys) or are over 10 MB, which stay in the worktree and are named in the report.
 - **The morning report:** each task with its status, files and lines changed, the check's result, what it cost and how long it took, with **Show Changes**, **Open Tab** and **Merge**. Work is committed on the task's branch and never pushed or merged by itself; a merge with conflicts is taken back. The same report is saved as a Markdown file.
 - **If Tellurion quits** mid-shift, the shift is marked as cut short and what was done stays in its worktrees.
 

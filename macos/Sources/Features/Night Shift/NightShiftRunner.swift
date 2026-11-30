@@ -64,10 +64,26 @@ final class NightShiftRunner: ObservableObject {
     static let patience: TimeInterval = 10 * 60
     /// How many times a failing check goes back to the agent.
     static let checkRounds = 2
+    /// How long an agent has to report in after its tab opens. One that hasn't is sitting at
+    /// a sign-in, trust or update prompt, or was never there.
+    static let startGrace: TimeInterval = 3 * 60
+    /// How long a task may go without a word from its agent (every tool it finishes is one)
+    /// before it is given up on.
+    static let quiet: TimeInterval = 45 * 60
 
     private var store = NightShiftStore()
     private var surfaces: [UUID: Weak<Ghostty.SurfaceView>] = [:]
     private var askingSince: [UUID: Date] = [:]
+    /// When each task's tab was opened, and when its agent was last heard from.
+    private var opened: [UUID: Date] = [:]
+    private var heard: [UUID: Date] = [:]
+    /// Keeps the Mac from going to sleep by itself while a shift runs.
+    private var awake: NSObjectProtocol?
+    /// Each task's transcript as read so far; only touched on `meterQueue`.
+    private var meters: [UUID: SessionMeter] = [:]
+    private let meterQueue = DispatchQueue(label: "com.steventsvik.ghostty-extreme.night-shift-meters", qos: .utility)
+    /// One merge at a time: two at once fight over the index, and one's undo undoes the other.
+    private let mergeQueue = DispatchQueue(label: "com.steventsvik.ghostty-extreme.night-shift-merge", qos: .userInitiated)
     private weak var owner: BaseTerminalController?
     private var installed: [VerticalTabAgentKind] = []
     private var observer: NSObjectProtocol?
@@ -102,8 +118,20 @@ final class NightShiftRunner: ObservableObject {
         self.owner = owner
         surfaces = [:]
         askingSince = [:]
+        opened = [:]
+        heard = [:]
+        meterQueue.async { [weak self] in self?.meters = [:] }
         held = nil
         save()
+        // An idle Mac would otherwise sleep in the middle of the night and take the shift
+        // with it. Closing the lid still sleeps it; nothing an app does prevents that.
+        if awake == nil {
+            awake = ProcessInfo.processInfo.beginActivity(
+                options: [.idleSystemSleepDisabled, .suddenTerminationDisabled, .automaticTerminationDisabled],
+                reason: "A night shift is running")
+        }
+        // The one thing the shift has to tell you is that it's over.
+        UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound, .badge]) { _, _ in }
         if observer == nil {
             observer = NotificationCenter.default.addObserver(forName: VerticalTabsAgents.didChange, object: nil,
                                                               queue: .main) { [weak self] note in
@@ -126,9 +154,14 @@ final class NightShiftRunner: ObservableObject {
         end(.stopped, because: "You stopped the shift.")
     }
 
-    /// Takes a finished shift off the list. Its worktrees and branches stay.
+    /// Takes a finished shift off the list, with its report and its checks' logs. Its
+    /// worktrees and branches stay.
     func forget(_ id: UUID) {
         guard shift?.id != id || !isRunning else { return }
+        if let gone = history.first(where: { $0.id == id }) {
+            let files = [Self.reportFile(gone)] + gone.tasks.map { Self.checkLog($0.id) }
+            queue.async { files.forEach { StoredFile.remove($0, what: "a forgotten night shift's file", log: Self.log) } }
+        }
         store.remove(id)
         history = store.shifts
         if shift?.id == id { shift = history.first }
@@ -147,6 +180,22 @@ final class NightShiftRunner: ObservableObject {
     }
 
     private func index(of id: UUID) -> Int? { shift?.tasks.firstIndex { $0.id == id } }
+
+    static func checkLog(_ task: UUID) -> URL {
+        NightShiftStore.folder.appendingPathComponent("logs/\(task.uuidString).log")
+    }
+
+    /// Shows a shift's report in the Finder, writing it first if it isn't there (a shift cut
+    /// short by quitting never got to).
+    func revealReport(_ shift: NightShift) {
+        let file = Self.reportFile(shift), report = NightShiftReport.markdown(shift)
+        queue.async {
+            if !FileManager.default.fileExists(atPath: file.path) {
+                StoredFile.write(Data(report.utf8), to: file, what: "the night shift's report", log: Self.log)
+            }
+            DispatchQueue.main.async { NSWorkspace.shared.activateFileViewerSelecting([file]) }
+        }
+    }
 
     private func change(_ id: UUID, _ edit: (inout NightTask) -> Void) {
         guard var current = shift, let index = current.tasks.firstIndex(where: { $0.id == id }) else { return }
@@ -187,6 +236,11 @@ final class NightShiftRunner: ObservableObject {
         }
         let message: String? = holding ? Self.holdMessage(until: full.until) : nil
         if held != message { held = message }
+        // Held with no word on when the limit resets and nobody working: there is nothing
+        // to wait for, and a shift that never ends never reports.
+        if holding, full.until == nil, self.shift?.tasks.contains(where: { $0.state.isActive }) == false {
+            end(.done, because: "The plan's limit was used up, with no word on when it resets.")
+        }
     }
 
     private static func holdMessage(until: Date?) -> String {
@@ -210,12 +264,19 @@ final class NightShiftRunner: ObservableObject {
         queue.async { [weak self] in
             let made = AgentWorktrees.create(group: "night-\(stamp)", agents: ["task-\(number)"], folder: root, stamp: stamp)
             DispatchQueue.main.async {
-                guard let self, self.shift?.id == shift.id, self.isRunning else { return }
+                // Whatever became of the shift meanwhile, a worktree that was made is listed,
+                // so it can be found and removed.
+                if case .success(let records) = made { AgentWorktreeList.shared.add(records) }
+                guard let self, self.shift?.id == shift.id else { return }
+                if case .success(let records) = made, let record = records.first {
+                    self.change(id) { $0.worktree = record }
+                    self.save()
+                }
+                guard self.isRunning else { return }
                 switch made {
                 case .failure(let failure):
                     self.settle(id, .failed, note: "Couldn't make its worktree: \(failure.message)")
                 case .success(let records):
-                    AgentWorktreeList.shared.add(records)
                     guard let record = records.first else {
                         self.settle(id, .failed, note: "Couldn't make its worktree.")
                         return
@@ -239,7 +300,7 @@ final class NightShiftRunner: ObservableObject {
         }
         var config = Ghostty.SurfaceConfiguration()
         config.workingDirectory = record.startFolder
-        config.initialInput = AgentTools.agentCommand(kind, promptFile: file)
+        config.initialInput = Self.command(kind, promptFile: file, unattended: shift.settings.unattended)
         AgentTrust.prepare(folder: record.path, agent: kind, worktreeOf: shift.root)
         let front = NSApp.keyWindow
         guard let surface = TerminalWindows.newTerminal(owner.ghostty, from: owner, config: config, title: "Night · \(number)") else {
@@ -249,6 +310,7 @@ final class NightShiftRunner: ObservableObject {
         // The window you were in stays in front.
         front?.makeKeyAndOrderFront(nil)
         surfaces[id] = Weak(surface)
+        opened[id] = Date()
         if let dollars = shift.settings.taskDollars, dollars > 0, TellurionSettings.isOn(.budgets) {
             var budget = AgentBudget()
             budget.dollars = dollars
@@ -258,10 +320,24 @@ final class NightShiftRunner: ObservableObject {
         save()
     }
 
+    /// The line that starts a task's agent. Unattended, the agent is told not to stop and
+    /// ask: Claude Code skips its permission prompts, and Codex may write inside its worktree
+    /// and never asks for more. Flight rules still stop what they forbid either way.
+    static func command(_ kind: VerticalTabAgentKind, promptFile: URL, unattended: Bool) -> String {
+        let plain = AgentTools.agentCommand(kind, promptFile: promptFile)
+        guard unattended else { return plain }
+        let binary = kind == .codex ? "codex" : "claude"
+        let flags = kind == .codex ? "--sandbox workspace-write --ask-for-approval never" : "--dangerously-skip-permissions"
+        guard plain.hasPrefix(binary + " ") else { return plain }
+        return binary + " " + flags + plain.dropFirst(binary.count)
+    }
+
     private func agentChanged(_ surface: Ghostty.SurfaceView) {
         guard let shift, shift.state == .running,
               let id = surfaces.first(where: { $0.value.value === surface })?.key,
-              let index = index(of: id), let info = VerticalTabsAgents.shared.info(for: surface) else { return }
+              let index = index(of: id) else { return }
+        heard[id] = Date()
+        guard let info = VerticalTabsAgents.shared.info(for: surface) else { return }
         let task = shift.tasks[index]
         switch info.activity {
         case .working, .ready:
@@ -288,11 +364,19 @@ final class NightShiftRunner: ObservableObject {
                 continue
             }
             let info = VerticalTabsAgents.shared.info(for: surface)
+            let cap = shift.settings.taskDollars ?? 0
             if let since = askingSince[task.id], now.timeIntervalSince(since) >= Self.patience {
                 let asked = info?.detail.map { " It asked: \($0)" } ?? ""
                 settle(task.id, .needsYou, note: "It stopped to ask and nobody was there.\(asked) Its tab is still open.")
             } else if AgentBudgets.shared.status(for: surface)?.state == .paused {
-                settle(task.id, .overBudget, note: "It reached the cap for one task and was frozen there. Raise its budget on its card to let it carry on.")
+                settle(task.id, .overBudget, note: "It reached the cap for one task and was frozen there. Its tab is still open: raise its budget on its card to carry on with it yourself.")
+            } else if cap > 0, let dollars = task.dollars, dollars >= cap {
+                // Budgets is switched off, so nothing else holds it to the cap.
+                let pane = surface.id
+                BoardPause.queue.async { BoardPause.set(true, surfaces: [pane]) }
+                settle(task.id, .overBudget, note: "It reached the cap for one task and was frozen there. Its tab is still open.")
+            } else if let silence = Self.silence(opened: opened[task.id], heard: heard[task.id], hasAgent: info != nil, now: now) {
+                settle(task.id, .failed, note: silence)
             } else if let path = info?.transcriptPath {
                 meter(task.id, transcript: path, kind: info?.kind ?? .claude)
             }
@@ -300,10 +384,32 @@ final class NightShiftRunner: ObservableObject {
         step()
     }
 
+    /// Why a task whose tab is open is given up on for want of a word from its agent, or nil
+    /// while there's still reason to wait.
+    static func silence(opened: Date?, heard: Date?, hasAgent: Bool, now: Date) -> String? {
+        guard let opened else { return nil }
+        if !hasAgent {
+            if heard != nil { return "Its agent exited before the task was finished. Its tab is still open." }
+            guard now.timeIntervalSince(opened) >= startGrace else { return nil }
+            return "Its agent never reported in: it may be waiting at a sign-in, trust or update prompt, or Tellurion's hooks aren't connected to it. Its tab is still open."
+        }
+        guard now.timeIntervalSince(heard ?? opened) >= quiet else { return nil }
+        return "Nothing was heard from its agent for \(Int(quiet / 60)) minutes. Its tab is still open."
+    }
+
     private func meter(_ id: UUID, transcript: String, kind: VerticalTabAgentKind) {
-        queue.async { [weak self] in
-            let usage = Self.usage(transcript: transcript, kind: kind)
-            DispatchQueue.main.async {
+        meterQueue.async { [weak self] in
+            guard let self else { return }
+            // What was read stays read: only what's new in the transcript is gone through.
+            var reading = self.meters[id]
+            if reading?.transcript.path != transcript {
+                reading = SessionMeter(transcript: URL(fileURLWithPath: transcript), format: kind == .codex ? .codex : .claude)
+            }
+            guard var reading else { return }
+            reading.read()
+            self.meters[id] = reading
+            let usage = reading.usage(BudgetPrices(codex: APIPricing.codexRates))
+            DispatchQueue.main.async { [weak self] in
                 guard let self, let index = self.index(of: id), self.shift?.tasks[index].state.isActive == true else { return }
                 self.change(id) {
                     $0.dollars = usage.spent
@@ -327,9 +433,12 @@ final class NightShiftRunner: ObservableObject {
         let task = shift.tasks[index]
         change(id) { $0.state = .checking }
         let check = TellurionSettings.isOn(.checks) ? ProjectChecks.shared.store.check(for: shift.root) : nil
-        let log = NightShiftStore.folder.appendingPathComponent("logs/\(id.uuidString).log")
+        let log = Self.checkLog(id)
         let transcript = info.transcriptPath, kind = info.kind
         queue.async { [weak self] in
+            // Before the check, so what it leaves behind (coverage, a build folder) isn't
+            // swept onto the branch as the agent's work.
+            let committed = Self.commitLeftovers(of: task, in: record)
             var outcome: CheckRunner.Outcome?
             if let check {
                 outcome = CheckRunner.run(command: check.command, in: record.startFolder, timeout: check.timeout, log: log)
@@ -345,15 +454,21 @@ final class NightShiftRunner: ObservableObject {
                         $0.rounds += 1
                     }
                     _ = AgentInbox.shared.deliver(message, to: surface, label: "Night shift: the check failed")
+                    self.heard[id] = Date()
                     self.save()
                 }
                 return
             }
-            let committed = Self.commitLeftovers(of: task, in: record)
             let stats = Self.changes(in: record)
             let usage = transcript.map { Self.usage(transcript: $0, kind: kind) }
             DispatchQueue.main.async {
-                guard let self, self.index(of: id) != nil else { return }
+                guard let self, let index = self.index(of: id) else { return }
+                // The shift ended while the check ran: the task stays as the ending left
+                // it, with what is now known about it.
+                guard self.isRunning, self.shift?.tasks[index].state == .checking else {
+                    self.measured(id, stats: stats, usage: usage)
+                    return
+                }
                 self.change(id) {
                     $0.files = stats.files
                     $0.added = stats.added
@@ -372,16 +487,61 @@ final class NightShiftRunner: ObservableObject {
         }
     }
 
-    /// Commits what the agent left uncommitted, so the branch holds all of the work. Returns
-    /// a note when that couldn't be done. Off the main thread.
-    private static func commitLeftovers(of task: NightTask, in record: AgentWorktrees.Record) -> String? {
-        let status = AgentTools.git(["status", "--porcelain", "--untracked-files=normal"], in: record.path)
-        guard status.ok, !status.output.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
-        guard AgentTools.git(["add", "-A"], in: record.path).ok,
-              AgentTools.git(["commit", "-q", "-m", NightShiftPrompt.commitMessage(for: task)], in: record.path).ok else {
-            return "Its changes aren't committed: the commit didn't go through. They're in its worktree."
+    /// Commits what the agent left uncommitted, so the branch holds all of the work: its
+    /// changes to files git knows, and its new files except those that look like secrets or
+    /// are very large (`NightShiftLeftovers`). Returns a note when something was left out or
+    /// the commit couldn't be made. Off the main thread.
+    static func commitLeftovers(of task: NightTask, in record: AgentWorktrees.Record,
+                                git: AgentWorktrees.Git = AgentWorktrees.house) -> String? {
+        let failed = "Its changes aren't committed: the commit didn't go through. They're in its worktree."
+        guard git(["add", "-u"], record.path).ok else { return failed }
+        let untracked = git(["ls-files", "--others", "--exclude-standard", "-z"], record.path).output
+            .split(separator: "\0").map(String.init)
+        let sorted = NightShiftLeftovers.sort(untracked) { path in
+            let file = (record.path as NSString).appendingPathComponent(path)
+            return ((try? FileManager.default.attributesOfItem(atPath: file))?[.size] as? NSNumber)?.intValue ?? 0
         }
-        return nil
+        var start = 0
+        while start < sorted.add.count {
+            let some = Array(sorted.add[start..<min(start + 200, sorted.add.count)])
+            guard git(["add", "--"] + some, record.path).ok else { return failed }
+            start += 200
+        }
+        let left = NightShiftLeftovers.note(leaving: sorted.leave)
+        // Exit 0: nothing is staged, so there's nothing to commit.
+        if git(["diff", "--cached", "--quiet"], record.path).ok { return left }
+        guard git(["commit", "-q", "-m", NightShiftPrompt.commitMessage(for: task)], record.path).ok else { return failed }
+        return left
+    }
+
+    /// Fills in what a task changed and cost when it ended some other way than by finishing
+    /// (set aside, at its cap, cut short): the work is still there to be looked at. Nothing
+    /// is committed, as its agent may still be at it.
+    private func measure(_ id: UUID) {
+        guard let index = index(of: id), let task = shift?.tasks[index], let record = task.worktree else { return }
+        let info = surface(for: task).flatMap { VerticalTabsAgents.shared.info(for: $0) }
+        let transcript = info?.transcriptPath, kind = info?.kind ?? .claude
+        queue.async { [weak self] in
+            let stats = Self.changes(in: record)
+            let usage = transcript.map { Self.usage(transcript: $0, kind: kind) }
+            DispatchQueue.main.async { self?.measured(id, stats: stats, usage: usage) }
+        }
+    }
+
+    private func measured(_ id: UUID, stats: (files: Int, added: Int, removed: Int), usage: BudgetUsage?) {
+        guard index(of: id) != nil else { return }
+        change(id) {
+            $0.files = stats.files
+            $0.added = stats.added
+            $0.removed = stats.removed
+            if let usage {
+                $0.dollars = usage.spent ?? $0.dollars
+                $0.tokens = max($0.tokens, usage.tokens)
+            }
+        }
+        save()
+        // A report already written gets what was learned since.
+        if !isRunning { writeReport() }
     }
 
     /// What the branch changed since it started. Off the main thread.
@@ -410,14 +570,17 @@ final class NightShiftRunner: ObservableObject {
         }
         askingSince.removeValue(forKey: id)
         save()
+        if state != .finished, state != .checkFailed { measure(id) }
         // On the next turn of the run loop: this may have been called from inside a step.
         DispatchQueue.main.async { [weak self] in self?.step() }
     }
 
     private func end(_ state: NightShift.State, because why: String) {
         guard var shift else { return }
+        var cutShort: [UUID] = []
         for index in shift.tasks.indices where !shift.tasks[index].state.isSettled {
             let active = shift.tasks[index].state.isActive
+            if active { cutShort.append(shift.tasks[index].id) }
             shift.tasks[index].state = .stopped
             shift.tasks[index].ended = active ? Date() : nil
             shift.tasks[index].note = active
@@ -430,11 +593,21 @@ final class NightShiftRunner: ObservableObject {
         held = nil
         timer?.invalidate()
         timer = nil
+        if let awake {
+            ProcessInfo.processInfo.endActivity(awake)
+            self.awake = nil
+        }
         save()
+        writeReport()
+        cutShort.forEach(measure)
+        if state == .done { Self.notify(shift) }
+    }
+
+    private func writeReport() {
+        guard let shift else { return }
         let report = NightShiftReport.markdown(shift)
         let file = Self.reportFile(shift)
         queue.async { StoredFile.write(Data(report.utf8), to: file, what: "the night shift's report", log: Self.log) }
-        if state == .done { Self.notify(shift) }
     }
 
     static func reportFile(_ shift: NightShift) -> URL {
@@ -457,22 +630,46 @@ final class NightShiftRunner: ObservableObject {
     /// doesn't go through cleanly is taken back, and `done` gets why.
     func merge(_ task: NightTask, done: @escaping (String?) -> Void) {
         guard let shift, let record = task.worktree else { return done("There's no branch for this task.") }
-        let root = shift.root
-        queue.async {
-            var problem: String?
-            let dirty = AgentTools.git(["status", "--porcelain", "--untracked-files=no"], in: root)
-            if !dirty.ok || !dirty.output.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                problem = "The project has uncommitted changes. Commit or stash them first, then merge."
-            } else {
-                let merged = AgentTools.git(["merge", "--no-edit", record.branch], in: root)
-                if !merged.ok {
-                    AgentTools.git(["merge", "--abort"], in: root)
-                    let why = (merged.error.isEmpty ? merged.output : merged.error).trimmingCharacters(in: .whitespacesAndNewlines)
-                    problem = "The merge had conflicts and was taken back; nothing changed.\n\n\(AgentTools.clip(why, 600))\n\nThe work is still on \(record.branch)."
-                }
+        let root = shift.root, shiftID = shift.id
+        mergeQueue.async { [weak self] in
+            let problem = Self.merge(record.branch, into: root)
+            DispatchQueue.main.async {
+                if problem == nil { self?.markMerged(task.id, in: shiftID) }
+                done(problem)
             }
-            DispatchQueue.main.async { done(problem) }
         }
+    }
+
+    private func markMerged(_ task: UUID, in shiftID: UUID) {
+        guard shift?.id == shiftID, index(of: task) != nil else { return }
+        change(task) { $0.merged = true }
+        save()
+        if !isRunning { writeReport() }
+    }
+
+    /// Merges `branch` into what is checked out in `root`. Nil when it went through; otherwise
+    /// why not, with the project left as it was. Off the main thread.
+    static func merge(_ branch: String, into root: String, git: AgentWorktrees.Git = AgentWorktrees.house) -> String? {
+        guard git(["symbolic-ref", "-q", "HEAD"], root).ok else {
+            return "The project isn't on a branch right now (a detached HEAD), so there is nothing to merge into. Check a branch out first."
+        }
+        if git(["rev-parse", "-q", "--verify", "MERGE_HEAD"], root).ok {
+            return "The project is in the middle of another merge. Finish or abort that one first."
+        }
+        let dirty = git(["status", "--porcelain", "--untracked-files=no"], root)
+        if !dirty.ok || !dirty.output.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            return "The project has uncommitted changes. Commit or stash them first, then merge."
+        }
+        let merged = git(["merge", "--no-edit", branch], root)
+        if merged.ok { return nil }
+        let why = AgentTools.clip((merged.error.isEmpty ? merged.output : merged.error)
+            .trimmingCharacters(in: .whitespacesAndNewlines), 600)
+        // Only a merge that got as far as starting is there to take back.
+        guard git(["rev-parse", "-q", "--verify", "MERGE_HEAD"], root).ok else {
+            return "The merge didn't start; nothing changed.\n\n\(why)\n\nThe work is still on \(branch)."
+        }
+        _ = git(["merge", "--abort"], root)
+        return "The merge had conflicts and was taken back; nothing changed.\n\n\(why)\n\nThe work is still on \(branch)."
     }
 }
 #endif

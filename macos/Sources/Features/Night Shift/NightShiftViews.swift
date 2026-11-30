@@ -124,6 +124,17 @@ private struct NightShiftCompose: View {
                     cap("Stop a task at", $capTask, $taskDollars, "dollars at API prices")
                     cap("Start nothing new after", $capTotal, $totalDollars, "dollars spent in all")
                     cap("Start nothing new after", $capHours, $hours, "hours")
+                    row("Permission prompts") {
+                        Toggle("Don't stop to ask", isOn: $settings.unattended).toggleStyle(.checkbox)
+                            .font(Tellurion.font(12))
+                            .help("Starts Claude Code with its permission prompts skipped, and Codex able to write only inside its worktree without asking. Flight rules still stop what they forbid.")
+                    }
+                    Text(settings.unattended
+                         ? "Agents run commands and edit files in their worktree without asking. Your flight rules still stop what they forbid."
+                         : "Agents ask before running commands unless their own settings or your flight rules allow it, and nobody is there to answer: expect tasks to be set aside as waiting for you.")
+                        .font(Tellurion.font(11, weight: .regular))
+                        .foregroundColor(settings.unattended ? Tellurion.muted : Tellurion.warn)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
                 Text(projectLine).font(Tellurion.font(11)).foregroundColor(root == nil && looked ? Tellurion.warn : Tellurion.muted)
                 Text("""
@@ -131,6 +142,8 @@ private struct NightShiftCompose: View {
                 files or another task's. When an agent finishes, the project's check runs there; a failure goes \
                 back to the agent, twice at most. Work is committed on the task's branch and never pushed or \
                 merged: in the morning you read what each came to and merge what you want. \
+                Worktrees start from your last commit, so changes you haven't committed aren't in them. \
+                The Mac is kept from going to sleep by itself while a shift runs; closing the lid still sleeps it. \
                 An agent that stops to ask for permission waits ten minutes, then its task is set aside and the \
                 next one starts. Nothing here answers a permission prompt for you.
                 """)
@@ -239,9 +252,7 @@ private struct NightShiftProgress: View {
                     if shift.state == .running {
                         Button("Stop the Shift") { runner.stop() }
                     } else {
-                        Button("Report") {
-                            NSWorkspace.shared.activateFileViewerSelecting([NightShiftRunner.reportFile(shift)])
-                        }
+                        Button("Report") { runner.revealReport(shift) }
                         .help("The same report as a Markdown file")
                         Button("New Shift", action: compose).buttonStyle(TellurionButtonStyle(prominent: true))
                     }
@@ -313,9 +324,9 @@ private struct NightTaskRow: View {
                     }
                 }
                 Spacer(minLength: 8)
-                Text((merged ? "Merged" : NightShiftReport.label(task.state)).uppercased())
+                Text((merged || task.merged ? "Merged" : NightShiftReport.label(task)).uppercased())
                     .font(Tellurion.font(9.5, weight: .bold)).kerning(0.8)
-                    .foregroundColor(merged ? Tellurion.live : task.state.color)
+                    .foregroundColor(merged || task.merged ? Tellurion.live : task.state.color)
             }
             if task.worktree != nil || runner.surface(for: task) != nil {
                 HStack(spacing: 8) {
@@ -325,7 +336,8 @@ private struct NightTaskRow: View {
                     if let record = task.worktree, task.files > 0 || task.state.isActive {
                         Button("Show Changes") { AgentWorktreesWindow.showDiff(record) }
                     }
-                    if let record = task.worktree, task.state.isSettled, task.files > 0, !merged {
+                    if let record = task.worktree, task.state == .finished || task.state == .checkFailed,
+                       task.files > 0, !merged, !task.merged {
                         Button(merging ? "Merging…" : "Merge") { merge() }
                             .disabled(merging)
                             .help("Merges \(record.branch) into the branch checked out in the project. A merge with conflicts is taken back.")

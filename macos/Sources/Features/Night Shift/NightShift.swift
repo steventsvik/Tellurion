@@ -28,6 +28,11 @@ struct NightTask: Codable, Identifiable, Equatable {
         var isSettled: Bool { self != .waiting && self != .working && self != .checking }
         /// Whether an agent is on it.
         var isActive: Bool { self == .working || self == .checking }
+
+        /// A state written by a later version reads as cut short, not as a file that can't be read.
+        init(from decoder: Decoder) throws {
+            self = State(rawValue: try decoder.singleValueContainer().decode(String.self)) ?? .stopped
+        }
     }
 
     var id = UUID()
@@ -53,6 +58,8 @@ struct NightTask: Codable, Identifiable, Equatable {
     var tokens = 0
     /// Why it ended the way it did, when that needs saying.
     var note = ""
+    /// Its branch was merged into the project from the report.
+    var merged = false
 
     /// The first line, short enough for a row or a commit subject.
     var title: String {
@@ -62,6 +69,34 @@ struct NightTask: Codable, Identifiable, Equatable {
     }
 
     init(text: String) { self.text = text }
+
+    private enum CodingKeys: String, CodingKey {
+        case id, text, state, agent, worktree, started, ended, files, added, removed, checkPassed, checkSummary,
+             rounds, dollars, tokens, note, merged
+    }
+
+    /// Every field but the words is optional on disk, so a file from an older or newer
+    /// version still loads.
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        id = try container.decodeIfPresent(UUID.self, forKey: .id) ?? UUID()
+        text = try container.decode(String.self, forKey: .text)
+        state = try container.decodeIfPresent(State.self, forKey: .state) ?? .stopped
+        agent = try container.decodeIfPresent(String.self, forKey: .agent)
+        worktree = (try? container.decodeIfPresent(AgentWorktrees.Record.self, forKey: .worktree)) ?? nil
+        started = try container.decodeIfPresent(Date.self, forKey: .started)
+        ended = try container.decodeIfPresent(Date.self, forKey: .ended)
+        files = try container.decodeIfPresent(Int.self, forKey: .files) ?? 0
+        added = try container.decodeIfPresent(Int.self, forKey: .added) ?? 0
+        removed = try container.decodeIfPresent(Int.self, forKey: .removed) ?? 0
+        checkPassed = try container.decodeIfPresent(Bool.self, forKey: .checkPassed)
+        checkSummary = try container.decodeIfPresent(String.self, forKey: .checkSummary) ?? ""
+        rounds = try container.decodeIfPresent(Int.self, forKey: .rounds) ?? 0
+        dollars = try container.decodeIfPresent(Double.self, forKey: .dollars)
+        tokens = try container.decodeIfPresent(Int.self, forKey: .tokens) ?? 0
+        note = try container.decodeIfPresent(String.self, forKey: .note) ?? ""
+        merged = try container.decodeIfPresent(Bool.self, forKey: .merged) ?? false
+    }
 }
 
 /// A list of tasks worked through unattended: each by its own agent in its own worktree,
@@ -77,6 +112,10 @@ struct NightShift: Codable, Identifiable, Equatable {
         case stopped
         /// Tellurion was quit while it ran.
         case interrupted
+
+        init(from decoder: Decoder) throws {
+            self = State(rawValue: try decoder.singleValueContainer().decode(String.self)) ?? .interrupted
+        }
     }
 
     /// Which agent takes the tasks.
@@ -87,6 +126,11 @@ struct NightShift: Codable, Identifiable, Equatable {
         case codex
 
         var id: String { rawValue }
+
+        init(from decoder: Decoder) throws {
+            self = Agent(rawValue: try decoder.singleValueContainer().decode(String.self)) ?? .best
+        }
+
         var title: String {
             switch self {
             case .best: return "Best for each task"
@@ -106,8 +150,25 @@ struct NightShift: Codable, Identifiable, Equatable {
         var totalDollars: Double?
         /// No new task is started after this many hours. Nil: no limit.
         var hours: Double?
+        /// The agents are started so they don't stop to ask for permission: Claude Code
+        /// skipping its prompts, Codex writing only inside its worktree and never asking.
+        var unattended = false
 
         static let atOnceRange = 1...4
+
+        init() {}
+
+        private enum CodingKeys: String, CodingKey { case agent, atOnce, taskDollars, totalDollars, hours, unattended }
+
+        init(from decoder: Decoder) throws {
+            let container = try decoder.container(keyedBy: CodingKeys.self)
+            agent = try container.decodeIfPresent(Agent.self, forKey: .agent) ?? .best
+            atOnce = try container.decodeIfPresent(Int.self, forKey: .atOnce) ?? 2
+            taskDollars = try container.decodeIfPresent(Double.self, forKey: .taskDollars)
+            totalDollars = try container.decodeIfPresent(Double.self, forKey: .totalDollars)
+            hours = try container.decodeIfPresent(Double.self, forKey: .hours)
+            unattended = try container.decodeIfPresent(Bool.self, forKey: .unattended) ?? false
+        }
     }
 
     var id = UUID()
@@ -118,6 +179,21 @@ struct NightShift: Codable, Identifiable, Equatable {
     var state: State = .draft
     var started: Date?
     var ended: Date?
+
+    init(root: String) { self.root = root }
+
+    private enum CodingKeys: String, CodingKey { case id, root, tasks, settings, state, started, ended }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        id = try container.decodeIfPresent(UUID.self, forKey: .id) ?? UUID()
+        root = try container.decode(String.self, forKey: .root)
+        tasks = try container.decodeIfPresent([NightTask].self, forKey: .tasks) ?? []
+        settings = try container.decodeIfPresent(Settings.self, forKey: .settings) ?? Settings()
+        state = try container.decodeIfPresent(State.self, forKey: .state) ?? .interrupted
+        started = try container.decodeIfPresent(Date.self, forKey: .started)
+        ended = try container.decodeIfPresent(Date.self, forKey: .ended)
+    }
 
     var repoName: String { (root as NSString).lastPathComponent }
 
@@ -141,18 +217,26 @@ struct NightShift: Codable, Identifiable, Equatable {
 
     /// The tasks in what was typed: one per line. Blank lines turn it into paragraphs, each
     /// one task however many lines it has, except a paragraph that is a list ("-", "*" or
-    /// "1." on every line), which is still one task per line. The list markers are dropped.
+    /// "1." on every line), which is still one task per line. The list markers are dropped,
+    /// with a checkbox after them; a ticked box ("- [x]") is done already and left out, and
+    /// so is a Markdown heading, which names a list and isn't one of its tasks.
     static func tasks(in text: String) -> [NightTask] {
-        let marker = #"^\s*([-*•]|\d+[.)])\s+"#
+        let marker = #"^\s*([-*•]|\d+[.)])\s+(\[[ xX]?\]\s+)?"#
+        let ticked = #"^\s*([-*•]|\d+[.)])\s+\[[xX]\](\s|$)"#
+        let heading = #"^\s*#{1,6}\s"#
         func unmarked(_ line: String) -> String {
             var line = line
             if let found = line.range(of: marker, options: .regularExpression) { line.removeSubrange(found) }
             return line.trimmingCharacters(in: .whitespacesAndNewlines)
         }
         var paragraphs: [[String]] = [[]]
-        for line in text.replacingOccurrences(of: "\r\n", with: "\n").components(separatedBy: "\n") {
+        for line in text.replacingOccurrences(of: "\r\n", with: "\n").replacingOccurrences(of: "\r", with: "\n")
+            .components(separatedBy: "\n") {
             if line.trimmingCharacters(in: .whitespaces).isEmpty {
                 if paragraphs.last?.isEmpty == false { paragraphs.append([]) }
+            } else if line.range(of: heading, options: .regularExpression) != nil
+                        || line.range(of: ticked, options: .regularExpression) != nil {
+                continue
             } else {
                 paragraphs[paragraphs.count - 1].append(line)
             }
@@ -220,6 +304,8 @@ enum NightShiftPlan {
 enum NightShiftPrompt {
     static func prompt(for task: NightTask, branch: String, check: String?) -> String {
         """
+        Your task:
+
         \(task.text)
 
         ---
@@ -242,6 +328,47 @@ enum NightShiftPrompt {
     }
 }
 
+/// What the shift's own commit of an agent's leftovers leaves out. An agent commits what it
+/// means to; this only sweeps up what it forgot, and a sweep shouldn't carry keys or a
+/// build's output onto a branch that may be merged and pushed.
+enum NightShiftLeftovers {
+    /// Larger than this, an untracked file is left where it is.
+    static let largest = 10 * 1024 * 1024
+
+    private static let secretNames: Set<String> = [
+        ".netrc", ".npmrc", ".pypirc", "credentials.json", "credentials", "secrets.json", "secrets.yaml", "secrets.yml",
+        "id_rsa", "id_dsa", "id_ecdsa", "id_ed25519", "service-account.json",
+    ]
+    private static let secretEndings = [".pem", ".key", ".p12", ".pfx", ".keystore", ".jks", ".mobileprovision"]
+    private static let exampleEndings = [".example", ".sample", ".template", ".dist", ".defaults"]
+
+    /// Whether a file by this name looks like it holds a secret.
+    static func looksSecret(_ path: String) -> Bool {
+        let name = (path as NSString).lastPathComponent.lowercased()
+        if name == ".env" || name.hasPrefix(".env.") || name.hasSuffix(".env") {
+            return !exampleEndings.contains { name.hasSuffix($0) }
+        }
+        return secretNames.contains(name) || secretEndings.contains { name.hasSuffix($0) }
+    }
+
+    /// The untracked files to add, and the ones to leave: `size` gives a file's bytes.
+    static func sort(_ untracked: [String], size: (String) -> Int) -> (add: [String], leave: [String]) {
+        var add: [String] = [], leave: [String] = []
+        for path in untracked where !path.isEmpty {
+            if looksSecret(path) || size(path) > largest { leave.append(path) } else { add.append(path) }
+        }
+        return (add, leave)
+    }
+
+    /// "Left out of its commit, still in its worktree: .env, dump.sql and 3 more."
+    static func note(leaving paths: [String]) -> String? {
+        guard !paths.isEmpty else { return nil }
+        let shown = paths.prefix(3).joined(separator: ", ")
+        let more = paths.count > 3 ? " and \(paths.count - 3) more" : ""
+        return "Left out of its commit (they look like secrets or are very large), still in its worktree: \(shown)\(more)."
+    }
+}
+
 /// The morning report, as Markdown: what each task came to.
 enum NightShiftReport {
     static func label(_ state: NightTask.State) -> String {
@@ -256,6 +383,11 @@ enum NightShiftReport {
         case .overBudget: return "Stopped at its cap"
         case .stopped: return "Not started"
         }
+    }
+
+    /// The label for a task: one the shift ended under had been started.
+    static func label(_ task: NightTask) -> String {
+        task.state == .stopped && task.started != nil ? "Cut short" : label(task.state)
     }
 
     static func duration(_ task: NightTask) -> String? {
@@ -286,7 +418,7 @@ enum NightShiftReport {
         }
         text += "\(shift.headline). Spent \(NightShiftPlan.money((shift.spent * 100).rounded() / 100)) at API prices.\n"
         for (index, task) in shift.tasks.enumerated() {
-            text += "\n## \(index + 1). \(task.title)\n\n**\(label(task.state))**"
+            text += "\n## \(index + 1). \(task.title)\n\n**\(task.merged ? "Merged" : label(task))**"
             let facts = self.facts(task)
             if !facts.isEmpty { text += " · \(facts)" }
             text += "\n"
@@ -332,7 +464,8 @@ struct NightShiftStore {
         guard shift.state == .running else { return shift }
         var shift = shift
         shift.state = .interrupted
-        shift.ended = shift.ended ?? Date()
+        // The last thing known to have happened, so it reads the same at every launch.
+        shift.ended = shift.ended ?? shift.tasks.compactMap { $0.ended ?? $0.started }.max() ?? shift.started ?? Date()
         for index in shift.tasks.indices where !shift.tasks[index].state.isSettled {
             let wasActive = shift.tasks[index].state.isActive
             shift.tasks[index].state = .stopped
