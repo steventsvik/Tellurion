@@ -127,6 +127,40 @@ class ShapesTests(unittest.TestCase):
         # What comes after the document still counts.
         self.assertEqual(verdict(bash("cat > a.md <<EOF\nhello\nEOF\ngit push"), never), "deny")
 
+    def test_unquoted_documents_expand_commands_for_any_reader(self):
+        for reader in ("cat", "tee notes.txt", "python3"):
+            for body in ("$(git push)", "`git push`", "'$(git push)'", '"`git push`"',
+                         "text $(echo $(git push)) text"):
+                command = f"{reader} <<EOF\n{body}\nEOF"
+                with self.subTest(command=command):
+                    self.assertEqual(verdict(bash(command), self.never_push), "deny")
+        for command in (
+            "cat <<-EOF\n\t$(git push)\n\tEOF",
+            "cat <<'FIRST' <<SECOND\nplain text\nFIRST\n$(git push)\nSECOND",
+            "bash -c 'cat <<EOF\n$(git push)\nEOF'",
+        ):
+            with self.subTest(command=command):
+                self.assertEqual(verdict(bash(command), self.never_push), "deny")
+
+    def test_redirections_do_not_hide_the_command(self):
+        for command in ("2>notes.txt git push", ">notes.txt git push", "git push>notes.txt",
+                        "git push 2>&1", "git push>|notes.txt", "git push&>notes.txt"):
+            with self.subTest(command=command):
+                self.assertEqual(verdict(bash(command), self.never_push), "deny")
+
+    def test_quoted_documents_and_escaped_substitutions_stay_literal(self):
+        for tag in ("'EOF'", '"EOF"', r"\EOF", "E'OF'"):
+            command = f"cat <<{tag}\n$(git push) and `git push`\nEOF"
+            with self.subTest(command=command):
+                self.assertIsNone(verdict(bash(command), self.never_push))
+        for body in (r"\$(git push)", r"\`git push\`", "git push is documented here"):
+            with self.subTest(body=body):
+                self.assertIsNone(verdict(bash(f"cat <<EOF\n{body}\nEOF"), self.never_push))
+
+    def test_document_substitutions_also_obey_path_rules(self):
+        never = rule("deny", paths=["migrations"])
+        self.assertEqual(verdict(bash("cat <<EOF\n$(echo hi>migrations/a.sql)\nEOF"), never), "deny")
+
     def test_gits_verb_is_the_word_after_it(self):
         for command in ("git stash push", "git log --grep push", "git config alias.x push", "git stash push -m wip"):
             self.assertIsNone(verdict(bash(command), self.never_push), command)
@@ -262,11 +296,60 @@ class PathTests(unittest.TestCase):
                         "python tool.py --out=db/migrations/2.sql"):
             self.assertEqual(verdict(bash(command), self.migrations), "deny", command)
 
+    def test_compact_redirections_are_writes(self):
+        for operator in (">", ">>", "2>", "2>>", "&>", "&>>", ">|", "2>|", ">&", "<>"):
+            for target in ("migrations/a.sql", "'migrations/a file.sql'", r"migrations/a\ file.sql"):
+                command = f"echo hi{operator}{target}"
+                with self.subTest(command=command):
+                    self.assertEqual(verdict(bash(command), self.migrations), "deny")
+        for command in (">migrations/a.sql", "echo hi>notes.txt 2>migrations/error.log",
+                        "cat<migrations/a.sql>migrations/b.sql", "echo hi>|migrations/a.sql | cat"):
+            with self.subTest(command=command):
+                self.assertEqual(verdict(bash(command), self.migrations), "deny")
+
+    def test_literal_operators_and_descriptor_copies_are_not_writes(self):
+        for command in ("echo 'hi>migrations/a.sql'", 'echo "hi>>migrations/a.sql"',
+                        r"echo hi\>migrations/a.sql", "echo '>' migrations/a.sql",
+                        "echo migrations/a.sql 2>&1", "echo migrations/a.sql >&2",
+                        "cat<migrations/a.sql", "echo migrations/a.sql >/dev/null"):
+            with self.subTest(command=command):
+                self.assertIsNone(verdict(bash(command), self.migrations))
+
+    def test_readers_with_output_files_are_writes(self):
+        for command in (
+            "sort -o migrations/a.sql README.md", "sort -omigrations/a.sql README.md",
+            "sort -ro'migrations/a file.sql' README.md", "sort --output=migrations/a.sql README.md",
+            "sort --output migrations/a.sql README.md",
+            "git diff --output=migrations/a.sql", "git diff --output migrations/a.sql",
+            "git -C /work/app diff --output=migrations/a.sql",
+            "uniq README.md migrations/a.sql", "uniq -c -f 1 -s2 README.md migrations/a.sql",
+            "uniq --skip-fields=1 --check-chars 2 README.md migrations/a.sql",
+            "uniq - migrations/a.sql", "tee migrations/a.sql", "tee -a migrations/a.sql",
+            "sed -i '' s/a/b/ migrations/a.sql", "sed -i.bak s/a/b/ migrations/a.sql",
+            "sed --in-place s/a/b/ migrations/a.sql", "cp README.md migrations/a.sql",
+            "mv README.md migrations/a.sql",
+        ):
+            with self.subTest(command=command):
+                self.assertEqual(verdict(bash(command), self.migrations), "deny")
+
+    def test_reader_inputs_are_still_only_reads(self):
+        for command in (
+            "sort migrations/a.sql", "sort -r migrations/a.sql", "sort -k 2 migrations/a.sql",
+            "sort --output notes.txt migrations/a.sql", "sort -onotes.txt migrations/a.sql",
+            "sort -- --output=migrations/a.sql", "git diff -- migrations/a.sql",
+            "git diff --output=notes.txt -- migrations/a.sql", "git diff -- --output=migrations/a.sql",
+            "uniq migrations/a.sql", "uniq -f 1 migrations/a.sql", "uniq migrations/a.sql notes.txt",
+            "sed -n p migrations/a.sql",
+        ):
+            with self.subTest(command=command):
+                self.assertIsNone(verdict(bash(command), self.migrations))
+
     def test_a_rule_about_reading_stops_reading_too(self):
         secrets = rule("deny", paths=[".env*"], reads=True)
         read = {"tool_name": "Read", "tool_input": {"file_path": ".env.local"}, "cwd": "/work/app"}
         self.assertEqual(verdict(read, secrets), "deny")
         self.assertEqual(verdict(bash("cat .env"), secrets), "deny")
+        self.assertEqual(verdict(bash("cat<.env"), secrets), "deny")
         self.assertIsNone(verdict(bash("cat README.md"), secrets))
 
     def test_places(self):
