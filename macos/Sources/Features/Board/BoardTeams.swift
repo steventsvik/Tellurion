@@ -23,6 +23,8 @@ struct BoardTeam: Codable, Identifiable, Equatable {
     var color = BoardTeams.color
     /// How many turns it takes on its own per command (nil: BoardTeams.turns).
     var turns: Int?
+    /// The model its brain runs on and what it may start by itself (nil: nothing set).
+    var controls: OrchestratorControls?
 }
 
 /// A wire from an orchestrator to a terminal or a group, for BoardGroupsView.
@@ -251,6 +253,15 @@ extension BoardController {
 
     func setTurns(_ turns: Int, for id: UUID) {
         changeTeam(id, action: "Turn Limit") { $0.turns = turns == BoardTeams.turns ? nil : turns }
+    }
+
+    /// The model its brain runs on and what it may start by itself.
+    func setControls(for id: UUID, _ change: (inout OrchestratorControls) -> Void) {
+        changeTeam(id, action: "Orchestrator Controls") { team in
+            var controls = team.controls ?? OrchestratorControls()
+            change(&controls)
+            team.controls = controls.isEmpty ? nil : controls
+        }
     }
 
     /// Clicks on tiles and group labels wire them to this orchestrator until it's done.
