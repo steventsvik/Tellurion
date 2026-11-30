@@ -235,6 +235,9 @@ final class AgentRaceReferee: ObservableObject {
     /// The files each copy has now, as of the last look.
     private var fingerprints: [String: String] = [:]
     private var looking: Set<String> = []
+    /// The copies whose agent was at work while their check ran: what it found is about
+    /// files that have changed under it.
+    private var disturbed: Set<String> = []
     private var loaded: Set<String> = []
     private var runs: [String: HeadlessAgent.Run] = [:]
     /// The entries a judge was asked about and gave no verdict for, by race id: it isn't
@@ -280,7 +283,11 @@ final class AgentRaceReferee: ObservableObject {
         observer = NotificationCenter.default.addObserver(forName: VerticalTabsAgents.didChange, object: nil,
                                                           queue: .main) { [weak self] _ in
             guard TellurionSettings.isOn(.races) else { return }
-            for race in AgentRaces.shared.races { self?.glance(at: race) }
+            for race in AgentRaces.shared.races {
+                // Every event, not only the looks: an agent can start and finish between two.
+                self?.noteWork(in: race)
+                self?.glance(at: race)
+            }
         }
     }
 
@@ -304,12 +311,39 @@ final class AgentRaceReferee: ObservableObject {
         }
     }
 
+    /// Whether an agent in this state may be changing its copy's files.
+    static func isAtWork(_ activity: VerticalTabAgentActivity?) -> Bool {
+        switch activity {
+        case .working?, .needsPermission?, .needsInput?: return true
+        case .ready?, .done?, .failed?, nil: return false
+        }
+    }
+
+    /// The files a check that has ended is taken to have been run on, or nil when that can't
+    /// be said and it has to run again. Files the check wrote itself are part of what was
+    /// checked (or it would never stop running); files the agent wrote meanwhile are not.
+    static func filesChecked(before: String, after: String?, agentWorked: Bool) -> String? {
+        agentWorked ? nil : after ?? before
+    }
+
+    /// Remembers the copies whose agent has gone back to work while their check runs.
+    private func noteWork(in race: AgentRace) {
+        let races = AgentRaces.shared
+        for contestant in race.contestants {
+            let key = Self.key(race, contestant)
+            if checks[key] == .running, Self.isAtWork(races.activity(for: race, contestant)?.activity) {
+                disturbed.insert(key)
+            }
+        }
+    }
+
     /// Runs the check for whoever has finished since the last look, and asks the judge when
     /// everyone has and the race is to be judged by itself.
     func look(at race: AgentRace) {
         guard TellurionSettings.isOn(.races) else { return }
         looked[race.id] = Date()
         load(race)
+        noteWork(in: race)
         let races = AgentRaces.shared
         let check = TellurionSettings.isOn(.checks) ? ProjectChecks.shared.store.check(for: race.repoRoot) : nil
         for contestant in race.contestants {
@@ -338,20 +372,39 @@ final class AgentRaceReferee: ObservableObject {
         let key = Self.key(race, contestant)
         checks[key] = .running
         checked[key] = fingerprint
+        disturbed.remove(key)
         let log = URL(fileURLWithPath: race.directory).appendingPathComponent("\(contestant.id)-check.log")
         checkQueue.async { [weak self] in
-            // The race may have been cleaned up while this waited its turn.
-            guard FileManager.default.fileExists(atPath: contestant.worktree) else { return }
+            // The race may have been cleaned up while this waited its turn, or only this copy
+            // deleted: then the check is over, not running for good with the judge waiting on it.
+            guard FileManager.default.fileExists(atPath: contestant.worktree) else {
+                DispatchQueue.main.async {
+                    guard let self, self.exists(race) else { return }
+                    self.disturbed.remove(key)
+                    self.checks[key] = .unknown("This copy was deleted")
+                    self.judgeIfReady(race)
+                }
+                return
+            }
             let outcome = CheckRunner.run(command: check.command, in: contestant.worktree, timeout: check.timeout, log: log)
             // A check can leave files of its own (a lockfile, coverage, snapshots): the copy
             // as the check left it is the one that was checked, or it would never stop running.
             let after = CheckFingerprint.take(contestant.worktree)
             DispatchQueue.main.async {
                 guard let self, self.exists(race) else { return }
-                if let after {
-                    self.checked[key] = after
-                    self.fingerprints[key] = after
+                self.noteWork(in: race)
+                guard let files = Self.filesChecked(before: fingerprint, after: after,
+                                                    agentWorked: self.disturbed.remove(key) != nil) else {
+                    // Its agent changed the copy under the check: the result is about neither
+                    // the old files nor the new, so it isn't kept, and the check runs again
+                    // once the agent is done.
+                    self.checked.removeValue(forKey: key)
+                    self.checks.removeValue(forKey: key)
+                    self.look(at: race)
+                    return
                 }
+                self.checked[key] = files
+                if after != nil { self.fingerprints[key] = files }
                 self.checks[key] = Check.from(outcome)
                 self.judgeIfReady(race)
             }
@@ -557,6 +610,7 @@ final class AgentRaceReferee: ObservableObject {
             let key = Self.key(race, contestant)
             checks.removeValue(forKey: key)
             checked.removeValue(forKey: key)
+            disturbed.remove(key)
             fingerprints.removeValue(forKey: key)
         }
     }

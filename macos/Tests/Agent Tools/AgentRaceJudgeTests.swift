@@ -125,4 +125,25 @@ struct AgentRaceJudgeTests {
         #expect(unknown == .unknown("Couldn't start the check"))
         #expect(unknown.passed == nil)
     }
+
+    @Test func aCheckTheAgentWorkedUnderIsRunAgain() {
+        typealias Referee = AgentRaceReferee
+        // Nobody touched the copy: what the check left behind is what was checked.
+        #expect(Referee.filesChecked(before: "a", after: "a+coverage", agentWorked: false) == "a+coverage")
+        // Git couldn't say afterwards: the files it started from stand.
+        #expect(Referee.filesChecked(before: "a", after: nil, agentWorked: false) == "a")
+        // The agent went back to work while it ran: the result is about no files in
+        // particular, even if it has finished again and the copy looks settled.
+        #expect(Referee.filesChecked(before: "a", after: "b", agentWorked: true) == nil)
+        #expect(Referee.filesChecked(before: "a", after: "a", agentWorked: true) == nil)
+        #expect(Referee.filesChecked(before: "a", after: nil, agentWorked: true) == nil)
+
+        for activity in [VerticalTabAgentActivity.working, .needsPermission, .needsInput] {
+            #expect(Referee.isAtWork(activity), "\(activity)")
+        }
+        for activity in [VerticalTabAgentActivity.ready, .done, .failed] {
+            #expect(!Referee.isAtWork(activity), "\(activity)")
+        }
+        #expect(!Referee.isAtWork(nil))
+    }
 }
