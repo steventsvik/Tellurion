@@ -107,6 +107,7 @@ enum PaletteExtras {
                     MemoryWindow.show(folder: pwd)
                 })
             }
+            if let night = NightShiftWindow.paletteOption(folder: surfaceView.pwd) { options.append(night) }
             if TellurionSettings.isOn(.checks) { options.append(ProjectChecksWindow.paletteOption(folder: surfaceView.pwd)) }
             if TellurionSettings.isOn(.skills) {
                 options.append(CommandOption(
