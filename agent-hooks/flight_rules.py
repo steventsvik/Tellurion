@@ -51,6 +51,13 @@ WRAPPERS = {"sudo", "command", "exec", "env", "time", "nohup", "nice", "builtin"
             "unbuffer", "chronic", "xargs", "nocorrect", "exec", "script", "chrt", "taskpolicy"}
 # Shell grammar in front of a command: `then git push`, `! git push`, `{ git push; }`.
 KEYWORDS = {"if", "then", "else", "elif", "fi", "do", "done", "while", "until", "!", "{", "}", "coproc", "function"}
+# The options of a wrapper that take a value of their own, and the wrappers whose first
+# plain word is a number of seconds or a priority.
+WRAPPER_VALUED = {"exec": "a", "sudo": "ugUhpCDRTr", "doas": "uC", "nice": "n", "ionice": "cnpP", "timeout": "ks",
+                  "gtimeout": "ks", "env": "uCS", "caffeinate": "tw", "watch": "nd", "xargs": "IEdnPsLRJ",
+                  "stdbuf": "ioe", "npx": "pc", "taskpolicy": "cdgbtlm"}
+WRAPPER_WORDS = {"arch": ("-arch",)}
+WRAPPER_COUNTED = {"timeout", "gtimeout", "chrt"}
 SHELLS = {"sh", "bash", "zsh", "dash", "ksh", "fish"}
 # Commands that take a whole folder with them: what is inside it counts as named.
 REMOVERS = {"rm", "rmdir", "mv", "trash", "shred", "unlink"}
@@ -131,11 +138,12 @@ def strings(value):
 
 # Commands
 
-def split(command, nested_commands=None):
+def split(command, nested_commands=None, fed=None):
     """A command line as its separate commands, and whether it does anything an allow rule
     can't vouch for (a substitution, a redirection into a file, quotes that don't close).
     Commands inside substitutions are handed back intact through nested_commands, so their
-    own here-documents can be removed before their command lines are split."""
+    own here-documents can be removed before their command lines are split. What stands in
+    a <(...) is handed back through fed as well: its output is a file to whoever reads it."""
     parts, nested, complicated = [], [], False
     current, quote, index, length = [], None, 0, len(command)
     while index < length:
@@ -164,7 +172,12 @@ def split(command, nested_commands=None):
             continue
         if comment_at(command, index):
             end = command.find("\n", index)
-            index = length if end < 0 else end
+            end = length if end < 0 else end
+            # Shells don't all agree on what is a comment, so an allow only covers one that
+            # would run nothing if it were read as words after all.
+            if re.search(r"[;&|`$<>(){}\\]", command[index:end]):
+                complicated = True
+            index = end
             continue
         if command.startswith("$'", index):
             _, end = ansi_quote(command, index)
@@ -182,8 +195,11 @@ def split(command, nested_commands=None):
             current.append(char)
         elif char == "`" or command.startswith("$(", index) or command.startswith("<(", index) \
                 or command.startswith(">(", index):
+            process = command.startswith("<(", index)
             inner, index = substitution(command, index)
             nested.append(inner)
+            if process and fed is not None:
+                fed.append(inner)
             complicated = True
             current.append(" ")
             continue
@@ -224,9 +240,23 @@ def comment_at(text, at):
     parenthesis only when that opens a group of its own; `*(#qN)` in zsh is one word."""
     if text[at] != "#":
         return False
-    if at == 0 or text[at - 1].isspace() or text[at - 1] in ";|&":
+    if at == 0:
         return True
-    return text[at - 1] == "(" and (at == 1 or text[at - 2].isspace() or text[at - 2] in ";|&(")
+    # An escaped space or operator is part of the word, and so is what follows it.
+    if escaped(text, at - 1):
+        return False
+    if text[at - 1].isspace() or text[at - 1] in ";|&":
+        return True
+    return text[at - 1] == "(" and (at == 1 or (not escaped(text, at - 2)
+                                               and (text[at - 2].isspace() or text[at - 2] in ";|&(")))
+
+
+def escaped(text, at):
+    """Whether the character here has a backslash of its own in front of it."""
+    count = 0
+    while at - count > 0 and text[at - count - 1] == "\\":
+        count += 1
+    return count % 2 == 1
 
 
 def joined(command):
@@ -385,7 +415,7 @@ def redirections(text):
     at = 0
     while at < len(text):
         Clock.check()
-        if comment_at(text, at) or (text[at] == "#" and at and text[at - 1] == ")"):
+        if comment_at(text, at) or (text[at] == "#" and at and text[at - 1] == ")" and not escaped(text, at - 1)):
             # After a closing parenthesis it is a comment in bash and may be one in zsh:
             # either way nothing on the rest of the line starts a here-document.
             end = text.find("\n", at)
@@ -603,12 +633,25 @@ def unwrapped(tokens):
         if ASSIGNMENT.match(first) or first in KEYWORDS:
             tokens.pop(0)
         elif os.path.basename(first) in WRAPPERS:
-            tokens.pop(0)
+            wrapper = os.path.basename(tokens.pop(0))
+            valued = WRAPPER_VALUED.get(wrapper, "")
             while tokens and (tokens[0].startswith("-") or ASSIGNMENT.match(tokens[0])):
+                option = tokens.pop(0)
+                # `sudo -u bob`, `nice -n 5`: the option's value isn't the command.
+                if tokens and (option in WRAPPER_WORDS.get(wrapper, ()) or
+                               (len(option) == 2 and option[1] in valued)):
+                    tokens.pop(0)
+            if wrapper in WRAPPER_COUNTED and len(tokens) > 1 and re.fullmatch(r"\d+(?:\.\d+)?[smhd]?", tokens[0]):
+                # `timeout 10 cat`: how long, then the command.
                 tokens.pop(0)
         else:
             break
     return tokens
+
+
+class Guess(list):
+    """A command that a wrapper's later words might be: right for a rule about commands,
+    which looks everywhere, and no evidence that a file is touched."""
 
 
 class Command(list):
@@ -664,12 +707,35 @@ def candidates(part):
     if os.path.basename(raw[0]) in WRAPPERS:
         for at in range(1, min(len(raw), 10)):
             if not raw[at].startswith("-") and not ASSIGNMENT.match(raw[at]):
-                found.append(named(raw[at:]))
+                found.append(Guess(named(raw[at:])))
     unique = []
     for tokens in found:
         if tokens and tokens not in unique:
             unique.append(tokens)
     return unique
+
+
+def echoed(arguments):
+    arguments = list(arguments)
+    while arguments and re.fullmatch(r"-[neE]+", arguments[0]):
+        arguments.pop(0)
+    return " ".join(arguments).replace("\\n", "\n")
+
+
+def written_out(text):
+    """What the commands in a text may print, where that is plain to see: what echo is
+    given, any text with a space in it, and here-documents."""
+    text, bodies = heredocs(joined(text))
+    found = [body for body, _ in bodies]
+    parts, _ = split(text)
+    for part in parts:
+        part, redirected = redirect_commands(part)
+        found.extend(tokens[1] for tokens in redirected if tokens[0] == "__stdin__")
+        tokens = unwrapped(words(part))
+        if tokens and tokens[0] == "echo":
+            found.append(echoed(tokens[1:]))
+        found.extend(word.replace("\\n", "\n") for word in words(part) if " " in word)
+    return found[:8]
 
 
 def commands_in(command, depth=0):
@@ -681,7 +747,8 @@ def commands_in(command, depth=0):
     for body, expanding in bodies:
         if expanding:
             texts.extend(document_substitutions(body))
-    parts, _ = split(command, texts)
+    fed = []
+    parts, _ = split(command, texts, fed)
     stdin_texts, printed = [], []
     for part in parts:
         Clock.check()
@@ -702,11 +769,11 @@ def commands_in(command, depth=0):
                       or any(word.startswith("-") and not word.startswith("--") and "s" in word for word in rest)):
                     # A shell with nothing to run reads its commands from somewhere else.
                     piped_to_shell = True
+            elif name in (".", "source") and (not rest or rest[0] in ("/dev/stdin", "/dev/fd/0", "-")):
+                # `. /dev/stdin <<<'git push'`, `source <(echo git push)`.
+                piped_to_shell = True
             elif name == "echo":
-                arguments = list(rest)
-                while arguments and re.fullmatch(r"-[neE]+", arguments[0]):
-                    arguments.pop(0)
-                printed.append(" ".join(arguments).replace("\\n", "\n"))
+                printed.append(echoed(rest))
             elif name == "eval":
                 texts.append(" ".join(rest))
             elif name == "find":
@@ -723,6 +790,9 @@ def commands_in(command, depth=0):
         # `echo 'git push' | sh`, or a here-document: any text on the line may be the script.
         texts.extend(body for body, _ in bodies)
         texts.extend(stdin_texts + printed)
+        for text in fed:
+            # `bash <(echo git push)`, `bash < <(echo git push)`: what it prints is the script.
+            texts.extend(written_out(text))
         for part in parts:
             # printf and echo -e write "\n" for the end of a line.
             texts.extend(word.replace("\\n", "\n") for word in words(part) if " " in word)
@@ -879,7 +949,19 @@ def written_by_options(tokens):
         _, operands = file_options(tokens[1:], "fsw", {"--skip-fields", "--skip-chars", "--check-chars"})
         return [path for path in operands[1:] if path != "-"]
     if tokens[0] == "xxd":
-        _, operands = file_options(tokens[1:], "cglosRn", set())
+        # Its options are whole words behind one dash (-ps, -r, -cols 8, -c8, -s +4).
+        valued = {"-c", "-cols", "-g", "-groupsize", "-l", "-len", "-n", "-name", "-o", "-s", "-seek", "-R"}
+        operands, at = [], 1
+        while at < len(tokens):
+            word = tokens[at]
+            at += 1
+            if word == "--":
+                operands.extend(tokens[at:])
+                break
+            if word.startswith("-") and word != "-":
+                at += 1 if word in valued else 0
+            else:
+                operands.append(word)
         return operands[1:]
     if tokens[0] == "tree":
         options, _ = file_options(tokens[1:], "oLPITH", {"--filelimit", "--sort", "--charset", "--timefmt"})
@@ -1183,14 +1265,18 @@ def matches(rule, request):
                 # What comes after `cd there &&` happens there.
                 cwd = absolute(named_paths(tokens)[0] if named_paths(tokens) else tokens[-1], cwd)
             here = tokens.directory(cwd) if isinstance(tokens, Command) else cwd
-            touched = written_by_options(tokens)
-            if tokens[0] in ("for", "select") and "in" in tokens[2:3]:
+            if isinstance(tokens, Guess):
+                continue
+
+            def looped(found):
                 # `for f in migrations/*; do rm $f; done`: $f is each of those in what follows.
+                return found + [path.replace(form, value) for path in found for name, values in loops.items()
+                                for form in ("${" + name + "}", "$" + name) if form in path for value in values]
+            touched = looped(written_by_options(tokens))
+            if tokens[0] in ("for", "select") and "in" in tokens[2:3]:
                 loops[tokens[1]] = tokens[3:43]
             if reading or not only_reads(tokens):
-                direct = named_paths(tokens)
-                direct = direct + [path.replace(form, value) for path in direct for name, values in loops.items()
-                                   for form in ("${" + name + "}", "$" + name) if form in path for value in values]
+                direct = looped(named_paths(tokens))
                 touched = touched + direct
                 for path in direct[:40]:
                     touched = touched + inside(path, here, tokens[0] in REMOVERS)

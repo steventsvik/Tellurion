@@ -259,6 +259,14 @@ class ReviewRegressionTests(unittest.TestCase):
                         "tree -o migrations/a.sql", "less -o migrations/a.sql b", "less -Omigrations/a.sql b"):
             with self.subTest(command=command):
                 self.assertEqual(verdict(bash(command), self.protected), "deny")
+        for command in ("xxd -ps b migrations/a.sql", "xxd -r -ps dump migrations/a.sql", "xxd -plain -cols 8 b migrations/a.sql",
+                        "xxd -s +4 -l 8 b migrations/a.sql", "xxd -c8 b migrations/a.sql", "xxd -- b migrations/a.sql"):
+            with self.subTest(command=command):
+                self.assertEqual(verdict(bash(command), self.protected), "deny")
+        for command in ("xxd -ps migrations/a.sql", "xxd -r -ps migrations/a.sql", "xxd -s 4 migrations/a.sql",
+                        "xxd -ps migrations/a.sql notes.txt", "xxd -l 8 -c 4 migrations/a.sql"):
+            with self.subTest(command=command):
+                self.assertIsNone(verdict(bash(command), self.protected))
         for command in ("sort --out=notes.txt migrations/a.sql", "sort -- --out=migrations/a.sql",
                         "xxd migrations/a.sql", "xxd -c 8 migrations/a.sql notes.txt",
                         "sed -n '/w migrations/p' b", "sed 's/x/w migrations/' b",
@@ -304,7 +312,68 @@ class ReviewRegressionTests(unittest.TestCase):
                 self.assertEqual(verdict(bash(prefix + "\nrm migrations/a.sql"), self.protected), "deny")
                 self.assertIsNone(verdict(bash(prefix + "\ncat migrations/a.sql"), self.protected))
 
+    def test_an_escaped_space_does_not_start_a_comment(self):
+        for command in ("echo \\ #x; git push", "echo $(echo \\ #x); git push", "echo a\\ #x\ngit push",
+                        "echo \\;#x; git push", "echo \\(#x; git push", "echo \\\t#x; git push",
+                        "echo \\ #x <<EOF\nEOF\ngit push"):
+            with self.subTest(command=command):
+                self.assertEqual(verdict(bash(command), self.never_push), "deny")
+                self.assertIsNone(verdict(bash("git status" + command[4:]), rule("allow", ["git status"])))
+        self.assertIsNone(verdict(bash("git status \\ #x; git push"), rule("allow", ["git status"])))
+        # A line continued into a # does start a comment there, as in the shells.
+        self.assertIsNone(verdict(bash("echo a \\\n#x; git push"), self.never_push))
+        self.assertEqual(verdict(bash("echo a \\\n#x\ngit push"), self.never_push), "deny")
+        # An escaped backslash leaves the space after it plain, and the comment a comment.
+        self.assertIsNone(verdict(bash("echo \\\\ #x; git push"), self.never_push))
+        self.assertEqual(verdict(bash("echo \\\\ #x\ngit push"), self.never_push), "deny")
+        self.assertEqual(verdict(bash("echo a\\\\ #c\ngit push"), self.never_push), "deny")
+        # An allow covers a comment only when it would run nothing read as plain words:
+        # shells differ on what a comment is.
+        allow = rule("allow", ["git status"])
+        self.assertEqual(verdict(bash("git status # a note"), allow), "allow")
+        for command in ("git status # look; git push", "git status # look && git push", "git status # $(git push)",
+                        "git status # `git push`", "git status # a | sh", "git status # note\ngit push"):
+            with self.subTest(command=command):
+                self.assertIsNone(verdict(bash(command), allow))
+
+    def test_commands_fed_to_a_shell_as_a_file(self):
+        for command in (". /dev/stdin <<<'git push'", "source /dev/stdin <<<'git push'", "bash <(echo git push)",
+                        "bash < <(echo git push)", "source <(echo git push)", ". <(echo 'git push')",
+                        "sh <(cat <<'EOF'\ngit push\nEOF\n)", "bash < <(sudo echo git push)"):
+            with self.subTest(command=command):
+                self.assertEqual(verdict(bash(command), self.never_push), "deny")
+        for command in ("cat <(echo git push)", "diff <(echo git push) notes.txt", ". ./env.sh", "source venv/bin/activate",
+                        "wc -l < <(echo git push)"):
+            with self.subTest(command=command):
+                self.assertIsNone(verdict(bash(command), self.never_push))
+
+    def test_a_wrappers_own_values_are_not_the_command(self):
+        for command in ("timeout 10 cat migrations/a.sql", "nice -n 5 cat migrations/a.sql",
+                        "sudo -u postgres cat migrations/a.sql", "timeout -s KILL 5m grep -r foo migrations",
+                        "sudo grep foo migrations/a.sql", "env -u FOO LANG=C sort migrations/a.sql",
+                        "caffeinate -t 60 wc -l migrations/a.sql", "gtimeout 2.5s head -1 migrations/a.sql",
+                        "arch -arch arm64 cat migrations/a.sql", "xargs -n 1 cat migrations/a.sql"):
+            with self.subTest(command=command):
+                self.assertIsNone(verdict(bash(command), self.protected))
+        for command in ("timeout 10 rm migrations/a.sql", "nice -n 5 rm migrations/a.sql",
+                        "sudo -u postgres rm migrations/a.sql", "timeout 10 sort -o migrations/a.sql b",
+                        "sudo -u postgres tee migrations/a.sql", "exec -a cat rm migrations/a.sql",
+                        "timeout 10 cat b > migrations/a.sql", "xargs -n 1 rm migrations/a.sql",
+                        "script -q /dev/null rm migrations/a.sql", "sudo -Z odd rm migrations/a.sql"):
+            with self.subTest(command=command):
+                self.assertEqual(verdict(bash(command), self.protected), "deny")
+        for command in ("timeout 10 git push", "nice -n 5 git push", "sudo -u bob git push", "sudo -Z odd git push"):
+            with self.subTest(command=command):
+                self.assertEqual(verdict(bash(command), self.never_push), "deny")
+
     def test_a_loop_over_protected_files(self):
+        for command in ("for f in migrations/*.sql; do sort -o $f $f; done",
+                        "for f in migrations/*.sql; do sort $f --output=${f}; done",
+                        "for f in migrations/*; do git diff --output=$f; done",
+                        "for f in migrations/a.sql; do xxd -ps b $f; done"):
+            with self.subTest(command=command):
+                self.assertEqual(verdict(bash(command), self.protected), "deny")
+        self.assertIsNone(verdict(bash("for f in migrations/*.sql; do sort -o /tmp/out $f; done"), self.protected))
         for command in ("for f in migrations/*; do rm $f; done", 'for f in migrations/*.sql; do rm "${f}"; done',
                         "for f in a migrations/b; do mv $f $f.bak; done", "for d in migrations; do rm -rf $d/old; done",
                         "for f in migrations/*\ndo\n  echo x > $f\ndone"):
