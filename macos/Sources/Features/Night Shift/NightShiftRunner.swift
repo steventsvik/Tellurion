@@ -438,7 +438,7 @@ final class NightShiftRunner: ObservableObject {
         queue.async { [weak self] in
             // Before the check, so what it leaves behind (coverage, a build folder) isn't
             // swept onto the branch as the agent's work.
-            let committed = Self.commitLeftovers(of: task, in: record)
+            let swept = Self.commitLeftovers(of: task, in: record)
             var outcome: CheckRunner.Outcome?
             if let check {
                 outcome = CheckRunner.run(command: check.command, in: record.startFolder, timeout: check.timeout, log: log)
@@ -480,20 +480,37 @@ final class NightShiftRunner: ObservableObject {
                         $0.tokens = usage.tokens
                     }
                 }
-                var note = committed ?? ""
-                if stats.files == 0 { note = "It finished without changing anything." }
-                self.settle(id, outcome.map { $0.state == .passed } ?? true ? .finished : .checkFailed, note: note)
+                let ending = Self.ending(swept: swept, checkPassed: outcome.map { $0.state == .passed }, files: stats.files)
+                self.settle(id, ending.state, note: ending.note)
             }
         }
     }
 
+    /// What sweeping up after an agent came to: whether its branch now holds all of its
+    /// work, and a word about anything left out or not committed.
+    struct Swept: Equatable {
+        var note: String?
+        var committed = true
+    }
+
+    /// How a task whose agent is done ends. Work that couldn't be committed isn't on the
+    /// branch, so the task has failed whatever its check said: a merge of that branch
+    /// would bring in none of it, or only part.
+    static func ending(swept: Swept, checkPassed: Bool?, files: Int) -> (state: NightTask.State, note: String) {
+        guard swept.committed else { return (.failed, swept.note ?? "") }
+        let note = files == 0 ? "It finished without changing anything." : swept.note ?? ""
+        return (checkPassed ?? true ? .finished : .checkFailed, note)
+    }
+
     /// Commits what the agent left uncommitted, so the branch holds all of the work: its
     /// changes to files git knows, and its new files except those that look like secrets or
-    /// are very large (`NightShiftLeftovers`). Returns a note when something was left out or
-    /// the commit couldn't be made. Off the main thread.
+    /// are very large (`NightShiftLeftovers`). The note says what was left out, or that the
+    /// commit couldn't be made. Off the main thread.
     static func commitLeftovers(of task: NightTask, in record: AgentWorktrees.Record,
-                                git: AgentWorktrees.Git = AgentWorktrees.house) -> String? {
-        let failed = "Its changes aren't committed: the commit didn't go through. They're in its worktree."
+                                git: AgentWorktrees.Git = AgentWorktrees.house) -> Swept {
+        let failed = Swept(note: "Its changes aren't committed: the commit didn't go through. They're in its worktree, "
+            + "not on its branch, so there is nothing whole to merge. Commit them there, then merge the branch yourself.",
+                           committed: false)
         guard git(["add", "-u"], record.path).ok else { return failed }
         let untracked = git(["ls-files", "--others", "--exclude-standard", "-z"], record.path).output
             .split(separator: "\0").map(String.init)
@@ -507,7 +524,7 @@ final class NightShiftRunner: ObservableObject {
             guard git(["add", "--"] + some, record.path).ok else { return failed }
             start += 200
         }
-        let left = NightShiftLeftovers.note(leaving: sorted.leave)
+        let left = Swept(note: NightShiftLeftovers.note(leaving: sorted.leave))
         // Exit 0: nothing is staged, so there's nothing to commit.
         if git(["diff", "--cached", "--quiet"], record.path).ok { return left }
         guard git(["commit", "-q", "-m", NightShiftPrompt.commitMessage(for: task)], record.path).ok else { return failed }
@@ -630,6 +647,8 @@ final class NightShiftRunner: ObservableObject {
     /// doesn't go through cleanly is taken back, and `done` gets why.
     func merge(_ task: NightTask, done: @escaping (String?) -> Void) {
         guard let shift, let record = task.worktree else { return done("There's no branch for this task.") }
+        // As the task is now, not as the row that asked last saw it.
+        if let refusal = Self.mergeRefusal(index(of: task.id).map { shift.tasks[$0] } ?? task) { return done(refusal) }
         let root = shift.root, shiftID = shift.id
         mergeQueue.async { [weak self] in
             let problem = Self.merge(record.branch, into: root)
@@ -638,6 +657,16 @@ final class NightShiftRunner: ObservableObject {
                 done(problem)
             }
         }
+    }
+
+    /// Why a task's branch isn't offered for merging, or nil when it is: only a task that
+    /// finished has all of its work on its branch.
+    static func mergeRefusal(_ task: NightTask) -> String? {
+        if task.merged { return "This task's branch is already merged." }
+        if task.state == .finished || task.state == .checkFailed { return nil }
+        return "This task didn't finish, so its branch may not hold all of its work, and merging it could "
+            + "leave changes behind in its worktree. Look at the worktree, commit what you want to keep, "
+            + "then merge the branch yourself."
     }
 
     private func markMerged(_ task: UUID, in shiftID: UUID) {

@@ -313,14 +313,65 @@ struct NightShiftTests {
         try Data("KEY=1\n".utf8).write(to: tree.appendingPathComponent(".env"))
         let record = made.record
         let note = await Task.detached { NightShiftRunner.commitLeftovers(of: NightTask(text: "Add b"), in: record) }.value
-        #expect(note?.contains(".env") == true)
+        #expect(note.committed)
+        #expect(note.note?.contains(".env") == true)
         #expect(try git(["log", "-1", "--format=%s"], in: tree) == "Night shift: Add b")
         #expect(try git(["show", "--name-only", "--format=", "HEAD"], in: tree).split(separator: "\n").sorted() == ["a.txt", "b file.txt"])
         #expect(try git(["status", "--porcelain"], in: tree) == "?? .env")
         // Nothing left to sweep up: no empty commit, and still a word about what was left.
         let again = await Task.detached { NightShiftRunner.commitLeftovers(of: NightTask(text: "Add b"), in: record) }.value
-        #expect(again?.contains(".env") == true)
+        #expect(again.committed)
+        #expect(again.note?.contains(".env") == true)
         #expect(try git(["rev-list", "--count", "HEAD"], in: tree) == "2")
+    }
+
+    @Test func aCommitThatFailsFailsTheTaskAndItIsNotMerged() async throws {
+        let made = try repository()
+        defer { try? FileManager.default.removeItem(at: made.root.deletingLastPathComponent()) }
+        let tree = URL(fileURLWithPath: made.record.path)
+        try Data("one\ntwo\n".utf8).write(to: tree.appendingPathComponent("a.txt"))
+        let record = made.record
+        // Real git, except that the commit itself is refused (a hook, no identity, a full disk).
+        let refusing: AgentWorktrees.Git = { arguments, directory in
+            if arguments.first == "commit" { return AgentTools.git(["commit", "--no-such-option"], in: directory) }
+            return AgentTools.git(arguments, in: directory)
+        }
+        let swept = await Task.detached {
+            NightShiftRunner.commitLeftovers(of: NightTask(text: "Change a"), in: record, git: refusing)
+        }.value
+        #expect(!swept.committed)
+        #expect(swept.note?.contains("aren't committed") == true)
+        #expect(try git(["rev-list", "--count", "HEAD"], in: tree) == "1")
+
+        // The work counts as changed files, and the check passed: the task has failed all the same.
+        let files = await Task.detached { NightShiftRunner.changes(in: record).files }.value
+        #expect(files == 1)
+        let ending = NightShiftRunner.ending(swept: swept, checkPassed: true, files: files)
+        #expect(ending.state == .failed)
+        #expect(ending.note == swept.note)
+        #expect(NightShiftRunner.ending(swept: swept, checkPassed: nil, files: 0).state == .failed)
+
+        var task = NightTask(text: "Change a")
+        task.state = ending.state
+        #expect(NightShiftRunner.mergeRefusal(task) != nil)
+
+        // A commit that goes through ends as before, and is offered for merging.
+        let fine = NightShiftRunner.Swept(note: "left .env")
+        #expect(NightShiftRunner.ending(swept: fine, checkPassed: true, files: 2).state == .finished)
+        #expect(NightShiftRunner.ending(swept: fine, checkPassed: true, files: 2).note == "left .env")
+        #expect(NightShiftRunner.ending(swept: fine, checkPassed: nil, files: 0).note == "It finished without changing anything.")
+        #expect(NightShiftRunner.ending(swept: fine, checkPassed: false, files: 2).state == .checkFailed)
+        task.state = .finished
+        #expect(NightShiftRunner.mergeRefusal(task) == nil)
+        task.state = .checkFailed
+        #expect(NightShiftRunner.mergeRefusal(task) == nil)
+        task.merged = true
+        #expect(NightShiftRunner.mergeRefusal(task) != nil)
+        for state in [NightTask.State.waiting, .working, .checking, .needsYou, .failed, .overBudget, .stopped] {
+            var other = NightTask(text: "x")
+            other.state = state
+            #expect(NightShiftRunner.mergeRefusal(other) != nil, "\(state)")
+        }
     }
 
     @Test func aMergeThatCannotGoThroughLeavesTheProjectAsItWas() async throws {
