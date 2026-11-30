@@ -11,6 +11,7 @@ enum TellurionFeature: String, CaseIterable, Identifiable {
     case missionControl
     case orchestrator
     case races
+    case nightShift
     case localhost
     case review
     case undo
@@ -51,6 +52,7 @@ enum TellurionFeature: String, CaseIterable, Identifiable {
         case .missionControl: return "Mission Control"
         case .orchestrator: return "Orchestrator"
         case .races: return "Agent races"
+        case .nightShift: return "Night shift"
         case .localhost: return "Localhost sessions"
         case .review: return "Review changes"
         case .undo: return "Undo agent turns"
@@ -90,6 +92,7 @@ enum TellurionFeature: String, CaseIterable, Identifiable {
         case .visualFix: return "Preview your dev server beside the terminal and point at what to change"
         case .missionControl: return "Every agent in every window as a live card"
         case .orchestrator: return "One command for a project's tabs: your own Claude Code or Codex splits the work between the wired agents and follows up"
+        case .nightShift: return "Hand over a list of tasks and agents work through it unattended, each in its own worktree under a cap, with a report of what each came to"
         case .races: return "Give one task to several agents in separate copies and keep the best"
         case .localhost: return "Dev servers agents start open in their own tab and keep running"
         case .review: return "An inbox of each agent's finished changes, with comments and commit"
@@ -132,6 +135,7 @@ enum TellurionFeature: String, CaseIterable, Identifiable {
         case .missionControl: return "M"
         case .orchestrator: return "O"
         case .races: return "R"
+        case .nightShift: return nil
         case .localhost: return "L"
         case .review: return "I"
         case .commandHistory: return "B"
@@ -294,6 +298,9 @@ final class TellurionSettings: ObservableObject {
             }
         case .missionControl:
             AgentToolWindows.close(id: MissionControl.windowID)
+        case .nightShift:
+            NightShiftRunner.shared.stop()
+            AgentToolWindows.close(id: NightShiftWindow.windowID)
         case .orchestrator:
             ClassicOrchestrators.shared.turnedOff()
         case .background:
