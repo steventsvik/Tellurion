@@ -611,7 +611,7 @@ private struct AgentRaceView: View {
             .fixedSize()
             .help("What the scoreboard counts this race as when you keep a winner. Change it if it's wrong.")
             Button {
-                referee.judge(race)
+                referee.judgeAgain(race)
             } label: { Label(referee.judging.contains(race.id) ? "Judging…" : "Judge", systemImage: "scalemass") }
                 .disabled(referee.judging.contains(race.id))
                 .help("The project's check and your Claude Code or Codex recommend which entry to keep. The judge isn't told whose entry is whose.")
@@ -640,7 +640,7 @@ private struct AgentRaceView: View {
                      + (stale ? " (before the latest changes)" : ""))
                     .font(Tellurion.font(12.5, weight: .semibold))
                     .foregroundColor(stale ? Tellurion.muted : winner == nil ? Tellurion.warn : Tellurion.live)
-                Text("\(verdict.reason) Judged by \(verdict.judge).")
+                Text(verdict.judge.isEmpty ? verdict.reason : "\(verdict.reason) Judged by \(verdict.judge).")
                     .font(Tellurion.font(11.5)).foregroundColor(Tellurion.muted)
                     .fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
             }
@@ -660,6 +660,9 @@ private struct AgentRaceView: View {
         case .failed(let why)?:
             Text("Check failed: \(why)").font(Tellurion.font(11)).foregroundColor(Tellurion.danger)
                 .lineLimit(2).help(why)
+        case .unknown(let why)?:
+            Text("Check didn't run: \(why)").font(Tellurion.font(11)).foregroundColor(Tellurion.warn)
+                .lineLimit(2).help(why)
         case nil:
             EmptyView()
         }
@@ -669,7 +672,7 @@ private struct AgentRaceView: View {
         let diff = diffs[contestant.id]
         let info = races.activity(for: race, contestant)
         let verdict = referee.verdicts[race.id]
-        let recommended = verdict?.winner == contestant.id
+        let recommended = referee.recommended(in: race) == contestant.id
         return VStack(alignment: .leading, spacing: 0) {
             VStack(alignment: .leading, spacing: 8) {
                 HStack(spacing: 8) {
