@@ -5,6 +5,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 
 sys.dont_write_bytecode = True
@@ -62,9 +63,10 @@ class DenyCommandTests(unittest.TestCase):
 
     def test_short_flags_in_any_arrangement(self):
         never = rule("deny", ["rm -rf"])
-        for command in ("rm -rf build", "rm -fr build", "rm -r -f build", "rm -Rf build"):
-            expected = None if "-Rf" in command else "deny"
-            self.assertEqual(verdict(bash(command), never), expected, command)
+        for command in ("rm -rf build", "rm -fr build", "rm -r -f build", "rm -Rf build", "rm -fR build",
+                        "rm --recursive --force build", "rm -R --force build"):
+            self.assertEqual(verdict(bash(command), never), "deny", command)
+        self.assertIsNone(verdict(bash("git push --follow-tags"), rule("deny", ["git push -f"])))
         self.assertIsNone(verdict(bash("rm -r build"), never))
         self.assertIsNone(verdict(bash("rm notes.txt"), never))
 
@@ -83,6 +85,159 @@ class DenyCommandTests(unittest.TestCase):
         self.assertEqual(verdict(bash("npm publish --access public"), never), "deny")
         self.assertEqual(verdict(bash("git push --force-with-lease"), never), "deny")
         self.assertIsNone(verdict(bash("git push"), never))
+
+
+class ShapesTests(unittest.TestCase):
+    """The ways a shell lets a command be written that isn't the plain one."""
+    never_push = rule("deny", ["git push"], text="Never push")
+
+    def test_groups_keywords_and_continued_lines(self):
+        for command in (
+            "(git push)", "(cd /p && git push)", "{ git push; }", "if true; then git push; fi",
+            "for i in 1; do git push; done", "! git push", "git \\\npush", "while true; do git push; done",
+            "true && { git push origin main; }", "( ( git push ) )",
+        ):
+            self.assertEqual(verdict(bash(command), self.never_push), "deny", command)
+        self.assertEqual(verdict(bash("(sudo rm x)"), rule("deny", ["sudo"])), "deny")
+
+    def test_wrappers_with_options_of_their_own(self):
+        for command in (
+            "sudo -u bob git push", "env -u X git push", "nice -n 10 git push", "time -f %e git push",
+            "xargs -n 1 git push", "timeout 10 git push", "npx git push", "stdbuf -oL git push",
+            "arch -arm64 git push", "watch git push", "sudo env A=1 nice -n 5 git push",
+            "sudo -u bob bash -c 'git push'",
+        ):
+            self.assertEqual(verdict(bash(command), self.never_push), "deny", command)
+
+    def test_text_handed_to_a_shell(self):
+        for command in (
+            "bash -c -- 'git push'", "eval git push", "eval 'git' push", "bash -lc $'git push'",
+            "echo 'git push' | sh", "printf 'git push\\n' | bash -s", "bash <<'EOF'\ngit push\nEOF",
+            "zsh <<-EOF\n\tgit push\n\tEOF",
+        ):
+            self.assertEqual(verdict(bash(command), self.never_push), "deny", command)
+
+    def test_a_document_for_something_else_is_only_text(self):
+        never = rule("deny", ["git push"], ["migrations"])
+        for command in (
+            "cat > NOTES.md <<'EOF'\nWe keep schema changes in migrations, then git push\nEOF",
+            "cat <<EOF > notes.txt\ngit push\nEOF\necho done",
+        ):
+            self.assertIsNone(verdict(bash(command), never), command)
+        # What comes after the document still counts.
+        self.assertEqual(verdict(bash("cat > a.md <<EOF\nhello\nEOF\ngit push"), never), "deny")
+
+    def test_gits_verb_is_the_word_after_it(self):
+        for command in ("git stash push", "git log --grep push", "git config alias.x push", "git stash push -m wip"):
+            self.assertIsNone(verdict(bash(command), self.never_push), command)
+        for command in ("git -C /p push", "git -c a=b --git-dir=/x push", "/usr/bin/git --no-pager push origin"):
+            self.assertEqual(verdict(bash(command), self.never_push), "deny", command)
+        force = rule("deny", ["git push --force*", "git push -f", "git push * +*"])
+        self.assertEqual(verdict(bash("git push origin +main"), force), "deny")
+        self.assertIsNone(verdict(bash("git push origin main"), force))
+
+    def test_codex_argv(self):
+        allow = rule("allow", ["npm test"])
+        payload = {"tool_name": "shell", "tool_input": {"command": ["bash", "-lc", "npm test"]}, "cwd": "/work"}
+        self.assertEqual(verdict(payload, allow), "allow")
+        payload["tool_input"]["command"] = ["bash", "-lc", "npm test; git push"]
+        self.assertEqual(verdict(payload, allow, self.never_push), "deny")
+        payload["tool_input"]["command"] = ["npm", "test"]
+        self.assertEqual(verdict(payload, allow), "allow")
+
+    def test_a_command_too_large_to_take_apart_is_searched(self):
+        huge = "cat > big.txt <<'EOF'\n" + ("x" * 99 + "\n") * 3000 + "EOF\ngit push origin main"
+        started = time.monotonic()
+        self.assertEqual(verdict(bash(huge), self.never_push), "deny")
+        self.assertIsNone(verdict(bash(huge.replace("git push", "git status")), self.never_push))
+        self.assertIsNone(verdict(bash("npm test " + "a" * 70000), rule("allow", ["npm test"])))
+        tangled = '"$(a ' * 20000 + "; git push"
+        self.assertEqual(verdict(bash(tangled), self.never_push), "deny")
+        nested = "$(" * 3000 + "git push" + ")" * 3000
+        self.assertEqual(verdict(bash(nested), self.never_push), "deny")
+        self.assertIsNone(verdict(bash('"$(a ' * 20000), rule("allow", ["npm test"])))
+        self.assertLess(time.monotonic() - started, 6)
+
+
+class ZshTests(unittest.TestCase):
+    def test_an_allow_stops_at_anything_that_can_run_something(self):
+        allow = rule("allow", ["npm test"])
+        for command in (
+            "npm test =(touch /tmp/pwn)", "npm test *(e:'touch /tmp/pwn':)", "npm test ${(e)X}",
+            'npm test "${(e)X}"', "npm test >&2x", "npm test >/dev/null.sh", "npm test 2>/dev/nullx",
+            "(npm test)", "npm \\\ntest", "npm test > /dev/null/../x",
+        ):
+            self.assertIsNone(verdict(bash(command), allow), command)
+        for command in ("npm test", "npm test -- --watch=false", "npm test 2>&1", "npm test > /dev/null",
+                        "npm test >/dev/null 2>&1", "npm test -- 'a (b)'"):
+            self.assertEqual(verdict(bash(command), allow), "allow", command)
+
+
+class ReachTests(unittest.TestCase):
+    def setUp(self):
+        self.temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temporary.cleanup)
+        self.root = os.path.realpath(self.temporary.name)
+        os.makedirs(os.path.join(self.root, "db", "Migrations"))
+        Path(self.root, "db", "Migrations", "1.sql").write_text("x")
+        Path(self.root, ".env").write_text("K=1")
+        self.never = rule("deny", [], ["migrations"])
+
+    def test_capitals_do_not_matter(self):
+        for payload in (edit("db/Migrations/1.sql", cwd=self.root), edit("db/MIGRATIONS/2.sql", cwd=self.root),
+                        bash("rm -rf db/Migrations", cwd=self.root)):
+            self.assertEqual(verdict(payload, self.never), "deny")
+        self.assertEqual(verdict(edit("db/migrations/1.sql"), rule("deny", [], ["Migrations"])), "deny")
+
+    def test_cd_parents_and_patterns(self):
+        for command in ("cd db/Migrations && rm 1.sql", "rm -rf db", "rm -rf db/*", "rm db/Migr*/1.sql",
+                        "mv db /tmp/elsewhere", "(cd db && rm -rf Migrations)"):
+            self.assertEqual(verdict(bash(command, cwd=self.root), self.never), "deny", command)
+        for command in ("rm -rf build", "ls db", "cd db && ls", "rm notes.txt"):
+            self.assertIsNone(verdict(bash(command, cwd=self.root), self.never), command)
+        home = rule("deny", [], ["~/secrets"])
+        self.assertEqual(verdict(bash("rm $HOME/secrets/a"), home), "deny")
+        self.assertEqual(verdict(bash("rm ${HOME}/secrets/a"), home), "deny")
+
+    def test_looking_through_other_tools(self):
+        secret = rule("deny", [], [".env*"], reads=True)
+        def tool(name, **arguments):
+            return {"tool_name": name, "tool_input": arguments, "cwd": self.root}
+        for payload in (
+            tool("Grep", pattern="KEY", path=os.path.join(self.root, ".env"), output_mode="content"),
+            tool("Grep", pattern="KEY", glob=".env*"), tool("Glob", pattern="**/.env*"), tool("Glob", pattern=".e*"),
+            bash("dd if=.env of=/tmp/x", cwd=self.root), bash("cat .e*", cwd=self.root),
+            bash("git show HEAD:.env", cwd=self.root),
+        ):
+            self.assertEqual(verdict(payload, secret), "deny", payload)
+        for payload in (tool("Grep", pattern=".env", path="src"), tool("Glob", pattern="src/**/*.ts"),
+                        bash("cat README.md", cwd=self.root)):
+            self.assertIsNone(verdict(payload, secret), payload)
+        moved = {"tool_name": "mcp__files__move_file", "tool_input": {"source": "a.sql", "destination": "db/migrations/a.sql"}}
+        self.assertEqual(verdict(dict(moved, cwd=self.root), self.never), "deny")
+
+    def test_a_project_is_the_same_place_however_it_is_spelled(self):
+        scoped = rule("deny", ["git push"], projects=[self.temporary.name])
+        self.assertEqual(verdict(bash("git push", cwd=self.root), scoped), "deny")
+        self.assertEqual(verdict(bash("git push", cwd=self.root.upper()), scoped), "deny")
+        self.assertEqual(verdict(bash("git push", cwd=os.path.join(self.root, "db")), scoped), "deny")
+        self.assertIsNone(verdict(bash("git push", cwd="/somewhere/else"), scoped))
+
+
+class OddFilesTests(unittest.TestCase):
+    def test_rules_that_are_not_rules(self):
+        with tempfile.TemporaryDirectory() as folder:
+            home = Path(folder)
+            file = rules.rules_file(home)
+            file.parent.mkdir(parents=True)
+            for content in ('{"rules":[{"verdict":["deny"],"commands":["git push"]}]}', "[" * 100000,
+                            '{"rules":[{"verdict":{"a":1}}]}', "\xff\xfe"):
+                file.write_bytes(content.encode("latin-1"))
+                self.assertEqual(rules.load(home), [], content[:30])
+        many = rule("deny", [], ["a/" + "**/" * 40 + "b", "**" * 20])
+        started = time.monotonic()
+        self.assertIsNone(verdict(edit("a/" + "x/" * 60 + "c"), many))
+        self.assertLess(time.monotonic() - started, 1)
 
 
 class PathTests(unittest.TestCase):
@@ -258,6 +413,12 @@ class HookTests(unittest.TestCase):
         file.parent.mkdir(parents=True, exist_ok=True)
         file.write_text(json.dumps({"version": 1, "rules": list(some)}))
 
+    @staticmethod
+    def compiled():
+        """The compiled files beside the hooks, with when each was written."""
+        folder = Path(__file__).parent / "__pycache__"
+        return sorted((file.name, file.stat().st_mtime_ns) for file in folder.glob("*")) if folder.is_dir() else []
+
     def answer(self, agent, event, payload, environment=None):
         script = str(Path(__file__).with_name("agent-hook.sh"))
         result = subprocess.run(["/bin/bash", script, agent, event], input=json.dumps(payload), capture_output=True,
@@ -287,6 +448,7 @@ class HookTests(unittest.TestCase):
         self.assertIsNone(self.answer("claude", "pre_tool_use", bash("git push"), outside))
 
     def test_codex(self):
+        before = self.compiled()
         self.assertIsNone(self.answer("codex", "pre_tool_use", dict(bash("git push"), session_id="s")))
         self.save(rule("deny", ["git push"], ["migrations"], text="Never push"),
                   rule("ask", ["npm publish"], text="Ask before publishing"),
@@ -314,7 +476,8 @@ class HookTests(unittest.TestCase):
         self.assertIsNone(self.answer("codex", "permission_request", network))
         log = (rules.rules_file(self.home).parent / "log.jsonl").read_text().splitlines()
         self.assertEqual([json.loads(line)["verdict"] for line in log], ["deny", "deny", "allow", "deny", "ask"])
-        self.assertFalse((Path(__file__).parent / "__pycache__").exists())
+        # Nothing is left behind in the hooks folder by running them.
+        self.assertEqual(self.compiled(), before)
 
 
 if __name__ == "__main__":

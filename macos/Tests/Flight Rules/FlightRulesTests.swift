@@ -24,7 +24,7 @@ struct FlightRuleTextTests {
     @Test func everydayWordsBecomeCommands() throws {
         #expect(try rule("Never push").commands == ["git push"])
         #expect(try rule("never push to main").commands == ["git push"])
-        #expect(try rule("Never force push").commands == ["git push --force*", "git push -f"])
+        #expect(try rule("Never force push").commands == ["git push --force*", "git push -f", "git push * +*"])
         #expect(try rule("never commit").commands == ["git commit"])
         #expect(try rule("no sudo").commands == ["sudo"])
         #expect(try rule("Ask before publishing").commands.contains("npm publish"))
@@ -61,6 +61,46 @@ struct FlightRuleTextTests {
         #expect(secrets.paths == [".env*"])
         #expect(secrets.reads)
         #expect(try rule("never open ~/.ssh").reads)
+    }
+
+    @Test func aProhibitionIsNeverReadAsAnAllow() throws {
+        for text in ["You may not `git push`", "you can't push", "You cannot push", "You must not push",
+                     "Never allow `git push`", "Don't allow rm", "Do not allow pushing", "Not allowed to push",
+                     "Allow no pushes", "It's not ok to push", "Don\u{2019}t push", "You may never push"] {
+            #expect(try rule(text).verdict == .deny, "\(text)")
+        }
+        #expect(try rule("You may not `git push`").commands == ["git push"])
+        #expect(try rule("Don\u{2019}t push").commands == ["git push"])
+        #expect(try rule("Don't allow rm").commands == ["rm"])
+        // An Allow with an exception in it can't be made of what follows the exception.
+        for text in ["Always allow except `git push`", "Allow everything except push", "Allow everything but rm",
+                     "Allow anything unless it deletes", "Allow all git commands without push", "Allow npm test only",
+                     "You can do anything but not push"] {
+            let made = try rule(text)
+            #expect(made.verdict == .allow, "\(text)")
+            #expect(!made.covers, "\(text)")
+        }
+        // More words than the everyday phrase: not every push, so nothing until it is written out.
+        #expect(try !rule("Allow push to staging").covers)
+        #expect(try rule("Allow push").commands == ["git push"])
+        // A quoted command is exact, whatever is inside it.
+        #expect(try rule("Allow `npm test -- --no-color`").commands == ["npm test -- --no-color"])
+        // Broad programs aren't allowed by a narrow word.
+        #expect(try !rule("Allow build").commands.contains("make"))
+        #expect(try rule("Allow curl").commands == ["curl"])
+    }
+
+    @Test func everydaySentencesAreUnderstoodOrAdmittedNot() throws {
+        #expect(try rule("Never push or commit").commands == ["git push", "git commit"])
+        #expect(try rule("Never force push to main").commands.contains("git push --force*"))
+        #expect(try !rule("Never force push to main").commands.contains("git push"))
+        #expect(try rule("No force pushes").commands.contains("git push -f"))
+        #expect(try rule("Never commit to main").commands == ["git commit"])
+        #expect(try rule("Don't let agents push").commands == ["git push"])
+        #expect(try rule("Never let it push").commands == ["git push"])
+        #expect(try rule("never push, rebase or merge").commands == ["git push", "git rebase", "git merge"])
+        #expect(FlightRuleText.severalPhrases(in: "delete old log output") == nil)
+        #expect(FlightRuleText.severalPhrases(in: "nothing known here") == nil)
     }
 
     @Test func wordsItCannotPlaceCoverNothingYet() throws {
@@ -138,6 +178,23 @@ struct FlightRuleStoreTests {
         let broken = FlightRuleStore(url: saved, hooks: folder.appendingPathComponent("rules.json"))
         #expect(broken.rules.isEmpty)
         #expect(broken.wasUnreadable)
+    }
+
+    @Test func rulesThatCouldNotBeReadAreSaidToBe() throws {
+        let folder = try scratch()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let saved = folder.appendingPathComponent("saved.json")
+        try Data("{not json".utf8).write(to: saved)
+        let rules = FlightRules(store: FlightRuleStore(url: saved, hooks: folder.appendingPathComponent("rules.json")))
+        #expect(rules.wasUnreadable)
+        #expect(rules.add("Never push") != nil)
+        #expect(!rules.wasUnreadable)
+    }
+
+    @Test func aMacWithoutTheHooksToolsIsTold() {
+        #expect(FlightRuleCoverage.notice(missing: []) == nil)
+        #expect(FlightRuleCoverage.notice(missing: ["jq"])?.contains("brew install jq") == true)
+        #expect(FlightRuleCoverage.notice(missing: ["jq", "python3"])?.contains("python3") == true)
     }
 
     @Test func theListKeepsItsOrderThroughEdits() throws {

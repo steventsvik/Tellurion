@@ -12,10 +12,26 @@ enum FlightRuleText {
     static func rule(from typed: String) -> FlightRule? {
         let text = typed.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty else { return nil }
-        let (verdict, rest) = verdict(in: text)
+        // Quotes as a phone or a word processor types them.
+        let plain = text.replacingOccurrences(of: "\u{2019}", with: "'").replacingOccurrences(of: "\u{2018}", with: "'")
+            .replacingOccurrences(of: "\u{201C}", with: "\"").replacingOccurrences(of: "\u{201D}", with: "\"")
+        let (verdict, rest) = verdict(in: plain)
         var rule = FlightRule(text: text, verdict: verdict)
-        let subject = rest.trimmingCharacters(in: CharacterSet(charactersIn: " .!"))
+        var subject = rest.trimmingCharacters(in: CharacterSet(charactersIn: " .!"))
+        if verdict != .allow {
+            // "Never let agents push", "don't allow rm": who and "allow" aren't the thing.
+            for lead in ["let agents ", "let the agents ", "let the agent ", "let it ", "let them ", "let claude ",
+                         "let codex ", "allow ", "agents ", "it "] where subject.lowercased().hasPrefix(lead) {
+                subject = String(subject.dropFirst(lead.count)).trimmingCharacters(in: .whitespaces)
+                break
+            }
+        }
         guard !subject.isEmpty else { return rule }
+        // An Allow that says what it doesn't allow ("allow everything except push", "you may
+        // not push") can't be turned into patterns safely: an Allow made of the words after
+        // "except" would allow exactly what was excepted. It covers nothing until it is
+        // written out by hand.
+        if verdict == .allow, hasException(subject) { return rule }
 
         // Something in backticks or quotes is a command, exactly as written.
         if let quoted = quoted(in: subject) {
@@ -31,8 +47,18 @@ enum FlightRuleText {
                 return rule
             }
         }
-        if let known = phrases.first(where: { phrase in phrase.words.contains { matches($0, lowered) } }) {
+        if let known = phrases.first(where: { phrase in phrase.words.contains { matches($0, lowered) != nil } }) {
+            let loosely = known.words.contains { matches($0, lowered) == .withMore }
+            // "Allow push to staging" isn't "allow every push": an Allow with more words than
+            // the phrase covers nothing until it is written out.
+            if verdict == .allow, loosely { return rule }
             rule.commands = known.commands
+            return rule
+        }
+        // "Never push or commit", "no force pushes to main": everyday words inside a longer
+        // sentence, when nothing else is left in it. Not for an Allow, which must be exact.
+        if verdict != .allow, let several = severalPhrases(in: lowered) {
+            rule.commands = several
             return rule
         }
         var command = subject
@@ -58,7 +84,13 @@ enum FlightRuleText {
         (.allow, ["always allow", "allow", "auto-approve", "auto approve", "approve", "let it", "let agents",
                   "it's fine to", "its fine to", "ok to", "okay to", "you can", "you may", "permit"]),
         (.deny, ["never ever", "never", "don't ever", "dont ever", "do not ever", "don't", "dont", "do not",
-                 "no", "block", "deny", "stop", "forbid", "prevent", "disallow", "refuse"]),
+                 "no", "block", "deny", "stop", "forbid", "prevent", "disallow", "refuse",
+                 // Longer than the Allow openings they start like, so these win.
+                 "you may not", "you may never", "you can not", "you cannot", "you can't", "you cant", "you can never",
+                 "you must not", "you must never", "you shouldn't", "you should not", "you should never",
+                 "must not", "may not", "never allow", "don't allow", "dont allow", "do not allow", "not allowed to",
+                 "let it never", "let agents never", "it's not ok to", "its not ok to", "not ok to", "not okay to",
+                 "allow no", "approve no", "no more"]),
     ]
 
     /// The verdict a rule opens with, and the rest of it. A rule that opens with none of the
@@ -75,6 +107,23 @@ enum FlightRuleText {
         return (verdict, String(text.dropFirst(length)).trimmingCharacters(in: .whitespaces))
     }
 
+    /// Words that turn an Allow into something narrower than what follows them.
+    private static let exceptions: Set<String> = [
+        "except", "excepting", "but", "unless", "without", "not", "never", "no", "don't", "dont", "nothing",
+        "none", "other", "besides", "only", "excluding", "apart",
+    ]
+
+    static func hasException(_ subject: String) -> Bool {
+        // Not inside a quoted command: `npm test -- --no-color` is exact as it stands.
+        var outside = subject
+        for mark in ["`", "\""] {
+            let parts = outside.components(separatedBy: mark)
+            outside = parts.enumerated().filter { $0.offset % 2 == 0 }.map(\.element).joined(separator: " ")
+        }
+        let words = outside.lowercased().split { !($0.isLetter || $0 == "'") }.map(String.init)
+        return words.contains { exceptions.contains($0) }
+    }
+
     // MARK: Commands
 
     private struct Phrase {
@@ -84,12 +133,13 @@ enum FlightRuleText {
 
     /// Everyday words for things agents do, most specific first.
     private static let phrases: [Phrase] = [
-        Phrase(words: ["force push", "force-push", "force pushing", "push --force", "push -f"],
-               commands: ["git push --force*", "git push -f"]),
-        Phrase(words: ["push", "pushing", "git push", "push to *", "push anything", "push code", "push to the remote"],
+        Phrase(words: ["force push", "force-push", "force pushing", "force pushes", "force-pushing", "push --force", "push -f",
+                       "force push to *"],
+               commands: ["git push --force*", "git push -f", "git push * +*"]),
+        Phrase(words: ["push", "pushes", "pushing", "git push", "push to *", "push anything", "push code", "push to the remote"],
                commands: ["git push"]),
         Phrase(words: ["hard reset", "reset --hard", "reset hard", "git reset --hard"], commands: ["git reset --hard"]),
-        Phrase(words: ["commit", "committing", "git commit", "make commits", "commit anything", "commit code"],
+        Phrase(words: ["commit", "commits", "committing", "git commit", "make commits", "commit anything", "commit code", "commit to *"],
                commands: ["git commit"]),
         Phrase(words: ["amend", "amend commits", "amending"], commands: ["git commit --amend"]),
         Phrase(words: ["rebase", "rebasing", "git rebase"], commands: ["git rebase"]),
@@ -115,7 +165,9 @@ enum FlightRuleText {
                commands: ["rm", "git clean", "git rm"]),
         Phrase(words: ["drop tables", "drop the database", "drop databases", "reset the database", "wipe the database"],
                commands: ["dropdb", "prisma migrate reset", "rails db:drop", "rails db:reset", "supabase db reset"]),
-        Phrase(words: ["curl", "download scripts", "pipe curl", "curl to shell"], commands: ["curl", "wget"]),
+        Phrase(words: ["curl"], commands: ["curl"]),
+        Phrase(words: ["wget"], commands: ["wget"]),
+        Phrase(words: ["download scripts", "pipe curl", "curl to shell", "downloads", "download anything"], commands: ["curl", "wget"]),
         Phrase(words: ["tests", "the tests", "test", "run tests", "run the tests", "running tests", "running the tests", "testing"],
                commands: ["npm test", "npm run test*", "pnpm test", "pnpm run test*", "yarn test", "bun test", "pytest",
                           "python -m pytest", "cargo test", "go test", "swift test", "make test", "zig build test"]),
@@ -124,20 +176,48 @@ enum FlightRuleText {
                           "swiftlint", "cargo fmt", "cargo clippy", "gofmt", "make lint"]),
         Phrase(words: ["build", "builds", "building", "run the build", "run builds"],
                commands: ["npm run build*", "pnpm build", "pnpm run build*", "yarn build", "cargo build", "go build",
-                          "swift build", "make", "make build", "zig build", "tsc"]),
+                          "swift build", "make build", "make all", "zig build", "tsc"]),
         Phrase(words: ["type check", "typecheck", "type checking", "run the type checker"],
                commands: ["tsc --noEmit", "npm run typecheck", "pnpm typecheck", "mypy", "pyright"]),
     ]
 
+    private enum Match { case exactly, withMore }
+
     /// Whether what was written is this phrase: the same words, with `*` in the phrase for
-    /// whatever follows ("push to *").
-    private static func matches(_ phrase: String, _ lowered: String) -> Bool {
+    /// whatever follows ("push to *"), which is then a match with more said than the phrase.
+    private static func matches(_ phrase: String, _ lowered: String) -> Match? {
         var subject = lowered
         for lead in ["running ", "run ", "using ", "use ", "to ", "doing a ", "doing ", "a ", "any "] where subject.hasPrefix(lead) {
             subject = String(subject.dropFirst(lead.count))
         }
-        if phrase.hasSuffix(" *") { return subject.hasPrefix(String(phrase.dropLast(1))) }
-        return subject == phrase || lowered == phrase
+        if phrase.hasSuffix(" *") { return subject.hasPrefix(String(phrase.dropLast(1))) ? .withMore : nil }
+        return subject == phrase || lowered == phrase ? .exactly : nil
+    }
+
+    /// Words that may stand around everyday phrases without changing what they mean.
+    private static let around: Set<String> = [
+        "or", "and", "to", "the", "a", "an", "any", "anything", "ever", "code", "changes", "main", "master", "trunk",
+        "branch", "branches", "remote", "origin", "upstream", "production", "prod", "on", "from", "in", "into", "it",
+        "agents", "please", "at", "all", "them", "things", "stuff", "directly", "straight", "run", "running", "use", "using",
+    ]
+
+    /// The commands of every everyday phrase in a sentence ("push or commit", "force pushes
+    /// to main"), when the sentence is nothing but such phrases and the words around them.
+    /// Nil when anything else is left: that sentence isn't understood.
+    static func severalPhrases(in lowered: String) -> [String]? {
+        var left = " " + lowered.replacingOccurrences(of: ",", with: " ") + " "
+        var commands: [String] = []
+        // Most specific first, as the list is: "force push" before "push".
+        for phrase in phrases {
+            for word in phrase.words.filter({ !$0.contains("*") }).sorted(by: { $0.count > $1.count })
+            where left.contains(" " + word + " ") {
+                left = left.replacingOccurrences(of: " " + word + " ", with: "  ")
+                for command in phrase.commands where !commands.contains(command) { commands.append(command) }
+            }
+        }
+        guard !commands.isEmpty else { return nil }
+        let rest = left.split(separator: " ").map(String.init).filter { !around.contains($0) }
+        return rest.isEmpty ? commands : nil
     }
 
     private static func quoted(in text: String) -> String? {

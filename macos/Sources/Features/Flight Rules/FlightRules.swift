@@ -160,16 +160,20 @@ final class FlightRules: ObservableObject {
     static let shared = FlightRules()
 
     @Published private(set) var rules: [FlightRule]
+    /// The saved rules were there and couldn't be read, so none are in force: the window says so.
+    @Published private(set) var wasUnreadable: Bool
     private var store: FlightRuleStore
 
     init(store: FlightRuleStore = FlightRuleStore()) {
         self.store = store
         rules = store.rules
+        wasUnreadable = store.wasUnreadable
     }
 
     private func save(_ rules: [FlightRule]) {
         store.save(rules, inForce: TellurionSettings.isOn(.flightRules))
         self.rules = store.rules
+        if wasUnreadable { wasUnreadable = false }
     }
 
     /// Adds a rule from what was typed, newest first. Nil when it's only spaces.

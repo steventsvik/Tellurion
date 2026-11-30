@@ -9,9 +9,10 @@ A rule has a verdict ("deny", "ask" or "allow"), command patterns and path patte
 optionally the project folders it is limited to. The strictest matching rule wins.
 
   deny   is matched generously: anywhere in a chain of commands, through `sudo`, `sh -c`,
-         `xargs` and `$(...)`, and for a path rule in whatever a command names.
+         `xargs`, `( ... )` and `$(...)`, and for a path rule in whatever a command names.
+         A command too large or too tangled to take apart in time is searched as plain text.
   allow  is matched narrowly: every command in the chain must start with an allowed
-         pattern exactly as written, and nothing may be substituted or redirected.
+         pattern exactly as written, and nothing may be substituted, grouped or redirected.
 
 It is a guard against an agent doing the wrong thing by habit, not a sandbox: a command
 hidden inside a script the agent writes and runs is not seen.
@@ -20,6 +21,7 @@ As a program: `flight_rules.py <agent>` reads a pre-tool hook payload on stdin a
 {"verdict", "rule", "reason"} when a rule applies, and nothing when none does.
 """
 import fnmatch
+import glob
 import json
 import os
 from pathlib import Path
@@ -33,13 +35,31 @@ LOG_LIMIT = 512 * 1024
 STRICTNESS = {"deny": 3, "ask": 2, "allow": 1}
 
 SHELL_TOOLS = {"Bash", "exec_command", "shell", "local_shell", "shell_command", "unified_exec"}
-WRITE_TOOLS = {"Edit", "Write", "MultiEdit", "NotebookEdit", "apply_patch", "write_file", "replace", "edit"}
-READ_TOOLS = {"Read", "read_file", "NotebookRead"}
-PATH_KEYS = ("file_path", "notebook_path", "path", "filePath")
+WRITE_TOOLS = {"Edit", "Write", "MultiEdit", "NotebookEdit", "apply_patch", "write_file", "replace", "edit",
+               "edit_file", "create_file", "move_file", "delete_file", "str_replace_editor", "write"}
+READ_TOOLS = {"Read", "read_file", "NotebookRead", "Grep", "Glob", "LS", "grep", "glob", "list_directory",
+              "search_files", "read_text_file", "read_multiple_files"}
+PATH_KEYS = ("file_path", "notebook_path", "path", "filePath", "paths", "destination", "source", "target_file",
+             "old_path", "new_path")
+# Tools whose pattern names files, not text to look for.
+GLOB_TOOLS = {"Glob", "glob"}
 
-# In front of the real command.
-WRAPPERS = {"sudo", "command", "exec", "env", "time", "nohup", "nice", "builtin", "noglob", "doas", "caffeinate"}
+# In front of the real command. What follows one may be its own options and their values
+# (`sudo -u bob`, `timeout 10`, `nice -n 5`), so every later word is tried as the command.
+WRAPPERS = {"sudo", "command", "exec", "env", "time", "nohup", "nice", "builtin", "noglob", "doas", "caffeinate",
+            "timeout", "gtimeout", "stdbuf", "arch", "watch", "npx", "bunx", "pnpx", "ionice", "setsid",
+            "unbuffer", "chronic", "xargs", "nocorrect", "exec", "script", "chrt", "taskpolicy"}
+# Shell grammar in front of a command: `then git push`, `! git push`, `{ git push; }`.
+KEYWORDS = {"if", "then", "else", "elif", "fi", "do", "done", "while", "until", "!", "{", "}", "coproc", "function"}
 SHELLS = {"sh", "bash", "zsh", "dash", "ksh", "fish"}
+# Commands that take a whole folder with them: what is inside it counts as named.
+REMOVERS = {"rm", "rmdir", "mv", "trash", "shred", "unlink"}
+# Long spellings of the short flags rules are written with.
+LONG_FLAGS = {"--recursive": "r", "--force": "f", "--delete": "d"}
+GIT_VALUED = {"-C", "-c", "--git-dir", "--work-tree", "--namespace", "--super-prefix", "--config-env"}
+# Past this a command isn't taken apart, only searched: the hook has seconds, not minutes.
+LARGEST = 60_000
+SECONDS = 1.0
 # Commands that only look: a "never touch" rule doesn't stop them.
 READERS = {"cat", "ls", "head", "tail", "less", "more", "grep", "egrep", "fgrep", "rg", "ag", "wc", "file",
            "stat", "diff", "tree", "bat", "du", "cd", "pwd", "echo", "test", "[", "which", "realpath",
@@ -47,7 +67,8 @@ READERS = {"cat", "ls", "head", "tail", "less", "more", "grep", "egrep", "fgrep"
 GIT_READERS = {"status", "diff", "log", "show", "blame", "ls-files", "grep", "branch", "rev-parse", "describe",
                "shortlog", "cat-file", "ls-tree", "remote"}
 # Redirections that change nothing on disk.
-HARMLESS_REDIRECT = re.compile(r"(?:\d*>&\d+|\d*>>?\s*/dev/null|&>\s*/dev/null|\d*<\s*/dev/null)")
+HARMLESS_REDIRECT = re.compile(r"(?:\d*>&\d+|\d*>>?\s*/dev/null|&>\s*/dev/null|\d*<\s*/dev/null)(?=$|[\s;&|)])")
+HEREDOC = re.compile(r"(?<!<)<<(?!<)(-?)\s*(?:'([^'\n]+)'|\"([^\"\n]+)\"|\\?([A-Za-z_][\w.-]*))")
 ASSIGNMENT = re.compile(r"[A-Za-z_][A-Za-z0-9_]*=")
 PATCH_FILE = re.compile(r"^\*\*\* (?:Add File|Update File|Delete File|Move to): (.+?)\s*$", re.MULTILINE)
 
@@ -66,12 +87,34 @@ def load(home=None):
     try:
         with open(rules_file(home), encoding="utf-8") as stream:
             saved = json.load(stream)
-    except (OSError, ValueError):
+    except Exception:  # noqa: BLE001 - not there, not JSON, nested past what Python will read
         return []
     rules = saved.get("rules") if isinstance(saved, dict) else None
     if not isinstance(rules, list):
         return []
-    return [rule for rule in rules if isinstance(rule, dict) and rule.get("verdict") in STRICTNESS]
+    return [rule for rule in rules
+            if isinstance(rule, dict) and isinstance(rule.get("verdict"), str) and rule["verdict"] in STRICTNESS]
+
+
+class TooLong(Exception):
+    """Taking a command apart is past its time: it is searched as text instead."""
+
+
+class Clock:
+    """The time the rules have for one tool call, shared by everything that loops."""
+    until = None
+    ticks = 0
+
+    @classmethod
+    def start(cls):
+        cls.until = time.monotonic() + SECONDS
+        cls.ticks = 0
+
+    @classmethod
+    def check(cls):
+        cls.ticks += 1
+        if cls.until is not None and cls.ticks % 512 == 0 and time.monotonic() > cls.until:
+            raise TooLong()
 
 
 def strings(value):
@@ -91,6 +134,7 @@ def split(command):
     parts, nested, complicated = [], [], False
     current, quote, index, length = [], None, 0, len(command)
     while index < length:
+        Clock.check()
         char = command[index]
         if quote:
             if char == "\\" and quote == '"' and index + 1 < length:
@@ -121,6 +165,11 @@ def split(command):
             complicated = True
             current.append(" ")
             continue
+        elif char in "()":
+            # A subshell, or one of zsh's ways to run something from inside a word.
+            parts.append("".join(current))
+            current = []
+            complicated = True
         elif char in ";\n" or command.startswith("&&", index) or command.startswith("||", index) or char in "|&":
             harmless = HARMLESS_REDIRECT.match(command, index - 1 if index and command[index - 1] == ">" else index)
             if char == "&" and (command.startswith("&>", index) or (index and command[index - 1] in "<>")):
@@ -153,6 +202,37 @@ def split(command):
     return result, complicated
 
 
+def heredocs(command):
+    """A command without the bodies of its here-documents, and the bodies. A body is text
+    for whatever reads it, not commands, unless a shell is what reads it."""
+    bodies = []
+    while True:
+        found = HEREDOC.search(command)
+        if not found:
+            return command, bodies
+        tag = found.group(2) or found.group(3) or found.group(4)
+        line_end = command.find("\n", found.end())
+        if line_end < 0:
+            return command, bodies
+        body_start, position, end = line_end + 1, line_end + 1, None
+        while position <= len(command):
+            Clock.check()
+            next_end = command.find("\n", position)
+            line = command[position:next_end if next_end >= 0 else len(command)]
+            if (line.lstrip("\t") if found.group(1) else line) == tag:
+                end = position
+                break
+            if next_end < 0:
+                break
+            position = next_end + 1
+        if end is None:
+            bodies.append(command[body_start:])
+            return command[:found.start()] + command[found.end():line_end], bodies
+        bodies.append(command[body_start:end])
+        after = command.find("\n", end)
+        command = command[:found.start()] + command[found.end():line_end] + (command[after:] if after >= 0 else "")
+
+
 def substitution(command, index):
     """The text inside the $(...), <(...) or `...` that starts at index, and where it ends."""
     if command[index] == "`":
@@ -162,6 +242,7 @@ def substitution(command, index):
     depth, start = 0, index + 2
     position = index + 1
     while position < len(command):
+        Clock.check()
         if command[position] == "(":
             depth += 1
         elif command[position] == ")":
@@ -184,12 +265,20 @@ def words(part):
         return part.split()
 
 
+def bare(tokens):
+    """The words without the assignments and shell keywords in front of them."""
+    tokens = list(tokens)
+    while tokens and (ASSIGNMENT.match(tokens[0]) or tokens[0] in KEYWORDS):
+        tokens.pop(0)
+    return tokens
+
+
 def unwrapped(tokens):
     """The command without what stands in front of it: assignments, sudo, env and the like."""
-    tokens = list(tokens)
+    tokens = bare(tokens)
     while tokens:
         first = tokens[0]
-        if ASSIGNMENT.match(first):
+        if ASSIGNMENT.match(first) or first in KEYWORDS:
             tokens.pop(0)
         elif os.path.basename(first) in WRAPPERS:
             tokens.pop(0)
@@ -200,58 +289,99 @@ def unwrapped(tokens):
     return tokens
 
 
+def named(tokens):
+    """A command as the rules compare it: the program by its name alone, and git without
+    the options that come before its verb (`git -C here -c a=b push` is `git push`)."""
+    tokens = list(tokens)
+    if not tokens:
+        return tokens
+    tokens[0] = os.path.basename(tokens[0]) or tokens[0]
+    if tokens[0] == "git":
+        at = 1
+        while at < len(tokens) and tokens[at].startswith("-"):
+            at += 2 if tokens[at] in GIT_VALUED else 1
+        tokens = ["git"] + tokens[at:]
+    return tokens
+
+
+def candidates(part):
+    """The commands one piece of a line may be, as word lists: itself, and, behind a
+    wrapper, what each later word would start (a wrapper's own options take values this
+    doesn't know: `sudo -u bob git push`, `timeout 10 git push`)."""
+    raw = bare(words(part))
+    if not raw:
+        return []
+    found = [named(raw)]
+    main = unwrapped(raw)
+    if main and main != raw:
+        found.append(named(main))
+    if os.path.basename(raw[0]) in WRAPPERS:
+        for at in range(1, min(len(raw), 10)):
+            if not raw[at].startswith("-") and not ASSIGNMENT.match(raw[at]):
+                found.append(named(raw[at:]))
+    unique = []
+    for tokens in found:
+        if tokens and tokens not in unique:
+            unique.append(tokens)
+    return unique
+
+
 def commands_in(command, depth=0):
-    """Every command a line would run, as word lists, for deny and ask rules: chains, what
-    is substituted, and what is handed to a shell, xargs or find."""
-    found = []
+    """Every command a line would run, as word lists, for deny and ask rules: chains, groups,
+    what is substituted, and what is handed to a shell, xargs or find."""
+    command = command.replace("\\\n", "")
+    bodies = []
+    if depth == 0:
+        command, bodies = heredocs(command)
+    found, texts, piped_to_shell = [], [], False
     parts, _ = split(command)
     for part in parts:
-        raw = words(part)
-        tokens = unwrapped(raw)
-        if not tokens:
-            continue
-        tokens[0] = os.path.basename(tokens[0])
-        found.append(tokens)
-        # A rule can be about the thing in front, too ("never sudo").
-        while raw and ASSIGNMENT.match(raw[0]):
-            raw = raw[1:]
-        if raw and os.path.basename(raw[0]) in WRAPPERS:
-            found.append([os.path.basename(raw[0])] + raw[1:])
-        if depth >= 4:
-            continue
-        name = tokens[0]
-        if name in SHELLS or name == "eval":
-            # `bash -lc "git push"`, `eval "git push"`: what the text would run.
-            rest = tokens[1:]
-            texts = rest if name == "eval" else [
-                rest[at + 1] for at, word in enumerate(rest[:-1])
-                if word.startswith("-") and not word.startswith("--") and "c" in word]
-            for text in texts[:4]:
-                found.extend(commands_in(text, depth + 1))
-        elif name == "xargs":
-            rest = tokens[1:]
-            while rest and rest[0].startswith("-"):
-                rest.pop(0)
-            if rest:
-                found.extend(commands_in(shlex.join(rest), depth + 1))
-        elif name == "find":
-            for at, word in enumerate(tokens):
-                if word in ("-exec", "-execdir", "-ok"):
-                    rest = []
-                    for later in tokens[at + 1:]:
-                        if later in (";", "+"):
-                            break
-                        rest.append(later)
-                    if rest:
-                        found.extend(commands_in(shlex.join(rest), depth + 1))
+        Clock.check()
+        for tokens in candidates(part):
+            found.append(tokens)
+            if depth >= 4:
+                continue
+            name, rest = tokens[0], tokens[1:]
+            if name in SHELLS:
+                if any(word.startswith("-") and not word.startswith("--") and "c" in word for word in rest):
+                    # `bash -lc "git push"`, `bash -c -- 'git push'`: what the text would run.
+                    texts.extend([word for word in rest if not word.startswith("-")][:4])
+                elif not [word for word in rest if not word.startswith("-")]:
+                    # A shell with nothing to run reads its commands from somewhere else.
+                    piped_to_shell = True
+            elif name == "eval":
+                texts.append(" ".join(rest))
+            elif name == "find":
+                for at, word in enumerate(tokens):
+                    if word in ("-exec", "-execdir", "-ok"):
+                        inner = []
+                        for later in tokens[at + 1:]:
+                            if later in (";", "+"):
+                                break
+                            inner.append(later)
+                        if inner:
+                            texts.append(shlex.join(inner))
+    if piped_to_shell:
+        # `echo 'git push' | sh`, or a here-document: any text on the line may be the script.
+        texts.extend(bodies)
+        for part in parts:
+            # printf and echo -e write "\n" for the end of a line.
+            texts.extend(word.replace("\\n", "\n") for word in words(part) if " " in word)
+    for text in texts[:16]:
+        # $'...' reaches here with its dollar sign.
+        found.extend(commands_in(text[1:] if text.startswith("$") else text, depth + 1))
     return found
 
 
 def short_flags(tokens):
+    """The single-letter options in a command, whatever their case (`rm -R` is `rm -r`),
+    with the long spellings of the ones rules are written with."""
     letters = set()
     for token in tokens:
         if re.fullmatch(r"-[A-Za-z]+", token):
-            letters.update(token[1:])
+            letters.update(token[1:].lower())
+        elif token.partition("=")[0] in LONG_FLAGS:
+            letters.add(LONG_FLAGS[token.partition("=")[0]])
     return letters
 
 
@@ -262,10 +392,15 @@ def runs(pattern, tokens):
     wanted = words(pattern)
     if not wanted or not tokens or not fnmatch.fnmatchcase(tokens[0], os.path.basename(wanted[0])):
         return False
-    at = 1
-    for word in wanted[1:]:
+    at, rest = 1, wanted[1:]
+    if tokens[0] == "git" and rest and not rest[0].startswith("-"):
+        # git's verb is the word right after it: `git stash push` isn't `git push`.
+        if len(tokens) < 2 or not fnmatch.fnmatchcase(tokens[1], rest[0]):
+            return False
+        at, rest = 2, rest[1:]
+    for word in rest:
         if re.fullmatch(r"-[A-Za-z]+", word):
-            if not set(word[1:]) <= short_flags(tokens[1:]):
+            if not set(word[1:].lower()) <= short_flags(tokens[1:]):
                 return False
             continue
         while at < len(tokens) and not fnmatch.fnmatchcase(tokens[at], word):
@@ -285,10 +420,30 @@ def starts(pattern, tokens):
 
 def allowed(patterns, command):
     """An allow rule vouches for a command line only when it vouches for all of it."""
+    if len(command) > LARGEST or "\\\n" in command:
+        return False
+    # Outside single quotes a parenthesis can run something: a subshell, and in zsh (which
+    # Claude Code uses on macOS) =(...), *(e:...:) and ${(e)...}, inside double quotes too.
+    if "(" in re.sub(r"'[^']*'", "", command):
+        return False
     parts, complicated = split(command)
     if complicated or not parts:
         return False
     return all(any(starts(pattern, words(part)) for pattern in patterns) for part in parts)
+
+
+def loosely(pattern, text):
+    """Whether a pattern's words turn up in that order anywhere in a text: for a command
+    that couldn't be taken apart. It errs towards stopping."""
+    wanted = words(pattern)
+    if not wanted:
+        return False
+    pieces = ["(?<![\\w-])" + re.escape(os.path.basename(word) or word).replace("\\*", "\\S*") + "(?![\\w-])"
+              for word in wanted]
+    try:
+        return re.search(".*?".join(pieces), text, re.DOTALL) is not None
+    except re.error:
+        return False
 
 
 def only_reads(tokens):
@@ -316,20 +471,60 @@ def absolute(path, cwd):
 def names(pattern, path, cwd):
     """Whether a path pattern covers a file. A plain name ("migrations", ".env", "*.sql")
     covers any file or folder of that name on the way to it; a pattern with a slash is a
-    place: from the root or home when it starts there, otherwise anywhere in the path."""
+    place: from the root or home when it starts there, otherwise anywhere in the path.
+    Capitals don't matter, as they don't to a Mac's disk."""
     pattern = pattern.strip()
-    if not pattern:
+    if not pattern or len(pattern) > 300 or pattern.count("*") > 12:
         return False
-    full = absolute(path, cwd)
+    full = absolute(path, cwd).lower()
     if "/" not in pattern.rstrip("/"):
-        plain = pattern.rstrip("/")
-        return any(fnmatch.fnmatchcase(piece, plain) for piece in full.split("/") if piece)
+        plain = pattern.rstrip("/").lower()
+        for piece in full.split("/"):
+            if not piece:
+                continue
+            if fnmatch.fnmatchcase(piece, plain):
+                return True
+            # Asked for by a pattern of its own (`.e*`, a Glob for "*.env"): one that would
+            # take in the protected name.
+            if piece.strip("*") and re.search(r"[*?\[]", piece) and not re.search(r"[*?\[]", plain) \
+                    and fnmatch.fnmatchcase(plain, piece):
+                return True
+        return False
     anchored = pattern.startswith(("/", "~"))
-    place = os.path.expanduser(pattern).rstrip("/")
+    place = re.sub(r"(?:\*\*/?){2,}", "**/", os.path.expanduser(pattern).rstrip("/")).lower()
     expression = "".join(
         ".*" if piece == "**" else "[^/]*" if piece == "*" else "[^/]" if piece == "?" else re.escape(piece)
         for piece in re.split(r"(\*\*|\*|\?)", place))
     return re.fullmatch(("" if anchored else "(?:.*/)?") + expression + "(?:/.*)?", full) is not None
+
+
+def inside(path, cwd, whole):
+    """What a path stands for beyond itself: the files a pattern in it matches on disk, and
+    for a command that takes a whole folder, what is in the folder. Bounded: a look, not a
+    search of the disk."""
+    full = absolute(path, cwd)
+    found = []
+    try:
+        if re.search(r"[*?\[]", full):
+            for at, hit in enumerate(glob.iglob(full)):
+                found.append(hit)
+                if at >= 200:
+                    break
+        if whole:
+            seen = 0
+            for folder in [full] + found[:20]:
+                if not os.path.isdir(folder) or os.path.islink(folder):
+                    continue
+                for base, folders, files in os.walk(folder):
+                    Clock.check()
+                    folders[:] = [name for name in folders if name not in (".git", "node_modules")]
+                    found.extend(os.path.join(base, name) for name in folders + files)
+                    seen += len(folders) + len(files)
+                    if seen > 4000:
+                        return found
+    except OSError:
+        pass
+    return found
 
 
 REDIRECT = re.compile(r"(?:\d*|&)>>?\|?(.*)")
@@ -352,15 +547,22 @@ def named_paths(tokens):
     """What in a command could be a file: every word that isn't an option, and the value of
     an --option=value."""
     found = []
+    home = os.path.expanduser("~")
     for token in tokens[1:]:
         if token.startswith("-"):
             _, separator, value = token.partition("=")
             if not separator:
                 continue
             token = value
-        if token and not re.fullmatch(r"(?:\d*|&)[|&;<>]+.*", token):
-            found.append(token)
-    return found
+        if not token or re.fullmatch(r"(?:\d*|&)[|&;<>]+.*", token):
+            continue
+        token = token.replace("${HOME}", home).replace("$HOME", home)
+        found.append(token)
+        # `dd if=.env`, `git show HEAD:.env`: the file is the last part of the word.
+        for separator in ("=", ":"):
+            if separator in token and not token.startswith(("/", "~", ".")):
+                found.append(token.rpartition(separator)[2])
+    return [name for name in found if name]
 
 
 def patch_files(arguments):
@@ -388,9 +590,13 @@ class Request:
         self.writes, self.reads = [], []
         raw = arguments.get("command", arguments.get("cmd"))
         if short in SHELL_TOOLS and isinstance(raw, (str, list)):
-            # Codex sends ["bash", "-lc", "the command"]; the rules read it as one line.
-            self.command = raw if isinstance(raw, str) else shlex.join(strings(raw))
+            self.command = raw if isinstance(raw, str) else self.line(strings(raw))
         files = [value for key in PATH_KEYS for value in strings(arguments.get(key))]
+        if short in READ_TOOLS:
+            # Where a search looks: the files its glob names, and for Glob its pattern.
+            files += strings(arguments.get("glob")) + strings(arguments.get("include"))
+            if short in GLOB_TOOLS:
+                files += strings(arguments.get("pattern"))
         patched = patch_files(arguments)
         if short in READ_TOOLS:
             self.reads = files
@@ -398,6 +604,25 @@ class Request:
             self.writes = files + patched
         if self.command and "*** Begin Patch" in self.command:
             self.writes += PATCH_FILE.findall(self.command)
+
+    @staticmethod
+    def line(argv):
+        """Codex's ["bash", "-lc", "the command"] is the command; any other list is one line."""
+        if len(argv) == 3 and os.path.basename(argv[0]) in SHELLS and re.fullmatch(r"-[a-z]*c[a-z]*", argv[1]):
+            return argv[2]
+        return shlex.join(argv)
+
+    def ran(self):
+        """The commands in the line, taken apart once. None when that couldn't be done in
+        time, and the line is to be searched as text."""
+        if not hasattr(self, "_ran"):
+            try:
+                if len(self.command) > LARGEST:
+                    raise TooLong()
+                self._ran = commands_in(self.command)
+            except (TooLong, RecursionError):
+                self._ran = None
+        return self._ran
 
     @property
     def summary(self):
@@ -410,9 +635,11 @@ def applies(rule, request):
     projects = strings(rule.get("projects"))
     if not projects:
         return True
-    here = absolute(request.cwd, "/")
-    return any(here == place or here.startswith(place.rstrip("/") + "/")
-               for place in (absolute(project, "/") for project in projects))
+    def place(path):
+        # /tmp is /private/tmp, and capitals don't tell folders apart on a Mac.
+        return os.path.realpath(absolute(path, "/")).lower()
+    here = place(request.cwd)
+    return any(here == there or here.startswith(there.rstrip("/") + "/") for there in map(place, projects))
 
 
 def matches(rule, request):
@@ -426,18 +653,35 @@ def matches(rule, request):
     if request.command is not None:
         if verdict == "allow":
             return bool(commands) and allowed(commands, request.command)
-        ran = commands_in(request.command)
+        ran = request.ran()
+        if ran is None:
+            # Too large or too tangled to take apart: stopped if it so much as mentions it.
+            text = request.command.lower()
+            return any(loosely(pattern, request.command) for pattern in commands) or \
+                any(pattern.strip("*/ ").lower() in text for pattern in paths if pattern.strip("*/ "))
         if any(runs(pattern, tokens) for pattern in commands for tokens in ran):
             return True
-        for tokens in ran:
+        cwd = request.cwd
+        for tokens in ran if paths else []:
+            if tokens[0] == "cd" and len(tokens) > 1 and not tokens[-1].startswith("-"):
+                # What comes after `cd there &&` happens there.
+                cwd = absolute(named_paths(tokens)[0] if named_paths(tokens) else tokens[-1], cwd)
             touched = written_by_redirect(tokens)
             if reading or not only_reads(tokens):
-                touched = touched + named_paths(tokens)
-            if any(names(pattern, path, request.cwd) for pattern in paths for path in touched):
+                direct = named_paths(tokens)
+                touched = touched + direct
+                for path in direct[:40]:
+                    touched = touched + inside(path, cwd, tokens[0] in REMOVERS)
+            if any(names(pattern, path, cwd) for pattern in paths for path in touched):
                 return True
     touched = request.writes + (request.reads if reading or verdict == "allow" else [])
     if not touched or not paths:
         return False
+    if verdict != "allow":
+        # A pattern for files (a Glob for ".e*") stands for the files it finds.
+        for path in touched[:40]:
+            if re.search(r"[*?\[]", path):
+                touched = touched + inside(path, request.cwd, False)
     covered = [any(names(pattern, path, request.cwd) for pattern in paths) for path in touched]
     # Allowed only when every file is covered; stopped as soon as one is.
     return all(covered) if verdict == "allow" else any(covered)
@@ -448,10 +692,18 @@ def decide(payload, rules):
     if not rules or not isinstance(payload, dict):
         return None
     request = Request(payload)
+    Clock.start()
     best = None
     for rule in rules:
         try:
             hit = matches(rule, request)
+        except TooLong:
+            # Out of time part-way through: an allow can't be vouched for, a stop still can.
+            request._ran = None
+            try:
+                hit = rule["verdict"] != "allow" and matches(rule, request)
+            except Exception:  # noqa: BLE001
+                hit = False
         except Exception:  # noqa: BLE001 - one odd rule must not switch the others off
             hit = False
         if hit and (best is None or STRICTNESS[rule["verdict"]] > STRICTNESS[best["verdict"]]):
@@ -477,7 +729,12 @@ def record(decision, agent, home=None):
         try:
             if path.stat().st_size > LOG_LIMIT:
                 kept = path.read_bytes()[-LOG_LIMIT // 2:]
-                path.write_bytes(kept[kept.find(b"\n") + 1:])
+                # Swapped in whole, so another hook writing now finds one file or the other.
+                shorter = path.with_name(f"log.{os.getpid()}.tmp")
+                descriptor = os.open(shorter, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+                with os.fdopen(descriptor, "wb") as stream:
+                    stream.write(kept[kept.find(b"\n") + 1:])
+                os.replace(shorter, path)
         except OSError:
             pass
         entry = {"time": time.time(), "agent": agent, "verdict": decision["verdict"], "id": decision["id"],

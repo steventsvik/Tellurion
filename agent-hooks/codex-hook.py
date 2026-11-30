@@ -242,8 +242,9 @@ def flight_rule(payload, event, home):
         if verdict != "deny":
             return None
         flight_rules.record(decision, "codex", home)
+        # Codex shows it as "<reason>. Command: <command>", so no full stop of our own.
         return {"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny",
-                                       "permissionDecisionReason": flight_rules.reason(decision)}}
+                                       "permissionDecisionReason": flight_rules.reason(decision).rstrip(".")}}
     arguments = payload.get("tool_input")
     description = arguments.get("description") if isinstance(arguments, dict) else None
     if verdict == "allow" and isinstance(description, str) and description.startswith("network-access"):

@@ -40,6 +40,25 @@ enum FlightRuleCoverage: Equatable {
               let sees = HookConfig.seesEveryTool(config, agent: agent) else { return .notConnected }
         return sees ? .ready : .shellOnly
     }
+
+    /// What the hooks run with that isn't on this Mac: without `jq` Claude Code's hook
+    /// does nothing, and the rules themselves are read by `python3`. Looks through the
+    /// login shell's folders: call it off the main thread.
+    static func missingTools() -> [String] {
+        ["jq", "python3"].filter { ToolPath.find($0) == nil }
+    }
+
+    /// What to tell the user about the tools that are missing, or nil when none are.
+    static func notice(missing: [String]) -> String? {
+        let python = missing.contains("python3"), jq = missing.contains("jq")
+        if python {
+            return "python3 isn't installed, so no rule can be applied. Apple's command line tools include it: run xcode-select --install in a terminal."
+        }
+        if jq {
+            return "jq isn't installed, so rules don't reach Claude Code (Codex is covered). Install it with: brew install jq"
+        }
+        return nil
+    }
 }
 
 private struct FlightRulesView: View {
@@ -48,6 +67,7 @@ private struct FlightRulesView: View {
     @State private var events: [FlightRuleEvent] = []
     @State private var coverage: [HookConfig.Agent: FlightRuleCoverage] = [:]
     @State private var problem: String?
+    @State private var missing: [String] = []
     /// The rule that was just added, opened so what it covers can be checked.
     @State private var opened: String?
 
@@ -134,6 +154,14 @@ private struct FlightRulesView: View {
         if let problem {
             FlightRuleNotice(text: problem, action: nil, run: {})
         }
+        if rules.wasUnreadable {
+            FlightRuleNotice(
+                text: "The saved rules couldn't be read, so none are in force. The file was set aside in Tellurion's flight-rules folder; add your rules again.",
+                action: nil, run: {})
+        }
+        if let text = FlightRuleCoverage.notice(missing: missing) {
+            FlightRuleNotice(text: text, action: nil, run: {})
+        }
         if coverage[.claude] == .shellOnly {
             FlightRuleNotice(
                 text: "Claude Code's hook was set up before flight rules and only sees shell commands, so rules about files don't reach it.",
@@ -156,7 +184,9 @@ private struct FlightRulesView: View {
         DispatchQueue.global(qos: .utility).async {
             let events = FlightRuleEvent.recent()
             let coverage: [HookConfig.Agent: FlightRuleCoverage] = [.claude: .of(.claude), .codex: .of(.codex)]
+            let missing = FlightRuleCoverage.missingTools()
             DispatchQueue.main.async {
+                if self.missing != missing { self.missing = missing }
                 if self.events != events { self.events = events }
                 if self.coverage != coverage { self.coverage = coverage }
             }
