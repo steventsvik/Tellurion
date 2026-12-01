@@ -215,7 +215,7 @@ struct ClassicOrchestratorView: View {
     @State private var status = OrchestratorStatus()
     @State private var showsControls = false
     /// The conversation as a timeline of turns instead of a log.
-    @State private var showsTimeline = false
+    @State private var showsTimeline = TestHooks.orchestratorTimeline
     /// This project's earlier runs, and the one opened to read.
     @State private var pastRuns: [OrchestratorRun] = []
     @State private var reading: OrchestratorRun?

@@ -46,6 +46,8 @@ enum TestHooks {
     static var welcome: Bool { flag("TELLURION_TEST_WELCOME") }
     /// `TELLURION_TEST_TOOL=<title>`: chooses that tool once the Tools panel is open.
     static var tool: String? { value("TELLURION_TEST_TOOL") }
+    /// `TELLURION_TEST_ORCH_TIMELINE=1`: an orchestrator's window opens on its timeline.
+    static var orchestratorTimeline: Bool { flag("TELLURION_TEST_ORCH_TIMELINE") }
     /// `TELLURION_TEST_BACKGROUND_SAMPLE=1`: the Background window shows sample items.
     static var showsBackgroundSample: Bool { flag("TELLURION_TEST_BACKGROUND_SAMPLE") }
     /// `TELLURION_TEST_HEALTH=critical|stall`: the health monitor reads half the Mac's memory
@@ -88,6 +90,7 @@ enum TestHooks {
     static var updateFeed: String? { nil }
     static var veniceServer: String? { nil }
     static var welcome: Bool { false }
+    static var orchestratorTimeline: Bool { false }
     static var tool: String? { nil }
     static var showsBackgroundSample: Bool { false }
     static var health: String? { nil }

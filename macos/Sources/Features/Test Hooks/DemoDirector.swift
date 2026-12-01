@@ -34,6 +34,12 @@ import IOSurface
 ///     orchwire <n>            wire tab n's focused pane to its project's orchestrator
 ///     orchcanned <n> <reply JSON>   that orchestrator's next turn answers this instead of running its engine
 ///     orchcmd <n> <text>      send that orchestrator a command
+///     orchmodel <n> <model>   the model that orchestrator thinks with, on the engine it has
+///     orchplan <n> on|off     whether its commands start with a plan to approve
+///     orchapprove <n> [steps JSON]  approve its waiting plan, as it is or as these steps
+///     orchdismiss <n> | orchstop <n> | orchresume <n>
+///     orchstate <n>           log where it stands: status, turn, plan, cost
+///     updateprepare           write what an update's restart would bring back
 ///     snap <folder>           draw every visible window into <folder>/<title>.png
 ///     scroll <n> <points>     scroll tab n as a trackpad would, by that many points (positive
 ///                             shows earlier lines); `scroll <n> <steps> wheel` turns a mouse
@@ -193,6 +199,51 @@ enum DemoDirector {
             guard let target, let orchestrator = orchestrator(of: target) else { return }
             orchestrator.command(rest)
             note("orchcmd \(orchestrator.status.line)")
+        case "orchmodel":
+            guard let target, let orchestrator = orchestrator(of: target), let engine = orchestrator.brain.engine else {
+                note("orchmodel: no engine yet")
+                return
+            }
+            orchestrator.setControls { $0.setModel(rest, for: engine) }
+            note("orchmodel \(engine.rawValue) \(orchestrator.team.controls?.model(for: engine) ?? "usual")")
+        case "orchplan":
+            guard let target, let orchestrator = orchestrator(of: target) else { return }
+            orchestrator.setControls { $0.reviewsPlan = rest == "on" ? true : nil }
+            note("orchplan \(orchestrator.team.controls?.reviewsPlan == true ? "on" : "off")")
+        case "orchapprove":
+            guard let target, let orchestrator = orchestrator(of: target) else { return }
+            let edited = rest.isEmpty ? nil : try? JSONDecoder().decode([OrchestratorPlan.Step].self, from: Data(rest.utf8))
+            guard let steps = edited ?? orchestrator.brain.proposed else {
+                note("orchapprove: no plan waiting")
+                return
+            }
+            orchestrator.brain.approvePlan(steps)
+            note("orchapprove \(orchestrator.status.line)")
+        case "orchdismiss":
+            guard let target, let orchestrator = orchestrator(of: target) else { return }
+            orchestrator.brain.dismissPlan()
+            note("orchdismiss \(orchestrator.status.line)")
+        case "orchstop":
+            guard let target, let orchestrator = orchestrator(of: target) else { return }
+            orchestrator.brain.stop()
+            note("orchstop \(orchestrator.status.line)")
+        case "orchresume":
+            guard let target, let orchestrator = orchestrator(of: target) else { return }
+            note("orchresume canResume=\(orchestrator.brain.canResume)")
+            orchestrator.brain.resume()
+        case "orchstate":
+            guard let target, let orchestrator = orchestrator(of: target) else { return }
+            let brain = orchestrator.brain
+            let run = brain.record
+            let spends = (run?.spends ?? []).map { "t\($0.turn) \($0.name) \($0.tokens)tok \($0.dollars.map(OrchestratorRun.money) ?? "unpriced")" }
+            note("orchstate \"\(orchestrator.status.line)\" running=\(brain.running) busy=\(brain.busy) turn=\(brain.turn) "
+                 + "ending=\(brain.ending.map { "\($0)" } ?? "none") canResume=\(brain.canResume) wired=\(orchestrator.team.members.count) "
+                 + "proposed=\(brain.proposed.map { OrchestratorPlan.text($0).replacingOccurrences(of: "\n", with: " | ") } ?? "none") "
+                 + "plan=\(brain.plan.map { OrchestratorPlan.text($0).replacingOccurrences(of: "\n", with: " | ") } ?? "none") "
+                 + "summary=\"\(run.map(OrchestratorTimeline.summary) ?? "no run")\" spends=\(spends) run=\(run?.id.uuidString ?? "none")")
+        case "updateprepare":
+            ResumeAfterUpdate.prepare()
+            note("updateprepare \(ResumeAfterUpdate.entries().map { "\($0.kind.rawValue):\($0.value.prefix(8))" })")
         case "snap":
             for (index, window) in NSApp.windows.enumerated() where window.isVisible {
                 guard let view = window.contentView?.superview ?? window.contentView,
