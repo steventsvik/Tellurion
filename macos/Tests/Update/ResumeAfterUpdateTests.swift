@@ -54,4 +54,33 @@ struct ResumeAfterUpdateTests {
         #expect(ResumeAfterUpdate.command(for: entry(.localhost, "npm run dev\nid")) == nil)
         #expect(ResumeAfterUpdate.command(for: entry(.localhost, "npm run dev\r")) == nil)
     }
+
+    // MARK: Orchestrators
+
+    @Test func aWorkingOrchestratorIsNotedByItsProjectAndRun() throws {
+        let run = UUID()
+        let entries = ResumeAfterUpdate.orchestrators([(root: "/work/app", run: run)])
+        #expect(entries.count == 1)
+        #expect(entries[0].kind == .orchestrator && entries[0].cwd == "/work/app" && entries[0].value == run.uuidString)
+        // Nothing is ever typed for one, whatever its entry says.
+        #expect(ResumeAfterUpdate.command(for: entries[0]) == nil)
+        #expect(ResumeAfterUpdate.command(for: entry(.orchestrator, "x; touch /tmp/planted")) == nil)
+        // It survives the trip through the file.
+        let back = try JSONDecoder().decode([Entry].self, from: JSONEncoder().encode(entries))
+        #expect(back.first?.kind == .orchestrator && back.first?.value == run.uuidString)
+        // Only so many, however long the list someone wrote.
+        let many = (0..<50).map { (root: "/work/\($0)", run: UUID()) }
+        #expect(ResumeAfterUpdate.orchestrators(many).count == ResumeAfterUpdate.mostOrchestrators)
+    }
+
+    @Test func theNoteAloneCarriesNothingOn() {
+        let run = UUID()
+        let record = ClassicOrchestratorRecord(goal: "Ship it", run: run.uuidString)
+        #expect(ClassicOrchestrators.runToCarryOn(record: record, asked: run.uuidString) == run)
+        // Another run than the project's own record names, no record, or no run at all.
+        #expect(ClassicOrchestrators.runToCarryOn(record: record, asked: UUID().uuidString) == nil)
+        #expect(ClassicOrchestrators.runToCarryOn(record: nil, asked: run.uuidString) == nil)
+        #expect(ClassicOrchestrators.runToCarryOn(record: ClassicOrchestratorRecord(goal: "Ship it"), asked: run.uuidString) == nil)
+        #expect(ClassicOrchestrators.runToCarryOn(record: record, asked: "../../etc/passwd") == nil)
+    }
 }
