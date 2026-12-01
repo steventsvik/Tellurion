@@ -61,8 +61,8 @@ final class ActivityStats {
     // v2 added per-day API costs; v4 prices Fable 5.2 and Mythos 5.2; v5 keeps tokens and
     // cost per model. Older summaries are rebuilt once, and the files they were kept in
     // are removed.
-    private static let cacheFile = AgentTools.root.appendingPathComponent("activity-cache-v5.json")
-    private static let oldCacheFiles = ["activity-cache-v4.json", "activity-cache-v3.json", "activity-cache-v2.json", "activity-cache.json"]
+    private static let cacheFile = AgentTools.root.appendingPathComponent("activity-cache-v6.json")
+    private static let oldCacheFiles = ["activity-cache-v5.json", "activity-cache-v4.json", "activity-cache-v3.json", "activity-cache-v2.json", "activity-cache.json"]
     /// Gaps longer than this between events aren't counted as active time.
     private static let idleGap: TimeInterval = 300
 
