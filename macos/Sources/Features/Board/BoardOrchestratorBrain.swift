@@ -176,10 +176,12 @@ final class OrchestratorBrain: ObservableObject {
         stop(quietly: true)
         pictures = images
         begin(text)
+        // Before its first line is written: your command is the new run's turn 0, whatever
+        // turn the last run had reached.
+        turn = 0
         add(.user, text, images: images.count)
         goal = text
         if host.orchestrator(id)?.goal != text { host.setGoal(text, for: id) }
-        turn = 0
         ending = nil
         running = true
         flagged = []
@@ -234,6 +236,7 @@ final class OrchestratorBrain: ObservableObject {
         running = true
         resuming = true
         restarted = false
+        journal?.reopen()
         // A run put back from disk is measured from here on.
         if meter == nil { meter = OrchestratorMeter() }
         // Stopped before any plan was approved: it still starts with one.
@@ -595,6 +598,7 @@ final class OrchestratorBrain: ObservableObject {
             // It waited through a quit: the lead agent's conversation is picked up again.
             ending = nil
             running = true
+            journal?.reopen()
             resuming = true
             restarted = false
             if meter == nil { meter = OrchestratorMeter() }

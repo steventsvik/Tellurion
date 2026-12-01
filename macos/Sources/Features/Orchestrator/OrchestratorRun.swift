@@ -206,6 +206,8 @@ final class OrchestratorJournal {
         var turn: OrchestratorRun.Turn?
         var spend: OrchestratorRun.Spend?
         var plan: OrchestratorPlan.Record?
+        /// A run that had ended is being carried on.
+        var reopened: Bool?
         var end: OrchestratorRun.Ending?
         var at: Date?
     }
@@ -250,6 +252,8 @@ final class OrchestratorJournal {
     func add(_ spend: OrchestratorRun.Spend) { write(Line(spend: spend)) }
     func add(_ plan: OrchestratorPlan.Record) { write(Line(plan: plan)) }
     func end(_ ending: OrchestratorRun.Ending, at: Date = Date()) { write(Line(end: ending, at: at)) }
+    /// A run that had ended is going again: until it ends once more, it's one that can be cut short.
+    func reopen() { write(Line(reopened: true)) }
 
     private static let encoder: JSONEncoder = {
         let encoder = JSONEncoder()
@@ -344,11 +348,12 @@ final class OrchestratorJournal {
                     run?.proposed = steps.isEmpty ? nil : steps
                 }
             }
+            // Only carrying it on reopens a run. What's noted after it ended (an agent that
+            // finished later, a check that failed) is part of its log, and it stays ended.
             if let end = line.end {
                 run?.ending = end
                 run?.ended = line.at
-            } else if line.entry != nil || line.turn != nil {
-                // Carried on after it had ended: it's going again.
+            } else if line.reopened == true {
                 run?.ending = nil
                 run?.ended = nil
             }
