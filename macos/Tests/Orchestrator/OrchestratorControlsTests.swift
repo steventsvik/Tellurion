@@ -217,7 +217,7 @@ struct OrchestratorControlsTests {
         #expect(host.performOrchestration(OrchestratorAction(type: "send", agent: "A1", text: "go"), for: host.id, handles: ["A1": ada]) != nil)
         #expect(host.delivered.count == 1)
         // An agent nobody knows is turned away by name, as before.
-        #expect(host.performOrchestration(OrchestratorAction(type: "spawn", agent: "hal"), for: host.id, handles: [:]) == "Unknown agent hal")
+        #expect(host.performOrchestration(OrchestratorAction(type: "spawn", agent: "hal"), for: host.id, handles: [:]) ?.hasPrefix("Not started: there's no agent called \"hal\"") == true)
     }
 
     @Test func theBrainSaysWhatItCouldNotStart() {
@@ -241,6 +241,24 @@ struct OrchestratorControlsTests {
     /// Lets the brain's turns (each a moment apart, with replies given ahead) run out.
     @MainActor private func settle(_ brain: OrchestratorBrain) async {
         for _ in 0..<100 where brain.running || brain.busy { try? await Task.sleep(nanoseconds: 100_000_000) }
+    }
+
+    @Test @MainActor func whatCouldNotBeDoneIsToldAndNotWaitedFor() async {
+        let host = FakeOrchestratorHost()
+        let brain = OrchestratorBrain(host: host, id: host.id)
+        // The role went where the agent's name goes: nothing starts, and it hears why.
+        brain.canned = [
+            OrchestratorReply(say: "", actions: [OrchestratorAction(type: "spawn", agent: "essay writer", task: "Write it")], done: false),
+            OrchestratorReply(say: "", actions: [OrchestratorAction(type: "spawn", agent: "claude", role: "essay writer", task: "Write it")], done: false),
+        ]
+        brain.command("Write the essay")
+        for _ in 0..<60 where brain.turn < 2 || brain.busy { try? await Task.sleep(nanoseconds: 100_000_000) }
+        #expect(brain.turn == 2 && host.spawned.count == 1)
+        #expect(brain.log.contains { $0.kind == .error && $0.text.hasPrefix("Not started: there's no agent called") })
+        #expect(brain.lastBody?.contains("Not done last turn") == true)
+        #expect(host.carryOut(OrchestratorAction(type: "spawn", agent: "hal"), for: host.id, handles: [:])?.done == false)
+        #expect(host.carryOut(OrchestratorAction(type: "spawn", agent: "claude"), for: host.id, handles: [:])?.done == true)
+        brain.stop(quietly: true)
     }
 
     @Test @MainActor func aTurnThatOnlyAskedForWhatItMayNotStartIsToldSo() async {

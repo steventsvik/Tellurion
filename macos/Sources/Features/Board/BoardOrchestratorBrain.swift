@@ -530,8 +530,14 @@ final class OrchestratorBrain: ObservableObject {
                 refused.append(refusal)
                 continue
             }
-            guard let line = host.performOrchestration(action, for: id, handles: handles, detected: detected) else { continue }
-            add(.action, line)
+            guard let outcome = host.carryOut(action, for: id, handles: handles, detected: detected) else { continue }
+            // What couldn't be done hands out no work: said, told to its next turn, and not waited for.
+            guard outcome.done else {
+                add(.error, outcome.line)
+                refused.append(outcome.line)
+                continue
+            }
+            add(.action, outcome.line)
             if action.type != "wait" { dispatched = true }
         }
         let retelling = retold
