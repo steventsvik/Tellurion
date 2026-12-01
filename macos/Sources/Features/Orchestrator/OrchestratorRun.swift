@@ -112,6 +112,10 @@ struct OrchestratorRun: Identifiable, Equatable {
     var turns: [Turn] = []
     /// What the wired agents used, an entry per agent and turn.
     var spends: [Spend] = []
+    /// The plan you approved, if the run began with one.
+    var plan: [OrchestratorPlan.Step]?
+    /// A plan the lead agent made that hasn't been answered.
+    var proposed: [OrchestratorPlan.Step]?
     /// Nil while it's going, and for one that was cut short (the app quit under it).
     var ending: Ending?
     var ended: Date?
@@ -201,6 +205,7 @@ final class OrchestratorJournal {
         var entry: OrchestratorRun.Entry?
         var turn: OrchestratorRun.Turn?
         var spend: OrchestratorRun.Spend?
+        var plan: OrchestratorPlan.Record?
         var end: OrchestratorRun.Ending?
         var at: Date?
     }
@@ -243,6 +248,7 @@ final class OrchestratorJournal {
     func add(_ entry: OrchestratorRun.Entry) { write(Line(entry: entry)) }
     func add(_ turn: OrchestratorRun.Turn) { write(Line(turn: turn)) }
     func add(_ spend: OrchestratorRun.Spend) { write(Line(spend: spend)) }
+    func add(_ plan: OrchestratorPlan.Record) { write(Line(plan: plan)) }
     func end(_ ending: OrchestratorRun.Ending, at: Date = Date()) { write(Line(end: ending, at: at)) }
 
     private static let encoder: JSONEncoder = {
@@ -328,6 +334,15 @@ final class OrchestratorJournal {
                 spend.tokens = min(spend.tokens, 1_000_000_000_000)
                 spend.dollars = spend.dollars.flatMap { $0.isFinite && $0 >= 0 && $0 < 100_000 ? $0 : nil }
                 run?.add(spend)
+            }
+            if let plan = line.plan {
+                let steps = OrchestratorPlan.checked(plan.steps)
+                if plan.approved, !steps.isEmpty {
+                    run?.plan = steps
+                    run?.proposed = nil
+                } else {
+                    run?.proposed = steps.isEmpty ? nil : steps
+                }
             }
             if let end = line.end {
                 run?.ending = end

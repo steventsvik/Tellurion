@@ -12,12 +12,14 @@ struct OrchestratorControls: Codable, Equatable {
     /// What it may start by itself: agents by their program's name, and `shell` for a plain
     /// terminal. Nil: anything installed.
     var starts: [String]?
+    /// Whether a command starts with a plan for you to approve before anything is done.
+    var reviewsPlan: Bool?
 
     static let shell = "shell"
     /// Everything that can be allowed, in the order it's listed.
     static var startable: [String] { BoardAgent.catalog.map(\.binary) + [shell] }
 
-    var isEmpty: Bool { models == nil && starts == nil }
+    var isEmpty: Bool { models == nil && starts == nil && reviewsPlan != true }
 
     /// A model's name as either CLI takes it: an alias or a full name, never an option.
     static func isModelName(_ name: String) -> Bool {
@@ -65,6 +67,7 @@ struct OrchestratorControls: Codable, Equatable {
         let kept = (models ?? [:]).filter { HeadlessAgent.Engine(rawValue: $0.key) != nil && Self.isModelName($0.value) }
         next.models = kept.isEmpty ? nil : kept
         next.starts = starts.map { list in Self.startable.filter(list.contains) }
+        next.reviewsPlan = reviewsPlan == true ? true : nil
         return next
     }
 
