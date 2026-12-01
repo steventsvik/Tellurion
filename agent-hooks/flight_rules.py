@@ -48,17 +48,32 @@ GLOB_TOOLS = {"Glob", "glob"}
 # (`sudo -u bob`, `timeout 10`, `nice -n 5`), so every later word is tried as the command.
 WRAPPERS = {"sudo", "command", "exec", "env", "time", "nohup", "nice", "builtin", "noglob", "doas", "caffeinate",
             "timeout", "gtimeout", "stdbuf", "arch", "watch", "npx", "bunx", "pnpx", "ionice", "setsid",
-            "unbuffer", "chronic", "xargs", "nocorrect", "exec", "script", "chrt", "taskpolicy"}
+            "unbuffer", "chronic", "xargs", "nocorrect", "exec", "script", "chrt", "taskpolicy", "busybox"}
 # Shell grammar in front of a command: `then git push`, `! git push`, `{ git push; }`.
 KEYWORDS = {"if", "then", "else", "elif", "fi", "do", "done", "while", "until", "!", "{", "}", "coproc", "function"}
 # The options of a wrapper that take a value of their own, and the wrappers whose first
 # plain word is a number of seconds or a priority.
 WRAPPER_VALUED = {"exec": "a", "sudo": "ugUhpCDRTr", "doas": "uC", "nice": "n", "ionice": "cnpP", "timeout": "ks",
-                  "gtimeout": "ks", "env": "uCS", "caffeinate": "tw", "watch": "nd", "xargs": "IEdnPsLRJ",
+                  "gtimeout": "ks", "env": "uCSP", "caffeinate": "tw", "watch": "nd", "xargs": "IEdnPsLRJa",
                   "stdbuf": "ioe", "npx": "pc", "taskpolicy": "cdgbtlm"}
+# The same in their long spellings, value in the next word, and the long options that take none.
+# Any other long option leaves it open which word is the command.
+WRAPPER_LONG_VALUED = {"--user", "--group", "--host", "--prompt", "--close-from", "--chdir", "--role", "--type",
+                       "--command-timeout", "--other-user", "--chroot", "--unset", "--split-string", "--signal",
+                       "--kill-after", "--adjustment", "--max-args", "--max-procs", "--delimiter", "--arg-file",
+                       "--max-chars", "--input", "--output", "--error", "--interval", "--class", "--classdata",
+                       "--package", "--call"}
+WRAPPER_LONG_FLAGS = {"--", "--null", "--no-run-if-empty", "--verbose", "--ignore-environment", "--preserve-env",
+                      "--login", "--non-interactive", "--foreground", "--preserve-status", "--interactive",
+                      "--stdin", "--set-home", "--reset-timestamp", "--differences", "--color", "--beep",
+                      "--errexit", "--no-title", "--precise", "--chgexit", "--portability", "--open-tty",
+                      "--yes", "--no", "--quiet", "--no-install", "--exit", "--debug"}
 WRAPPER_WORDS = {"arch": ("-arch",)}
 WRAPPER_COUNTED = {"timeout", "gtimeout", "chrt"}
 SHELLS = {"sh", "bash", "zsh", "dash", "ksh", "fish"}
+AWKS = {"awk", "gawk", "mawk", "nawk"}
+# Most braces a word is spelled out for: `{a,b}{c,d}` is four words.
+BRACE_LIMIT = 256
 # Commands that take a whole folder with them: what is inside it counts as named.
 REMOVERS = {"rm", "rmdir", "mv", "trash", "shred", "unlink"}
 # Long spellings of the short flags rules are written with.
@@ -81,6 +96,7 @@ CASE_WORD = re.compile(r"(?:case|esac)(?=$|[\s;|&)])")
 # Where a command may start: the start, after an operator, or after a word that takes one.
 COMMAND_PLACE = re.compile(r"(?:^|[;|&(\n{]|(?<![\w-])(?:then|do|else|elif|if|while|until|in)\s)[ \t]*$")
 ASSIGNMENT = re.compile(r"[A-Za-z_][A-Za-z0-9_]*=")
+VARIABLE = re.compile(r"\$\{[^{}]*\}|\$[A-Za-z_][A-Za-z0-9_]*|\$[0-9@*#?!$-]")
 PATCH_FILE = re.compile(r"^\*\*\* (?:Add File|Update File|Delete File|Move to): (.+?)\s*$", re.MULTILINE)
 
 
@@ -190,6 +206,18 @@ def split(command, nested_commands=None, fed=None):
             current.append(" ")
             complicated = True
             continue
+        if command.startswith("${", index):
+            end = parameter_end(command, index)
+            if end and re.search(r"[\s;|&()<>'\"{]", command[index + 2:end]):
+                # `${x#; }git push`: spaces and operators inside the braces are part of one word,
+                # which may come to nothing. What it substitutes still runs.
+                inside = []
+                split(command[index + 2:end - 1], inside)
+                nested.extend(inside)
+                current.append("${_}")
+                index = end
+                complicated = True
+                continue
         if char in "'\"":
             quote = char
             current.append(char)
@@ -233,6 +261,33 @@ def split(command, nested_commands=None, fed=None):
     if nested_commands is not None:
         nested_commands.extend(nested)
     return result, complicated
+
+
+def parameter_end(command, index):
+    """Where the ${...} that starts at index ends: after its first closing brace outside
+    quotes, and after the ones that close braces opened inside it (zsh counts those)."""
+    quote, opened, at = None, 0, index + 2
+    while at < len(command):
+        Clock.check()
+        char = command[at]
+        if char == "\\" and quote != "'":
+            at += 2
+            continue
+        if quote:
+            if char == quote:
+                quote = None
+        elif char in "'\"":
+            quote = char
+        elif char == "{":
+            opened += 1
+        elif char == "}":
+            at += 1
+            while opened and at < len(command) and command[at] == "}":
+                opened -= 1
+                at += 1
+            return at
+        at += 1
+    return None
 
 
 def comment_at(text, at):
@@ -483,6 +538,12 @@ def heredocs(command):
         bodies.extend(more)
         header = command[:line_end]
         for start, end, _, _ in reversed(declarations):
+            # `1<<EOF git push`: the descriptor in front belongs to the document, not the command.
+            before = start
+            while before and header[before - 1].isdigit():
+                before -= 1
+            if before == 0 or header[before - 1] in " \t;&|(\n":
+                start = before
             header = header[:start] + " " + header[end:]
         command = header + "\n" + command[position:]
 
@@ -588,31 +649,124 @@ def unquoted(text):
 
 
 def words(part):
+    """One command's words, as the shell would hand them to it."""
     # shlex doesn't understand ANSI-C quoting. Convert only actual $'...' words, keeping
     # their decoded contents quoted so a semicolon in a string never becomes a command.
-    converted, quote, at = [], None, 0
+    # `plain` marks the characters that stand outside every quote and escape.
+    converted, plain, quote, at = [], [], None, 0
     while at < len(part):
         Clock.check()
         char = part[at]
         if char == "\\" and quote != "'":
+            if at + 1 >= len(part) and quote is None:
+                # A backslash with nothing after it is dropped by the shell: `git push\` pushes.
+                break
             converted.append(part[at:at + 2])
+            plain.extend([False] * len(part[at:at + 2]))
             at += 2
             continue
         if quote is None and part.startswith("$'", at):
             value, at = ansi_quote(part, at)
             converted.append(shlex.quote(value))
+            plain.extend([False] * len(converted[-1]))
             continue
         if quote:
             if char == quote:
                 quote = None
         elif char in "'\"":
             quote = char
+        else:
+            converted.append(char)
+            plain.append(True)
+            at += 1
+            continue
         converted.append(char)
+        plain.append(False)
         at += 1
+    text = "".join(converted)
+    if "{" in text and not quote:
+        at = text.find("${")
+        while at >= 0:
+            # The braces of `${name}` and what is inside them aren't a list to spell out.
+            end = text.find("}", at)
+            end = len(text) if end < 0 else end + 1
+            plain[at + 1:end] = [False] * (end - at - 1)
+            at = text.find("${", end)
+        text = spelled_out(text, plain)
     try:
-        return shlex.split("".join(converted), comments=False, posix=True)
+        return shlex.split(text, comments=False, posix=True)
     except ValueError:
-        return part.split()
+        return text.split()
+
+
+def spelled_out(text, plain):
+    """The text with its brace expansions written out, as the shell does before it reads
+    the words: `{git,push}` is `git push`, and `rm {a,b}/x` is `rm a/x b/x`."""
+    result, start, count = [], None, [0]
+    for at in range(len(text) + 1):
+        space = at == len(text) or (plain[at] and text[at].isspace())
+        if space and start is not None:
+            for word, _ in braced(text[start:at], plain[start:at], count):
+                result.append(word)
+            start = None
+        elif not space and start is None:
+            start = at
+    return " ".join(result)
+
+
+def braced(word, plain, count):
+    """One word as the words its braces stand for. `${name}` and a brace with neither a
+    comma nor a range in it stay as they are."""
+    for start, char in enumerate(word):
+        Clock.check()
+        if char != "{" or not plain[start] or (start and word[start - 1] == "$" and plain[start - 1]):
+            continue
+        depth, commas, end = 0, [], None
+        for at in range(start + 1, len(word)):
+            if not plain[at]:
+                continue
+            if word[at] == "{":
+                depth += 1
+            elif word[at] == "}":
+                if depth == 0:
+                    end = at
+                    break
+                depth -= 1
+            elif word[at] == "," and depth == 0:
+                commas.append(at)
+        if end is None:
+            break
+        if commas:
+            edges = [start] + commas + [end]
+            choices = [(word[a + 1:b], plain[a + 1:b]) for a, b in zip(edges, edges[1:])]
+        else:
+            choices = [(item, [False] * len(item)) for item in sequence(word[start + 1:end])]
+            if not choices or not all(plain[start + 1:end]):
+                continue
+        found = []
+        for inner, inner_plain in choices:
+            count[0] += 1
+            if count[0] > BRACE_LIMIT:
+                raise TooLong()
+            found.extend(braced(word[:start] + inner + word[end + 1:],
+                                plain[:start] + inner_plain + plain[end + 1:], count))
+        return found
+    return [(word, plain)]
+
+
+def sequence(inner):
+    """What `{1..3}`, `{a..c}` and `{0..10..5}` count through, or nothing."""
+    numbers = re.fullmatch(r"(-?\d+)\.\.(-?\d+)(?:\.\.(-?\d+))?", inner)
+    letters = re.fullmatch(r"([A-Za-z])\.\.([A-Za-z])(?:\.\.(-?\d+))?", inner)
+    if not numbers and not letters:
+        return []
+    first, last, step = (numbers or letters).groups()
+    step = abs(int(step)) if step and int(step) else 1
+    first, last = (int(first), int(last)) if numbers else (ord(first), ord(last))
+    values = range(first, last + 1, step) if first <= last else range(first, last - 1, -step)
+    # A long count (`for i in {1..1000}`) is cut short: what it names is in its first values.
+    values = list(values[:64]) + list(values[64:][-1:])
+    return [str(value) if numbers else chr(value) for value in values]
 
 
 def bare(tokens):
@@ -625,8 +779,9 @@ def bare(tokens):
     return tokens
 
 
-def unwrapped(tokens):
-    """The command without what stands in front of it: assignments, sudo, env and the like."""
+def unwrapped(tokens, doubts=None):
+    """The command without what stands in front of it: assignments, sudo, env and the like.
+    An option that may or may not take the next word as its value is noted in doubts."""
     tokens = bare(tokens)
     while tokens:
         first = tokens[0]
@@ -637,10 +792,15 @@ def unwrapped(tokens):
             valued = WRAPPER_VALUED.get(wrapper, "")
             while tokens and (tokens[0].startswith("-") or ASSIGNMENT.match(tokens[0])):
                 option = tokens.pop(0)
-                # `sudo -u bob`, `nice -n 5`: the option's value isn't the command.
-                if tokens and (option in WRAPPER_WORDS.get(wrapper, ()) or
+                if option == "--":
+                    break
+                # `sudo -u bob`, `nice -n 5`, `sudo --user bob`: the option's value isn't the command.
+                if tokens and (option in WRAPPER_WORDS.get(wrapper, ()) or option in WRAPPER_LONG_VALUED or
                                (len(option) == 2 and option[1] in valued)):
                     tokens.pop(0)
+                elif option.startswith("--") and "=" not in option and option not in WRAPPER_LONG_FLAGS \
+                        and doubts is not None:
+                    doubts.append(option)
             if wrapper in WRAPPER_COUNTED and len(tokens) > 1 and re.fullmatch(r"\d+(?:\.\d+)?[smhd]?", tokens[0]):
                 # `timeout 10 cat`: how long, then the command.
                 tokens.pop(0)
@@ -656,10 +816,12 @@ class Guess(list):
 
 class Command(list):
     """Canonical command words, with git's path context retained for file rules."""
-    def __init__(self, tokens, folders=(), work_tree=None):
+    def __init__(self, tokens, folders=(), work_tree=None, shell=None):
         super().__init__(tokens)
         self.folders = folders
         self.work_tree = work_tree
+        # What an alias given on the line itself hands to a shell: `git -c alias.p='!git push' p`.
+        self.shell = shell
 
     def directory(self, cwd):
         for folder in self.folders:
@@ -676,11 +838,13 @@ def named(tokens):
         return tokens
     tokens[0] = os.path.basename(tokens[0]) or tokens[0]
     if tokens[0] == "git":
-        at, folders, work_tree = 1, [], None
+        at, folders, work_tree, aliases = 1, [], None, {}
         while at < len(tokens) and tokens[at].startswith("-"):
             option = tokens[at]
             value = tokens[at + 1] if at + 1 < len(tokens) else ""
-            if option == "-C":
+            if option == "-c" and value.lower().startswith("alias.") and "=" in value:
+                aliases[value[6:].partition("=")[0]] = value.partition("=")[2]
+            elif option == "-C":
                 folders.append(value)
             elif option.startswith("-C"):
                 folders.append(option[2:])
@@ -689,7 +853,18 @@ def named(tokens):
             elif option.startswith("--work-tree="):
                 work_tree = option.partition("=")[2]
             at += 2 if option in GIT_VALUED else 1
-        return Command(["git"] + tokens[at:], folders, work_tree)
+        rest, shell = tokens[at:], None
+        if rest and rest[0] in aliases:
+            # `git -c alias.p=push p` is `git push`.
+            meaning = aliases[rest[0]]
+            if meaning.startswith("!"):
+                shell = " ".join([meaning[1:]] + [shlex.quote(word) for word in rest[1:]])
+            else:
+                try:
+                    rest = shlex.split(meaning) + rest[1:]
+                except ValueError:
+                    rest = meaning.split() + rest[1:]
+        return Command(["git"] + rest, folders, work_tree, shell)
     return tokens
 
 
@@ -708,6 +883,12 @@ def candidates(part):
         for at in range(1, min(len(raw), 10)):
             if not raw[at].startswith("-") and not ASSIGNMENT.match(raw[at]):
                 found.append(Guess(named(raw[at:])))
+    if "$" in part:
+        # `$SUDO git push`, `${x}git push`: a variable may hold nothing, and then the rest is the command.
+        emptied = [word for word in (VARIABLE.sub("", word) for word in raw) if word]
+        if emptied and emptied != raw:
+            found.append(Guess(named(emptied)))
+            found.append(Guess(named(unwrapped(emptied))))
     unique = []
     for tokens in found:
         if tokens and tokens not in unique:
@@ -722,6 +903,43 @@ def echoed(arguments):
     return " ".join(arguments).replace("\\n", "\n")
 
 
+def formatted(arguments):
+    """What printf writes: its format once for each round of arguments (`printf 'git %s\\n' push`)."""
+    arguments = list(arguments)
+    if arguments[:1] == ["--"]:
+        arguments.pop(0)
+    if not arguments:
+        return ""
+    form, values, lines = arguments[0], arguments[1:], []
+    for _ in range(8):
+        Clock.check()
+        used = len(values)
+
+        def value(found):
+            if found.group() == "%%":
+                return "%"
+            return values.pop(0) if values else ""
+        lines.append(re.sub(r"%%|%[-+ #0]*\*?\d*(?:\.\d+)?[a-zA-Z]", value, form))
+        if not values or len(values) == used:
+            break
+    return "".join(lines).replace("\\n", "\n").replace("\\t", " ")
+
+
+def option_values(arguments, short, long):
+    """The values given to one option, however it is written: `-c text`, `-ctext`,
+    `--call text`, `--call=text`."""
+    found = []
+    for at, word in enumerate(arguments):
+        following = arguments[at + 1:at + 2]
+        if word == long or (word.startswith("-") and not word.startswith("--") and word.endswith(short)):
+            found.extend(following)
+        elif word.startswith(long + "="):
+            found.append(word.partition("=")[2])
+        elif word.startswith("-" + short) and len(word) > 2:
+            found.append(word[2:])
+    return found
+
+
 def written_out(text):
     """What the commands in a text may print, where that is plain to see: what echo is
     given, any text with a space in it, and here-documents."""
@@ -734,6 +952,8 @@ def written_out(text):
         tokens = unwrapped(words(part))
         if tokens and tokens[0] == "echo":
             found.append(echoed(tokens[1:]))
+        if tokens and tokens[0] == "printf":
+            found.append(formatted(tokens[1:]))
         found.extend(word.replace("\\n", "\n") for word in words(part) if " " in word)
     return found[:8]
 
@@ -749,7 +969,7 @@ def commands_in(command, depth=0):
             texts.extend(document_substitutions(body))
     fed = []
     parts, _ = split(command, texts, fed)
-    stdin_texts, printed = [], []
+    stdin_texts, printed, built = [], [], []
     for part in parts:
         Clock.check()
         part, redirected = redirect_commands(part)
@@ -760,6 +980,29 @@ def commands_in(command, depth=0):
             if depth >= 4:
                 continue
             name, rest = tokens[0], tokens[1:]
+            if isinstance(tokens, Command) and tokens.shell:
+                texts.append(tokens.shell)
+            if isinstance(tokens, Guess):
+                # A guess at where a wrapper's command starts; the wrapper itself was looked at.
+                pass
+            elif name == "env":
+                # `env -S 'git push'`: one word, split into a command by env.
+                texts.extend(option_values(rest, "S", "--split-string")[:2])
+            elif name in ("npx", "bunx", "pnpx"):
+                texts.extend(option_values(rest, "c", "--call")[:2])
+            elif name in ("su", "runuser"):
+                texts.extend((option_values(rest, "c", "--command") +
+                              option_values(rest, "c", "--session-command"))[:2])
+            elif name == "watch":
+                # watch hands its words to `sh -c` as one line.
+                texts.append(" ".join(unwrapped(tokens)))
+            elif name == "trap" and rest and not rest[0].startswith("-"):
+                texts.append(rest[0])
+            elif name == "xargs" and len(built) < 2:
+                built.append(tokens)
+            if name in AWKS and any(re.search(r"system|[|]", word) for word in rest):
+                # `awk 'BEGIN { system("git push") }'`: the strings in a program that runs commands.
+                texts.extend([text for word in rest for text in awk_strings(word)][:4])
             if name in SHELLS:
                 if any(word.startswith("-") and not word.startswith("--") and "c" in word for word in rest):
                     # `bash -lc "git push"`, `bash -c -- 'git push'`: what the text would run.
@@ -774,6 +1017,8 @@ def commands_in(command, depth=0):
                 piped_to_shell = True
             elif name == "echo":
                 printed.append(echoed(rest))
+            elif name == "printf":
+                printed.append(formatted(rest))
             elif name == "eval":
                 texts.append(" ".join(rest))
             elif name == "find":
@@ -796,6 +1041,17 @@ def commands_in(command, depth=0):
         for part in parts:
             # printf and echo -e write "\n" for the end of a line.
             texts.extend(word.replace("\\n", "\n") for word in words(part) if " " in word)
+    for tokens in built:
+        # `echo push | xargs git`: what is plain to see on its way in becomes the command's last words.
+        inner = unwrapped(tokens)
+        marks = set(option_values(tokens[1:], "I", "--replace") + option_values(tokens[1:], "J", "--replace")) | {"{}"}
+        for text in ([body for body, _ in bodies] + stdin_texts + printed)[:4]:
+            fed_in = " ".join(text.split())
+            if not inner or not fed_in:
+                continue
+            texts.append(" ".join([shlex.quote(word) for word in inner] + [fed_in]))
+            if any(mark in word for word in inner for mark in marks):
+                texts.append(" ".join(fed_in if word in marks else shlex.quote(word) for word in inner))
     if len(texts) > 16 or (texts and depth >= 4):
         raise TooLong()
     for text in texts:
@@ -853,6 +1109,8 @@ def allowed(patterns, command):
     """An allow rule vouches for a command line only when it vouches for all of it."""
     if len(command) > LARGEST or "\\\n" in command or "$'" in command or '$"' in command:
         return False
+    if command.rstrip().endswith("\\"):
+        return False
     # Outside single quotes a parenthesis can run something: a subshell, and in zsh (which
     # Claude Code uses on macOS) =(...), *(e:...:) and ${(e)...}, inside double quotes too.
     if "(" in re.sub(r"'[^']*'", "", command):
@@ -885,8 +1143,11 @@ def only_reads(tokens):
     if tokens[0] in ("for", "select", "[["):
         return True
     if tokens[0] in WRAPPERS:
-        inner = unwrapped(tokens)
-        return inner != tokens and only_reads(named(inner))
+        doubts = []
+        inner = unwrapped(tokens, doubts)
+        return inner != tokens and not doubts and only_reads(named(inner))
+    if tokens[0] in AWKS:
+        return awk_reads(tokens)
     if tokens[0] == "git":
         verb = next((word for word in tokens[1:] if not word.startswith("-")), "")
         return verb in GIT_READERS
@@ -895,6 +1156,46 @@ def only_reads(tokens):
     if tokens[0] == "sed":
         return not any(re.fullmatch(r"-[A-Za-z]*i.*|--in-place.*", word) for word in tokens)
     return tokens[0] in READERS
+
+
+def awk_reads(tokens):
+    """Whether an awk command can only print: a program given on the line, with nothing in it
+    that writes a file or runs a command (`>`, `|`, system) and no option that brings more."""
+    at = 1
+    while at < len(tokens) and tokens[at].startswith("-") and tokens[at] not in ("-", "--"):
+        word = tokens[at]
+        if word in ("-F", "-v"):
+            at += 2
+        elif re.match(r"-[Fv].", word) and not word.startswith("--"):
+            at += 1
+        else:
+            return False
+    return not any(re.search(r"[>|@]|system", word) for word in tokens[1:])
+
+
+def awk_strings(word):
+    """The "strings" in an awk program: the files it may write and the commands it may run."""
+    return [text.replace('\\"', '"') for text in re.findall(r'"((?:\\.|[^"\\])*)"', word)]
+
+
+def written_operands(tokens):
+    """What a command that isn't a reader could change among the files it names. A copy
+    changes where it copies to and only reads the rest."""
+    if tokens and tokens[0] in WRAPPERS:
+        doubts = []
+        inner = unwrapped(tokens, doubts)
+        if inner and inner != tokens and not doubts and os.path.basename(inner[0]) == "cp":
+            # `sudo -u bob cp here there`: what the wrapper is given, and where the copy goes.
+            return named_paths(tokens[:len(tokens) - len(inner)]) + written_operands(named(inner))
+        return named_paths(tokens)
+    if tokens and tokens[0] == "cp":
+        options, operands = file_options(tokens[1:], "tS", {"--target-directory", "--suffix"})
+        targets = [value for flag, value in options if flag in ("-t", "--target-directory")]
+        if not targets and len(operands) > 1:
+            targets = operands[-1:]
+        if targets:
+            return named_paths(["cp"] + [target for target in targets if not target.startswith("-")])
+    return named_paths(tokens)
 
 
 def file_options(arguments, short_values, long_values):
@@ -936,6 +1237,8 @@ def file_options(arguments, short_values, long_values):
 def written_by_options(tokens):
     """Reader commands that can also name an output file. Other writers (tee, cp, mv,
     in-place sed) already have their named paths checked by only_reads."""
+    if tokens[0] in AWKS:
+        return [text for word in tokens[1:] for text in awk_strings(word)]
     if tokens[0] == "sort":
         options, _ = file_options(tokens[1:], "koStT", {
             "--output", "--key", "--buffer-size", "--field-separator", "--temporary-directory",
@@ -1125,12 +1428,15 @@ def redirect_commands(part):
     their targets as separate reads/writes, including a command made only of redirections."""
     found = []
     for start, end, operator, raw in reversed(list(redirections(part))):
-        name = "".join(words(raw))
+        spelled = words(raw)
+        name = "".join(spelled)
         duplicate = operator in (">&", "<&") and re.fullmatch(r"\d+-?|-", name)
         if operator == "<<<":
             found.append(["__stdin__", name])
         if name and name != "/dev/null" and not duplicate and operator not in ("<<", "<<-", "<<<"):
-            found.append(["__write__" if ">" in operator else "__read__", name])
+            # `> {a,b}` is two files to zsh.
+            for target in reversed(spelled if len(spelled) > 1 else [name]):
+                found.append(["__write__" if ">" in operator else "__read__", target])
         # A descriptor immediately before an operator isn't a command or an argument.
         before = start
         while before and part[before - 1].isdigit():
@@ -1276,7 +1582,7 @@ def matches(rule, request):
             if tokens[0] in ("for", "select") and "in" in tokens[2:3]:
                 loops[tokens[1]] = tokens[3:43]
             if reading or not only_reads(tokens):
-                direct = looped(named_paths(tokens))
+                direct = looped(named_paths(tokens) if reading else written_operands(tokens))
                 touched = touched + direct
                 for path in direct[:40]:
                     touched = touched + inside(path, here, tokens[0] in REMOVERS)
