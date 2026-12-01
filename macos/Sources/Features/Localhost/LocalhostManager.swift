@@ -464,7 +464,7 @@ private final class LocalhostPreviewModel: NSObject, ObservableObject, WKUIDeleg
     func go() {
         var text = address.trimmingCharacters(in: .whitespaces)
         if !text.contains("://") { text = "http://" + text }
-        if let url = URL(string: text) { webView.load(URLRequest(url: url)) }
+        if let url = URL(string: text), url.scheme == "http" || url.scheme == "https" { webView.load(URLRequest(url: url)) }
     }
 
     /// A page that never loaded (the server wasn't up yet) has nothing to reload: load the
@@ -511,7 +511,7 @@ private struct LocalhostPreviewView: View {
                 }
                 .padding(.horizontal, 10).padding(.vertical, 5)
                 .background(Capsule().fill(Color.primary.opacity(0.07)))
-                Button { if let url = model.webView.url { NSWorkspace.shared.open(url) } } label: {
+                Button { if let url = model.webView.url, url.scheme == "http" || url.scheme == "https" { NSWorkspace.shared.open(url) } } label: {
                     Label("Open in browser", systemImage: "safari")
                 }
             }

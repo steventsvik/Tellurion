@@ -83,14 +83,33 @@ enum AgentPermissions {
     nonisolated static func handle(_ response: UNNotificationResponse) -> Bool {
         let action = response.actionIdentifier
         guard action == allowAction || action == denyAction else { return false }
-        let surfaceID = (response.notification.request.content.userInfo["surface"] as? String).flatMap(UUID.init(uuidString:))
-        DispatchQueue.main.async { answerFromNotification(allow: action == allowAction, surfaceID: surfaceID) }
+        let userInfo = response.notification.request.content.userInfo
+        let surfaceID = (userInfo["surface"] as? String).flatMap(UUID.init(uuidString:))
+        let prompt = userInfo["prompt"] as? String
+        DispatchQueue.main.async { answerFromNotification(allow: action == allowAction, surfaceID: surfaceID, prompt: prompt) }
         return true
     }
 
-    private static func answerFromNotification(allow: Bool, surfaceID: UUID?) {
+    /// Which prompt an agent is waiting on: it changes when the agent asks for something
+    /// else, or asks again. A notification carries it, so its Allow can't answer a prompt
+    /// that came after the one it described.
+    static func identity(of info: VerticalTabAgentInfo) -> String? {
+        guard info.activity == .needsPermission else { return nil }
+        return "\(info.since.timeIntervalSince1970)\n\(info.detail ?? "")"
+    }
+
+    /// Whether a notification's answer is still for the prompt in the pane. An Allow needs
+    /// the notification to say which prompt it was for; a Deny for an older prompt only
+    /// shows the pane too, since the newer one may be something you'd allow.
+    static func isCurrent(_ prompt: String?, for info: VerticalTabAgentInfo?) -> Bool {
+        guard let prompt, let info, let current = identity(of: info) else { return false }
+        return prompt == current
+    }
+
+    private static func answerFromNotification(allow: Bool, surfaceID: UUID?, prompt: String?) {
         guard let surfaceID, let surface = (NSApp.delegate as? AppDelegate)?.findSurface(forUUID: surfaceID) else { return }
-        if !answer(allow ? .allow : .deny, on: surface) {
+        let current = isCurrent(prompt, for: VerticalTabsAgents.shared.info(for: surface))
+        if !current || !answer(allow ? .allow : .deny, on: surface) {
             // The prompt changed or is gone: show the pane instead of guessing.
             if let window = surface.window {
                 window.makeKeyAndOrderFront(nil)

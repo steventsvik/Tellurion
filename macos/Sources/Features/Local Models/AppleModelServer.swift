@@ -24,6 +24,13 @@ final class AppleModelServer {
 
     static var infoFile: URL { AgentTools.root.appendingPathComponent("apple-model.json") }
 
+    /// At quit: removes the files saying where this launch's local servers (this one and the
+    /// Venice one) listen and with which token. A chat still open would otherwise send its
+    /// conversation and that token to whatever takes the port next.
+    static func forgetAddresses() {
+        for file in [infoFile, VeniceAccount.proxyInfoFile] { try? FileManager.default.removeItem(at: file) }
+    }
+
     private let queue = DispatchQueue(label: "com.steventsvik.ghostty-extreme.apple-model")
     private var listener: NWListener?
     private let key = UUID().uuidString + UUID().uuidString
@@ -93,7 +100,7 @@ final class AppleModelServer {
     static func authorized(_ head: String, key: String) -> Bool {
         head.components(separatedBy: "\r\n").dropFirst().contains { line in
             guard line.lowercased().hasPrefix("authorization:") else { return false }
-            return line.dropFirst("authorization:".count).trimmingCharacters(in: .whitespaces) == "Bearer " + key
+            return PhoneDevices.equal(line.dropFirst("authorization:".count).trimmingCharacters(in: .whitespaces), "Bearer " + key)
         }
     }
 

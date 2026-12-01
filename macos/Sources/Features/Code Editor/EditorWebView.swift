@@ -179,9 +179,18 @@ final class EditorWebView: WKWebView {
     private var browserURL: String?
     private let browserGuard = BrowserGuard()
 
+    /// Whether the browser pane loads an address an agent visited: web pages only, and never
+    /// one on this Mac or its own network, where a request from here could reach what the
+    /// agent's own fetch can't.
+    static func mayShow(_ url: URL) -> Bool {
+        (url.scheme == "https" || url.scheme == "http") && url.host?.isEmpty == false && !VisualFixSession.isLocal(url)
+    }
+
     private func povBrowser(_ body: [String: Any]) {
         if body["hide"] as? Bool == true {
+            // Out of sight, the page stops too.
             browser?.isHidden = true
+            browser?.stopLoading()
             return
         }
         guard let x = body["x"] as? Double, let y = body["y"] as? Double,
@@ -204,7 +213,7 @@ final class EditorWebView: WKWebView {
         view.frame = NSRect(x: x, y: top, width: w, height: h)
         view.isHidden = false
         if let url = body["url"] as? String, url != browserURL, let target = URL(string: url),
-           target.scheme == "https" || target.scheme == "http" {
+           Self.mayShow(target) {
             browserURL = url
             view.load(URLRequest(url: target))
         }
@@ -355,7 +364,9 @@ private final class EditorFileBridge: NSObject, WKScriptMessageHandlerWithReply 
 
     func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage,
                                replyHandler: @escaping (Any?, String?) -> Void) {
-        guard let body = message.body as? [String: Any], let op = body["op"] as? String else {
+        // Only the editor's own page, in its own window: never a frame from anywhere else.
+        guard message.frameInfo.isMainFrame, message.webView?.url?.scheme == EditorWebView.scheme,
+              let body = message.body as? [String: Any], let op = body["op"] as? String else {
             replyHandler(nil, "bad request")
             return
         }
@@ -406,6 +417,9 @@ private final class EditorFileBridge: NSObject, WKScriptMessageHandlerWithReply 
             guard let path = allowed(body["path"]), let content = body["content"] as? String else {
                 return ["error": "Outside the open folder"]
             }
+            guard mayWrite(path) else {
+                return ["error": "\((path as NSString).lastPathComponent) isn't saved from here: it's part of git's own folder, or a link to somewhere outside the open folder."]
+            }
             return write(path, content)
         case "stat":
             let paths = (body["paths"] as? [Any] ?? []).compactMap(allowed)
@@ -430,6 +444,25 @@ private final class EditorFileBridge: NSObject, WKScriptMessageHandlerWithReply 
         let roots = allowedRoots.union(root.map { [$0] } ?? []).map { $0.lowercased() }
         let lower = path.lowercased()
         return roots.contains { lower == $0 || lower.hasPrefix($0 == "/" ? "/" : $0 + "/") } ? path : nil
+    }
+
+    /// Whether the page may save `path` (one `allowed` let through). Not into a repository's
+    /// own `.git` folder, where a file can be a program git runs; and not through a link that
+    /// leads out of the open folders, which a project can carry to make a save land on, say,
+    /// your shell's startup file. A file an agent itself touched is saved wherever it is.
+    private func mayWrite(_ path: String) -> Bool {
+        Self.mayWrite(path, roots: allowedRoots.union(root.map { [$0] } ?? []), files: allowedFiles)
+    }
+
+    static func mayWrite(_ path: String, roots: Set<String>, files: Set<String>) -> Bool {
+        let real = URL(fileURLWithPath: path).resolvingSymlinksInPath().path
+        guard !real.lowercased().components(separatedBy: "/").contains(".git") else { return false }
+        if files.contains(path) { return true }
+        let lower = real.lowercased()
+        return roots.contains { root in
+            let base = URL(fileURLWithPath: root).resolvingSymlinksInPath().path.lowercased()
+            return lower == base || lower.hasPrefix(base == "/" ? "/" : base + "/")
+        }
     }
 
     private func list(_ path: String) -> [[String: Any]] {
