@@ -219,6 +219,8 @@ struct ClassicOrchestratorView: View {
     /// This project's earlier runs, and the one opened to read.
     @State private var pastRuns: [OrchestratorRun] = []
     @State private var reading: OrchestratorRun?
+    /// The waiting plan, open to change.
+    @State private var showsPlan = false
     private let timer = Timer.publish(every: 1, on: .main, in: .common).autoconnect()
 
     private var accent: Color { Tellurion.gold }
@@ -234,6 +236,17 @@ struct ClassicOrchestratorView: View {
                     runBar
                     conversation.frame(maxWidth: .infinity, maxHeight: .infinity)
                     if brain.canResume { carryOn }
+                    if let proposed = brain.proposed {
+                        OrchestratorPlanStrip(steps: proposed, review: { showsPlan = true }, dismiss: { brain.dismissPlan() })
+                            .sheet(isPresented: $showsPlan) {
+                                OrchestratorPlanSheet(proposed: proposed, goal: orchestrator.team.goal, people: planPeople, accent: accent,
+                                                      approve: { steps in
+                                                          showsPlan = false
+                                                          brain.approvePlan(steps)
+                                                      },
+                                                      close: { showsPlan = false })
+                            }
+                    }
                     commandArea.padding(.horizontal, 12).padding(.top, 8).padding(.bottom, 12)
                 }
             }
@@ -242,6 +255,8 @@ struct ClassicOrchestratorView: View {
         .onAppear(perform: refresh)
         .onAppear(perform: loadPastRuns)
         .onChange(of: brain.record?.id) { _ in loadPastRuns() }
+        // A plan that arrives while you're looking opens by itself; one that's gone closes.
+        .onChange(of: brain.proposed != nil) { waiting in showsPlan = waiting }
         .sheet(item: $reading) { run in
             OrchestratorPastRunView(run: run, accent: accent) { reading = nil }
         }
@@ -420,6 +435,12 @@ struct ClassicOrchestratorView: View {
         .menuIndicator(.hidden)
         .fixedSize()
         .help("Wire tabs and panes that are already open")
+    }
+
+    /// Who a plan's step can be given to: the wired agents by name, then what it may start.
+    private var planPeople: [String] {
+        let controls = orchestrator.team.controls
+        return orchestrator.labels().map(\.label) + brain.installed.map(\.binary).filter { controls?.mayStart($0) ?? true }
     }
 
     // MARK: Carrying on
