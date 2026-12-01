@@ -32,6 +32,7 @@ What changed in each Tellurion (formerly GhosttyEXTREME) release. Work in progre
   - **Night shift.** Closing the lid no longer fails every running task on wake. A task cap still holds when the agent's model has no known price, counted in tokens. "Don't stop to ask" now says what it means for each agent: Claude Code can reach anything, Codex only its worktree.
   - **Tellurion's own folders** are readable only by your account, not everyone with an account on the Mac. Saved races, worktrees and night shifts are checked when they're read, so a file someone else wrote can't steer git or a clean-up.
   - **Smaller ones:** a pull request's links open only if they're web addresses; what a previewed page says about an element is cut to size before it reaches an agent; the model servers check their token before reading a request and forget their address at quit; a judge or orchestrator run that won't stop is ended for good; a huge or endless settings file in a project is skipped.
+- **Agent activity shows each model.** A new Models card lists every model you used in the period: its fresh input, what it read from and wrote to the cache, its output, its price per million tokens and what all of it would cost through the API. Mythos 5.2 and Fable 5.2 are there at $8 in and $40 out, fast mode as its own line at its own price, and Codex's models alongside. A model Tellurion has no price for says so instead of counting as free.
 
 ## 1.9.4.1
 

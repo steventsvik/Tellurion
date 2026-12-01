@@ -30,6 +30,9 @@ struct ActivitySession: Identifiable, Codable, Equatable {
     var tokensOut = 0
     /// Claude's cost at API prices per local day: [what it read, what it wrote] in dollars.
     var claudeCostByDay: [String: [Double]] = [:]
+    /// Claude's tokens and cost per local day and model (see `ClaudeUse`), as
+    /// [fresh input, read from cache, written to cache, output, dollars].
+    var claudeModels: [String: [String: [Double]]] = [:]
     /// Codex tokens per local day and model: [input, cached input, output]. Priced later,
     /// with rates the user enters (see `APIPricing.codexRates`).
     var codexTokens: [String: [String: [Int]]] = [:]
@@ -55,10 +58,11 @@ final class ActivityStats {
 
     private var cache: [String: CacheEntry] = [:]
     private let lock = NSLock()
-    // v2 added per-day API costs; v4 prices Fable 5.2 and Mythos 5.2. Older summaries are
-    // rebuilt once, and the files they were kept in are removed.
-    private static let cacheFile = AgentTools.root.appendingPathComponent("activity-cache-v4.json")
-    private static let oldCacheFiles = ["activity-cache-v3.json", "activity-cache-v2.json", "activity-cache.json"]
+    // v2 added per-day API costs; v4 prices Fable 5.2 and Mythos 5.2; v5 keeps tokens and
+    // cost per model. Older summaries are rebuilt once, and the files they were kept in
+    // are removed.
+    private static let cacheFile = AgentTools.root.appendingPathComponent("activity-cache-v5.json")
+    private static let oldCacheFiles = ["activity-cache-v4.json", "activity-cache-v3.json", "activity-cache-v2.json", "activity-cache.json"]
     /// Gaps longer than this between events aren't counted as active time.
     private static let idleGap: TimeInterval = 300
 
@@ -165,6 +169,9 @@ final class ActivityStats {
         for (day, cost) in b.claudeCostByDay {
             let mine = m.claudeCostByDay[day] ?? [0, 0]
             m.claudeCostByDay[day] = [mine[0] + cost[0], mine[1] + cost[1]]
+        }
+        for (day, models) in b.claudeModels {
+            for (model, use) in models { m.claudeModels[day, default: [:]][model] = ClaudeUse.sum(m.claudeModels[day]?[model], use) }
         }
         for (day, models) in b.codexTokens {
             for (model, tokens) in models {
@@ -275,10 +282,16 @@ final class ActivityStats {
                     + (usage["cache_creation_input_tokens"] as? Int ?? 0)
                     + (usage["cache_read_input_tokens"] as? Int ?? 0)
                 session.tokensOut += usage["output_tokens"] as? Int ?? 0
-                if let model = message["model"] as? String, let cost = APIPricing.claudeCost(model: model, usage: usage) {
-                    let day = dayKey(time)
+                let day = dayKey(time)
+                let cost = (message["model"] as? String).flatMap { APIPricing.claudeCost(model: $0, usage: usage) }
+                if let cost {
                     let sofar = session.claudeCostByDay[day] ?? [0, 0]
                     session.claudeCostByDay[day] = [sofar[0] + cost.input, sofar[1] + cost.output]
+                }
+                // Per model too, priced or not: what was used is worth seeing either way.
+                if let model = message["model"] as? String, let name = ClaudeUse.name(model: model, usage: usage) {
+                    let use = ClaudeUse.of(usage, dollars: cost.map { $0.input + $0.output })
+                    session.claudeModels[day, default: [:]][name] = ClaudeUse.sum(session.claudeModels[day]?[name], use)
                 }
             }
             for part in message["content"] as? [[String: Any]] ?? [] where part["type"] as? String == "tool_use" {
@@ -391,6 +404,44 @@ final class ActivityStats {
             if line.hasPrefix("+") && !line.hasPrefix("+++") { session.linesAdded += 1 }
             if line.hasPrefix("-") && !line.hasPrefix("---") { session.linesRemoved += 1 }
         }
+    }
+}
+/// One Claude model's use, as it's kept per day: [fresh input, read from cache, written to
+/// cache, output, dollars]. Dollars are -1 while any of it had no price, so a model
+/// Tellurion can't price says so instead of showing less than it cost.
+enum ClaudeUse {
+    static let unpriced = -1.0
+
+    /// What a model is filed under: its short name ("mythos-5-2"), with " fast" when the
+    /// reply was made in fast mode, which is billed at its own rate. Nil for replies the
+    /// app made up itself (no model behind them).
+    static func name(model: String, usage: [String: Any]) -> String? {
+        let key = APIPricing.claudeKey(model)
+        guard !key.isEmpty, key != "<synthetic>", key.count <= 60 else { return nil }
+        return usage["speed"] as? String == "fast" ? key + " fast" : key
+    }
+
+    static func of(_ usage: [String: Any], dollars: Double?) -> [Double] {
+        [Double(usage["input_tokens"] as? Int ?? 0), Double(usage["cache_read_input_tokens"] as? Int ?? 0),
+         Double(usage["cache_creation_input_tokens"] as? Int ?? 0), Double(usage["output_tokens"] as? Int ?? 0),
+         dollars ?? unpriced]
+    }
+
+    static func sum(_ a: [Double]?, _ b: [Double]) -> [Double] {
+        guard let a, a.count == 5, b.count == 5 else { return b }
+        let dollars = a[4] < 0 || b[4] < 0 ? unpriced : a[4] + b[4]
+        return [a[0] + b[0], a[1] + b[1], a[2] + b[2], a[3] + b[3], dollars]
+    }
+
+    /// "mythos-5-2 fast" -> "Mythos 5.2 · fast"; a name that isn't one of Claude's own stays as it is.
+    static func title(_ name: String) -> String {
+        let fast = name.hasSuffix(" fast")
+        let key = fast ? String(name.dropLast(5)) : name
+        let parts = key.split(separator: "-").map(String.init)
+        guard let family = parts.first(where: { Int($0) == nil }), parts.contains(where: { Int($0) != nil }),
+              ["opus", "sonnet", "haiku", "fable", "mythos"].contains(family) else { return name }
+        let version = parts.filter { Int($0) != nil }.joined(separator: ".")
+        return family.capitalized + " " + version + (fast ? " · fast" : "")
     }
 }
 #endif
