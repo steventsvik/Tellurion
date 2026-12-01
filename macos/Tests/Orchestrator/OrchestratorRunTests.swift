@@ -1,0 +1,119 @@
+import Foundation
+import Testing
+@testable import Ghostty
+
+/// An orchestrator's run as it's kept on disk: added to line by line, and read back whole.
+struct OrchestratorRunTests {
+    private func scratch() throws -> URL {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("runs-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
+        return url
+    }
+
+    private func header(_ goal: String = "Ship the login fix", project: String = "/work/app", started: Date = Date(timeIntervalSince1970: 1_800_000_000)) -> OrchestratorRun.Header {
+        OrchestratorRun.Header(id: UUID(), goal: goal, project: project, engine: "claude", model: "opus", started: started)
+    }
+
+    @Test func aRunIsReadBackAsItWasWritten() throws {
+        let folder = try scratch()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let header = header()
+        let start = header.started
+        let journal = OrchestratorJournal(header, in: folder)
+        journal.add(.init(at: start, turn: 0, kind: "user", text: "Ship the login fix", images: 1))
+        journal.add(.init(at: start.addingTimeInterval(4), turn: 1, kind: "say", text: "Two agents: one fixes, one tests."))
+        journal.add(.init(at: start.addingTimeInterval(4), turn: 1, kind: "action", text: "Sent Claude Code: fix the token check"))
+        journal.add(.init(turn: 1, started: start, seconds: 4, dollars: 0.021, tokensIn: 9000, tokensOut: 300, session: "2b4826aa-54e3-4961-bfd1-c5d6d4c4f915"))
+        journal.add(.init(turn: 2, started: start.addingTimeInterval(60), seconds: 6, dollars: nil, tokensIn: 100, tokensOut: 20, session: nil))
+        journal.end(.done, at: start.addingTimeInterval(70))
+
+        let run = try #require(OrchestratorJournal.load(header.id, in: folder))
+        #expect(run.header == header)
+        #expect(run.entries.map(\.kind) == ["user", "say", "action"])
+        #expect(run.entries[0].images == 1 && run.entries[1].turn == 1)
+        #expect(run.turns.map(\.turn) == [1, 2])
+        #expect(run.ending == .done && !run.wasCutShort)
+        #expect(run.session == "2b4826aa-54e3-4961-bfd1-c5d6d4c4f915")
+        #expect(run.turn == 2 && run.thinking == 10 && run.span == 70)
+        // One turn has no price: the total says it's at least this much.
+        #expect(run.dollars == 0.021 && run.hasUnpricedTurns && run.costLine == "$0.02+")
+        #expect(run.entries(of: 1).count == 2)
+    }
+
+    @Test func aRunWithNoEndWasCutShortAndCarryingOnReopensIt() throws {
+        let folder = try scratch()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let header = header()
+        let journal = OrchestratorJournal(header, in: folder)
+        journal.add(.init(at: header.started, turn: 1, kind: "say", text: "Working."))
+        #expect(OrchestratorJournal.load(header.id, in: folder)?.wasCutShort == true)
+        journal.end(.stopped)
+        #expect(OrchestratorJournal.load(header.id, in: folder)?.ending == .stopped)
+        // Carried on later, by a journal that only knows the run's id.
+        OrchestratorJournal(continuing: header.id, in: folder).add(.init(at: Date(), turn: 2, kind: "event", text: "Carrying on."))
+        let run = try #require(OrchestratorJournal.load(header.id, in: folder))
+        #expect(run.wasCutShort && run.entries.count == 2 && run.header == header)
+    }
+
+    @Test func whatSomeoneElseWroteIsCutToSize() throws {
+        let folder = try scratch()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let id = UUID()
+        let long = String(repeating: "x", count: 50_000)
+        let lines = [
+            #"{"run":{"id":"\#(id.uuidString)","goal":"\#(long)","project":"/p","engine":"rm -rf","model":"--dangerous","started":1800000000}}"#,
+            #"{"run":{"id":"\#(UUID().uuidString)","goal":"a second header","project":"/q","started":1}}"#,
+            #"{"entry":{"at":1800000001,"turn":-5,"kind":"say","text":"\#(long)","images":999}}"#,
+            #"{"entry":{"at":1800000002,"turn":1,"kind":"shell","text":"not a kind we know"}}"#,
+            #"{"turn":{"turn":1,"started":1800000000,"seconds":1e99,"dollars":-4,"tokensIn":-1,"tokensOut":5,"session":"--resume-anything; rm"}}"#,
+            "not json at all",
+            #"{"turn":{"turn":2,"started":1800000000,"seconds":3,"dollars":0.5,"session":"abc12345-def"}}"#,
+        ]
+        try lines.joined(separator: "\n").write(to: OrchestratorJournal.file(for: id, in: folder), atomically: true, encoding: .utf8)
+        let run = try #require(OrchestratorJournal.load(id, in: folder))
+        #expect(run.header.goal.count <= 4001 && run.header.project == "/p")
+        #expect(run.header.engine == nil && run.header.model == nil)
+        #expect(run.entries.count == 1 && run.entries[0].text.count <= 8001 && run.entries[0].turn == 0 && run.entries[0].images == 20)
+        #expect(run.turns.count == 2)
+        #expect(run.turns[0].seconds == 86_400 && run.turns[0].dollars == nil && run.turns[0].tokensIn == 0 && run.turns[0].session == nil)
+        #expect(run.session == "abc12345-def")
+        // Another run's file isn't this one, whatever it's called.
+        #expect(OrchestratorJournal.load(UUID(), in: folder) == nil)
+        try lines.joined(separator: "\n").write(to: OrchestratorJournal.file(for: UUID(), in: folder), atomically: true, encoding: .utf8)
+    }
+
+    @Test func aSessionIsOnlyWhatOneLooksLike() {
+        #expect(OrchestratorJournal.isSession("2b4826aa-54e3-4961-bfd1-c5d6d4c4f915"))
+        #expect(OrchestratorJournal.isSession("019ab3c4_thread"))
+        #expect(!OrchestratorJournal.isSession("--model"))
+        #expect(!OrchestratorJournal.isSession("abc def"))
+        #expect(!OrchestratorJournal.isSession("short"))
+        #expect(!OrchestratorJournal.isSession(String(repeating: "a", count: 200)))
+    }
+
+    @Test func aProjectsRunsAreListedNewestFirstAndOldOnesGo() throws {
+        let folder = try scratch()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let day: TimeInterval = 86_400, now = Date()
+        let old = header("old", started: now.addingTimeInterval(-3 * day)), new = header("new", started: now.addingTimeInterval(-day))
+        let other = header("other project", project: "/work/site", started: now)
+        for header in [old, new, other] { _ = OrchestratorJournal(header, in: folder) }
+        #expect(OrchestratorJournal.runs(project: "/work/app", in: folder).map(\.header.goal) == ["new", "old"])
+
+        // Past a month, a file goes; so does anything beyond the newest fifty.
+        let stale = OrchestratorJournal.file(for: old.id, in: folder)
+        try FileManager.default.setAttributes([.modificationDate: now.addingTimeInterval(-40 * day)], ofItemAtPath: stale.path)
+        OrchestratorJournal.prune(in: folder, now: now)
+        #expect(!FileManager.default.fileExists(atPath: stale.path))
+        #expect(OrchestratorJournal.runs(project: "/work/app", in: folder).map(\.header.goal) == ["new"])
+    }
+
+    @Test func moneyAndTimeReadPlainly() {
+        #expect(OrchestratorRun.money(0.004) == "<$0.01" && OrchestratorRun.money(0.42) == "$0.42" && OrchestratorRun.money(123.4) == "$123")
+        #expect(OrchestratorRun.time(45) == "45s" && OrchestratorRun.time(200) == "3m 20s" && OrchestratorRun.time(3900) == "1h 05m")
+        var run = OrchestratorRun(header: header())
+        #expect(run.dollars == nil && run.costLine == nil)
+        run.turns = [.init(turn: 1, started: Date(), seconds: 1, dollars: 0.1), .init(turn: 2, started: Date(), seconds: 1, dollars: 0.2)]
+        #expect(run.costLine == "$0.30" && !run.hasUnpricedTurns)
+    }
+}
