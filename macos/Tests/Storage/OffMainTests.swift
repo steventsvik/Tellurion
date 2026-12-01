@@ -32,6 +32,14 @@ import Testing
     /// The tests run inside the app, so by now it has started and other tests have driven
     /// it: none of that may have run a program or read folders on the main thread. The
     /// places this file reaches on purpose don't count.
+    ///
+    /// What it covers depends on when it runs, and that can't be pinned down: Swift Testing
+    /// has no way to run one test after all the others, in this suite or across suites. The
+    /// app's launch is always covered (it finishes before any test starts), which is where
+    /// the rule matters most; a test that runs after this one is covered only by the next
+    /// run in which the order falls the other way. `everSeen` survives `reset`, so the tests
+    /// above can't hide anything from it, and it only reads, so it can't fail from running
+    /// at the same time as another test: a place it reports was really reached.
     @Test func theAppItselfKeptTheRule() {
         let broke = OffMain.everSeen.filter { !$0.contains("OffMainTests.swift") }.sorted()
         #expect(broke.isEmpty, "On the main thread: \(broke.joined(separator: "; "))")
