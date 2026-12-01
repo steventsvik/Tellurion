@@ -15,6 +15,8 @@ struct OrchestratorControlsPanel: View {
             thinking
             Rectangle().fill(Tellurion.line).frame(height: 1)
             starting
+            Rectangle().fill(Tellurion.line).frame(height: 1)
+            planning
         }
         .padding(14)
         .frame(width: 300, alignment: .leading)
@@ -89,6 +91,21 @@ struct OrchestratorControlsPanel: View {
                 .font(Tellurion.font(11)).foregroundColor(Tellurion.dim)
                 .fixedSize(horizontal: false, vertical: true)
         }
+    }
+
+    // MARK: Before it starts
+
+    @ViewBuilder
+    private var planning: some View {
+        title("Before it starts")
+        Toggle(isOn: Binding(get: { controls?.reviewsPlan == true },
+                             set: { on in change { $0.reviewsPlan = on ? true : nil } })) {
+            Text("Show me the plan first").font(Tellurion.font(12)).foregroundColor(Tellurion.text)
+        }
+        .toggleStyle(.checkbox)
+        Text("A command's first turn only plans. You change the steps or approve them, and nothing is sent to an agent before that.")
+            .font(Tellurion.font(11)).foregroundColor(Tellurion.dim)
+            .fixedSize(horizontal: false, vertical: true)
     }
 
     private func row(_ name: String, detail: String?, name program: String, all: [String]) -> some View {

@@ -221,6 +221,7 @@ One command for a project's agents, from the sidebar. Your own Claude Code (or C
 - **New agents open as tabs** in the project's folder, with a short name (Ada, Otto…), and you stay in the tab you're in.
 - **It only messages agents.** A wired terminal with no agent is never typed into, and permission prompts still come to you. When an agent's project check fails, the orchestrator hears about it and can send it back to fix it.
 - **It survives a quit:** each command is written down as it's worked on. After quitting, an update or a crash the orchestrator comes back with its log, and **Carry On** picks the run up where it stopped, with the lead agent told where every agent stands now.
+- **Plan first:** with **Show me the plan first** on in its controls, a command starts with a plan you can edit: reword, reassign, reorder, remove or add steps. Nothing is sent to an agent until you approve it.
 - **Timeline:** a run turn by turn: what was decided, who was sent what, how long the lead agent thought, what that cost, and what each agent used on the work. Earlier runs are kept for a month to read back.
 - **Controls:** the button with the engine's name at the top of its window sets what it thinks with (Claude Code or Codex), on which model, and which agents it may start by itself: only Anthropic's, only OpenAI's, both, others you have installed, or none. Anything else it tries to start is refused. On a board the same choices are in the card's menu.
 - One orchestrator per project. On a [board](#orchestrator-1) it's a card you wire terminals to instead.

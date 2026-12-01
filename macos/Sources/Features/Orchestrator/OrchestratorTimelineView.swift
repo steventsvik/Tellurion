@@ -29,6 +29,18 @@ struct OrchestratorTimelineView: View {
                             .font(Tellurion.font(10)).foregroundColor(Tellurion.dim)
                             .padding(.horizontal, 16).padding(.bottom, 4)
                     }
+                    if let plan = run.plan, !plan.isEmpty {
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text("The plan you approved").font(Tellurion.font(10.5, weight: .semibold)).foregroundColor(Tellurion.muted)
+                            Text(verbatim: OrchestratorPlan.text(plan)).font(Tellurion.font(11.5)).foregroundColor(Tellurion.text)
+                                .fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(10)
+                        .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Tellurion.raised))
+                        .padding(.horizontal, 16).padding(.bottom, 10)
+                        .accessibilityElement(children: .combine)
+                    }
                     ForEach(rows) { row in
                         turn(row, last: row.id == rows.last?.id).id(row.id)
                     }
