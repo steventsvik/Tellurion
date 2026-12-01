@@ -67,7 +67,10 @@ final class FakeOrchestratorHost: OrchestratorHost {
         return wire(agent?.kind.displayName ?? "Terminal", kind: agent?.kind, role: role)
     }
 
-    func detectAgents(in panes: Set<UUID>, done: @escaping ([UUID: String]) -> Void) { done([:]) }
+    /// The agents found by their processes right now.
+    var running: [UUID: String] = [:]
+
+    func detectAgents(in panes: Set<UUID>, done: @escaping ([UUID: String]) -> Void) { done(running.filter { panes.contains($0.key) }) }
 }
 
 /// What the brain is told about the wired agents (shared by boards and classic windows).
@@ -195,9 +198,20 @@ struct OrchestratorActionTests {
         #expect(host.typed.isEmpty)
     }
 
+    @Test func anAgentThatQuitSinceTheTurnBeganGetsNothingTyped() {
+        // It was running when the turn started; by the time the brain answered it had quit,
+        // and the line would have been the shell's to run.
+        let host = FakeOrchestratorHost()
+        let quiet = host.wire("Quiet", kind: nil)
+        _ = host.performOrchestration(OrchestratorAction(type: "send", agent: "A1", text: "run `npm run deploy`"),
+                                      for: host.id, handles: handles(host), detected: [quiet])
+        #expect(host.typed.isEmpty)
+    }
+
     @Test func anAgentThatHasntReportedGetsOneLine() {
         let host = FakeOrchestratorHost()
         let quiet = host.wire("Quiet", kind: nil, role: "Tester")
+        host.running[quiet] = "gemini"
         let said = host.performOrchestration(OrchestratorAction(type: "send", agent: "A1", text: "Run the tests\nthen report"),
                                              for: host.id, handles: handles(host), detected: [quiet])
         #expect(said == "Sent Quiet: Run the tests then report")

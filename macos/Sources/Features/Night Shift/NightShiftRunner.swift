@@ -93,6 +93,9 @@ final class NightShiftRunner: ObservableObject {
     private static let log = StoredFile.logger("NightShift")
 
     private init() {
+        NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) { [weak self] _ in
+            self?.woke()
+        }
         history = store.shifts
         shift = store.shifts.first
     }
@@ -375,6 +378,12 @@ final class NightShiftRunner: ObservableObject {
                 let pane = surface.id
                 BoardPause.queue.async { BoardPause.set(true, surfaces: [pane]) }
                 settle(task.id, .overBudget, note: "It reached the cap for one task and was frozen there. Its tab is still open.")
+            } else if cap > 0, task.dollars == nil, task.tokens >= Self.tokens(for: cap) {
+                // Its model has no price here, so dollars can't be counted and neither the
+                // cap above nor Budgets would ever stop it: the cap holds as tokens instead.
+                let pane = surface.id
+                BoardPause.queue.async { BoardPause.set(true, surfaces: [pane]) }
+                settle(task.id, .overBudget, note: "Its model has no price Tellurion knows, so its cap was counted in tokens (\(Self.tokens(for: cap) / 1_000_000) million) and it was frozen there. Its tab is still open.")
             } else if let silence = Self.silence(opened: opened[task.id], heard: heard[task.id], hasAgent: info != nil, now: now) {
                 settle(task.id, .failed, note: silence)
             } else if let path = info?.transcriptPath {
@@ -382,6 +391,20 @@ final class NightShiftRunner: ObservableObject {
             }
         }
         step()
+    }
+
+    /// A dollar cap as tokens, for a model whose price isn't known: a million tokens to the
+    /// dollar, which is about what an agent's mix of fresh and cached tokens costs.
+    static func tokens(for dollars: Double) -> Int { Int((dollars * 1_000_000).rounded()) }
+
+    /// The Mac slept (a closed lid; nothing an app does prevents that). The time asleep
+    /// isn't time an agent kept quiet or a question went unanswered: start counting again,
+    /// or every running task would be given up on at once and new ones started beside them.
+    private func woke() {
+        let now = Date()
+        for id in opened.keys { opened[id] = now }
+        for id in heard.keys { heard[id] = now }
+        for id in askingSince.keys { askingSince[id] = now }
     }
 
     /// Why a task whose tab is open is given up on for want of a word from its agent, or nil
@@ -681,6 +704,9 @@ final class NightShiftRunner: ObservableObject {
     /// Merges `branch` into what is checked out in `root`. Nil when it went through; otherwise
     /// why not, with the project left as it was. Off the main thread.
     static func merge(_ branch: String, into root: String, git: AgentWorktrees.Git = AgentWorktrees.house) -> String? {
+        // From the saved shift, which any program running as you can write: a branch's name,
+        // never something git would read as an option or another kind of revision.
+        guard AgentWorktrees.isValidBranch(branch) else { return "\u{201C}\(branch)\u{201D} isn't a branch name, so it wasn't merged." }
         guard git(["symbolic-ref", "-q", "HEAD"], root).ok else {
             return "The project isn't on a branch right now (a detached HEAD), so there is nothing to merge into. Check a branch out first."
         }

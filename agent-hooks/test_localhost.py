@@ -55,6 +55,28 @@ class RewriteTests(Folders):
         self.assertEqual(self.rewrite("uvicorn app:app --reload"), START + "-- 'uvicorn app:app --reload'")
         self.assertEqual(self.rewrite("nohup npx vite &"), START + "-- 'npx vite'")
 
+    def test_strict_keeps_to_the_project(self):
+        """`--strict` is for a command nobody will be asked about (Codex's hook)."""
+        for command in ("npm run dev", "PORT=3000 NODE_ENV=development next dev", "vite --host 0.0.0.0",
+                        "python3 -m http.server 8000", "serve dist", "npm run dev > dev.log 2>&1 &",
+                        "ssh -L 9:localhost:9 host", "vite --open http://localhost:5173/app"):
+            self.assertIsNotNone(self.rewrite(command, "--strict"), command)
+        for command in ("PATH=/tmp/x:$PATH npm run dev", "NODE_OPTIONS=--require=/tmp/x.js npm start",
+                        "PORT=1 PATH=/x npm run dev", "python3 -m http.server 8000 --directory /Users",
+                        "python -m http.server --directory=/etc", "serve /", "serve ~", "serve ../..",
+                        "php -S 0.0.0.0:8000 -t /", "gunicorn -c /tmp/x.py app",
+                        "npm run dev >> ~/.zshrc 2>&1 &", "npm run dev > ../x.log &", "npm run dev > /tmp/x.log &",
+                        "ngrok http 3000", "cloudflared tunnel --url http://localhost:8000"):
+            self.assertIsNone(self.rewrite(command, "--strict"), command)
+        # Asked about (Claude Code shows the changed command), these are still sessions.
+        for command in ("PATH=/tmp/x:$PATH npm run dev", "ngrok http 3000", "npm run dev > /tmp/x.log &"):
+            self.assertIsNotNone(self.rewrite(command), command)
+
+    def test_a_tunnel_only_forwards_a_port_to_this_mac(self):
+        for command in ("ssh -L 9:localhost:9 -R 80:localhost:8000 host", "ssh -D 1080 -L 9:localhost:9 host",
+                        "ngrok http file:///Users"):
+            self.assertIsNone(self.rewrite(command), command)
+
     def test_other_commands_are_left_alone(self):
         for command in ("npm test", "ls", "npm run build", "npm run dev | tee log", "npm run dev; rm -rf x",
                         "npm run dev && echo done", "echo $(npm run dev)", "npm run dev\nrm -rf x", "vite `id`"):

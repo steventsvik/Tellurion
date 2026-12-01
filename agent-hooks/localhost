@@ -103,7 +103,7 @@ is_tunnel() {
     [[ "$c" =~ [[:space:]]-[A-Za-z0-9]*[oJF] ]] && return 1
   fi
   # A forward the other way (-R) or a proxy (-D) opens this Mac to the far side.
-  [[ "$c" =~ ^(ssh|autossh|gcloud)[[:space:]].*[[:space:]]-[A-Za-z0-9]*[RD] ]] && return 1
+  [[ "$c" =~ ^(ssh|autossh|gcloud)([[:space:]].*)?[[:space:]]-[A-Za-z0-9]*[RD] ]] && return 1
   [[ "$c" =~ ^(ssh|autossh)[[:space:]].*-[A-Za-z]*L[[:space:]]*[0-9] ]] && return 0
   [[ "$c" =~ ^gcloud[[:space:]].*compute[[:space:]]+ssh[[:space:]].*-L[[:space:]]*[0-9] ]] && return 0
   [[ "$c" =~ ^(kubectl|oc)[[:space:]].*port-forward([[:space:]]|$) && "$lower" != *kubeconfig* ]] && return 0

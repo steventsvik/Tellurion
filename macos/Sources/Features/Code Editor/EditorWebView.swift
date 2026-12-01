@@ -186,6 +186,20 @@ final class EditorWebView: WKWebView {
         (url.scheme == "https" || url.scheme == "http") && url.host?.isEmpty == false && !VisualFixSession.isLocal(url)
     }
 
+    static func maySave(_ path: String, roots: Set<String>, files: Set<String>) -> Bool {
+        // A file that isn't there yet has no links of its own to follow: its folder's are.
+        let url = URL(fileURLWithPath: path)
+        let real = FileManager.default.fileExists(atPath: path) ? url.resolvingSymlinksInPath().path
+            : url.deletingLastPathComponent().resolvingSymlinksInPath().appendingPathComponent(url.lastPathComponent).path
+        guard !real.lowercased().components(separatedBy: "/").contains(".git") else { return false }
+        if files.contains(path) { return true }
+        let lower = real.lowercased()
+        return roots.contains { root in
+            let base = URL(fileURLWithPath: root).resolvingSymlinksInPath().path.lowercased()
+            return lower == base || lower.hasPrefix(base == "/" ? "/" : base + "/")
+        }
+    }
+
     private func povBrowser(_ body: [String: Any]) {
         if body["hide"] as? Bool == true {
             // Out of sight, the page stops too.
@@ -451,18 +465,7 @@ private final class EditorFileBridge: NSObject, WKScriptMessageHandlerWithReply 
     /// leads out of the open folders, which a project can carry to make a save land on, say,
     /// your shell's startup file. A file an agent itself touched is saved wherever it is.
     private func mayWrite(_ path: String) -> Bool {
-        Self.mayWrite(path, roots: allowedRoots.union(root.map { [$0] } ?? []), files: allowedFiles)
-    }
-
-    static func mayWrite(_ path: String, roots: Set<String>, files: Set<String>) -> Bool {
-        let real = URL(fileURLWithPath: path).resolvingSymlinksInPath().path
-        guard !real.lowercased().components(separatedBy: "/").contains(".git") else { return false }
-        if files.contains(path) { return true }
-        let lower = real.lowercased()
-        return roots.contains { root in
-            let base = URL(fileURLWithPath: root).resolvingSymlinksInPath().path.lowercased()
-            return lower == base || lower.hasPrefix(base == "/" ? "/" : base + "/")
-        }
+        EditorWebView.maySave(path, roots: allowedRoots.union(root.map { [$0] } ?? []), files: allowedFiles)
     }
 
     private func list(_ path: String) -> [[String: Any]] {
