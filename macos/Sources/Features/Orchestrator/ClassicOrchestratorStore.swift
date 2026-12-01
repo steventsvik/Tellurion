@@ -18,6 +18,8 @@ struct ClassicOrchestratorRecord: Codable, Equatable {
     var members: [Member]?
     /// The model its brain runs on and what it may start by itself.
     var controls: OrchestratorControls?
+    /// The run it's on (see `OrchestratorJournal`), so it comes back with its log.
+    var run: String?
 
     /// The turn limits on offer, as on a board.
     static let turnChoices = [4, 8, 12, 20, 40]
@@ -39,10 +41,11 @@ struct ClassicOrchestratorRecord: Codable, Equatable {
         }
         if record.members?.isEmpty == true { record.members = nil }
         record.controls = controls.map(\.checked).flatMap { $0.isEmpty ? nil : $0 }
+        record.run = run.flatMap { UUID(uuidString: $0)?.uuidString }
         return record
     }
 
-    var isEmpty: Bool { goal == nil && turns == nil && engine == nil && members == nil && controls == nil }
+    var isEmpty: Bool { goal == nil && turns == nil && engine == nil && members == nil && controls == nil && run == nil }
 }
 
 /// The file the records are in, keyed by project root.

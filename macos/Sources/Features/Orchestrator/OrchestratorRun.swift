@@ -319,4 +319,18 @@ final class OrchestratorJournal {
         }
     }
 }
+/// The words for a run that can be carried on.
+enum OrchestratorResume {
+    static func title(ending: OrchestratorBrain.Ending?, turn: Int) -> String {
+        switch ending {
+        case .interrupted: return turn > 0 ? "Cut short at turn \(turn)" : "Cut short before its first turn"
+        default: return turn > 0 ? "Stopped at turn \(turn)" : "Stopped"
+        }
+    }
+
+    static func note(turn: Int, limit: Int) -> String {
+        if turn >= limit { return "It has used its \(limit) turns. Raise the limit to carry on, or send a new command." }
+        return "Tellurion was closed while this was going, or it was stopped. Its agents may have finished since: it's told where each one is."
+    }
+}
 #endif

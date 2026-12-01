@@ -227,6 +227,7 @@ struct ClassicOrchestratorView: View {
                 Rectangle().fill(Tellurion.line).frame(width: 1)
                 VStack(spacing: 0) {
                     conversation.frame(maxWidth: .infinity, maxHeight: .infinity)
+                    if brain.canResume { carryOn }
                     commandArea.padding(.horizontal, 12).padding(.top, 8).padding(.bottom, 12)
                 }
             }
@@ -408,6 +409,33 @@ struct ClassicOrchestratorView: View {
         .menuIndicator(.hidden)
         .fixedSize()
         .help("Wire tabs and panes that are already open")
+    }
+
+    // MARK: Carrying on
+
+    /// Shown for a run that stopped short of done: what happened, and the way back in.
+    private var carryOn: some View {
+        HStack(spacing: 10) {
+            Image(systemName: brain.ending == .interrupted ? "bolt.slash" : "pause.circle")
+                .foregroundColor(Tellurion.warn)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(OrchestratorResume.title(ending: brain.ending, turn: brain.turn))
+                    .font(Tellurion.font(12, weight: .semibold)).foregroundColor(Tellurion.text)
+                Text(OrchestratorResume.note(turn: brain.turn, limit: brain.limit))
+                    .font(Tellurion.font(11)).foregroundColor(Tellurion.muted).fixedSize(horizontal: false, vertical: true)
+            }
+            Spacer(minLength: 8)
+            Button("Carry On") { brain.resume() }
+                .buttonStyle(TellurionButtonStyle(prominent: true))
+                .disabled(brain.engines?.isEmpty != false)
+                .help("The lead agent picks up where it stopped, told where every agent is now")
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 9)
+        .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Tellurion.raised))
+        .padding(.horizontal, 12)
+        .padding(.top, 8)
+        .accessibilityElement(children: .contain)
     }
 
     // MARK: Conversation

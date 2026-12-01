@@ -37,7 +37,8 @@ final class OrchestratorBrain: ObservableObject {
     }
 
     /// Why it stopped following up: you or a limit stopped it, or the work is done.
-    enum Ending { case stopped, done }
+    /// `interrupted`: the app stopped under it, so it never got to say how it ended.
+    enum Ending { case stopped, done, interrupted }
 
     @Published private(set) var log: [Entry] = []
     @Published private(set) var busy = false
@@ -48,7 +49,7 @@ final class OrchestratorBrain: ObservableObject {
     @Published private(set) var ending: Ending? {
         didSet {
             // How a run ended goes in its file the moment it's known.
-            guard let ending, ending != oldValue else { return }
+            guard !restoring, let ending, ending != oldValue, ending != .interrupted else { return }
             journal?.end(ending == .done ? .done : .stopped)
             record?.ending = ending == .done ? .done : .stopped
             record?.ended = Date()
@@ -83,6 +84,17 @@ final class OrchestratorBrain: ObservableObject {
     private var journal: OrchestratorJournal?
     /// Where runs are kept (tests point it somewhere of their own).
     var journalFolder = OrchestratorJournal.folder
+    /// Putting back a run from disk: what's set then isn't news to write down again.
+    private var restoring = false
+    /// The lead agent's session from a run that was put back, and the engine it's with.
+    /// Kept apart from `session`, which choosing an engine clears.
+    private var kept: (engine: String?, session: String)?
+    /// The next turn carries on a run that was cut short, and says so.
+    private var resuming = false
+    /// Whether this resume already fell back to a new conversation.
+    private var restarted = false
+    /// The last turn's prompt (tests).
+    private(set) var lastBody: String?
     /// The command it's working on.
     private var goal: String?
     /// Updates that came while it was thinking: the next turn carries them.
@@ -158,6 +170,51 @@ final class OrchestratorBrain: ObservableObject {
         think(command: text, updates: [])
     }
 
+    // MARK: Coming back
+
+    /// Puts back a run read from disk: its log, where it had got to, and its lead agent's
+    /// conversation. It comes back stopped; one that never said how it ended was cut short.
+    func restore(_ run: OrchestratorRun) {
+        guard !running, !busy, record == nil else { return }
+        restoring = true
+        defer { restoring = false }
+        record = run
+        journal = OrchestratorJournal(continuing: run.id, in: journalFolder)
+        goal = run.header.goal
+        turn = run.turn
+        log = run.entries.suffix(80).compactMap { entry in
+            Self.kind(named: entry.kind).map { Entry(kind: $0, text: entry.text, images: entry.images, at: entry.at, turn: entry.turn) }
+        }
+        kept = run.session.map { (run.header.engine, $0) }
+        switch run.ending {
+        case .done: ending = .done
+        case .stopped: ending = .stopped
+        case nil: ending = .interrupted
+        }
+    }
+
+    /// A run that stopped short of done can be carried on: by you, a limit, or the app quitting.
+    var canResume: Bool {
+        !running && !busy && goal != nil && record != nil && (ending == .interrupted || ending == .stopped)
+    }
+
+    /// Carries the run on from where it stopped. The lead agent picks its conversation up
+    /// again and is told where every agent is now.
+    func resume() {
+        guard canResume else { return }
+        guard turn < limit else {
+            add(.event, "It has used its \(limit) turns. Raise the limit to carry on, or send a new command.")
+            return
+        }
+        ending = nil
+        running = true
+        resuming = true
+        restarted = false
+        flagged = []
+        add(.event, turn > 0 ? "Carrying on from turn \(turn)." : "Carrying on.")
+        think(command: nil, updates: [])
+    }
+
     /// A new command is a new run: its file starts here.
     private func begin(_ goal: String) {
         guard let host else { return }
@@ -167,6 +224,8 @@ final class OrchestratorBrain: ObservableObject {
                                             model: engine.flatMap { host.orchestrator(id)?.controls?.model(for: $0) }, started: Date())
         journal = OrchestratorJournal(header, in: journalFolder)
         record = OrchestratorRun(header: header)
+        kept = nil
+        resuming = false
         host.orchestratorRun(header.id, for: id)
     }
 
@@ -209,6 +268,8 @@ final class OrchestratorBrain: ObservableObject {
         ending = nil
         journal = nil
         record = nil
+        kept = nil
+        resuming = false
         host?.orchestratorRun(nil, for: id)
     }
 
@@ -316,6 +377,13 @@ final class OrchestratorBrain: ObservableObject {
             body += "\n\nNot done last turn:\n" + refused.map { "- " + $0 }.joined(separator: "\n")
             refused = []
         }
+        let resumed = resuming
+        resuming = false
+        if resumed {
+            body += "\n\nYou were cut off before this was finished, and are carrying on now. The agents above are as they stand at this moment: "
+                + "go on from there, and don't hand out again what is already done or under way."
+        }
+        lastBody = body
         let pictures = self.pictures
         self.pictures = []
         if !pictures.isEmpty { body += "\n\nThe user attached \(pictures.count) image\(pictures.count == 1 ? "" : "s") to this command." }
@@ -341,6 +409,9 @@ final class OrchestratorBrain: ObservableObject {
         // Each turn carries the goal and where every agent is, so nothing it needs is lost.
         if engine == .codex, self.session != nil, model != sessionModel { self.session = nil }
         sessionModel = model
+        // A run put back from disk: its conversation is picked up when the engine is the same.
+        if self.session == nil, let kept, kept.engine == engine.rawValue { self.session = kept.session }
+        kept = nil
         let session = self.session
         let prompt = HeadlessAgent.prompt(engine, instructions: instructions, session: session, body: body)
         let run = HeadlessAgent.Run()
@@ -362,6 +433,18 @@ final class OrchestratorBrain: ObservableObject {
                 if let session = parsed.session { self.session = session }
                 self.took(turn, since: began, usage: parsed.usage)
                 guard let reply = parsed.json.flatMap({ try? JSONDecoder().decode(OrchestratorReply.self, from: $0) }) else {
+                    // Carrying on, and its old conversation can't be picked up (it's gone, or
+                    // the CLI won't have it): once, start a new one. Every turn says where
+                    // things stand, so nothing it needs is lost.
+                    if resumed, session != nil, !self.restarted, self.running {
+                        self.restarted = true
+                        self.session = nil
+                        self.turn = max(self.turn - 1, 0)
+                        self.resuming = true
+                        self.add(.event, "Its earlier conversation couldn't be picked up, so it starts a new one from where things stand.")
+                        self.think(command: nil, updates: [])
+                        return
+                    }
                     self.add(.error, parsed.error ?? "No answer from \(engine.title).")
                     self.halt()
                     return

@@ -176,6 +176,85 @@ struct OrchestratorRunTests {
         #expect(host.runs.last == .some(nil) && brain.record == nil)
     }
 
+    // MARK: Coming back
+
+    @Test @MainActor func aRunCutShortComesBackAndCarriesOn() async throws {
+        let folder = try scratch()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        // What a launch finds: a run with turns and a log, and nothing saying how it ended.
+        let header = header()
+        let journal = OrchestratorJournal(header, in: folder)
+        journal.add(.init(at: header.started, turn: 0, kind: "user", text: "Ship the login fix"))
+        journal.add(.init(at: header.started, turn: 2, kind: "say", text: "Waiting on the tests."))
+        journal.add(.init(turn: 2, started: header.started, seconds: 3, dollars: 0.01, session: "2b4826aa-54e3-4961"))
+        let saved = try #require(OrchestratorJournal.load(header.id, in: folder))
+
+        let host = FakeOrchestratorHost()
+        _ = host.wire("Claude Code", kind: .claude)
+        let brain = OrchestratorBrain(host: host, id: host.id)
+        brain.journalFolder = folder
+        brain.restore(saved)
+        #expect(brain.ending == .interrupted && brain.turn == 2 && !brain.running)
+        #expect(brain.log.map(\.kind) == [.user, .say])
+        #expect(brain.canResume)
+        // Putting it back wrote nothing: it's still cut short on disk.
+        #expect(OrchestratorJournal.load(header.id, in: folder)?.wasCutShort == true)
+
+        brain.canned = [OrchestratorReply(say: "The tests passed; that's everything.", actions: [], done: true)]
+        brain.resume()
+        await settle(brain)
+        #expect(brain.turn == 3 && brain.ending == .done && !brain.canResume)
+        #expect(brain.lastBody?.contains("You were cut off") == true)
+        #expect(brain.lastBody?.contains("Ship the login fix") == true)
+        let after = try #require(OrchestratorJournal.load(header.id, in: folder))
+        #expect(after.ending == .done && after.turns.map(\.turn) == [2, 3])
+        #expect(after.entries.map(\.kind) == ["user", "say", "event", "say"])
+        // The same run, not a new one.
+        #expect(brain.record?.id == header.id && host.runs.isEmpty)
+    }
+
+    @Test @MainActor func aFinishedRunComesBackAsItsLogOnly() throws {
+        let folder = try scratch()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let header = header()
+        let journal = OrchestratorJournal(header, in: folder)
+        journal.add(.init(at: header.started, turn: 1, kind: "say", text: "All done."))
+        journal.end(.done)
+        let host = FakeOrchestratorHost()
+        let brain = OrchestratorBrain(host: host, id: host.id)
+        brain.journalFolder = folder
+        brain.restore(try #require(OrchestratorJournal.load(header.id, in: folder)))
+        #expect(brain.ending == .done && !brain.canResume && brain.log.count == 1)
+        brain.resume()
+        #expect(!brain.running)
+    }
+
+    @Test @MainActor func outOfTurnsItSaysSoInsteadOfCarryingOn() throws {
+        let folder = try scratch()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let header = header()
+        let journal = OrchestratorJournal(header, in: folder)
+        journal.add(.init(turn: BoardTeams.turns, started: header.started, seconds: 1))
+        let host = FakeOrchestratorHost()
+        let brain = OrchestratorBrain(host: host, id: host.id)
+        brain.journalFolder = folder
+        brain.restore(try #require(OrchestratorJournal.load(header.id, in: folder)))
+        brain.resume()
+        #expect(!brain.running && brain.log.last?.text.contains("used its") == true)
+        #expect(OrchestratorResume.title(ending: .interrupted, turn: 4) == "Cut short at turn 4")
+        #expect(OrchestratorResume.title(ending: .stopped, turn: 0) == "Stopped")
+        #expect(OrchestratorResume.note(turn: 12, limit: 12).contains("used its 12 turns"))
+    }
+
+    @Test func theProjectsRecordKeepsItsRun() {
+        let id = UUID()
+        var record = ClassicOrchestratorRecord(goal: "g", run: id.uuidString)
+        #expect(record.checked.run == id.uuidString)
+        record.run = "../../etc/passwd"
+        #expect(record.checked.run == nil)
+        #expect(!ClassicOrchestratorRecord(run: id.uuidString).isEmpty)
+    }
+
     @Test func entryKindsGoToTheirNamesAndBack() {
         for kind in [OrchestratorBrain.Entry.Kind.user, .say, .action, .event, .error] {
             #expect(OrchestratorBrain.kind(named: OrchestratorBrain.name(of: kind)) == kind)
