@@ -255,6 +255,36 @@ struct OrchestratorRunTests {
         #expect(!ClassicOrchestratorRecord(run: id.uuidString).isEmpty)
     }
 
+    // MARK: Turn by turn
+
+    @Test func aRunIsLaidOutTurnByTurn() {
+        var run = OrchestratorRun(header: header())
+        let start = run.header.started
+        run.entries = [
+            .init(at: start, turn: 0, kind: "user", text: "Ship the login fix"),
+            .init(at: start.addingTimeInterval(4), turn: 1, kind: "say", text: "One fixes, one tests."),
+            .init(at: start.addingTimeInterval(4), turn: 1, kind: "action", text: "Sent Ada: fix the token check"),
+            .init(at: start.addingTimeInterval(4), turn: 1, kind: "action", text: "Started Codex · Tester"),
+            .init(at: start.addingTimeInterval(90), turn: 1, kind: "event", text: "Ada finished"),
+            .init(at: start.addingTimeInterval(95), turn: 2, kind: "error", text: "Codex didn't answer"),
+        ]
+        run.turns = [.init(turn: 1, started: start, seconds: 4, dollars: 0.021), .init(turn: 2, started: start.addingTimeInterval(91), seconds: 62)]
+        let rows = OrchestratorTimeline.rows(run)
+        #expect(rows.map(\.turn) == [0, 1, 2])
+        #expect(rows[0].asked == ["Ship the login fix"] && rows[0].cost == nil)
+        #expect(rows[1].said == ["One fixes, one tests."] && rows[1].did.count == 2 && rows[1].heard == ["Ada finished"])
+        #expect(rows[1].cost == "4s · $0.02")
+        #expect(rows[2].problems == ["Codex didn't answer"] && rows[2].cost == "1m 02s")
+        #expect(OrchestratorTimeline.summary(run) == "2 turns · 1m 06s thinking · $0.02+")
+        #expect(OrchestratorTimeline.outcome(run) == "Cut short")
+        run.ending = .done
+        #expect(OrchestratorTimeline.outcome(run) == "Done")
+        // A turn with a record and no log lines still has its row.
+        run.turns.append(.init(turn: 5, started: start, seconds: 1))
+        #expect(OrchestratorTimeline.rows(run).last?.turn == 5)
+        #expect(OrchestratorTimeline.summary(OrchestratorRun(header: header())) == "0 turns")
+    }
+
     @Test func entryKindsGoToTheirNamesAndBack() {
         for kind in [OrchestratorBrain.Entry.Kind.user, .say, .action, .event, .error] {
             #expect(OrchestratorBrain.kind(named: OrchestratorBrain.name(of: kind)) == kind)

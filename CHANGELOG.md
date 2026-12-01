@@ -40,6 +40,7 @@ What changed in each Tellurion (formerly GhosttyEXTREME) release. Work in progre
   - **Try it:** the same question to the original model and the trained one, side by side; then chat with the result in a tab, or take its adapter to any MLX tool.
   - Training runs on MLX in a Python of the lab's own (about 400 MB, set up once), so it can't disturb one you already use. Nothing leaves your Mac. Apple silicon only.
 - **An orchestrator survives a quit.** It used to come back empty and stopped, whatever it had been doing. Now each command it works on is written down as it goes, so after quitting Tellurion, an update or a crash it comes back with its log and the turn it had reached. If it was cut short, a strip above the command line says so, with **Carry On**: the lead agent picks its conversation up again, is told where every agent stands now, and goes on from there without handing out again what's already done. A run you stopped, or that ran out of turns, can be carried on the same way.
+- **The orchestrator has a timeline.** Its window can show a run turn by turn instead of as a log: what the lead agent decided, who it sent what, what came back, how long its thinking took and what it cost at API prices, with the total at the top. **Earlier runs** opens any of the project's last runs to read the same way; they're kept for a month.
 
 ## 1.9.4.1
 

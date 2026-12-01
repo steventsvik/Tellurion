@@ -333,4 +333,74 @@ enum OrchestratorResume {
         return "Tellurion was closed while this was going, or it was stopped. Its agents may have finished since: it's told where each one is."
     }
 }
+/// A run laid out turn by turn: what was decided, who was sent what, what came back, how
+/// long the lead agent took and what it cost.
+enum OrchestratorTimeline {
+    struct Row: Identifiable, Equatable {
+        /// 0 is before the first turn: your command.
+        let turn: Int
+        /// What the lead agent said it would do.
+        var said: [String] = []
+        /// What it did: messages sent, agents started.
+        var did: [String] = []
+        /// What happened around it: agents finishing or asking, things going wrong.
+        var heard: [String] = []
+        var problems: [String] = []
+        /// What you typed.
+        var asked: [String] = []
+        var seconds: Double?
+        var dollars: Double?
+        var at: Date?
+
+        var id: Int { turn }
+
+        /// "12s · $0.02", "12s", or nothing for a turn with no record of its own.
+        var cost: String? {
+            guard let seconds else { return nil }
+            return OrchestratorRun.time(seconds) + (dollars.map { " · " + OrchestratorRun.money($0) } ?? "")
+        }
+    }
+
+    static func rows(_ run: OrchestratorRun) -> [Row] {
+        var rows: [Int: Row] = [:]
+        for entry in run.entries {
+            var row = rows[entry.turn] ?? Row(turn: entry.turn)
+            if row.at == nil { row.at = entry.at }
+            switch entry.kind {
+            case "user": row.asked.append(entry.text)
+            case "say": row.said.append(entry.text)
+            case "action": row.did.append(entry.text)
+            case "error": row.problems.append(entry.text)
+            default: row.heard.append(entry.text)
+            }
+            rows[entry.turn] = row
+        }
+        for turn in run.turns {
+            var row = rows[turn.turn] ?? Row(turn: turn.turn)
+            row.seconds = turn.seconds
+            row.dollars = turn.dollars
+            if row.at == nil { row.at = turn.started }
+            rows[turn.turn] = row
+        }
+        return rows.values.sorted { $0.turn < $1.turn }
+    }
+
+    /// "4 turns · 38s thinking · $0.11", for the top of the timeline.
+    static func summary(_ run: OrchestratorRun) -> String {
+        let count = run.turns.count
+        var parts = ["\(count) turn\(count == 1 ? "" : "s")"]
+        if run.thinking >= 1 { parts.append(OrchestratorRun.time(run.thinking) + " thinking") }
+        if let cost = run.costLine { parts.append(cost) }
+        return parts.joined(separator: " · ")
+    }
+
+    /// How a run ended, in a word or two, for a list of them.
+    static func outcome(_ run: OrchestratorRun) -> String {
+        switch run.ending {
+        case .done: return "Done"
+        case .stopped: return "Stopped"
+        case nil: return "Cut short"
+        }
+    }
+}
 #endif
