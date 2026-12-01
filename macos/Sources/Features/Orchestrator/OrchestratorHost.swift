@@ -192,7 +192,17 @@ extension OrchestratorHost {
     /// typed in directly.
     func performOrchestration(_ action: OrchestratorAction, for id: UUID, handles: [String: UUID],
                               detected: Set<UUID> = []) -> String? {
+        carryOut(action, for: id, handles: handles, detected: detected)?.line
+    }
+
+    /// The same, saying whether it was done. An action that couldn't be carried out (an agent
+    /// that doesn't exist, a folder that isn't there, nobody to send to) hands out no work:
+    /// the brain is told, and doesn't wait for it.
+    func carryOut(_ action: OrchestratorAction, for id: UUID, handles: [String: UUID],
+                  detected: Set<UUID> = []) -> (line: String, done: Bool)? {
         guard orchestrator(id) != nil else { return nil }
+        func did(_ line: String) -> (line: String, done: Bool) { (line, true) }
+        func failed(_ line: String) -> (line: String, done: Bool) { (line, false) }
         let wired = orchestratorAgents(id)
         let from = orchestratorName(id)
         func target(_ name: String?) -> OrchestratorAgent? {
@@ -226,26 +236,28 @@ extension OrchestratorHost {
         switch action.type {
         case "send":
             guard let agent = target(action.agent), let text = action.text, !text.isEmpty else { return nil }
-            guard send(text, to: agent) else { return "\(paneLabel(agent.pane)) has no agent running; not sent" }
-            return "Sent \(paneLabel(agent.pane)): " + BoardTeams.clip(text.replacingOccurrences(of: "\n", with: " "), 120)
+            guard send(text, to: agent) else { return failed("\(paneLabel(agent.pane)) has no agent running; not sent") }
+            return did("Sent \(paneLabel(agent.pane)): " + BoardTeams.clip(text.replacingOccurrences(of: "\n", with: " "), 120))
         case "broadcast":
             guard let text = action.text, !text.isEmpty, !wired.isEmpty else { return nil }
             let skipped = wired.filter { !send(text, to: $0) }.map { paneLabel($0.pane) }
-            if skipped.count == wired.count { return "Not sent: no agent running in \(skipped.joined(separator: ", "))" }
-            if !skipped.isEmpty { return "Sent everyone with an agent (not \(skipped.joined(separator: ", "))): " + BoardTeams.clip(text.replacingOccurrences(of: "\n", with: " "), 100) }
-            return "Sent everyone: " + BoardTeams.clip(text.replacingOccurrences(of: "\n", with: " "), 120)
+            if skipped.count == wired.count { return failed("Not sent: no agent running in \(skipped.joined(separator: ", "))") }
+            if !skipped.isEmpty { return did("Sent everyone with an agent (not \(skipped.joined(separator: ", "))): " + BoardTeams.clip(text.replacingOccurrences(of: "\n", with: " "), 100)) }
+            return did("Sent everyone: " + BoardTeams.clip(text.replacingOccurrences(of: "\n", with: " "), 120))
         case "spawn":
-            guard wired.count < BoardTeams.maxAgents else { return "Can't start more than \(BoardTeams.maxAgents) agents" }
+            guard wired.count < BoardTeams.maxAgents else { return failed("Can't start more than \(BoardTeams.maxAgents) agents") }
             // Only what you let it start, whatever its brain asks for.
-            if let refusal = spawnRefusal(action, for: id) { return refusal }
+            if let refusal = spawnRefusal(action, for: id) { return failed(refusal) }
             let name = OrchestratorSpawn.name(action, controls: orchestrator(id)?.controls) ?? "claude"
             let agent = BoardAgent.catalog.first { $0.binary == name || $0.kind.rawValue == name }
-            guard agent != nil || name == "shell" else { return "Unknown agent \(name)" }
+            guard agent != nil || name == "shell" else {
+                return failed("Not started: there's no agent called \"\(BoardTeams.clip(name, 40))\". The agent to start goes in \"agent\" (claude, codex…), what it's for in \"role\"")
+            }
             let folder = action.folder.map { ($0 as NSString).expandingTildeInPath }
-            if let folder, !FileManager.default.fileExists(atPath: folder) { return "No folder \(action.folder ?? "")" }
+            if let folder, !FileManager.default.fileExists(atPath: folder) { return failed("Not started: no folder \(BoardTeams.clip(action.folder ?? "", 200))") }
             let role = action.role?.isEmpty == false ? action.role : nil
             guard spawnWired(agent, role: role, task: action.task, folder: folder, for: id) != nil else { return nil }
-            return "Started " + (agent?.kind.displayName ?? "a terminal") + (role.map { " · \($0)" } ?? "")
+            return did("Started " + (agent?.kind.displayName ?? "a terminal") + (role.map { " · \($0)" } ?? ""))
         case "wait":
             return nil
         default:
