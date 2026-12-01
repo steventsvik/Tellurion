@@ -23,11 +23,11 @@
   <b><a href="https://steventsvik.github.io/Tellurion/">Website</a></b> ·
   <a href="#watch-your-agents-work-live">Live agents</a> ·
   <a href="#features">Features</a> ·
-  <a href="#boards">Boards</a> ·
   <a href="#how-it-compares">Compare</a> ·
   <a href="#install">Install</a> ·
   <a href="#keyboard-shortcuts">Shortcuts</a> ·
-  <a href="#security-and-privacy">Security</a>
+  <a href="#security-and-privacy">Security</a> ·
+  <a href="#boards">Boards</a>
 </p>
 
 <p align="center">
@@ -145,9 +145,19 @@ and logo when you start them.
 <td valign="top"><b><a href="#design">Design</a></b><br><sub>Twenty templates, your own colors, and a logo you draw</sub></td>
 </tr>
 <tr>
-<td valign="top"><b><a href="#boards">Boards</a></b><br><sub>Every terminal a tile, on a board you can zoom</sub></td>
-<td valign="top"><b><a href="#orchestrator-1">Orchestrator card</a></b><br><sub>One card runs a group of agents for you</sub></td>
-<td valign="top"><b><a href="#agent-map">Agent Map</a></b><br><sub>Every agent as a dot on the project's files</sub></td>
+<td valign="top"><b><a href="#orchestrator">Orchestrator</a></b><br><sub>One lead agent runs a project's agents for you</sub></td>
+<td valign="top"><b><a href="#flight-rules">Flight rules</a></b><br><sub>Your own rules for what any agent may do</sub></td>
+<td valign="top"><b><a href="#night-shift">Night shift</a></b><br><sub>A list of tasks, worked through while you're away</sub></td>
+</tr>
+<tr>
+<td valign="top"><b><a href="#budgets">Budgets</a></b><br><sub>A spending cap per agent, paused when it's reached</sub></td>
+<td valign="top"><b><a href="#conflict-radar">Conflict radar</a></b><br><sub>Know when two agents change the same file</sub></td>
+<td valign="top"><b><a href="#done-means-verified">Verified</a></b><br><sub>Your project's check runs when an agent says it's done</sub></td>
+</tr>
+<tr>
+<td valign="top"><b><a href="#search-sessions">Search sessions</a></b><br><sub>Find any past conversation and pick it up again</sub></td>
+<td valign="top"><b><a href="#glasses">Glasses</a></b><br><sub>Your agents on smart glasses, answered by voice</sub></td>
+<td valign="top"><b><a href="#boards">Boards</a></b><br><sub>Prefer a canvas? Every terminal as a tile instead</sub></td>
 </tr>
 </table>
 
