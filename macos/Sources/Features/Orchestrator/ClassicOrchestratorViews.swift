@@ -214,6 +214,11 @@ struct ClassicOrchestratorView: View {
     @State private var choices: [OrchestratorWireGroup] = []
     @State private var status = OrchestratorStatus()
     @State private var showsControls = false
+    /// The conversation as a timeline of turns instead of a log.
+    @State private var showsTimeline = false
+    /// This project's earlier runs, and the one opened to read.
+    @State private var pastRuns: [OrchestratorRun] = []
+    @State private var reading: OrchestratorRun?
     private let timer = Timer.publish(every: 1, on: .main, in: .common).autoconnect()
 
     private var accent: Color { Tellurion.gold }
@@ -226,6 +231,7 @@ struct ClassicOrchestratorView: View {
                 wiredColumn.frame(width: 290)
                 Rectangle().fill(Tellurion.line).frame(width: 1)
                 VStack(spacing: 0) {
+                    runBar
                     conversation.frame(maxWidth: .infinity, maxHeight: .infinity)
                     if brain.canResume { carryOn }
                     commandArea.padding(.horizontal, 12).padding(.top, 8).padding(.bottom, 12)
@@ -234,6 +240,11 @@ struct ClassicOrchestratorView: View {
         }
         .frame(minWidth: 720, minHeight: 440)
         .onAppear(perform: refresh)
+        .onAppear(perform: loadPastRuns)
+        .onChange(of: brain.record?.id) { _ in loadPastRuns() }
+        .sheet(item: $reading) { run in
+            OrchestratorPastRunView(run: run, accent: accent) { reading = nil }
+        }
         .onReceive(timer) { _ in refresh() }
         .onReceive(NotificationCenter.default.publisher(for: VerticalTabsAgents.didChange)) { _ in refresh() }
         .onChange(of: orchestrator.team) { _ in refresh() }
@@ -458,8 +469,54 @@ struct ClassicOrchestratorView: View {
                 }
             }
             .padding(24)
+        } else if showsTimeline, let run = brain.record {
+            OrchestratorTimelineView(run: run, accent: accent)
         } else {
             OrchestratorLogView(log: brain.log, accent: accent)
+        }
+    }
+
+    /// Log or timeline, and the way to earlier runs: above the conversation once there's a run.
+    @ViewBuilder
+    private var runBar: some View {
+        if brain.record != nil || !pastRuns.isEmpty {
+            HStack(spacing: 10) {
+                if let run = brain.record {
+                    Picker("", selection: $showsTimeline) {
+                        Text("Log").tag(false)
+                        Text("Timeline").tag(true)
+                    }
+                    .pickerStyle(.segmented).labelsHidden().fixedSize()
+                    .help("The conversation as it happened, or turn by turn with what each took and cost")
+                    Text(verbatim: OrchestratorTimeline.summary(run)).font(Tellurion.font(11)).foregroundColor(Tellurion.muted).lineLimit(1)
+                }
+                Spacer(minLength: 8)
+                if !pastRuns.isEmpty {
+                    Menu("Earlier runs") {
+                        ForEach(pastRuns.prefix(20)) { run in
+                            Button {
+                                reading = run
+                            } label: {
+                                Text(verbatim: "\(BoardTeams.clip(run.header.goal, 50)) · \(OrchestratorTimeline.outcome(run)) · "
+                                     + run.header.started.formatted(date: .abbreviated, time: .shortened))
+                            }
+                        }
+                    }
+                    .fixedSize()
+                }
+            }
+            .padding(.horizontal, 12)
+            .padding(.top, 8)
+        }
+    }
+
+    /// This project's runs other than the one on show, read off the main thread.
+    private func loadPastRuns() {
+        let project = orchestrator.root, current = brain.record?.id
+        DispatchQueue.global(qos: .utility).async {
+            OrchestratorJournal.prune()
+            let runs = OrchestratorJournal.runs(project: project).filter { $0.id != current }
+            DispatchQueue.main.async { pastRuns = runs }
         }
     }
 
