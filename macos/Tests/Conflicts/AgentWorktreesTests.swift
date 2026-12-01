@@ -361,13 +361,15 @@ struct AgentWorktreesTests {
         defer { try? FileManager.default.removeItem(at: top) }
         let file = top.appendingPathComponent("worktrees.json")
         let list = AgentWorktreeList(file: file)
+        // A record is kept when it could be the app's own: a real commit, inside the list's folder.
+        let base = String(repeating: "ab", count: 20)
         #expect(list.records.isEmpty)
-        let ada = AgentWorktrees.Record(root: "/srv/shop", path: "/srv/made/a/shop", branch: "tellurion/team/ada", base: "abc",
+        let ada = AgentWorktrees.Record(root: "/srv/shop", path: top.appendingPathComponent("a/shop").path, branch: "tellurion/team/ada", base: base,
                                         group: "Team", agent: "Ada")
-        var otto = AgentWorktrees.Record(root: "/srv/shop", path: "/srv/made/o/shop", branch: "tellurion/team/otto", base: "abc",
+        var otto = AgentWorktrees.Record(root: "/srv/shop", path: top.appendingPathComponent("o/shop").path, branch: "tellurion/team/otto", base: base,
                                          group: "Team", agent: "Otto")
         otto.baseBranch = "main"
-        otto.start = "/srv/made/o/shop/src"
+        otto.start = top.appendingPathComponent("o/shop/src").path
         list.add([ada, otto])
         let board = UUID(), group = UUID(), tile = UUID()
         // One tile for two worktrees: the second just has none.
@@ -378,8 +380,8 @@ struct AgentWorktreesTests {
         #expect(loaded.map(\.branch) == ["tellurion/team/ada", "tellurion/team/otto"])
         #expect(loaded.allSatisfy { $0.board == board && $0.groupID == group })
         #expect(loaded.map(\.tile) == [tile, nil])
-        #expect(loaded[1].baseBranch == "main" && loaded[1].startFolder == "/srv/made/o/shop/src")
-        #expect(loaded[0].startFolder == "/srv/made/a/shop")
+        #expect(loaded[1].baseBranch == "main" && loaded[1].startFolder == top.appendingPathComponent("o/shop/src").path)
+        #expect(loaded[0].startFolder == top.appendingPathComponent("a/shop").path)
 
         list.forget(ada.id)
         #expect(AgentWorktreeList(file: file).records.map(\.id) == [otto.id])

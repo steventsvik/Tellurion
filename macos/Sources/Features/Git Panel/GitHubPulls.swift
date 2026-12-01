@@ -45,6 +45,13 @@ struct PullRequestInfo: Equatable {
 /// signed in, only for repositories with a GitHub remote, at most once a minute per branch
 /// (plus when an agent finishes a turn or the Git panel opens).
 final class GitHubPulls: ObservableObject {
+    /// A link GitHub gave for a pull request or one of its checks, kept only when it's a web
+    /// address: a check's link is set by whoever reports the check, and a click opens it.
+    static func webLink(_ text: String) -> URL? {
+        guard let url = URL(string: text), url.scheme == "https" || url.scheme == "http", url.host?.isEmpty == false else { return nil }
+        return url
+    }
+
     static let shared = GitHubPulls()
 
     enum Lookup: Equatable {
@@ -172,7 +179,7 @@ final class GitHubPulls: ObservableObject {
                 default: result = .pending
                 }
                 return .init(name: item["context"] as? String ?? "status", result: result,
-                             url: (item["targetUrl"] as? String).flatMap(URL.init(string:)))
+                             url: (item["targetUrl"] as? String).flatMap(GitHubPulls.webLink))
             }
             if item["status"] as? String != "COMPLETED" {
                 result = .pending
@@ -186,14 +193,14 @@ final class GitHubPulls: ObservableObject {
             let workflow = item["workflowName"] as? String
             let name = item["name"] as? String ?? "check"
             return .init(name: workflow.map { "\($0) · \(name)" } ?? name, result: result,
-                         url: (item["detailsUrl"] as? String).flatMap(URL.init(string:)))
+                         url: (item["detailsUrl"] as? String).flatMap(GitHubPulls.webLink))
         }
         return PullRequestInfo(
             number: number,
             title: object["title"] as? String ?? "",
             state: PullRequestInfo.State(rawValue: object["state"] as? String ?? "") ?? .open,
             isDraft: object["isDraft"] as? Bool ?? false,
-            url: (object["url"] as? String).flatMap(URL.init(string:)),
+            url: (object["url"] as? String).flatMap(GitHubPulls.webLink),
             reviewDecision: object["reviewDecision"] as? String,
             checks: checks)
     }

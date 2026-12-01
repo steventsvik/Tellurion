@@ -6,7 +6,7 @@
 #   localhost logs <id> [lines]                     recent output, without terminal colors
 #   localhost restart <id> | stop <id>              control a session
 #   localhost list                                  sessions and their URLs
-#   localhost rewrite '<shell command>' [--cwd DIR] [--background]
+#   localhost rewrite '<shell command>' [--cwd DIR] [--background] [--strict]
 #                                                   (for agent hooks) the `start` command
 #                                                   for a server command, or exit 1
 #
@@ -102,12 +102,47 @@ is_tunnel() {
     [[ "$lower" == *proxycommand* || "$lower" == *proxyjump* || "$lower" == *--ssh-flag* ]] && return 1
     [[ "$c" =~ [[:space:]]-[A-Za-z0-9]*[oJF] ]] && return 1
   fi
+  # A forward the other way (-R) or a proxy (-D) opens this Mac to the far side.
+  [[ "$c" =~ ^(ssh|autossh|gcloud)([[:space:]].*)?[[:space:]]-[A-Za-z0-9]*[RD] ]] && return 1
   [[ "$c" =~ ^(ssh|autossh)[[:space:]].*-[A-Za-z]*L[[:space:]]*[0-9] ]] && return 0
   [[ "$c" =~ ^gcloud[[:space:]].*compute[[:space:]]+ssh[[:space:]].*-L[[:space:]]*[0-9] ]] && return 0
   [[ "$c" =~ ^(kubectl|oc)[[:space:]].*port-forward([[:space:]]|$) && "$lower" != *kubeconfig* ]] && return 0
+  # These two put a port of this Mac on the internet: never by themselves (`strict`), and
+  # never a folder of files in place of a port.
+  [ "${2:-0}" = 1 ] && return 1
+  [[ "$lower" == *file:* ]] && return 1
   [[ "$c" =~ ^ngrok[[:space:]]+(http|tcp|tls)([[:space:]]|$) ]] && return 0
   [[ "$c" =~ ^cloudflared[[:space:]].*tunnel([[:space:]]|$) ]] && return 0
   return 1
+}
+
+# For a command that will run without anyone being asked (`rewrite --strict`): true when it
+# keeps to the project. No variables set in front of it beyond the everyday ones (PATH,
+# NODE_OPTIONS and the like choose what really runs) and no argument that names a place outside: an absolute path,
+# the home folder, or a way up with `..` (a file server pointed at your home folder).
+keeps_to_project() {
+  local c="$1" word
+  # The everyday ones stay: which port, which mode.
+  local plain='^(PORT|HOST|HOSTNAME|NODE_ENV|BROWSER|DEBUG|CI|FORCE_COLOR|RAILS_ENV|RACK_ENV|FLASK_ENV|FLASK_DEBUG|APP_ENV)=[A-Za-z0-9._:*-]*[[:space:]]+(.*)$'
+  while [[ "$c" =~ $plain ]]; do c="${BASH_REMATCH[2]}"; done
+  [[ "$c" =~ ^[A-Za-z_][A-Za-z0-9_]*= ]] && return 1
+  for word in $c; do
+    word="${word#[\'\"]}"
+    case "$word" in
+      /*|"~"*|..|../*|*/..|*/../*|*=/*|*="~"*|*=..*) return 1 ;;
+    esac
+  done
+  return 0
+}
+
+# Whether a log's path stays inside folder `$2` (for `rewrite --strict`).
+log_in_project() {
+  case "$1" in
+    ..|../*|*/..|*/../*) return 1 ;;
+    /*) local project; project=$(real_folder "${2:-.}") || return 1
+        [[ "$1" == "${project%/}"/* ]] || return 1 ;;
+  esac
+  return 0
 }
 
 # True when `command` has run in a localhost session in folder `cwd` before.
@@ -147,13 +182,14 @@ real_folder() { (cd "$1" 2>/dev/null && pwd -P); }
 # A `cd` in front only counts into the project itself: with `cd /tmp && uvicorn app:app` the
 # "dev server" is whatever sits in that other folder.
 rewrite() {
-  local c prefix="" log="" errors="" cwd="" background=0 raw
+  local c prefix="" log="" errors="" cwd="" background=0 strict=0 raw
   raw=$(trim "$1")
   shift
   while [ $# -gt 0 ]; do
     case "$1" in
       --cwd) cwd="$2"; shift 2 ;;
       --background) background=1; shift ;;
+      --strict) strict=1; shift ;;
       *) shift ;;
     esac
   done
@@ -216,7 +252,13 @@ rewrite() {
   # Only its errors went to a file: that file is the nearest thing to a log it had.
   log="${log:-$errors}"
   [[ "$c" =~ [\;\|\&\`\<\>] || "$c" == *'$('* ]] && return 1
-  is_dev_server "$c" || is_tunnel "$c" || was_session "$c" "$cwd" \
+  if [ $strict = 1 ]; then
+    set -f
+    keeps_to_project "$c" || { set +f; return 1; }
+    set +f
+    [ -z "$log" ] || log_in_project "$log" "$cwd" || return 1
+  fi
+  is_dev_server "$c" || is_tunnel "$c" "$strict" || was_session "$c" "$cwd" \
     || { [ $background = 1 ] && sounds_like_server "$c"; } || return 1
   printf '%s%s start %s-- %s\n' "$prefix" "$self" "${log:+--log $(quote "$log") }" "$(quote "$c")"
 }

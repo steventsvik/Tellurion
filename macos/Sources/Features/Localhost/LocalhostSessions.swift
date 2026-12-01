@@ -324,6 +324,11 @@ final class LocalhostSessions: ObservableObject {
                 if let modified, modified < weekAgo { try? fm.removeItem(at: file) }
             } else if file.lastPathComponent.hasSuffix(".status.json") || file.lastPathComponent.hasSuffix(".restart") {
                 try? fm.removeItem(at: file)
+            } else if file.pathExtension == "json" {
+                // What a session was asked to run. The hook reads every one of these before
+                // each command an agent runs, so they don't pile up for ever.
+                let modified = (try? file.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate
+                if let modified, modified < Date().addingTimeInterval(-90 * 86400) { try? fm.removeItem(at: file) }
             }
         }
     }

@@ -83,6 +83,26 @@ enum AgentWorktrees {
 
     /// Whether `name` is a branch name this feature may hand to git: only letters, digits,
     /// `.`, `_`, `/` and `-`; no leading dash; no `..`; no empty, dotted or `.lock` parts.
+    /// Whether `text` is a commit's full id, and so can't be read by git as an option.
+    static func isCommit(_ text: String) -> Bool {
+        text.range(of: #"^[0-9a-f]{40}([0-9a-f]{24})?$"#, options: .regularExpression) != nil
+    }
+
+    /// Whether a record read from the list is one this app could have written: the file is
+    /// plain JSON any program running as you can write, and these become git arguments and
+    /// the folder that's opened or removed.
+    static func isSound(_ record: Record, within directory: URL = AgentWorktrees.directory) -> Bool {
+        isCommit(record.base) && isValidBranch(record.branch) && record.root.hasPrefix("/")
+            && isInside(record.path, directory.path)
+    }
+
+    /// Whether `path` is written as a place inside `folder`: under it, with no way back up.
+    /// By the text alone, since the place may be gone by now.
+    static func isInside(_ path: String, _ folder: String) -> Bool {
+        let base = folder.hasSuffix("/") ? String(folder.dropLast()) : folder
+        return path.hasPrefix(base + "/") && !path.components(separatedBy: "/").contains("..")
+    }
+
     static func isValidBranch(_ name: String) -> Bool {
         guard !name.isEmpty, name.count <= 200, !name.hasPrefix("-"), !name.contains("..") else { return false }
         let allowed = CharacterSet(charactersIn: "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789._/-")
@@ -396,8 +416,9 @@ final class AgentWorktreeList: ObservableObject {
         self.file = file
         let decoder = JSONDecoder()
         decoder.dateDecodingStrategy = .iso8601
-        records = StoredFile.loadList(AgentWorktrees.Record.self, from: file, what: "the worktrees list",
-                                      log: AgentWorktrees.log, decoder: decoder).value ?? []
+        records = (StoredFile.loadList(AgentWorktrees.Record.self, from: file, what: "the worktrees list",
+                                      log: AgentWorktrees.log, decoder: decoder).value ?? [])
+            .filter { AgentWorktrees.isSound($0, within: file.deletingLastPathComponent()) }
     }
 
     func add(_ new: [AgentWorktrees.Record]) {
