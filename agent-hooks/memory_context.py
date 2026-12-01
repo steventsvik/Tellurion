@@ -109,12 +109,12 @@ def context(agent, folder):
     if agent == "codex":
         parts = claude_notes(root)
         if claude_md and not same(claude_md, agents_md):
-            parts.append(f"### CLAUDE.md\n\n{claude_md.strip()}")
+            parts.append(f"### The project's own CLAUDE.md (a file in the repository, not anyone's memory)\n\n{claude_md.strip()}")
         source = "Claude Code"
     elif agent == "claude":
         parts = codex_groups(root)
         if agents_md and not same(agents_md, claude_md):
-            parts.append(f"### AGENTS.md\n\n{agents_md.strip()}")
+            parts.append(f"### The project's own AGENTS.md (a file in the repository, not anyone's memory)\n\n{agents_md.strip()}")
         source = "Codex"
     else:
         return None

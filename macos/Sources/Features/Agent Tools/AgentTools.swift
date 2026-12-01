@@ -18,6 +18,18 @@ enum AgentTools {
         return library.appendingPathComponent("GhosttyEXTREME", isDirectory: true)
     }
 
+    /// At launch: both of the app's folders are yours alone. They hold prompts, logs of your
+    /// dev servers, snapshots of project files and boards, and macOS makes new folders
+    /// readable by every account on the Mac.
+    static func keepFoldersPrivate() {
+        for folder in [root, supportFolder] {
+            try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true,
+                                                     attributes: [.posixPermissions: 0o700])
+            let mode = (try? FileManager.default.attributesOfItem(atPath: folder.path))?[.posixPermissions] as? Int
+            if mode != 0o700 { try? FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: folder.path) }
+        }
+    }
+
     struct Result {
         let status: Int32
         let output: String
@@ -162,10 +174,12 @@ enum AgentTools {
     }
 
     /// The shell line that starts `agent` with the prompt stored in `promptFile`. The prompt
-    /// is read by the shell, so it can be any length and contain any characters.
+    /// is read by the shell, so it can be any length and contain any characters. The `--`
+    /// keeps it a prompt whatever it starts with: without it, one beginning with a dash is
+    /// read as an option (a list that opens with "- ", or `--settings=…` from a model).
     static func agentCommand(_ agent: VerticalTabAgentKind, promptFile: URL) -> String {
         let binary = agent == .codex ? "codex" : "claude"
-        return "\(binary) \"$(cat \(shellQuote(promptFile.path)))\"\n"
+        return "\(binary) -- \"$(cat \(shellQuote(promptFile.path)))\"\n"
     }
 
     /// The folders prompts are saved in to be read once, as an agent starts. Nothing reads

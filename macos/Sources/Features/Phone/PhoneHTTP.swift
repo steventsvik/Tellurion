@@ -73,7 +73,18 @@ final class PhoneHTTPServer {
     private func accept(_ connection: NWConnection) {
         connection.start(queue: queue)
         readRequest(connection, buffer: Data())
+        // A connection that hasn't sent its request by now never will: don't keep it.
+        let id = ObjectIdentifier(connection)
+        waiting.insert(id)
+        queue.asyncAfter(deadline: .now() + Self.headTimeout) { [weak self, weak connection] in
+            guard let self, self.waiting.remove(id) != nil else { return }
+            connection?.cancel()
+        }
     }
+
+    /// Connections whose request hasn't fully arrived yet. Only touched on `queue`.
+    private var waiting = Set<ObjectIdentifier>()
+    private static let headTimeout: TimeInterval = 20
 
     private func readRequest(_ connection: NWConnection, buffer: Data) {
         connection.receive(minimumIncompleteLength: 1, maximumLength: 64 * 1024) { [weak self] data, _, done, error in
@@ -90,7 +101,13 @@ final class PhoneHTTPServer {
                 return
             }
             guard var request = Self.parseHead(buffer[..<end.lowerBound]) else { connection.cancel(); return }
-            let length = Int(request.headers["content-length"] ?? "0") ?? 0
+            // Read before anyone is checked, so any program on the Mac can send anything
+            // here: a negative length counts as none, or taking that much would crash the app.
+            let length = max(0, Int(request.headers["content-length"] ?? "0") ?? 0)
+            guard Self.isOurs(host: request.headers["host"]) else {
+                self.send(.text("Not this server", status: 421), on: connection)
+                return
+            }
             guard length <= Self.maxBody else { self.send(.text("Too large", status: 413), on: connection); return }
             let body = buffer[end.upperBound...]
             if body.count < length {
@@ -115,6 +132,19 @@ final class PhoneHTTPServer {
         }
     }
 
+    /// Whether a request's `Host` is one this server is reached by: this Mac's own loopback
+    /// address, or its tailnet name through `tailscale serve`. A page on another name that
+    /// was pointed at 127.0.0.1 (DNS rebinding) would otherwise count as the server's own page.
+    static func isOurs(host: String?) -> Bool {
+        guard var name = host?.lowercased(), !name.isEmpty else { return false }
+        if name.hasPrefix("[") {
+            name = String(name.dropFirst().prefix { $0 != "]" })
+        } else if let colon = name.lastIndex(of: ":") {
+            name = String(name[..<colon])
+        }
+        return ["127.0.0.1", "localhost", "::1"].contains(name) || name.hasSuffix(".ts.net")
+    }
+
     private static func parseHead(_ data: Data) -> Request? {
         guard let text = String(data: data, encoding: .utf8) else { return nil }
         var lines = text.components(separatedBy: "\r\n")
@@ -132,6 +162,7 @@ final class PhoneHTTPServer {
     }
 
     private func dispatch(_ request: Request, on connection: NWConnection) {
+        waiting.remove(ObjectIdentifier(connection))
         if request.headers["upgrade"]?.lowercased() == "websocket" {
             upgrade(request, on: connection)
             return
@@ -167,6 +198,7 @@ final class PhoneHTTPServer {
         case 404: return "Not Found"
         case 405: return "Method Not Allowed"
         case 413: return "Payload Too Large"
+        case 421: return "Misdirected Request"
         case 429: return "Too Many Requests"
         case 431: return "Request Header Fields Too Large"
         default: return "Error"

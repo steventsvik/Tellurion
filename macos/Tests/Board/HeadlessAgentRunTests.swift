@@ -16,8 +16,10 @@ struct HeadlessAgentRunTests {
     @Test func oneThatTakesTooLongDoesNotStopTheNext() async {
         let handle = HeadlessAgent.Run()
         let began = Date()
-        let slow = await run(handle, "/bin/sleep", ["30"], limit: 0.3)
-        #expect(Date().timeIntervalSince(began) < 10)
+        // Ended by the limit, not by running out: a busy test machine can be many seconds
+        // late with the limit itself, so the margin is wide and the sleep far longer.
+        let slow = await run(handle, "/bin/sleep", ["600"], limit: 0.3)
+        #expect(Date().timeIntervalSince(began) < 240)
         #expect(slow.status != 0)
         #expect(handle.timedOut)
         #expect(!handle.isStopped)

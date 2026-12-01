@@ -113,10 +113,14 @@ final class VeniceProxy: @unchecked Sendable {
             if let data { buffer.append(data) }
             guard error == nil, buffer.count <= Self.maxRequest else { connection.cancel(); return }
             guard let split = buffer.range(of: Data("\r\n\r\n".utf8)) else {
-                if done { connection.cancel() } else { self.receive(on: connection, buffer: buffer) }
+                if done || buffer.count > Self.maxHead { connection.cancel() } else { self.receive(on: connection, buffer: buffer) }
                 return
             }
             let head = String(bytes: buffer[..<split.lowerBound], encoding: .utf8) ?? ""
+            // The token comes first: without it nothing is waited for and no body is kept.
+            guard Self.authorized(head, token: self.token) else {
+                return self.respond(connection, status: "401 Unauthorized", code: "proxy_token", message: "Wrong token")
+            }
             let length = Self.contentLength(head)
             let available = buffer.distance(from: split.upperBound, to: buffer.endIndex)
             if available < length {
@@ -127,7 +131,18 @@ final class VeniceProxy: @unchecked Sendable {
         }
     }
 
-    /// This runs before the token is checked, so any program on the Mac can send anything here:
+    /// The most a request's head may be before its end has to have arrived.
+    static let maxHead = 64 * 1024
+
+    /// Whether the request's head carries this launch's token.
+    static func authorized(_ head: String, token: String) -> Bool {
+        head.components(separatedBy: "\r\n").dropFirst().contains { line in
+            guard line.lowercased().hasPrefix("authorization:") else { return false }
+            return PhoneDevices.equal(line.dropFirst("authorization:".count).trimmingCharacters(in: .whitespaces), "Bearer " + token)
+        }
+    }
+
+    /// Any program on the Mac can send anything here:
     /// a negative length counts as none, or taking that much of the body would crash the app.
     static func contentLength(_ head: String) -> Int {
         let length = head.components(separatedBy: "\r\n").lazy.compactMap { line -> Int? in
@@ -139,13 +154,6 @@ final class VeniceProxy: @unchecked Sendable {
 
     private func handle(head: String, body: Data, on connection: NWConnection) {
         let lines = head.components(separatedBy: "\r\n")
-        let authorized = lines.dropFirst().contains { line in
-            guard line.lowercased().hasPrefix("authorization:") else { return false }
-            return line.dropFirst("authorization:".count).trimmingCharacters(in: .whitespaces) == "Bearer " + token
-        }
-        guard authorized else {
-            return respond(connection, status: "401 Unauthorized", code: "proxy_token", message: "Wrong token")
-        }
         let request = lines.first?.split(separator: " ").map(String.init) ?? []
         guard request.count == 3, VeniceAPI.proxyAllows(method: request[0], target: request[1]),
               let url = URL(string: upstream.absoluteString.trimmingCharacters(in: CharacterSet(charactersIn: "/")) + request[1]) else {
