@@ -38,6 +38,8 @@ final class ClassicOrchestrator: ObservableObject, Identifiable, OrchestratorHos
     private(set) var leftOut: Set<UUID> = []
     /// The engine chosen for this project, if one was.
     private var chosenEngine: HeadlessAgent.Engine?
+    /// The run it's on, kept so the next launch can put it back.
+    private var runID: UUID?
 
     init(root: String, record: ClassicOrchestratorRecord? = nil, owner: ClassicOrchestrators? = nil) {
         let id = UUID()
@@ -49,6 +51,32 @@ final class ClassicOrchestrator: ObservableObject, Identifiable, OrchestratorHos
         chosenEngine = record?.engine.flatMap(HeadlessAgent.Engine.init(rawValue:))
         brain.remembersEngine = false
         brain.preferredEngine = chosenEngine
+        runID = record?.run.flatMap(UUID.init(uuidString:))
+        putBackRun()
+    }
+
+    /// The run it was on last time, read back off the main thread: it comes back with its
+    /// log and, if it was cut short, the offer to carry on.
+    private func putBackRun() {
+        guard let runID else { return }
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            let run = OrchestratorJournal.load(runID)
+            DispatchQueue.main.async {
+                guard let self, self.runID == runID else { return }
+                // A run filed under another project isn't this one's, whatever the record says.
+                guard let run, run.header.project == self.root else {
+                    self.runID = nil
+                    return
+                }
+                self.brain.restore(run)
+            }
+        }
+    }
+
+    func orchestratorRun(_ run: UUID?, for id: UUID) {
+        guard run != runID else { return }
+        runID = run
+        changed()
     }
 
     var projectName: String { ProjectPath.displayName(root) }
@@ -118,7 +146,7 @@ final class ClassicOrchestrator: ObservableObject, Identifiable, OrchestratorHos
     var record: ClassicOrchestratorRecord {
         let members = team.members.map { ClassicOrchestratorRecord.Member(pane: $0.tile.uuidString, role: $0.role) }
         return ClassicOrchestratorRecord(goal: team.goal, turns: team.turns, engine: chosenEngine?.rawValue,
-                                         members: members.isEmpty ? nil : members, controls: team.controls)
+                                         members: members.isEmpty ? nil : members, controls: team.controls, run: runID?.uuidString)
     }
 
     private func changed() {
@@ -298,7 +326,7 @@ struct OrchestratorStatus: Equatable {
     var tone: Tone {
         if running { return needPermission.isEmpty ? .working : .needsYou }
         switch ending {
-        case .stopped: return .stopped
+        case .stopped, .interrupted: return .stopped
         case .done: return .done
         case nil: return .idle
         }
@@ -308,7 +336,7 @@ struct OrchestratorStatus: Equatable {
     var line: String {
         switch tone {
         case .idle: return "Idle"
-        case .stopped: return "Stopped"
+        case .stopped: return ending == .interrupted ? "Cut short at turn \(max(turn, 1))" : "Stopped"
         case .done: return "Done"
         case .needsYou:
             switch needPermission.count {
