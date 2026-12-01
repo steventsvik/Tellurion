@@ -25,26 +25,30 @@ enum HeadlessAgent {
     /// The command line for one turn. Claude Code gets the instructions as its system prompt
     /// and the schema for structured output; Codex reads them at the top of the first prompt.
     /// Pictures (PNG files) go to Codex by path; Claude Code gets them inside its prompt (see
-    /// `input`), which it only takes, and answers, as a stream.
+    /// `input`), which it only takes, and answers, as a stream. `model` nil is the usual one:
+    /// Sonnet for Claude Code, and for Codex whatever its own settings say.
     static func arguments(_ engine: Engine, instructions: String, schema: String, session: String?,
-                          images: [URL] = []) -> [String] {
+                          images: [URL] = [], model: String? = nil) -> [String] {
         switch engine {
         case .claude:
             // No tools, MCP servers, hooks or settings: it can only answer, and the board acts.
             let streamed = !images.isEmpty
-            var arguments = ["-p", "--output-format", streamed ? "stream-json" : "json", "--model", "sonnet", "--tools", "",
+            var arguments = ["-p", "--output-format", streamed ? "stream-json" : "json", "--model", model ?? "sonnet", "--tools", "",
                              "--strict-mcp-config", "--setting-sources", "",
                              "--system-prompt", instructions, "--json-schema", schema]
             if streamed { arguments += ["--input-format", "stream-json", "--verbose"] }
             if let session { arguments += ["--resume", session] }
             return arguments
         case .codex:
-            let options = ["--json", "--skip-git-repo-check", "--sandbox", "read-only", "-c", "notify=[]"]
-                + images.flatMap { ["-i", $0.path] }
+            // Read-only said twice: `exec resume` takes no --sandbox of its own (Codex 0.166 turns
+            // it away), so exec's options come before "resume", and the setting holds either way.
+            let options = ["--json", "--skip-git-repo-check", "--sandbox", "read-only", "-c", "sandbox_mode=\"read-only\"",
+                           "-c", "notify=[]"] + (model.map { ["--model", $0] } ?? [])
             // `-i` takes several files: without "--", the session id and the prompt's "-" would be
-            // read as more of them.
-            if let session { return ["exec", "resume"] + options + ["--", session, "-"] }
-            return ["exec"] + options + ["--", "-"]
+            // read as more of them; and before "resume", that word would be.
+            let pictures = images.flatMap { ["-i", $0.path] }
+            if let session { return ["exec"] + options + ["resume"] + pictures + ["--", session, "-"] }
+            return ["exec"] + options + pictures + ["--", "-"]
         }
     }
 

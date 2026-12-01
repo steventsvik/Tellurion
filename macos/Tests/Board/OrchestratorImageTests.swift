@@ -111,7 +111,12 @@ struct OrchestratorImageTests {
         let joined = fresh.joined(separator: " ")
         #expect(joined.contains("-i /tmp/one.png -i /tmp/two.png -- -"))
         let resumed = HeadlessAgent.arguments(.codex, instructions: "i", schema: "{}", session: "thread", images: [one])
-        #expect(resumed.prefix(2) == ["exec", "resume"])
+        // `exec resume` takes no --sandbox of its own (Codex 0.166 turns it away): exec's options
+        // come before "resume", and the pictures after it, where "resume" can't be read as one.
+        #expect(resumed.first == "exec")
+        #expect(resumed.firstIndex(of: "--sandbox")! < resumed.firstIndex(of: "resume")!)
+        #expect(resumed.firstIndex(of: "resume")! < resumed.firstIndex(of: "-i")!)
+        #expect(resumed.contains("sandbox_mode=\"read-only\""))
         // The same "--" here, or the session id and the "-" would be read as two more files.
         #expect(resumed.suffix(3) == ["--", "thread", "-"])
         #expect(resumed.joined(separator: " ").contains("-i /tmp/one.png -- thread -"))

@@ -44,6 +44,8 @@ final class OrchestratorBrain: ObservableObject {
     @Published private(set) var engines: [Engine]?
     /// The agent CLIs on this Mac, for starting new agents.
     @Published private(set) var installed: [BoardAgent] = []
+    /// The models Codex lists for your account, for choosing the one it thinks with.
+    @Published private(set) var codexModels: [OrchestratorModels.Choice] = []
     @Published var engine: Engine? {
         didSet {
             guard oldValue != engine else { return }
@@ -59,6 +61,8 @@ final class OrchestratorBrain: ObservableObject {
     /// The engine to start with, where the host keeps its own choice.
     var preferredEngine: Engine?
     private var session: String?
+    /// The model the session began on.
+    private var sessionModel: String?
     private var run: HeadlessAgent.Run?
     /// The command it's working on.
     private var goal: String?
@@ -74,6 +78,10 @@ final class OrchestratorBrain: ObservableObject {
     private(set) var detected: Set<UUID> = []
     /// Pictures pasted with the command, for its first turn.
     private var pictures: [ImageAttachment] = []
+    /// Spawns turned away since the last turn, as the next one is told.
+    private var refused: [String] = []
+    /// Whether the turn before this one was taken only to say what was turned away.
+    private var retold = false
     /// Tests: replies to use instead of running the engine, in order.
     var canned: [OrchestratorReply] = []
 
@@ -86,6 +94,7 @@ final class OrchestratorBrain: ObservableObject {
 
     func lookUp() {
         guard engines == nil else { return }
+        OrchestratorModels.lookUp { [weak self] in self?.codexModels = $0 }
         HeadlessAgent.lookUp { [weak self] found, agents in
             guard let self else { return }
             self.installed = agents
@@ -122,6 +131,8 @@ final class OrchestratorBrain: ObservableObject {
         ending = nil
         running = true
         flagged = []
+        refused = []
+        retold = false
         think(command: text, updates: [])
     }
 
@@ -155,6 +166,7 @@ final class OrchestratorBrain: ObservableObject {
     func clear() {
         stop(quietly: true)
         session = nil
+        refused = []
         log = []
         turn = 0
         ending = nil
@@ -260,6 +272,10 @@ final class OrchestratorBrain: ObservableObject {
         if !updates.isEmpty {
             body += "\n\nSince your last turn:\n" + updates.map { Self.line(for: $0, handle: context.handle($0.tile)) }.joined(separator: "\n")
         }
+        if !refused.isEmpty {
+            body += "\n\nNot done last turn:\n" + refused.map { "- " + $0 }.joined(separator: "\n")
+            refused = []
+        }
         let pictures = self.pictures
         self.pictures = []
         if !pictures.isEmpty { body += "\n\nThe user attached \(pictures.count) image\(pictures.count == 1 ? "" : "s") to this command." }
@@ -278,8 +294,13 @@ final class OrchestratorBrain: ObservableObject {
             add(.error, "Claude Code or Codex isn't available any more.")
             return
         }
-        let prompt = HeadlessAgent.prompt(engine, instructions: instructions, session: session, body: body)
+        let model = host.orchestrator(id)?.controls?.model(for: engine)
+        // Codex keeps a session on the model it began with: another model begins a new one.
+        // Each turn carries the goal and where every agent is, so nothing it needs is lost.
+        if engine == .codex, self.session != nil, model != sessionModel { self.session = nil }
+        sessionModel = model
         let session = self.session
+        let prompt = HeadlessAgent.prompt(engine, instructions: instructions, session: session, body: body)
         let run = HeadlessAgent.Run()
         self.run = run
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
@@ -287,7 +308,7 @@ final class OrchestratorBrain: ObservableObject {
             // the files; for Claude Code the pictures go in its prompt and switch it to a stream.
             let files = ImageAttachment.save(pictures)
             let arguments = HeadlessAgent.arguments(engine, instructions: instructions,
-                                                    schema: OrchestratorPrompt.schema, session: session, images: files)
+                                                    schema: OrchestratorPrompt.schema, session: session, images: files, model: model)
             let input = HeadlessAgent.input(engine, prompt: prompt, images: pictures.map(\.png))
             let result = HeadlessAgent.run(run, tool: tool, arguments: arguments, input: input)
             DispatchQueue.main.async {
@@ -317,10 +338,18 @@ final class OrchestratorBrain: ObservableObject {
         let own = undo?.groupingLevel == 0
         if own { undo?.beginUndoGrouping() }
         for action in reply.actions {
+            // Something you don't let it start: said, told to its next turn, and not waited for.
+            if let refusal = host.spawnRefusal(action, for: id) {
+                add(.error, refusal)
+                refused.append(refusal)
+                continue
+            }
             guard let line = host.performOrchestration(action, for: id, handles: handles, detected: detected) else { continue }
             add(.action, line)
             if action.type != "wait" { dispatched = true }
         }
+        let retelling = retold
+        retold = false
         if own {
             undo?.endUndoGrouping()
             undo?.setActionName(host.orchestratorName(id))
@@ -337,6 +366,13 @@ final class OrchestratorBrain: ObservableObject {
         // Nothing sent and nobody working: there's nothing to wait for.
         let working = host.orchestratorAgents(id).contains { host.agentInfo($0.pane)?.activity == .working }
         if !dispatched && !working && pending.isEmpty {
+            // All it asked for was something it may not start: one more turn, so it hears that
+            // and can do it another way. Only one: a brain that asks again is done.
+            if !refused.isEmpty, !retelling, turn < limit {
+                retold = true
+                think(command: nil, updates: [])
+                return
+            }
             running = false
             ending = .done
             return

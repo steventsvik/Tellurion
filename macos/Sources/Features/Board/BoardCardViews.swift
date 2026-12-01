@@ -208,7 +208,8 @@ final class BoardCardView: BoardNodeView {
         return item
     }
 
-    /// Connect, which engine thinks for it, how far it goes on its own, and a fresh start.
+    /// Connect, which engine and model think for it, what it may start, how far it goes on its
+    /// own, and a fresh start.
     private func orchestratorItems(_ controller: BoardController) -> [NSMenuItem] {
         let id = nodeID
         let brain = controller.orchestratorBrain(id)
@@ -227,6 +228,9 @@ final class BoardCardView: BoardNodeView {
             }
             engine.submenu = menu
             items.append(engine)
+        }
+        items += OrchestratorControlsMenu.items(brain: brain, controls: controller.orchestrator(id)?.controls) { [weak controller] change in
+            controller?.setControls(for: id, change)
         }
         let turns = NSMenuItem(title: "Turns on Its Own", action: nil, keyEquivalent: "")
         let menu = NSMenu()
