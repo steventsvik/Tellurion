@@ -73,16 +73,22 @@ extension BoardPause {
             guard let process = ProcessProbe.procArgs(pid),
                   let tag = process.environment.first(where: { $0.hasPrefix(surfaceKey + "=") }),
                   let surface = wanted[String(tag.dropFirst(surfaceKey.count + 1))], found[surface] == nil else { continue }
-            // The program, or the script node runs ("node …/bin/codex.js").
-            for argument in process.arguments.prefix(2) {
-                let name = ((argument as NSString).lastPathComponent as NSString).deletingPathExtension
-                if binaries.contains(name) {
-                    found[surface] = name
-                    break
-                }
-            }
+            if let name = agent(in: process.arguments, among: binaries) { found[surface] = name }
         }
         return found
+    }
+
+    /// The agent a process is, from its arguments: the program itself, or the script a
+    /// runtime runs ("node …/bin/codex.js"). The second argument only counts after a runtime:
+    /// `tail -f codex.log` and `less claude.md` aren't agents, and text typed at them would
+    /// reach the shell once they quit.
+    static func agent(in arguments: [String], among binaries: Set<String>) -> String? {
+        func name(_ argument: String) -> String { ((argument as NSString).lastPathComponent as NSString).deletingPathExtension }
+        guard let first = arguments.first.map(name) else { return nil }
+        if binaries.contains(first) { return first }
+        guard ["node", "bun", "deno", "python", "python3"].contains(first), arguments.count > 1 else { return nil }
+        let second = name(arguments[1])
+        return binaries.contains(second) ? second : nil
     }
 }
 

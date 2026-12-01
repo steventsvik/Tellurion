@@ -211,6 +211,35 @@ class CodexHookTests(unittest.TestCase):
         self.assertIn("cd '/tmp/a project'", result["updatedInput"]["command"])
         self.assertIsNone(hook.localhost_context(payload, "permission_request", self.home))
 
+    def test_localhost_rewrite_is_strict_and_stays_in_the_project(self):
+        launcher = self.home / ".ghostty-extreme/bin/localhost"
+        launcher.parent.mkdir(parents=True)
+        launcher.touch()
+        project = self.home / "project"
+        (project / "web").mkdir(parents=True)
+        asked = []
+
+        def rewrite(arguments, **_):
+            asked.append(arguments)
+            return "~/.ghostty-extreme/bin/localhost start -- 'npm run dev'\n"
+
+        def payload(**more):
+            return {"session_id": "parent", "tool_name": "Bash", "cwd": str(project),
+                    "tool_input": {"command": "npm run dev", **more}}
+        with patch.dict(os.environ, {"GHOSTTY_EXTREME_AGENT_EVENTS": "1"}), patch.object(hook.subprocess, "check_output", side_effect=rewrite):
+            self.assertIsNotNone(hook.localhost_context(payload(), "pre_tool_use", self.home))
+            self.assertIn("--strict", asked[-1])
+            self.assertIsNotNone(hook.localhost_context(payload(workdir="web"), "pre_tool_use", self.home))
+            # The agent names the folder: one outside the session's project is left to Codex.
+            count = len(asked)
+            for outside in ("/tmp", "..", "web/../.."):
+                self.assertIsNone(hook.localhost_context(payload(workdir=outside), "pre_tool_use", self.home), outside)
+            self.assertEqual(len(asked), count)
+            # Settings > localhost sessions, off.
+            (self.home / ".ghostty-extreme/features").mkdir()
+            (self.home / ".ghostty-extreme/features/localhost-off").touch()
+            self.assertIsNone(hook.localhost_context(payload(), "pre_tool_use", self.home))
+
     def test_a_dev_server_codex_starts_is_moved(self):
         launcher = self.home / ".ghostty-extreme/bin/localhost"
         launcher.parent.mkdir(parents=True)

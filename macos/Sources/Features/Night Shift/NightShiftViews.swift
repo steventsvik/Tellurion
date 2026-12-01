@@ -130,10 +130,10 @@ private struct NightShiftCompose: View {
                             .help("Starts Claude Code with its permission prompts skipped, and Codex able to write only inside its worktree without asking. Flight rules still stop what they forbid.")
                     }
                     Text(settings.unattended
-                         ? "Agents run commands and edit files in their worktree without asking. Your flight rules still stop what they forbid."
+                         ? "Nobody is asked. Claude Code runs with its permission prompts skipped: it can run any command and reach any file and the network, not only its worktree. Codex can write only inside its worktree. Your flight rules still stop what they forbid; a saved project check runs what the agent wrote."
                          : "Agents ask before running commands unless their own settings or your flight rules allow it, and nobody is there to answer: expect tasks to be set aside as waiting for you.")
                         .font(Tellurion.font(11, weight: .regular))
-                        .foregroundColor(settings.unattended ? Tellurion.muted : Tellurion.warn)
+                        .foregroundColor(Tellurion.warn)
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 Text(projectLine).font(Tellurion.font(11)).foregroundColor(root == nil && looked ? Tellurion.warn : Tellurion.muted)

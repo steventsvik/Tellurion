@@ -96,7 +96,7 @@ enum ResumeAfterUpdate {
         guard let data = try? Data(contentsOf: file) else { return }
         try? FileManager.default.removeItem(at: file)
         guard let plan = try? JSONDecoder().decode(Plan.self, from: data),
-              Date().timeIntervalSince(plan.saved) < maxAge, !plan.entries.isEmpty else { return }
+              (0..<maxAge).contains(Date().timeIntervalSince(plan.saved)), !plan.entries.isEmpty else { return }
         resume(plan.entries, attempt: 0)
     }
 

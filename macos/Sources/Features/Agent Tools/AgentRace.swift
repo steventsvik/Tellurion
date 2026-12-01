@@ -32,6 +32,22 @@ struct AgentRace: Codable, Identifiable, Equatable {
     let contestants: [Contestant]
 
     var repoName: String { (repoRoot as NSString).lastPathComponent }
+
+    /// Whether a race read from `folder` is one this app could have written there. The file
+    /// is plain JSON any program running as you can write, and what's in it becomes git
+    /// arguments and the folder that Clean Up deletes: its folder is the one it was found
+    /// in, the copies are inside that, and commits and branches are what they say they are.
+    func isSound(in folder: URL) -> Bool {
+        let home = folder.path.hasSuffix("/") ? String(folder.path.dropLast()) : folder.path
+        guard id == folder.lastPathComponent, directory == home || directory == home + "/",
+              repoRoot.hasPrefix("/"), (1...12).contains(contestants.count),
+              Set(contestants.map(\.id)).count == contestants.count else { return false }
+        return contestants.allSatisfy { contestant in
+            AgentWorktrees.isCommit(contestant.baseline) && AgentWorktrees.isValidBranch(contestant.branch)
+                && AgentWorktrees.isInside(contestant.worktree, home)
+                && contestant.id.range(of: #"^[a-z0-9]+-[0-9]{1,3}$"#, options: .regularExpression) != nil
+        }
+    }
 }
 
 /// Changes one contestant has made since the baseline.
@@ -86,8 +102,9 @@ final class AgentRaces: ObservableObject {
         let dirs = (try? FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil)) ?? []
         let decoder = JSONDecoder()
         return dirs.compactMap { dir in
-            guard let data = try? Data(contentsOf: dir.appendingPathComponent("race.json")) else { return nil }
-            return try? decoder.decode(AgentRace.self, from: data)
+            guard let data = try? Data(contentsOf: dir.appendingPathComponent("race.json")),
+                  let race = try? decoder.decode(AgentRace.self, from: data), race.isSound(in: dir) else { return nil }
+            return race
         }
     }
 
@@ -731,10 +748,17 @@ private struct AgentRaceView: View {
         .background(Tellurion.ink)
     }
 
+    /// The copies whose changes are being read right now.
+    @State private var reading: Set<String> = []
+
     private func refresh() {
         referee.look(at: race)
-        for contestant in race.contestants {
+        // One at a time for each copy: in a big project a diff can take longer than the
+        // wait before the next, and they'd queue up ahead of Keep and Clean Up.
+        for contestant in race.contestants where !reading.contains(contestant.id) {
+            reading.insert(contestant.id)
             AgentRaces.shared.diff(contestant) { diff in
+                reading.remove(contestant.id)
                 if diffs[contestant.id] != diff { diffs[contestant.id] = diff }
             }
         }

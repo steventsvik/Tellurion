@@ -248,10 +248,10 @@ struct NightShiftTests {
         let plain = NightShiftRunner.command(.claude, promptFile: file, unattended: false)
         #expect(plain == AgentTools.agentCommand(.claude, promptFile: file))
         let claude = NightShiftRunner.command(.claude, promptFile: file, unattended: true)
-        #expect(claude.hasPrefix("claude --dangerously-skip-permissions \"$(cat '"))
+        #expect(claude.hasPrefix("claude --dangerously-skip-permissions -- \"$(cat '"))
         #expect(claude.hasSuffix("\n"))
         let codex = NightShiftRunner.command(.codex, promptFile: file, unattended: true)
-        #expect(codex.hasPrefix("codex --sandbox workspace-write --ask-for-approval never \"$(cat '"))
+        #expect(codex.hasPrefix("codex --sandbox workspace-write --ask-for-approval never -- \"$(cat '"))
     }
 
     // MARK: What a sweep-up commit leaves alone

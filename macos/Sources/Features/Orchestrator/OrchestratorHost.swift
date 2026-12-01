@@ -93,6 +93,12 @@ extension OrchestratorHost {
         }
     }
 
+    /// What a pane shows right now.
+    func screen(of pane: UUID) -> String {
+        guard let surface = surface(of: pane) else { return "" }
+        return MainActor.assumeIsolated { surface.cachedVisibleContents.get() }
+    }
+
     func typeLine(_ line: String, into pane: UUID) {
         guard let surface = surface(of: pane) else { return }
         // Always on the main thread, as everything here is.
@@ -112,6 +118,18 @@ extension OrchestratorHost {
             let found = BoardPause.agents(in: panes)
             DispatchQueue.main.async { done(found) }
         }
+    }
+}
+
+/// Typing into a pane whose agent doesn't report what it's doing.
+enum OrchestratorTyping {
+    /// Whether the bottom of a screen looks like a yes-or-no question (a permission prompt
+    /// of an agent that has no hooks). A line and Enter typed there would answer it.
+    static func isAsking(_ screen: String) -> Bool {
+        let lines = screen.split(separator: "\n").suffix(14)
+        let patterns = [#"(?i)[\[(]\s*y(es)?\s*/\s*n(o)?\s*[\])]"#, #"(?i)\b(allow|approve|permission|proceed|confirm|trust)\b[^\n]*\?"#,
+                        #"(?i)^\s*[❯›>▶●]?\s*(?:[1-9]\.\s+)?(yes|allow)\b"#]
+        return lines.contains { line in patterns.contains { line.range(of: $0, options: .regularExpression) != nil } }
     }
 }
 
@@ -183,7 +201,14 @@ extension OrchestratorHost {
                 guard detected.contains(agent.pane) else { return false }
                 // An agent's input box takes one line (a newline would send it early).
                 let line = text.replacingOccurrences(of: "\n", with: " ")
-                typeLine("From \(from)" + (agent.role.map { ", to you as the \($0)" } ?? "") + ": " + line, into: agent.pane)
+                let message = "From \(from)" + (agent.role.map { ", to you as the \($0)" } ?? "") + ": " + line
+                // It was running when this turn began, which can be two minutes ago: look
+                // again now. Typed after it quit, the line would be the shell's to run.
+                let pane = agent.pane
+                detectAgents(in: [pane]) { [self] running in
+                    guard running[pane] != nil, !OrchestratorTyping.isAsking(screen(of: pane)) else { return }
+                    typeLine(message, into: pane)
+                }
             } else {
                 deliver("From \(from)" + (agent.role.map { ", to you as the \($0)" } ?? "") + ":\n\n" + text,
                         toAgentIn: agent.pane, label: "From \(from)")

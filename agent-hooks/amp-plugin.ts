@@ -17,7 +17,7 @@ function clip(text: unknown): string {
 
 function sendRaw(body) {
   for (const path of [process.env.GHOSTTY_EXTREME_AGENT_TTY, "/dev/tty"]) {
-    if (!path) continue
+    if (!path || !/^\/dev\/tty(s[0-9]+)?$/.test(path)) continue
     try {
       const fd = openSync(path, "a")
       writeSync(fd, `\x1b]777;notify;ghostty-extreme://agent;${JSON.stringify(body)}\x07`)
@@ -86,7 +86,7 @@ function send(event: string, detail: unknown) {
     body = JSON.stringify({ agent: "amp", event, detail: text, t: TOKEN })
   }
   for (const path of [process.env.GHOSTTY_EXTREME_AGENT_TTY, "/dev/tty"]) {
-    if (!path) continue
+    if (!path || !/^\/dev\/tty(s[0-9]+)?$/.test(path)) continue
     try {
       const fd = openSync(path, "a")
       writeSync(fd, `\x1b]777;notify;ghostty-extreme://agent;${body}\x07`)
