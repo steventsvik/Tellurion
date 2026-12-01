@@ -468,13 +468,10 @@ class AppDelegate: NSObject,
         // so remove them all now. In the future we may want to be
         // more selective and only remove surface-targeted notifications.
         UNUserNotificationCenter.current().removeAllDeliveredNotifications()
-<<<<<<< HEAD
         // Tellurion: a model that's training isn't left going with nobody to listen to it.
         ModelLab.shared.quitting()
-=======
         // Tellurion: this launch's local model servers are gone, so are the notes of where they were.
         AppleModelServer.forgetAddresses()
->>>>>>> origin/next
         // Tellurion: a copy updated from GhosttyEXTREME takes the new name.
         RenameAfterRebrand.renameIfNeeded()
     }
