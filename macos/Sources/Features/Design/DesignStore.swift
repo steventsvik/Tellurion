@@ -28,6 +28,9 @@ final class DesignStore: ObservableObject {
     /// The terminal's colors as the design resolves them (what the preview shows).
     private(set) var terminalColors = TerminalColors.tellurion
 
+    /// Designs deleted while My designs was still being read as the app started (nil once
+    /// it has been): the read may have listed them before their files went.
+    private var removedEarly: Set<String>? = []
     private var pending: DispatchWorkItem?
     private var observers: [NSObjectProtocol] = []
     /// Whether the Dock shows the design's logo right now.
@@ -54,9 +57,8 @@ final class DesignStore: ObservableObject {
             let saved = Self.loadMine()
             DispatchQueue.main.async {
                 guard let self else { return }
-                // One saved before the read finished is already in the list.
-                let known = Set(self.mine.map(\.id))
-                self.mine += saved.filter { !known.contains($0.id) }
+                self.mine = Self.merged(self.mine, read: saved, removed: self.removedEarly)
+                self.removedEarly = nil
             }
         }
         resolve(reload: false, notify: false)
@@ -138,21 +140,39 @@ final class DesignStore: ObservableObject {
 
     // MARK: My designs
 
-    func saveToMine(_ draft: TellurionDesign) {
+    /// Keeps `draft` under Yours and puts it in use. False when its file couldn't be written:
+    /// it's in use, but not listed, since it wouldn't be there after a restart.
+    @discardableResult
+    func saveToMine(_ draft: TellurionDesign) -> Bool {
         var saved = draft
         saved.builtIn = false
         if saved.name.trimmingCharacters(in: .whitespaces).isEmpty { saved.name = "My design" }
         if saved.id.isEmpty || DesignTemplates.all.contains(where: { $0.id == saved.id }) { saved.id = "mine-" + UUID().uuidString.lowercased() }
-        StoredFile.write(json: saved, to: Self.mineFolder.appendingPathComponent(saved.id + ".json"),
-                         what: "a design in My designs", log: Self.log)
-        // Newest first, as the folder reads.
-        mine = [saved] + mine.filter { $0.id != saved.id }
+        let written = StoredFile.write(json: saved, to: Self.mineFolder.appendingPathComponent(saved.id + ".json"),
+                                       what: "a design in My designs", log: Self.log)
+        if written { removedEarly?.remove(saved.id) }
+        mine = Self.listed(mine, saving: saved, written: written)
         apply(saved)
+        return written
     }
 
     func deleteFromMine(_ id: String) {
         StoredFile.remove(Self.mineFolder.appendingPathComponent(id + ".json"), what: "a design in My designs", log: Self.log)
         mine.removeAll { $0.id == id }
+        removedEarly?.insert(id)
+    }
+
+    /// My designs with one just saved: newest first, as the folder reads. One whose file
+    /// couldn't be written leaves the list as it was (an older version of it stays).
+    static func listed(_ mine: [TellurionDesign], saving saved: TellurionDesign, written: Bool) -> [TellurionDesign] {
+        written ? [saved] + mine.filter { $0.id != saved.id } : mine
+    }
+
+    /// My designs once the folder has been read at launch: what's listed already (saved
+    /// before the read finished) stays, and what was deleted meanwhile doesn't come back.
+    static func merged(_ mine: [TellurionDesign], read: [TellurionDesign], removed: Set<String>?) -> [TellurionDesign] {
+        let known = Set(mine.map(\.id)).union(removed ?? [])
+        return mine + read.filter { !known.contains($0.id) }
     }
 
     private static func loadMine() -> [TellurionDesign] {

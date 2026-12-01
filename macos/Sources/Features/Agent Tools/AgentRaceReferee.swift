@@ -531,7 +531,9 @@ final class AgentRaceReferee: ObservableObject {
                                                  engine: engine)
                 verdict = parsed.json.flatMap { AgentRaceJudge.verdict(from: $0, entries: entries, judge: engine.title) }
                 if verdict == nil {
-                    problem = run.isStopped ? "The judge was stopped or took too long." :
+                    // One that took too long doesn't stop the judging: the next engine is asked.
+                    problem = run.isStopped ? "The judge was stopped." :
+                        run.timedOut ? "\(engine.title) took too long to judge." :
                         (parsed.error ?? "\(engine.title)'s answer couldn't be read.")
                 }
             }

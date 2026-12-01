@@ -147,6 +147,8 @@ private struct DesignEditor: View {
     @State private var original: TellurionDesign = DesignStore.shared.design
     @State private var themeSearch = ""
     @State private var drawing = false
+    /// The last Save to Yours couldn't write its file.
+    @State private var notSaved = false
 
     private var terminal: TerminalColors { DesignPreview.terminalColors(for: draft) }
     private var chrome: ChromeColors {
@@ -216,9 +218,14 @@ private struct DesignEditor: View {
             TextField("Name", text: $draft.name)
                 .textFieldStyle(.roundedBorder).frame(width: 220)
                 .accessibilityLabel("Design name")
-            Button("Save to Yours") { store.saveToMine(draft) }
+            Button("Save to Yours") { notSaved = !store.saveToMine(draft) }
                 .buttonStyle(TellurionButtonStyle(prominent: true))
                 .help("Keeps this design under Templates → Yours")
+            if notSaved {
+                Text("Couldn't save it: it's in use, but not kept under Yours.")
+                    .font(Tellurion.font(11)).foregroundColor(Tellurion.warn)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
             Spacer()
             Button("Revert") { draft = original; store.apply(original) }
                 .disabled(draft == original)

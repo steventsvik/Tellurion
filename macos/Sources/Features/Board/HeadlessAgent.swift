@@ -87,8 +87,10 @@ enum HeadlessAgent {
 
     /// Runs in its own folder, so its sessions stay out of your projects' histories. Gets your
     /// login shell's PATH and nothing else from Tellurion's environment (no event token).
-    /// Call it off the main thread; `handle` stops it.
-    static func run(_ handle: Run, tool: String, arguments: [String], input: Data) -> AgentTools.Result {
+    /// Call it off the main thread; `handle` stops it. One that takes longer than `limit` is
+    /// ended and `handle.timedOut` says so; the handle isn't stopped by that, so a caller
+    /// with another engine to try can go on with it.
+    static func run(_ handle: Run, tool: String, arguments: [String], input: Data, limit: TimeInterval = 120) -> AgentTools.Result {
         let folder = AgentTools.root.appendingPathComponent("board-agent", isDirectory: true)
         try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         let process = Process()
@@ -106,8 +108,8 @@ enum HeadlessAgent {
             return AgentTools.Result(status: -1, output: "", error: "\(error)")
         }
         // A stuck run gives up after two minutes (set first: the write below can wait on it).
-        let timeout = DispatchWorkItem { [weak handle] in handle?.stop() }
-        DispatchQueue.global().asyncAfter(deadline: .now() + 120, execute: timeout)
+        let timeout = DispatchWorkItem { [weak handle] in handle?.expire(process) }
+        DispatchQueue.global().asyncAfter(deadline: .now() + limit, execute: timeout)
         try? stdin.fileHandleForWriting.write(contentsOf: input)
         try? stdin.fileHandleForWriting.close()
         var errData = Data()
@@ -149,9 +151,25 @@ enum HeadlessAgent {
         private let lock = NSLock()
         private var process: Process?
         private var stopped = false
-        fileprivate var timedOut = false
+        private var expired = false
 
         var isStopped: Bool { lock.withLock { stopped } }
+        /// Whether the last run on this handle was ended for taking too long.
+        fileprivate(set) var timedOut: Bool {
+            get { lock.withLock { expired } }
+            set { lock.withLock { expired = newValue } }
+        }
+
+        /// Ends `process` for taking too long, if it's still the one running here. Unlike
+        /// `stop`, the handle can start another afterwards.
+        fileprivate func expire(_ process: Process) {
+            let current = lock.withLock { () -> Bool in
+                guard self.process === process, !stopped else { return false }
+                expired = true
+                return true
+            }
+            if current, process.isRunning { process.terminate() }
+        }
 
         func stop() {
             let process = lock.withLock { () -> Process? in
@@ -165,6 +183,7 @@ enum HeadlessAgent {
         fileprivate func start(_ process: Process) throws -> Bool {
             try lock.withLock {
                 guard !stopped else { return false }
+                expired = false
                 try process.run()
                 self.process = process
                 return true
