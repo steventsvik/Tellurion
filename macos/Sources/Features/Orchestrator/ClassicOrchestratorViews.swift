@@ -509,7 +509,10 @@ struct ClassicOrchestratorView: View {
                     }
                     .pickerStyle(.segmented).labelsHidden().fixedSize()
                     .help("The conversation as it happened, or turn by turn with what each took and cost")
-                    Text(verbatim: OrchestratorTimeline.summary(run)).font(Tellurion.font(11)).foregroundColor(Tellurion.muted).lineLimit(1)
+                    // The timeline says it at its own top.
+                    if !showsTimeline {
+                        Text(verbatim: OrchestratorTimeline.summary(run)).font(Tellurion.font(11)).foregroundColor(Tellurion.muted).lineLimit(1)
+                    }
                 }
                 Spacer(minLength: 8)
                 if !pastRuns.isEmpty {

@@ -49,10 +49,43 @@ struct OrchestratorRunTests {
         #expect(OrchestratorJournal.load(header.id, in: folder)?.wasCutShort == true)
         journal.end(.stopped)
         #expect(OrchestratorJournal.load(header.id, in: folder)?.ending == .stopped)
+        // What's noted after it ended is in its log, and it stays ended.
+        let later = OrchestratorJournal(continuing: header.id, in: folder)
+        later.add(.init(at: Date(), turn: 1, kind: "event", text: "Ada finished"))
+        later.add(OrchestratorRun.Spend(turn: 1, name: "Ada", tokens: 10, dollars: 0.01))
+        var run = try #require(OrchestratorJournal.load(header.id, in: folder))
+        #expect(run.ending == .stopped && run.entries.count == 2)
         // Carried on later, by a journal that only knows the run's id.
-        OrchestratorJournal(continuing: header.id, in: folder).add(.init(at: Date(), turn: 2, kind: "event", text: "Carrying on."))
-        let run = try #require(OrchestratorJournal.load(header.id, in: folder))
-        #expect(run.wasCutShort && run.entries.count == 2 && run.header == header)
+        later.reopen()
+        later.add(.init(at: Date(), turn: 2, kind: "event", text: "Carrying on."))
+        run = try #require(OrchestratorJournal.load(header.id, in: folder))
+        #expect(run.wasCutShort && run.entries.count == 3 && run.header == header)
+    }
+
+    @Test @MainActor func aFinishedRunStaysFinishedWhateverHappensAfter() async throws {
+        let folder = try scratch()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let host = FakeOrchestratorHost()
+        let ada = host.wire("Ada", kind: .claude)
+        let brain = OrchestratorBrain(host: host, id: host.id)
+        brain.journalFolder = folder
+        brain.canned = [OrchestratorReply(say: "Nothing to do.", actions: [], done: true)]
+        brain.command("Ship the login fix")
+        await settle(brain)
+        #expect(brain.ending == .done)
+        // An agent says something after the run is over: it's logged, and that's all.
+        brain.agentsChanged([.init(tile: ada, name: "Ada", activity: .done, detail: nil, answer: "Late.")])
+        let first = try #require(brain.record?.id)
+        #expect(OrchestratorJournal.load(first, in: folder)?.ending == .done)
+
+        // The next command is a run of its own, and starts at turn 0 whatever the last one reached.
+        brain.canned = [OrchestratorReply(say: "Also nothing.", actions: [], done: true)]
+        brain.command("And the tests")
+        await settle(brain)
+        let second = try #require(brain.record?.id)
+        let run = try #require(OrchestratorJournal.load(second, in: folder))
+        #expect(second != first && run.entries.first?.kind == "user" && run.entries.first?.turn == 0)
+        #expect(run.turn == 1 && run.ending == .done)
     }
 
     @Test func whatSomeoneElseWroteIsCutToSize() throws {
