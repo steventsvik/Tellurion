@@ -18,6 +18,11 @@ final class OrchestratorBrain: ObservableObject {
         let text: String
         /// Pictures that went with it.
         var images = 0
+        var at = Date()
+        /// The turn it came on; 0 before the first.
+        var turn = 0
+
+        static func == (a: Entry, b: Entry) -> Bool { a.id == b.id }
     }
 
     /// What happened to a wired agent since the last turn.
@@ -40,7 +45,17 @@ final class OrchestratorBrain: ObservableObject {
     @Published private(set) var running = false
     @Published private(set) var turn = 0
     /// How its last command ended; nil while it runs, and before the first one.
-    @Published private(set) var ending: Ending?
+    @Published private(set) var ending: Ending? {
+        didSet {
+            // How a run ended goes in its file the moment it's known.
+            guard let ending, ending != oldValue else { return }
+            journal?.end(ending == .done ? .done : .stopped)
+            record?.ending = ending == .done ? .done : .stopped
+            record?.ended = Date()
+        }
+    }
+    /// The command being worked on, as it's kept on disk: its log, and each turn's time and cost.
+    @Published private(set) var record: OrchestratorRun?
     @Published private(set) var engines: [Engine]?
     /// The agent CLIs on this Mac, for starting new agents.
     @Published private(set) var installed: [BoardAgent] = []
@@ -64,6 +79,10 @@ final class OrchestratorBrain: ObservableObject {
     /// The model the session began on.
     private var sessionModel: String?
     private var run: HeadlessAgent.Run?
+    /// The run's file; nil until a command is given.
+    private var journal: OrchestratorJournal?
+    /// Where runs are kept (tests point it somewhere of their own).
+    var journalFolder = OrchestratorJournal.folder
     /// The command it's working on.
     private var goal: String?
     /// Updates that came while it was thinking: the next turn carries them.
@@ -126,6 +145,7 @@ final class OrchestratorBrain: ObservableObject {
         }
         stop(quietly: true)
         pictures = images
+        begin(text)
         add(.user, text, images: images.count)
         goal = text
         if host.orchestrator(id)?.goal != text { host.setGoal(text, for: id) }
@@ -136,6 +156,18 @@ final class OrchestratorBrain: ObservableObject {
         refused = []
         retold = false
         think(command: text, updates: [])
+    }
+
+    /// A new command is a new run: its file starts here.
+    private func begin(_ goal: String) {
+        guard let host else { return }
+        let engine = self.engine
+        let header = OrchestratorRun.Header(id: UUID(), goal: BoardTeams.clip(goal, 4000), project: host.orchestratorProject(id),
+                                            engine: engine?.rawValue,
+                                            model: engine.flatMap { host.orchestrator(id)?.controls?.model(for: $0) }, started: Date())
+        journal = OrchestratorJournal(header, in: journalFolder)
+        record = OrchestratorRun(header: header)
+        host.orchestratorRun(header.id, for: id)
     }
 
     /// What an @mentioned agent gets: your words, the pictures' paths, or both; nil when there's
@@ -161,6 +193,9 @@ final class OrchestratorBrain: ObservableObject {
         if running, !quietly {
             add(.event, "Stopped. Send a command to carry on.")
             ending = .stopped
+        } else if running {
+            // Replaced by a new command, or cleared: that run is over too.
+            journal?.end(.stopped)
         }
         running = false
     }
@@ -172,6 +207,9 @@ final class OrchestratorBrain: ObservableObject {
         log = []
         turn = 0
         ending = nil
+        journal = nil
+        record = nil
+        host?.orchestratorRun(nil, for: id)
     }
 
     /// Wired agents finished, asked something or need permission.
@@ -284,7 +322,9 @@ final class OrchestratorBrain: ObservableObject {
         DemoDirector.note("orchestrator turn \(turn): \(body.replacingOccurrences(of: "\n", with: " / "))")
         if !canned.isEmpty {
             let reply = canned.removeFirst()
+            let began = Date(), turn = self.turn
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in
+                self?.took(turn, since: began, usage: nil)
                 self?.busy = false
                 self?.apply(reply, handles: context.handles)
             }
@@ -305,6 +345,7 @@ final class OrchestratorBrain: ObservableObject {
         let prompt = HeadlessAgent.prompt(engine, instructions: instructions, session: session, body: body)
         let run = HeadlessAgent.Run()
         self.run = run
+        let began = Date(), turn = self.turn
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
             // Off the main thread: the files are written and the PNGs encoded here. Codex reads
             // the files; for Claude Code the pictures go in its prompt and switch it to a stream.
@@ -317,8 +358,9 @@ final class OrchestratorBrain: ObservableObject {
                 guard let self, self.run === run else { return }
                 self.run = nil
                 self.busy = false
-                let parsed = HeadlessAgent.parse(result, engine: engine)
+                let parsed = HeadlessAgent.parse(result, engine: engine, model: model)
                 if let session = parsed.session { self.session = session }
+                self.took(turn, since: began, usage: parsed.usage)
                 guard let reply = parsed.json.flatMap({ try? JSONDecoder().decode(OrchestratorReply.self, from: $0) }) else {
                     self.add(.error, parsed.error ?? "No answer from \(engine.title).")
                     self.halt()
@@ -405,10 +447,51 @@ final class OrchestratorBrain: ObservableObject {
         DispatchQueue.main.asyncAfter(deadline: .now() + 20, execute: work)
     }
 
+    /// One turn's thinking is over: how long it took and what it used go in the run.
+    private func took(_ turn: Int, since began: Date, usage: HeadlessAgent.Usage?) {
+        let done = OrchestratorRun.Turn(turn: turn, started: began, seconds: Date().timeIntervalSince(began), dollars: usage?.dollars,
+                                        tokensIn: usage?.tokensIn ?? 0, tokensOut: usage?.tokensOut ?? 0, session: session)
+        journal?.add(done)
+        record?.turns.removeAll { $0.turn == turn }
+        record?.turns.append(done)
+    }
+
     func add(_ kind: Entry.Kind, _ text: String, images: Int = 0) {
-        log.append(Entry(kind: kind, text: text, images: images))
+        let entry = Entry(kind: kind, text: text, images: images, turn: turn)
+        log.append(entry)
         if log.count > 80 { log.removeFirst(log.count - 80) }
+        if journal != nil {
+            let kept = OrchestratorRun.Entry(at: entry.at, turn: entry.turn, kind: Self.name(of: kind), text: BoardTeams.clip(text, 8000), images: images)
+            journal?.add(kept)
+            record?.entries.append(kept)
+            // In memory a long run keeps its newest entries; the file has them all.
+            if let count = record?.entries.count, count > OrchestratorJournal.mostEntries { record?.entries.removeFirst(count - OrchestratorJournal.mostEntries) }
+        }
         DemoDirector.note("orchestrator[\(host?.orchestratorName(id) ?? "")] \(kind): \(text.replacingOccurrences(of: "\n", with: " / "))")
+    }
+}
+
+extension OrchestratorBrain {
+    /// An entry's kind as it's written in a run's file, and back.
+    static func name(of kind: Entry.Kind) -> String {
+        switch kind {
+        case .user: return "user"
+        case .say: return "say"
+        case .action: return "action"
+        case .event: return "event"
+        case .error: return "error"
+        }
+    }
+
+    static func kind(named name: String) -> Entry.Kind? {
+        switch name {
+        case "user": return .user
+        case "say": return .say
+        case "action": return .action
+        case "event": return .event
+        case "error": return .error
+        default: return nil
+        }
     }
 }
 

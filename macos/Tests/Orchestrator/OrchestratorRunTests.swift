@@ -116,4 +116,71 @@ struct OrchestratorRunTests {
         run.turns = [.init(turn: 1, started: Date(), seconds: 1, dollars: 0.1), .init(turn: 2, started: Date(), seconds: 1, dollars: 0.2)]
         #expect(run.costLine == "$0.30" && !run.hasUnpricedTurns)
     }
+
+    // MARK: Written as the brain works
+
+    @MainActor private func settle(_ brain: OrchestratorBrain) async {
+        for _ in 0..<100 where brain.running || brain.busy { try? await Task.sleep(nanoseconds: 100_000_000) }
+    }
+
+    @Test @MainActor func aCommandIsKeptAsItIsWorkedOn() async throws {
+        let folder = try scratch()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let host = FakeOrchestratorHost()
+        _ = host.wire("Claude Code", kind: .claude)
+        let brain = OrchestratorBrain(host: host, id: host.id)
+        brain.journalFolder = folder
+        brain.canned = [
+            OrchestratorReply(say: "One agent can do this.", actions: [OrchestratorAction(type: "send", agent: "A1", text: "Fix the login bug")], done: false),
+        ]
+        brain.command("Ship the login fix")
+        await settle(brain)
+
+        let id = try #require(host.runs.last ?? nil)
+        #expect(brain.record?.id == id)
+        let run = try #require(OrchestratorJournal.load(id, in: folder))
+        #expect(run.header.goal == "Ship the login fix" && run.header.project == "/work/app")
+        #expect(run.entries.map(\.kind) == ["user", "say", "action"])
+        #expect(run.entries.map(\.turn) == [0, 1, 1])
+        #expect(run.turns.map(\.turn) == [1])
+        // What's in memory is what's on disk.
+        #expect(brain.record?.entries.map(\.text) == run.entries.map(\.text))
+        #expect(brain.record?.turns.count == 1)
+    }
+
+    @Test @MainActor func howItEndedIsWrittenWhenItsKnown() async throws {
+        let folder = try scratch()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let host = FakeOrchestratorHost()
+        let brain = OrchestratorBrain(host: host, id: host.id)
+        brain.journalFolder = folder
+        brain.canned = [OrchestratorReply(say: "Nothing to do.", actions: [], done: true)]
+        brain.command("Is anything left?")
+        await settle(brain)
+        let first = try #require(host.runs.last ?? nil)
+        #expect(OrchestratorJournal.load(first, in: folder)?.ending == .done)
+
+        // A new command is a new run; the one it replaced is over, not cut short.
+        brain.canned = [OrchestratorReply(say: "", actions: [OrchestratorAction(type: "wait")], done: false),
+                        OrchestratorReply(say: "", actions: [], done: true)]
+        brain.command("Wait for them")
+        let second = try #require(host.runs.last ?? nil)
+        #expect(second != first)
+        brain.command("Something else")
+        await settle(brain)
+        #expect(OrchestratorJournal.load(second, in: folder)?.ending == .stopped)
+        #expect(OrchestratorJournal.runs(project: "/work/app", in: folder).count == 3)
+
+        // Cleared: it has no run any more.
+        brain.clear()
+        #expect(host.runs.last == .some(nil) && brain.record == nil)
+    }
+
+    @Test func entryKindsGoToTheirNamesAndBack() {
+        for kind in [OrchestratorBrain.Entry.Kind.user, .say, .action, .event, .error] {
+            #expect(OrchestratorBrain.kind(named: OrchestratorBrain.name(of: kind)) == kind)
+        }
+        #expect(OrchestratorBrain.kind(named: "shell") == nil)
+    }
 }
+

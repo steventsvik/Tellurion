@@ -182,6 +182,8 @@ final class ClassicOrchestrator: ObservableObject, Identifiable, OrchestratorHos
 
     func orchestratorName(_ id: UUID) -> String { "Orchestrator" }
 
+    func orchestratorProject(_ id: UUID) -> String { root }
+
     func orchestratorAgents(_ id: UUID) -> [OrchestratorAgent] {
         guard id == self.id else { return [] }
         let open = ClassicPanes.all
