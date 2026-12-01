@@ -614,6 +614,53 @@ final class ClassicOrchestrators: ObservableObject {
 
     // MARK: After a relaunch
 
+    /// The orchestrators that are working right now, for the note an update leaves itself.
+    /// One whose plan is waiting for you isn't working: it comes back still waiting.
+    var workingRuns: [(root: String, run: UUID)] {
+        list.compactMap { orchestrator in
+            let brain = orchestrator.brain
+            guard brain.running, brain.proposed == nil, let run = brain.record?.id else { return nil }
+            return (orchestrator.root, run)
+        }
+    }
+
+    /// The run a project's orchestrator may carry on by itself after an update: the one the
+    /// update's note asks for, and only when the project's own record names it too. The note
+    /// is a file any program running as you can write, so by itself it starts nothing.
+    static func runToCarryOn(record: ClassicOrchestratorRecord?, asked: String) -> UUID? {
+        guard let asked = UUID(uuidString: asked), let kept = record?.run.flatMap(UUID.init(uuidString:)), kept == asked else { return nil }
+        return asked
+    }
+
+    /// After an update's restart: the project's orchestrator picks its run up again by
+    /// itself, once the run has been read back, its wires are back and your CLIs are found.
+    /// Only a run that was cut short is carried on, and only as it stands in its own file
+    /// (see `ClassicOrchestrator.putBackRun`): one you stopped, or that finished, stays so.
+    func carryOnAfterUpdate(root: String, run: String, attempt: Int = 0) {
+        guard TellurionSettings.isOn(.orchestrator), let id = Self.runToCarryOn(record: records[root], asked: run) else { return }
+        let orchestrator = open(root: root)
+        let brain = orchestrator.brain
+        // You got there first: a new command, or Carry On.
+        guard !brain.running, !brain.busy else { return }
+        let ready = brain.record?.id == id && returning[root] == nil && (brain.engines != nil || !live)
+        guard ready else {
+            // Windows, wires and the run's file come back over the first seconds.
+            guard attempt < Self.carryOnAttempts else { return }
+            DispatchQueue.main.asyncAfter(deadline: .now() + Self.carryOnPause) { [weak self] in
+                self?.carryOnAfterUpdate(root: root, run: run, attempt: attempt + 1)
+            }
+            return
+        }
+        guard brain.ending == .interrupted, brain.canResume else { return }
+        adopt(for: orchestrator)
+        brain.add(.event, "Tellurion restarted for an update.")
+        brain.resume()
+    }
+
+    static let carryOnAttempts = 60
+    /// Tests shorten it.
+    static var carryOnPause: TimeInterval = 1
+
     /// Restored windows keep their panes' ids, so what was wired can be wired again once the
     /// windows are back (they arrive shortly after launch). Nothing starts running.
     private func restoreWires(attempt: Int) {

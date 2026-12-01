@@ -257,3 +257,61 @@ struct ClassicOrchestratorTests {
         #expect(orchestrator.leftOut.isEmpty)
     }
 }
+
+/// After an update's restart, an orchestrator that was working carries on by itself.
+struct OrchestratorAfterUpdateTests {
+    /// A project's record naming `run`, and that run on disk as `write` leaves it.
+    private func setUp(_ write: (OrchestratorJournal, OrchestratorRun.Header) -> Void) throws -> (ClassicOrchestrators, String, UUID, URL) {
+        let file = try scratchFile()
+        let root = "/tmp/after-update-\(UUID().uuidString)"
+        let header = OrchestratorRun.Header(id: UUID(), goal: "Ship the login fix", project: root, engine: "claude", model: nil, started: Date())
+        let journal = OrchestratorJournal(header)
+        journal.add(.init(at: header.started, turn: 0, kind: "user", text: "Ship the login fix"))
+        journal.add(.init(turn: 1, started: header.started, seconds: 2))
+        write(journal, header)
+        OrchestratorJournal.flush()
+        ClassicOrchestratorStore(file: file).save([root: ClassicOrchestratorRecord(goal: header.goal, run: header.id.uuidString)])
+        return (ClassicOrchestrators(store: ClassicOrchestratorStore(file: file)), root, header.id, file)
+    }
+
+    private func tidy(_ file: URL, _ run: UUID) {
+        try? FileManager.default.removeItem(at: file.deletingLastPathComponent())
+        try? FileManager.default.removeItem(at: OrchestratorJournal.file(for: run))
+    }
+
+    @Test @MainActor func aRunCutShortByTheUpdateCarriesOnByItself() async throws {
+        let (orchestrators, root, run, file) = try setUp { _, _ in }
+        defer { tidy(file, run) }
+        ClassicOrchestrators.carryOnPause = 0.05
+        let brain = orchestrators.open(root: root).brain
+        brain.canned = [OrchestratorReply(say: "Everything was already in.", actions: [], done: true)]
+        orchestrators.carryOnAfterUpdate(root: root, run: run.uuidString)
+        for _ in 0..<80 where brain.ending != .done { try? await Task.sleep(nanoseconds: 100_000_000) }
+        #expect(brain.ending == .done && brain.turn == 2 && brain.record?.id == run)
+        #expect(brain.log.contains { $0.text == "Tellurion restarted for an update." })
+        #expect(brain.lastBody?.contains("You were cut off") == true)
+        #expect(orchestrators.workingRuns.isEmpty)
+    }
+
+    @Test @MainActor func aRunYouStoppedStaysStopped() async throws {
+        let (orchestrators, root, run, file) = try setUp { journal, _ in journal.end(.stopped) }
+        defer { tidy(file, run) }
+        ClassicOrchestrators.carryOnPause = 0.05
+        let brain = orchestrators.open(root: root).brain
+        brain.canned = [OrchestratorReply(say: "Off again.", actions: [], done: true)]
+        orchestrators.carryOnAfterUpdate(root: root, run: run.uuidString)
+        for _ in 0..<30 where brain.record == nil { try? await Task.sleep(nanoseconds: 100_000_000) }
+        try? await Task.sleep(nanoseconds: 500_000_000)
+        #expect(brain.record?.id == run && brain.ending == .stopped && brain.turn == 1 && !brain.running)
+        #expect(brain.canned.count == 1)
+    }
+
+    @Test @MainActor func aRunTheProjectDoesNotNameIsLeftAlone() async throws {
+        let (orchestrators, root, run, file) = try setUp { _, _ in }
+        defer { tidy(file, run) }
+        // The note asks for some other run: nothing is even opened for it.
+        orchestrators.carryOnAfterUpdate(root: root, run: UUID().uuidString)
+        orchestrators.carryOnAfterUpdate(root: "/tmp/not-a-project", run: run.uuidString)
+        #expect(orchestrators.orchestrator(root: root) == nil && orchestrators.list.isEmpty)
+    }
+}
