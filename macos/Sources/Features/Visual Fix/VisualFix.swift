@@ -25,24 +25,41 @@ struct VisualFixElement: Equatable {
     let pageTitle: String
     let viewport: CGSize
 
+    /// `text` on one line (runs of spaces, line breaks and control characters become a space)
+    /// and no longer than `limit`.
+    static func line(_ text: String, _ limit: Int) -> String {
+        let words = text.unicodeScalars.split { $0.properties.isWhitespace || $0.properties.generalCategory == .control }
+        return String(words.map { String(String.UnicodeScalarView($0)) }.joined(separator: " ").prefix(limit))
+    }
+
     init?(_ json: [String: Any]) {
         guard let tag = json["tag"] as? String, let selector = json["selector"] as? String else { return nil }
-        self.tag = tag
-        self.selector = selector
-        text = json["text"] as? String ?? ""
-        label = json["label"] as? String ?? tag
-        attributes = json["attrs"] as? [String: String] ?? [:]
+        // The page itself sends this, and what it says goes into an agent's prompt: one line
+        // each, cut to size, whatever a script on the page put there.
+        self.tag = Self.line(tag, 40)
+        self.selector = Self.line(selector, 300)
+        text = Self.line(json["text"] as? String ?? "", 120)
+        label = Self.line(json["label"] as? String ?? tag, 80)
+        var attributes: [String: String] = [:]
+        for (name, value) in (json["attrs"] as? [String: String] ?? [:]).sorted(by: { $0.key < $1.key }).prefix(12) {
+            attributes[Self.line(name, 40)] = Self.line(value, 160)
+        }
+        self.attributes = attributes
         rect = VisualFixElement.rect(json["rect"]) ?? .zero
-        components = json["components"] as? [String] ?? []
+        components = (json["components"] as? [String] ?? []).prefix(8).map { Self.line($0, 80) }
         if let source = json["source"] as? [String: Any], let file = source["file"] as? String {
-            self.source = (source["line"] as? Int).map { "\(file):\($0)" } ?? file
+            self.source = (source["line"] as? Int).map { "\(Self.line(file, 200)):\($0)" } ?? Self.line(file, 200)
         } else {
             source = nil
         }
-        styles = (json["styles"] as? [String: Any] ?? [:]).compactMapValues { $0 as? String }
+        var styles: [String: String] = [:]
+        for (name, value) in (json["styles"] as? [String: Any] ?? [:]).sorted(by: { $0.key < $1.key }).prefix(24) {
+            if let value = value as? String { styles[Self.line(name, 40)] = Self.line(value, 120) }
+        }
+        self.styles = styles
         let page = json["page"] as? [String: Any] ?? [:]
-        pageURL = page["url"] as? String ?? ""
-        pageTitle = page["title"] as? String ?? ""
+        pageURL = Self.line(page["url"] as? String ?? "", 300)
+        pageTitle = Self.line(page["title"] as? String ?? "", 120)
         viewport = CGSize(width: page["width"] as? Double ?? 0, height: page["height"] as? Double ?? 0)
     }
 

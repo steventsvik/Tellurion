@@ -268,7 +268,7 @@ enum BackendProbe {
         var args = ["grep", "-n", "-I", "-F", "--no-color"]
         for string in strings { args += ["-e", string] }
         args += ["--", ".", ":!node_modules", ":!*.lock", ":!package-lock.json", ":!*.min.js", ":!dist", ":!build",
-                 ":!.next", ":!.open-next"]
+                 ":!.next", ":!.open-next", ":!.env", ":!.env.*", ":!.dev.vars", ":!**/.env", ":!**/.env.*", ":!**/.dev.vars"]
         // Tracked files and new ones not committed yet (still skipping what .gitignore excludes).
         let result = AgentTools.git(Array(args.prefix(5)) + ["--untracked"] + Array(args.dropFirst(5)), in: root)
         var seen = Set<String>()

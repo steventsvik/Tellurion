@@ -40,10 +40,11 @@ enum HeadlessAgent {
             if let session { arguments += ["--resume", session] }
             return arguments
         case .codex:
-            // Read-only said twice: `exec resume` takes no --sandbox of its own (Codex 0.166 turns
+            // No MCP servers: they run outside the sandbox, and the brain and the judge read text
+            // an agent wrote. Read-only said twice: `exec resume` takes no --sandbox of its own (Codex 0.166 turns
             // it away), so exec's options come before "resume", and the setting holds either way.
             let options = ["--json", "--skip-git-repo-check", "--sandbox", "read-only", "-c", "sandbox_mode=\"read-only\"",
-                           "-c", "notify=[]"] + (model.map { ["--model", $0] } ?? [])
+                           "-c", "notify=[]", "-c", "mcp_servers={}"] + (model.map { ["--model", $0] } ?? [])
             // `-i` takes several files: without "--", the session id and the prompt's "-" would be
             // read as more of them; and before "resume", that word would be.
             let pictures = images.flatMap { ["-i", $0.path] }
@@ -168,7 +169,17 @@ enum HeadlessAgent {
                 expired = true
                 return true
             }
-            if current, process.isRunning { process.terminate() }
+            if current { Self.end(process) }
+        }
+
+        /// Asks a process to quit, and ends it for good a few seconds later if it didn't:
+        /// one that ignores the request would hold its caller's thread for ever.
+        private static func end(_ process: Process) {
+            guard process.isRunning else { return }
+            process.terminate()
+            DispatchQueue.global().asyncAfter(deadline: .now() + 5) {
+                if process.isRunning { kill(process.processIdentifier, SIGKILL) }
+            }
         }
 
         func stop() {
@@ -176,7 +187,7 @@ enum HeadlessAgent {
                 stopped = true
                 return self.process
             }
-            if process?.isRunning == true { process?.terminate() }
+            if let process { Self.end(process) }
         }
 
         /// Starts it unless it was stopped first.

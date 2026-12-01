@@ -755,6 +755,10 @@
       await pointAt(browserBar, { click: true, dx: 120 });
       await typeText(browserURL, url, { cps: 90, token });
       if (token !== state.token) return;
+      // The page loads only once the agent's own tool has run: a call that was refused, or
+      // is still waiting for an answer, never makes this Mac fetch the address.
+      for (let i = 0; i < 400 && !step.result && token === state.token; i++) await wait(150);
+      if (token !== state.token || !step.result || step.result.error) return;
       browserProgress.classList.remove('done');
       browserView.querySelector('.pov-browser-empty')?.remove();
       browserView.dataset.url = url;

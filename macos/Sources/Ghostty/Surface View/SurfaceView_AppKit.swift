@@ -1809,7 +1809,7 @@ extension Ghostty {
 
         /// Show a user notification and associate it with this surface
         func showUserNotification(title: String, body: String, requireFocus: Bool = true,
-                                  category: String = Ghostty.userNotificationCategory) {
+                                  category: String = Ghostty.userNotificationCategory, prompt: String? = nil) {
             let content = UNMutableNotificationContent()
             content.title = title
             content.subtitle = self.title
@@ -1820,6 +1820,8 @@ extension Ghostty {
                 "surface": self.id.uuidString,
                 "requireFocus": requireFocus,
             ]
+            // Tellurion: which permission prompt this is about, so its Allow can't answer a later one.
+            if let prompt { content.userInfo["prompt"] = prompt }
 
             let uuid = UUID().uuidString
             let request = UNNotificationRequest(

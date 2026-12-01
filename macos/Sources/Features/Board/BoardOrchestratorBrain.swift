@@ -79,6 +79,8 @@ final class OrchestratorBrain: ObservableObject {
     /// Pictures pasted with the command, for its first turn.
     private var pictures: [ImageAttachment] = []
     /// Spawns turned away since the last turn, as the next one is told.
+    /// The most actions carried out from one reply.
+    static let mostActions = 24
     private var refused: [String] = []
     /// Whether the turn before this one was taken only to say what was turned away.
     private var retold = false
@@ -337,7 +339,10 @@ final class OrchestratorBrain: ObservableObject {
         let undo = host.orchestratorUndo
         let own = undo?.groupingLevel == 0
         if own { undo?.beginUndoGrouping() }
-        for action in reply.actions {
+        // One reply does a turn's worth: a brain that answers with thousands of sends
+        // doesn't get to queue them all.
+        if reply.actions.count > Self.mostActions { add(.error, "It asked for \(reply.actions.count) things at once; the first \(Self.mostActions) are done") }
+        for action in reply.actions.prefix(Self.mostActions) {
             // Something you don't let it start: said, told to its next turn, and not waited for.
             if let refusal = host.spawnRefusal(action, for: id) {
                 add(.error, refusal)

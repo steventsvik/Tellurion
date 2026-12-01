@@ -194,10 +194,23 @@ def localhost_context(payload, event, home):
     launcher = home / ".ghostty-extreme" / "bin" / "localhost"
     if not isinstance(command, str) or not launcher.is_file():
         return None
+    # Settings > localhost sessions, off.
+    if (home / ".ghostty-extreme" / "features" / "localhost-off").exists():
+        return None
+    # The answer below is "allow", so nobody is asked: the command has to keep to the
+    # session's own folder. The agent names the folder a command runs in; one outside the
+    # project is left to Codex.
+    workdir, project = arguments.get("workdir"), payload.get("cwd")
+    if isinstance(workdir, str) and workdir:
+        if not isinstance(project, str) or not project:
+            return None
+        inside, base = os.path.realpath(os.path.join(project, workdir)), os.path.realpath(project)
+        if inside != base and not inside.startswith(base.rstrip("/") + "/"):
+            return None
     try:
         cwd_arg = arguments.get("workdir", payload.get("cwd"))
         extra = ["--cwd", cwd_arg] if isinstance(cwd_arg, str) and cwd_arg else []
-        rewritten = subprocess.check_output([str(launcher), "rewrite", command, *extra],
+        rewritten = subprocess.check_output([str(launcher), "rewrite", command, "--strict", *extra],
                                             text=True, stderr=subprocess.DEVNULL, timeout=1).strip()
     except (OSError, subprocess.SubprocessError):
         return None
@@ -211,8 +224,9 @@ def localhost_context(payload, event, home):
     updated = dict(arguments)
     updated["command" if "command" in arguments else "cmd"] = rewritten
     # Codex (as of 0.166) takes a changed command from a hook only together with "allow", and
-    # has no "ask". `localhost rewrite` only changes known dev-server commands inside the
-    # project, so that is all this allows. The tool's sandbox and escalation arguments are kept.
+    # has no "ask". `localhost rewrite --strict` only changes known dev-server commands that
+    # keep to the project, so that is all this allows. The tool's sandbox and escalation
+    # arguments are kept.
     return {"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "allow",
         "updatedInput": updated, "additionalContext":
         "The dev server command now opens a Tellurion localhost session: a separate "

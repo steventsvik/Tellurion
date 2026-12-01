@@ -178,7 +178,13 @@ step "Secrets in changes since $PREV"
 # The changes go to a file first and are searched there (release-checks.sh). Searched straight
 # from git through a pipe, a match near the top ended the search early, git died of the closed
 # pipe, and with pipefail the check read that as "nothing found".
-mkdir -p $OUT || fail "couldn't create $OUT"
+# The work folder is in a place every account on this Mac can write to, and what's built
+# there is signed and uploaded: it and its parent have to be ours alone, and real folders.
+mkdir -p -m 700 ${OUT:h} $OUT || fail "couldn't create $OUT"
+for folder in ${OUT:h} $OUT; do
+  [[ -O $folder && ! -L $folder ]] || fail "$folder belongs to someone else or is a link; remove it and run again"
+  chmod 700 $folder || fail "couldn't make $folder private"
+done
 CHANGES=$OUT/changes.diff
 git diff "$PREV"..HEAD > $CHANGES || fail "couldn't read the changes since $PREV"
 # check_changes <release-checks.sh arguments…>: 0 nothing found, 1 found (shown), else stops here.
