@@ -34,6 +34,8 @@ final class OrchestratorBrain: ObservableObject {
         let answer: String?
         /// One line about its project's check, if that failed for the turn it finished.
         var failedCheck: String?
+        /// The check failed after the turn was reported: this is only about the check.
+        var lateCheck = false
     }
 
     /// Why it stopped following up: you or a limit stopped it, or the work is done.
@@ -317,6 +319,7 @@ final class OrchestratorBrain: ObservableObject {
     }
 
     private static func describe(_ update: Update) -> String {
+        if update.lateCheck { return "\(update.name)'s project check failed" }
         switch update.activity {
         case .needsPermission: return "\(update.name) is waiting for your permission"
         case .needsInput: return "\(update.name) asks something"
@@ -327,6 +330,10 @@ final class OrchestratorBrain: ObservableObject {
 
     /// One update as the brain reads it: who, what happened, and its answer.
     static func line(for update: Update, handle: String?) -> String {
+        if update.lateCheck {
+            return "- \(handle ?? "?") \(update.name): the project check for the turn it finished earlier has now failed: "
+                + "\(update.failedCheck ?? "no details")"
+        }
         var line = "- \(handle ?? "?") \(update.name): \(describe(update).dropFirst(update.name.count + 1))"
         if let detail = update.detail, update.activity == .needsPermission { line += " (\(detail))" }
         if let check = update.failedCheck { line += "; its project check failed: \(check)" }

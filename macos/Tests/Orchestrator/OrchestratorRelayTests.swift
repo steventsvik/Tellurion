@@ -87,4 +87,66 @@ struct OrchestratorRelayTests {
         #expect(relay.pending[second]?.count == 1)
         relay.forget(orchestrator: second)
     }
+
+    // MARK: A check that fails late
+
+    @Test func aLateCheckOnlyCountsForAPaneNothingElseHappenedTo() {
+        let ada = UUID(), bo = UUID()
+        let late = OrchestratorRelay.Event(pane: ada, activity: .done, detail: nil, lateCheck: true)
+        // Alone, it's the news.
+        #expect(OrchestratorRelay.latest([late]) == [late])
+        // With the turn's own report in the same batch, that report says it.
+        let done = OrchestratorRelay.Event(pane: ada, activity: .done, detail: nil)
+        #expect(OrchestratorRelay.latest([done, late]) == [done])
+        #expect(OrchestratorRelay.latest([late, done]) == [done])
+        // Another pane's news doesn't hide it.
+        let other = OrchestratorRelay.Event(pane: bo, activity: .needsInput, detail: nil)
+        #expect(OrchestratorRelay.latest([other, late]) == [other, late])
+    }
+
+    @Test func aFailedCheckIsPassedOnOnceAndOnlyForTheAgentWhoseTurnItWas() {
+        let relay = OrchestratorRelay()
+        let ada = UUID(), bo = UUID()
+        let finished = Date(timeIntervalSince1970: 1_800_000_000)
+        // Still running, passed, or run by hand: nothing to pass on.
+        #expect(ClassicOrchestrators.lateCheck(pane: ada, state: .running, finished: nil, setOffBy: ada, relay: relay) == nil)
+        #expect(ClassicOrchestrators.lateCheck(pane: ada, state: .passed, finished: finished, setOffBy: ada, relay: relay) == nil)
+        #expect(ClassicOrchestrators.lateCheck(pane: ada, state: .failed, finished: finished, setOffBy: nil, relay: relay) == nil)
+        // Bo shares the project, and so the result, but it was Ada's turn that broke it.
+        #expect(ClassicOrchestrators.lateCheck(pane: bo, state: .failed, finished: finished, setOffBy: ada, relay: relay) == nil)
+        let event = ClassicOrchestrators.lateCheck(pane: ada, state: .failed, finished: finished, setOffBy: ada, relay: relay)
+        #expect(event == .init(pane: ada, activity: .done, detail: nil, lateCheck: true))
+        // The result is announced more than once; it's passed on once.
+        #expect(ClassicOrchestrators.lateCheck(pane: ada, state: .failed, finished: finished, setOffBy: ada, relay: relay) == nil)
+        // The next failure is news again, and so is one after the pane was forgotten.
+        #expect(ClassicOrchestrators.lateCheck(pane: ada, state: .failed, finished: finished.addingTimeInterval(60), setOffBy: ada, relay: relay) != nil)
+        relay.forget(pane: ada)
+        #expect(ClassicOrchestrators.lateCheck(pane: ada, state: .failed, finished: finished.addingTimeInterval(60), setOffBy: ada, relay: relay) != nil)
+    }
+
+    @Test func aLateCheckReachesTheBrainUnlessTheAgentIsAlreadyOnIt() {
+        let host = FakeOrchestratorHost()
+        let ada = host.wire("Ada", kind: .claude, activity: .done)
+        let bo = host.wire("Bo", kind: .codex, activity: .working)
+        let cy = host.wire("Cy", kind: .claude, activity: .done)
+        host.checks[ada] = "2 tests failed"
+        host.checks[bo] = "2 tests failed"
+        host.answers[ada] = "All done."
+        let updates = host.orchestratorUpdates(host.id, events: [ada, bo, cy].map {
+            OrchestratorRelay.Event(pane: $0, activity: .done, detail: nil, lateCheck: true)
+        })
+        // Bo is back at work, and Cy's check doesn't stand as failed any more.
+        #expect(updates.map(\.tile) == [ada])
+        #expect(updates[0].lateCheck && updates[0].failedCheck == "2 tests failed" && updates[0].answer == nil)
+        let line = OrchestratorBrain.line(for: updates[0], handle: "A1")
+        #expect(line == "- A1 Ada: the project check for the turn it finished earlier has now failed: 2 tests failed")
+    }
+
+    @Test @MainActor func theLogSaysWhoseCheckFailed() {
+        let host = FakeOrchestratorHost()
+        let ada = host.wire("Ada", kind: .claude, activity: .done)
+        let brain = OrchestratorBrain(host: host, id: host.id)
+        brain.agentsChanged([.init(tile: ada, name: "Ada", activity: .done, detail: nil, answer: nil, failedCheck: "lint failed", lateCheck: true)])
+        #expect(brain.log.map(\.text) == ["Ada's project check failed"])
+    }
 }

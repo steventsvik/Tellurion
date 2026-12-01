@@ -44,6 +44,8 @@ final class ProjectChecks: ObservableObject {
         var triggeredBy: String
         /// Seconds the command was given.
         var timeout: TimeInterval
+        /// The pane whose agent's finished turn set it off; nil for one run by hand.
+        var pane: UUID?
     }
 
     /// What asked for a run.
@@ -53,6 +55,9 @@ final class ProjectChecks: ObservableObject {
         let label: String
         /// Set off by a finished turn, not by a button: only these send failures back by themselves.
         let automatic: Bool
+
+        /// The pane whose turn it was, for a run a finished turn set off.
+        var pane: UUID? { automatic ? surface?.id : nil }
     }
 
     @Published private(set) var store: ProjectCheckStore
@@ -302,7 +307,7 @@ final class ProjectChecks: ObservableObject {
         let started = Date()
         runs[root] = Run(result: CheckResult(state: .running, command: check.command, started: started, finished: nil,
                                              summary: "Running…"),
-                         exitStatus: nil, triggeredBy: trigger.label, timeout: check.timeout)
+                         exitStatus: nil, triggeredBy: trigger.label, timeout: check.timeout, pane: trigger.pane)
         announce(root)
         let log = Self.logFile(for: root)
         DispatchQueue.global(qos: .utility).async {
@@ -326,7 +331,7 @@ final class ProjectChecks: ObservableObject {
         }
         runs[root] = Run(result: CheckResult(state: outcome.state, command: check.command, started: started, finished: Date(),
                                              summary: outcome.summary),
-                         exitStatus: outcome.status, triggeredBy: trigger.label, timeout: check.timeout)
+                         exitStatus: outcome.status, triggeredBy: trigger.label, timeout: check.timeout, pane: trigger.pane)
         announce(root)
         guard outcome.state == .failed || outcome.state == .timedOut, trigger.automatic,
               TellurionSettings.isOn(.checks), store.check(for: root)?.autoSend == true,

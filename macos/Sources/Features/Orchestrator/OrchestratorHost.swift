@@ -259,6 +259,14 @@ extension OrchestratorHost {
         let wired = Set(orchestratorAgents(id).map(\.pane))
         return OrchestratorRelay.latest(events).compactMap { event in
             guard wired.contains(event.pane) else { return nil }
+            if event.lateCheck {
+                // Still true a moment later? An agent that's already back at work (the check's
+                // failure was sent to it, or you gave it something else) has it in hand.
+                let activity = agentInfo(event.pane)?.activity
+                guard activity == .done || activity == .ready, let check = failedCheck(of: event.pane) else { return nil }
+                return OrchestratorBrain.Update(tile: event.pane, name: paneLabel(event.pane), activity: .done, detail: nil,
+                                                answer: nil, failedCheck: check, lateCheck: true)
+            }
             let quiet = event.activity == .needsPermission || event.activity == .failed
             let finished = event.activity == .done || event.activity == .ready
             return OrchestratorBrain.Update(tile: event.pane, name: paneLabel(event.pane), activity: event.activity,
@@ -276,6 +284,8 @@ final class OrchestratorRelay {
         let pane: UUID
         let activity: VerticalTabAgentActivity
         let detail: String?
+        /// Its project's check failed after its turn had already been reported.
+        var lateCheck = false
     }
 
     /// A few seconds, so agents finishing together arrive as one update, and their
@@ -301,10 +311,23 @@ final class OrchestratorRelay {
         }
     }
 
-    /// The latest event per pane, in the order those happened.
+    /// The latest event per pane, in the order those happened. A check that failed late
+    /// only counts for a pane nothing else happened to: its turn's own report says it too.
     static func latest(_ events: [Event]) -> [Event] {
+        let reported = Set(events.filter { !$0.lateCheck }.map(\.pane))
         var seen = Set<UUID>()
-        return events.reversed().filter { seen.insert($0.pane).inserted }.reversed()
+        return events.filter { !$0.lateCheck || !reported.contains($0.pane) }
+            .reversed().filter { seen.insert($0.pane).inserted }.reversed()
+    }
+
+    /// The failed checks already passed on, by pane: when each one finished.
+    private var toldChecks: [UUID: Date] = [:]
+
+    /// Whether a pane's failed check is news: each failure is passed on once.
+    func noteFailedCheck(_ pane: UUID, finished: Date) -> Bool {
+        guard toldChecks[pane] != finished else { return false }
+        toldChecks[pane] = finished
+        return true
     }
 
     /// Remembers a pane's status; the event to report, if the change is one.
@@ -338,6 +361,7 @@ final class OrchestratorRelay {
 
     func forget(pane: UUID) {
         last[pane] = nil
+        toldChecks[pane] = nil
     }
 }
 
