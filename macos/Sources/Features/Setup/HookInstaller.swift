@@ -35,6 +35,7 @@ enum HookInstaller {
             ("ghostty-extreme.zsh", hooksFolder),
             ("codex-hook.py", hooksFolder),
             ("memory_context.py", hooksFolder),
+            ("flight_rules.py", hooksFolder),
             ("agent-event.py", hooksFolder),
             ("opencode-plugin.js", hooksFolder),
             ("amp-plugin.ts", hooksFolder),

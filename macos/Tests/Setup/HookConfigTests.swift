@@ -53,7 +53,7 @@ struct HookConfigTests {
         let pre = try #require(hooks["PreToolUse"] as? [[String: Any]])
         #expect(pre.count == 2)
         #expect(pre[0]["matcher"] as? String == "Write")
-        #expect(pre[1]["matcher"] as? String == "Bash")
+        #expect(pre[1]["matcher"] as? String == "*")
         #expect((pre[1]["hooks"] as? [[String: Any]])?.first?["timeout"] as? Int == 5)
 
         #expect(HookConfig.report(merged.config, agent: .claude, home: home).isComplete)
@@ -140,6 +140,32 @@ struct HookConfigTests {
         #expect(commands(merged.config, "SessionStart") == [legacy + " codex session_start"])
         #expect((try #require(((merged.config["hooks"] as? [String: Any])?["PreToolUse"] as? [[String: Any]])?.first))["matcher"] as? String == "*")
         #expect(HookConfig.report(merged.config, agent: .codex, home: home).isComplete)
+    }
+
+    @Test func anOlderEntryIsWidenedToEveryTool() throws {
+        // Before the flight rules, Claude Code's pre-tool hook only looked at shell commands.
+        let older: [String: Any] = ["hooks": ["PreToolUse": [
+            ["matcher": "Bash", "hooks": [["type": "command", "command": installed + " claude pre_tool_use", "timeout": 5]]],
+            ["matcher": "Write", "hooks": [["type": "command", "command": "/usr/local/bin/lint"]]],
+        ]]]
+        #expect(HookConfig.seesEveryTool(older, agent: .claude) == false)
+        let merged = HookConfig.merge(older, agent: .claude, home: home)
+        #expect(merged.changes.contains("Widened PreToolUse"))
+        let pre = try #require((merged.config["hooks"] as? [String: Any])?["PreToolUse"] as? [[String: Any]])
+        #expect(pre.map { $0["matcher"] as? String } == ["*", "Write"])
+        #expect(HookConfig.seesEveryTool(merged.config, agent: .claude) == true)
+        // Nothing left to change the second time.
+        #expect(!HookConfig.merge(merged.config, agent: .claude, home: home).changes.contains("Widened PreToolUse"))
+
+        // In a group someone else's handler shares, the matcher is theirs to choose.
+        let shared: [String: Any] = ["hooks": ["PreToolUse": [["matcher": "Bash", "hooks": [
+            ["type": "command", "command": "/usr/local/bin/lint"],
+            ["type": "command", "command": installed + " claude pre_tool_use"],
+        ]]]]]
+        #expect(!HookConfig.merge(shared, agent: .claude, home: home).changes.contains("Widened PreToolUse"))
+        #expect(HookConfig.seesEveryTool(shared, agent: .claude) == false)
+        #expect(HookConfig.seesEveryTool([:], agent: .claude) == nil)
+        #expect(HookConfig.seesEveryTool(HookConfig.merge([:], agent: .codex, home: home).config, agent: .codex) == true)
     }
 
     @Test func agentsDoNotSeeEachOthersEntries() throws {

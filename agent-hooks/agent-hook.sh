@@ -20,7 +20,10 @@
 # `vite`, `ssh -L`, a command that ran in a localhost session here before, ...), the command is rewritten to open it in a Tellurion localhost
 # session instead, a separate tab that keeps the server running after the agent is
 # done. Claude Code still asks for permission as usual, showing the rewritten command.
-# It never approves or denies anything.
+#
+# It decides about a tool only where the user wrote a flight rule for it (Tellurion's
+# Flight Rules window, flight_rules.py): a rule can stop a tool, have Claude Code ask
+# first, or let it run without asking. With no rules it never approves or denies anything.
 
 # Only inside Tellurion; anywhere else (including official Ghostty) do nothing.
 # The pre-rebrand "Ghostty Custom" build is still served until it's replaced.
@@ -41,25 +44,52 @@ fi
 command -v jq >/dev/null 2>&1 || exit 0
 input=$(cat)
 
-# Dev servers Claude Code starts go to a localhost session (Tellurion only).
+# Before Claude Code runs a tool: the user's flight rules, then dev servers.
 if [ "$event" = "pre_tool_use" ]; then
   [ "$agent" = "claude" ] && [ "$namespace" = "ghostty-extreme" ] || exit 0
+  tool=$(jq -r '.tool_name // empty' <<<"$input")
+
+  # Flight rules (flight_rules.py): the file is only there while rules are switched on,
+  # so a tool call costs nothing more when there are none.
+  verdict="" rule="" reason=""
+  if [ -s "${TELLURION_TEST_HOME:-$HOME}/.ghostty-extreme/flight-rules/rules.json" ] && command -v python3 >/dev/null 2>&1; then
+    decision=$(python3 -B "$(dirname "$0")/flight_rules.py" claude <<<"$input" 2>/dev/null)
+    if [ -n "$decision" ]; then
+      verdict=$(jq -r '.verdict // empty' <<<"$decision" 2>/dev/null)
+      rule=$(jq -r '.rule // empty' <<<"$decision" 2>/dev/null)
+      reason=$(jq -r '.reason // empty' <<<"$decision" 2>/dev/null)
+    fi
+  fi
+  case "$verdict" in
+    deny) ;;
+    ask) reason="Tellurion flight rule: $rule" ;;
+    allow) reason="Allowed by the Tellurion flight rule: $rule" ;;
+    *) verdict="" ;;
+  esac
+  if [ "$verdict" = "deny" ]; then
+    jq -nc --arg why "$reason" '{hookSpecificOutput: {hookEventName: "PreToolUse",
+      permissionDecision: "deny", permissionDecisionReason: $why}}'
+    exit 0
+  fi
+
+  # Dev servers Claude Code starts go to a localhost session.
+  rewritten=""
   launcher="$HOME/.ghostty-extreme/bin/localhost"
-  [ -x "$launcher" ] || exit 0
-  # Turned off in Tellurion's Settings.
-  [ -e "$HOME/.ghostty-extreme/features/localhost-off" ] && exit 0
-  [ "$(jq -r '.tool_name // empty' <<<"$input")" = "Bash" ] || exit 0
-  command=$(jq -r '.tool_input.command // empty' <<<"$input")
-  cwd=$(jq -r '.cwd // empty' <<<"$input")
-  background=$(jq -r 'if .tool_input.run_in_background == true then "--background" else empty end' <<<"$input")
-  rewritten=$("$launcher" rewrite "$command" ${cwd:+--cwd "$cwd"} $background 2>/dev/null) || exit 0
-  [ -n "$rewritten" ] || exit 0
-  jq -c --arg cmd "$rewritten" '{
-    hookSpecificOutput: {
-      hookEventName: "PreToolUse",
-      updatedInput: (.tool_input + {command: $cmd, run_in_background: false}),
-      additionalContext: "The server was moved to a Tellurion localhost session: a separate terminal tab the user manages, which keeps running after you finish. The command prints its URL and where its logs are. Do not start the server again yourself."
-    }
+  # The second test: turned off in Tellurion's Settings.
+  if [ "$tool" = "Bash" ] && [ -x "$launcher" ] && [ ! -e "$HOME/.ghostty-extreme/features/localhost-off" ]; then
+    command=$(jq -r '.tool_input.command // empty' <<<"$input")
+    cwd=$(jq -r '.cwd // empty' <<<"$input")
+    background=$(jq -r 'if .tool_input.run_in_background == true then "--background" else empty end' <<<"$input")
+    rewritten=$("$launcher" rewrite "$command" ${cwd:+--cwd "$cwd"} $background 2>/dev/null) || rewritten=""
+  fi
+  [ -n "$rewritten" ] || [ -n "$verdict" ] || exit 0
+  jq -c --arg cmd "$rewritten" --arg verdict "$verdict" --arg why "$reason" '{
+    hookSpecificOutput: ({hookEventName: "PreToolUse"}
+      + (if $verdict == "" then {} else {permissionDecision: $verdict, permissionDecisionReason: $why} end)
+      + (if $cmd == "" then {} else {
+          updatedInput: (.tool_input + {command: $cmd, run_in_background: false}),
+          additionalContext: "The server was moved to a Tellurion localhost session: a separate terminal tab the user manages, which keeps running after you finish. The command prints its URL and where its logs are. Do not start the server again yourself."
+        } end))
   }' <<<"$input"
   exit 0
 fi
