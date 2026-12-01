@@ -217,7 +217,7 @@ struct OrchestratorControlsTests {
         #expect(host.performOrchestration(OrchestratorAction(type: "send", agent: "A1", text: "go"), for: host.id, handles: ["A1": ada]) != nil)
         #expect(host.delivered.count == 1)
         // An agent nobody knows is turned away by name, as before.
-        #expect(host.performOrchestration(OrchestratorAction(type: "spawn", agent: "hal"), for: host.id, handles: [:]) ?.hasPrefix("Not started: there's no agent called \"hal\"") == true)
+        #expect(host.performOrchestration(OrchestratorAction(type: "spawn", agent: "hal"), for: host.id, handles: [:])?.hasPrefix("Not started: there's no agent called \"hal\"") == true)
     }
 
     @Test func theBrainSaysWhatItCouldNotStart() {
