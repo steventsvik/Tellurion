@@ -157,7 +157,12 @@ and logo when you start them.
 <tr>
 <td valign="top"><b><a href="#search-sessions">Search sessions</a></b><br><sub>Find any past conversation and pick it up again</sub></td>
 <td valign="top"><b><a href="#glasses">Glasses</a></b><br><sub>Your agents on smart glasses, answered by voice</sub></td>
+<td valign="top"><b><a href="#model-lab">Model lab</a></b><br><sub>Train an open model on your own examples, on your Mac</sub></td>
+</tr>
+<tr>
 <td valign="top"><b><a href="#boards">Boards</a></b><br><sub>Prefer a canvas? Every terminal as a tile instead</sub></td>
+<td valign="top"></td>
+<td valign="top"></td>
 </tr>
 </table>
 
@@ -516,6 +521,19 @@ Anonymized hide who you are, but their own provider sees what's sent and may sto
 Tellurion warns each time you pick one. Compared with Codex on its own models: Venice serves
 other models through a translation layer that drops reasoning between turns, so they think again
 each turn, and its web search only works on some of them.
+
+### Model lab
+
+Train an open model on your own examples, on your Mac (the tools panel, or the command palette). Four steps, and nothing leaves the machine.
+
+- **Pick a model.** The MLX models already on your Mac are listed, with a short list of small ones to download. Each says whether it fits this Mac's memory before you start.
+- **See what's inside it.** The lab reads a model's own files, without loading its weights, and shows it top to bottom: the embedding, the layers (alike ones as one block, repeated), the output, with what each part does, its shapes and how many numbers it holds.
+- **Give it examples.** Something a person might ask, and the answer you'd want. Add a file (JSON lines or a CSV), paste them, type them in, or use what you asked Claude Code in this project and what it answered. Repeats and over-long ones are left out, and a tenth is held back to check the model against.
+- **Train.** Quick try, Balanced or Thorough work the numbers out from your examples; Your own sets each one, with a line on what it does. A chart shows the model's error falling step by step, with the time left, speed and memory. Pause, stop, or carry a stopped run on from its last checkpoint.
+- **What the chart means is said in words:** that it learned well, barely moved, or has started to memorise your examples instead of learning from them.
+- **Try it.** Ask the original model and the trained one the same thing and read the two answers side by side. **Chat in a Tab** opens a chat with the trained model; **Show Its Files** is the adapter, which any MLX tool can use with the same base model.
+- **Its own Python.** Training runs on MLX, Apple's machine-learning library. The lab installs it into a Python of its own in Tellurion's folder (about 400 MB, a minute or two, once), so it can't disturb a Python you already use and is removed by deleting one folder.
+- **What it isn't:** a way to train a model from nothing, or to retrain a large one in full. It teaches an existing model a tone, a format or a task, by adding a small adapter beside it; the model itself isn't changed. Apple silicon only.
 
 ### Localhost sessions
 

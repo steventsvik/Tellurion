@@ -33,6 +33,12 @@ What changed in each Tellurion (formerly GhosttyEXTREME) release. Work in progre
   - **Tellurion's own folders** are readable only by your account, not everyone with an account on the Mac. Saved races, worktrees and night shifts are checked when they're read, so a file someone else wrote can't steer git or a clean-up.
   - **Smaller ones:** a pull request's links open only if they're web addresses; what a previewed page says about an element is cut to size before it reaches an agent; the model servers check their token before reading a request and forget their address at quit; a judge or orchestrator run that won't stop is ended for good; a huge or endless settings file in a project is skipped.
 - **Agent activity shows each model.** A new Models card lists every model you used in the period: its fresh input, what it read from and wrote to the cache, its output, its price per million tokens and what all of it would cost through the API. Mythos 5.2 and Fable 5.2 are there at $8 in and $40 out, fast mode as its own line at its own price, and Codex's models alongside. A model Tellurion has no price for says so instead of counting as free.
+- **Model lab.** Train an open model on your own examples, on your Mac, from a new window (the tools panel, or the command palette).
+  - **Pick a model and see inside it.** MLX models already on your Mac are listed, with small ones to download and a note on whether each fits this Mac's memory. The lab reads a model's own files, without loading its weights, and lays it out top to bottom: embedding, layers, output, with what each part does, its shapes and its size.
+  - **Give it examples:** a file (JSON lines or CSV), pasted text, typed by hand, or what you asked Claude Code in a project and what it answered. A tenth is held back to check against.
+  - **Train with a preset or your own numbers,** and watch the error fall on a live chart, with time left, speed and memory. Pause, stop, and carry a stopped run on from its last checkpoint. When it ends, the lab says in words how it went, including when a model has started to memorise instead of learn.
+  - **Try it:** the same question to the original model and the trained one, side by side; then chat with the result in a tab, or take its adapter to any MLX tool.
+  - Training runs on MLX in a Python of the lab's own (about 400 MB, set up once), so it can't disturb one you already use. Nothing leaves your Mac. Apple silicon only.
 
 ## 1.9.4.1
 

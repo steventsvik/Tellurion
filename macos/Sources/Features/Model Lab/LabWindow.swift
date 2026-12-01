@@ -1,0 +1,459 @@
+#if os(macOS)
+import AppKit
+import SwiftUI
+
+enum ModelLabWindow {
+    static let windowID = "model-lab"
+
+    static func show(folder: String?) {
+        guard TellurionSettings.isOn(.modelLab) else { return }
+        AgentToolWindows.show(id: windowID, title: "Model Lab", size: NSSize(width: 980, height: 720)) {
+            ModelLabView(folder: folder)
+        }
+    }
+
+    /// The command palette's entry.
+    static func paletteOption(folder: String?) -> CommandOption? {
+        guard TellurionSettings.isOn(.modelLab) else { return nil }
+        return CommandOption(
+            title: "Model Lab",
+            description: "Train an open model on your own examples, on this Mac",
+            leadingIcon: "flask"
+        ) {
+            show(folder: folder)
+        }
+    }
+}
+
+/// The lab's surfaces: one shape and one edge for every panel in the window.
+struct LabPanel<Content: View>: View {
+    var padding: CGFloat = 16
+    @ViewBuilder var content: () -> Content
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12, content: content)
+            .padding(padding)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Tellurion.panel.opacity(0.75)))
+            .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(Tellurion.text.opacity(0.07), lineWidth: 1))
+    }
+}
+
+/// A small figure with its name under it.
+struct LabFigure: View {
+    let value: String
+    let name: String
+    var color: Color = Tellurion.text
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 3) {
+            Text(value).font(Tellurion.font(17, weight: .semibold)).foregroundColor(color).lineLimit(1).minimumScaleFactor(0.7)
+            Text(name.uppercased()).font(Tellurion.font(9)).kerning(1.1).foregroundColor(Tellurion.dim)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel("\(name): \(value)")
+    }
+}
+
+private struct ModelLabView: View {
+    let folder: String?
+    @ObservedObject private var lab = ModelLab.shared
+
+    var body: some View {
+        VStack(spacing: 0) {
+            HStack(spacing: 12) {
+                TellurionWindowTitle(icon: nil, title: "Model Lab",
+                                     subtitle: "Train an open model on your own examples, on this Mac", sigil: true)
+                Spacer()
+                environmentBadge
+            }
+            .padding(.horizontal, 20)
+            .padding(.top, 30)
+            .padding(.bottom, 14)
+            Divider()
+            HStack(spacing: 0) {
+                rail
+                Divider()
+                ScrollView {
+                    page.padding(20).frame(maxWidth: .infinity, alignment: .topLeading)
+                }
+            }
+        }
+        .frame(minWidth: 860, minHeight: 600)
+        .onAppear { lab.open() }
+    }
+
+    @ViewBuilder
+    private var page: some View {
+        switch lab.page {
+        case .model: LabModelPage(lab: lab)
+        case .examples: LabExamplesPage(lab: lab, folder: folder)
+        case .train: LabTrainPage(lab: lab)
+        case .result: LabResultPage(lab: lab)
+        }
+    }
+
+    @ViewBuilder
+    private var environmentBadge: some View {
+        switch lab.environment {
+        case .ready(_, let mlx, _):
+            Label("MLX \(mlx)", systemImage: "checkmark.circle.fill")
+                .font(Tellurion.font(11)).foregroundColor(Tellurion.muted)
+                .help("The lab's own Python is set up, in \(LabStore.environment.path)")
+        case .settingUp(let line):
+            HStack(spacing: 6) {
+                ProgressView().controlSize(.small)
+                Text(line).font(Tellurion.font(11)).foregroundColor(Tellurion.muted)
+            }
+        default: EmptyView()
+        }
+    }
+
+    // MARK: The steps down the side
+
+    private var rail: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            ForEach(Array(ModelLab.Page.allCases.enumerated()), id: \.element) { index, page in
+                step(index + 1, page)
+            }
+            if !lab.runs.isEmpty {
+                TellurionSectionLabel("Runs").padding(.top, 18).padding(.horizontal, 10)
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 2) {
+                        ForEach(lab.runs) { run in runRow(run) }
+                    }
+                }
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, 10)
+        .padding(.vertical, 14)
+        .frame(width: 220, alignment: .topLeading)
+    }
+
+    private func step(_ number: Int, _ page: ModelLab.Page) -> some View {
+        let selected = lab.page == page
+        return Button {
+            lab.page = page
+        } label: {
+            HStack(spacing: 10) {
+                Text("\(number)")
+                    .font(Tellurion.font(11, weight: .semibold))
+                    .foregroundColor(selected ? Tellurion.ink : Tellurion.muted)
+                    .frame(width: 22, height: 22)
+                    .background(Circle().fill(selected ? Tellurion.gold : Tellurion.raised))
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(page.title).font(Tellurion.font(12.5, weight: .semibold)).foregroundColor(selected ? Tellurion.text : Tellurion.muted)
+                    Text(summary(of: page)).font(Tellurion.font(10)).foregroundColor(Tellurion.dim).lineLimit(1)
+                }
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, 10)
+            .padding(.vertical, 8)
+            .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(selected ? Tellurion.raised : .clear))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Step \(number), \(page.title): \(summary(of: page))")
+        .accessibilityAddTraits(selected ? .isSelected : [])
+    }
+
+    /// What's been decided on each step, in a few words.
+    private func summary(of page: ModelLab.Page) -> String {
+        switch page {
+        case .model: return lab.model.map { ($0.name as NSString).lastPathComponent } ?? "None chosen"
+        case .examples:
+            let count = lab.dataset.examples.count
+            return count == 0 ? "None yet" : "\(count) example\(count == 1 ? "" : "s")"
+        case .train:
+            guard let run = lab.run, run.isActive else { return lab.preset.title }
+            return run.state == .paused ? "Paused at \(run.step)" : "Step \(run.step) of \(run.settings.steps)"
+        case .result:
+            guard let run = lab.run, run.hasResult else { return "Nothing trained yet" }
+            return run.name
+        }
+    }
+
+    private func runRow(_ run: LabRun) -> some View {
+        let selected = lab.run?.id == run.id
+        return Button {
+            lab.show(run.id)
+        } label: {
+            HStack(spacing: 8) {
+                Circle().fill(Self.color(of: run.state)).frame(width: 6, height: 6)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(run.name).font(Tellurion.font(11.5)).foregroundColor(selected ? Tellurion.text : Tellurion.muted).lineLimit(1)
+                    Text(Self.line(of: run)).font(Tellurion.font(9.5)).foregroundColor(Tellurion.dim).lineLimit(1)
+                }
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, 10)
+            .padding(.vertical, 6)
+            .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(selected ? Tellurion.raised : .clear))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .contextMenu {
+            Button("Show Its Files") { NSWorkspace.shared.activateFileViewerSelecting([LabStore.folder(of: run.id)]) }
+            Button("Delete This Run…") { confirmDelete(run) }.disabled(run.isActive)
+        }
+    }
+
+    private func confirmDelete(_ run: LabRun) {
+        let alert = NSAlert()
+        alert.messageText = "Delete “\(run.name)”?"
+        alert.informativeText = "What it learned is deleted with it. The base model and your examples stay."
+        alert.addButton(withTitle: "Delete")
+        alert.addButton(withTitle: "Cancel")
+        if alert.runModal() == .alertFirstButtonReturn { lab.delete(run.id) }
+    }
+
+    static func color(of state: LabRun.State) -> Color {
+        switch state {
+        case .starting, .running: return Tellurion.live
+        case .paused: return Tellurion.warn
+        case .done: return Tellurion.gold
+        case .stopped: return Tellurion.muted
+        case .failed: return Tellurion.danger
+        }
+    }
+
+    static func line(of run: LabRun) -> String {
+        let model = (run.model as NSString).lastPathComponent
+        switch run.state {
+        case .starting: return "Starting · \(model)"
+        case .running: return "Training · \(Int(run.fraction * 100))%"
+        case .paused: return "Paused · \(Int(run.fraction * 100))%"
+        case .done: return "\(model) · \(LabFormat.time(run.seconds))"
+        case .stopped: return "Stopped at step \(run.step)"
+        case .failed: return "Didn't finish"
+        }
+    }
+}
+
+// MARK: - Step 1: the model
+
+struct LabModelPage: View {
+    @ObservedObject var lab: ModelLab
+    @State private var open: Set<String> = []
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 18) {
+            if !lab.environment.isReady { setup }
+            LabPanel {
+                TellurionSectionLabel("On this Mac") {
+                    if lab.lookingForModels { ProgressView().controlSize(.small) }
+                    Button("Add a Folder…") { pickFolder() }
+                        .help("A model already in MLX's format: a folder with config.json and .safetensors weights")
+                }
+                if lab.models.isEmpty, !lab.lookingForModels {
+                    Text("No MLX models here yet. Download one below; the smallest takes under a minute.")
+                        .font(Tellurion.font(12)).foregroundColor(Tellurion.muted)
+                }
+                ForEach(lab.models) { model in modelRow(model) }
+            }
+            LabPanel {
+                TellurionSectionLabel("Good ones to start with")
+                ForEach(LabStarter.all) { starter in starterRow(starter) }
+                if let problem = lab.downloadProblem {
+                    Text(problem).font(Tellurion.font(11)).foregroundColor(Tellurion.warn).fixedSize(horizontal: false, vertical: true)
+                }
+                Text("Downloaded from Hugging Face into its usual cache, where your other MLX tools find them too.")
+                    .font(Tellurion.font(10)).foregroundColor(Tellurion.dim)
+            }
+            if let model = lab.model { structure(of: model) }
+            HStack {
+                Spacer()
+                Button("Next: Examples") { lab.page = .examples }
+                    .buttonStyle(TellurionButtonStyle(prominent: true))
+                    .disabled(lab.model == nil)
+            }
+        }
+    }
+
+    // MARK: Setting up
+
+    private var setup: some View {
+        LabPanel {
+            switch lab.environment {
+            case .unknown:
+                HStack(spacing: 8) {
+                    ProgressView().controlSize(.small)
+                    Text("Looking for the lab's Python").font(Tellurion.font(12)).foregroundColor(Tellurion.muted)
+                }
+            case .settingUp(let line):
+                Text("Setting the lab up").font(Tellurion.font(14, weight: .semibold))
+                HStack(spacing: 8) {
+                    ProgressView().controlSize(.small)
+                    Text(line).font(Tellurion.font(12)).foregroundColor(Tellurion.muted)
+                }
+            case .failed(let message):
+                Text("The lab isn't set up").font(Tellurion.font(14, weight: .semibold))
+                Text(message).font(Tellurion.font(12)).foregroundColor(Tellurion.warn).fixedSize(horizontal: false, vertical: true)
+                if LabEnvironment.isSupported {
+                    Button("Try Again") { lab.setUp() }.buttonStyle(TellurionButtonStyle(prominent: true))
+                }
+            default:
+                Text("Set the lab up").font(Tellurion.font(14, weight: .semibold))
+                Text("Training runs on MLX, Apple's machine-learning library. The lab installs it into a Python of its own, about 400 MB in Tellurion's folder, so it can't disturb any Python you already use and is removed by deleting one folder. It takes a minute or two.")
+                    .font(Tellurion.font(12)).foregroundColor(Tellurion.muted).fixedSize(horizontal: false, vertical: true)
+                Button("Set Up") { lab.setUp() }.buttonStyle(TellurionButtonStyle(prominent: true))
+            }
+        }
+    }
+
+    // MARK: Models
+
+    private func modelRow(_ model: LabModel) -> some View {
+        let selected = lab.chosen == model.folder
+        let fit = LabFit.of(modelBytes: model.bytes)
+        return Button {
+            lab.chosen = model.folder
+        } label: {
+            HStack(spacing: 12) {
+                Image(systemName: selected ? "largecircle.fill.circle" : "circle")
+                    .foregroundColor(selected ? Tellurion.gold : Tellurion.dim)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(model.name).font(Tellurion.font(12.5, weight: .semibold)).foregroundColor(Tellurion.text).lineLimit(1)
+                    Text(Self.facts(of: model)).font(Tellurion.font(10.5)).foregroundColor(Tellurion.muted).lineLimit(1)
+                }
+                Spacer(minLength: 8)
+                Text(fit.line).font(Tellurion.font(10.5))
+                    .foregroundColor(fit == .comfortable ? Tellurion.muted : (fit == .tight ? Tellurion.warn : Tellurion.danger))
+            }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 9)
+            .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(selected ? Tellurion.raised : Tellurion.ink.opacity(0.35)))
+            .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(selected ? Tellurion.gold.opacity(0.55) : .clear, lineWidth: 1))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("\(model.name), \(Self.facts(of: model)), \(fit.line)")
+        .accessibilityAddTraits(selected ? .isSelected : [])
+    }
+
+    static func facts(of model: LabModel) -> String {
+        var facts = [LabFormat.count(model.parameters) + " parameters", LabFormat.size(model.bytes)]
+        if let bits = model.bits { facts.append("\(bits)-bit") }
+        if let kind = model.kind { facts.append(kind) }
+        return facts.joined(separator: " · ")
+    }
+
+    private func starterRow(_ starter: LabStarter) -> some View {
+        let here = lab.isDownloaded(starter)
+        let fit = LabFit.of(modelBytes: starter.bytes)
+        return HStack(spacing: 12) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(starter.title).font(Tellurion.font(12.5, weight: .semibold))
+                Text(starter.note).font(Tellurion.font(10.5)).foregroundColor(Tellurion.muted).lineLimit(1)
+            }
+            Spacer(minLength: 8)
+            if lab.downloading == starter.repo {
+                ProgressView(value: lab.downloaded).frame(width: 110)
+                    .accessibilityLabel("Downloading \(starter.title)")
+                Button("Cancel") { lab.cancelDownload() }
+            } else if here {
+                Label("Downloaded", systemImage: "checkmark").font(Tellurion.font(10.5)).foregroundColor(Tellurion.muted)
+            } else {
+                Text(fit == .tooBig ? "Too big for this Mac" : LabFormat.size(starter.bytes))
+                    .font(Tellurion.font(10.5)).foregroundColor(fit == .tooBig ? Tellurion.warn : Tellurion.muted)
+                Button("Download") { lab.download(starter) }
+                    .disabled(lab.downloading != nil || !lab.environment.isReady || fit == .tooBig)
+                    .help(lab.environment.isReady ? "Download \(starter.repo)" : "Set the lab up first")
+            }
+        }
+        .padding(.vertical, 3)
+    }
+
+    private func pickFolder() {
+        let panel = NSOpenPanel()
+        panel.canChooseDirectories = true
+        panel.canChooseFiles = false
+        panel.allowsMultipleSelection = false
+        panel.prompt = "Add"
+        panel.message = "Choose a model's folder (config.json and .safetensors weights, in MLX's format)"
+        if panel.runModal() == .OK, let url = panel.url { lab.addModel(folder: url) }
+    }
+
+    // MARK: What's inside it
+
+    private func structure(of model: LabModel) -> some View {
+        let blocks = model.blocks
+        let largest = max(blocks.map(\.total).max() ?? 1, 1)
+        return LabPanel {
+            TellurionSectionLabel("Inside \((model.name as NSString).lastPathComponent)")
+            HStack(spacing: 12) {
+                LabFigure(value: LabFormat.count(model.parameters), name: "Parameters")
+                LabFigure(value: model.layers.map(String.init) ?? "–", name: "Layers")
+                LabFigure(value: model.width.map(String.init) ?? "–", name: "Width")
+                LabFigure(value: model.vocabulary.map { LabFormat.count($0) } ?? "–", name: "Vocabulary")
+                LabFigure(value: model.bits.map { "\($0)-bit" } ?? "Full", name: "Weights")
+            }
+            Text("Read from the model's own files; its weights were never loaded. Text goes in at the top and comes out at the bottom.")
+                .font(Tellurion.font(10.5)).foregroundColor(Tellurion.dim).fixedSize(horizontal: false, vertical: true)
+            VStack(spacing: 6) {
+                ForEach(blocks) { block in blockRow(block, largest: largest) }
+            }
+        }
+    }
+
+    private func blockRow(_ block: LabBlock, largest: Int) -> some View {
+        let isOpen = open.contains(block.id)
+        return VStack(alignment: .leading, spacing: 0) {
+            Button {
+                if isOpen { open.remove(block.id) } else { open.insert(block.id) }
+            } label: {
+                VStack(alignment: .leading, spacing: 7) {
+                    HStack(spacing: 8) {
+                        Image(systemName: "chevron.right").font(.system(size: 9, weight: .bold)).foregroundColor(Tellurion.dim)
+                            .rotationEffect(.degrees(isOpen ? 90 : 0))
+                        Text(block.title).font(Tellurion.font(12.5, weight: .semibold)).foregroundColor(Tellurion.text)
+                        if block.times > 1 {
+                            Text("× \(block.times)").font(Tellurion.font(10.5)).foregroundColor(Tellurion.gold)
+                        }
+                        Spacer(minLength: 8)
+                        Text(LabFormat.count(block.total)).font(Tellurion.font(11.5)).foregroundColor(Tellurion.muted)
+                    }
+                    Text(block.note).font(Tellurion.font(10.5)).foregroundColor(Tellurion.dim).lineLimit(2)
+                        .multilineTextAlignment(.leading)
+                    // How much of the model this part is.
+                    GeometryReader { geometry in
+                        ZStack(alignment: .leading) {
+                            Capsule().fill(Tellurion.text.opacity(0.06))
+                            Capsule().fill(Tellurion.bronze.opacity(0.8))
+                                .frame(width: max(3, geometry.size.width * CGFloat(block.total) / CGFloat(largest)))
+                        }
+                    }
+                    .frame(height: 3)
+                }
+                .padding(12)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("\(block.title)\(block.times > 1 ? ", repeated \(block.times) times" : ""), \(LabFormat.count(block.total)) numbers. \(block.note)")
+            .accessibilityHint(isOpen ? "Hides its parts" : "Shows its parts")
+            if isOpen {
+                VStack(spacing: 4) {
+                    ForEach(block.parts.prefix(60)) { part in
+                        HStack(spacing: 10) {
+                            Text(part.name).font(Tellurion.font(10.5)).foregroundColor(Tellurion.muted).lineLimit(1).truncationMode(.middle)
+                            Spacer(minLength: 8)
+                            Text(LabFormat.shape(part.shape)).font(Tellurion.font(10.5)).foregroundColor(Tellurion.dim)
+                            Text(LabFormat.count(part.count)).font(Tellurion.font(10.5)).foregroundColor(Tellurion.muted)
+                                .frame(width: 52, alignment: .trailing)
+                        }
+                    }
+                    if block.parts.count > 60 {
+                        Text("and \(block.parts.count - 60) more").font(Tellurion.font(10)).foregroundColor(Tellurion.dim)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                }
+                .padding(.horizontal, 12)
+                .padding(.bottom, 12)
+            }
+        }
+        .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Tellurion.ink.opacity(0.35)))
+    }
+}
+#endif
