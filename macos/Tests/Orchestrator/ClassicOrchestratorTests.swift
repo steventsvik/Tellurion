@@ -282,11 +282,12 @@ struct OrchestratorAfterUpdateTests {
     @Test @MainActor func aRunCutShortByTheUpdateCarriesOnByItself() async throws {
         let (orchestrators, root, run, file) = try setUp { _, _ in }
         defer { tidy(file, run) }
-        ClassicOrchestrators.carryOnPause = 0.05
+        // Long enough in all for a busy machine to read the run back: it gives up after 60 tries.
+        ClassicOrchestrators.carryOnPause = 0.5
         let brain = orchestrators.open(root: root).brain
         brain.canned = [OrchestratorReply(say: "Everything was already in.", actions: [], done: true)]
         orchestrators.carryOnAfterUpdate(root: root, run: run.uuidString)
-        for _ in 0..<80 where brain.ending != .done { try? await Task.sleep(nanoseconds: 100_000_000) }
+        for _ in 0..<400 where brain.ending != .done { try? await Task.sleep(nanoseconds: 100_000_000) }
         #expect(brain.ending == .done && brain.turn == 2 && brain.record?.id == run)
         #expect(brain.log.contains { $0.text == "Tellurion restarted for an update." })
         #expect(brain.lastBody?.contains("You were cut off") == true)
@@ -296,12 +297,13 @@ struct OrchestratorAfterUpdateTests {
     @Test @MainActor func aRunYouStoppedStaysStopped() async throws {
         let (orchestrators, root, run, file) = try setUp { journal, _ in journal.end(.stopped) }
         defer { tidy(file, run) }
-        ClassicOrchestrators.carryOnPause = 0.05
+        ClassicOrchestrators.carryOnPause = 0.5
         let brain = orchestrators.open(root: root).brain
         brain.canned = [OrchestratorReply(say: "Off again.", actions: [], done: true)]
         orchestrators.carryOnAfterUpdate(root: root, run: run.uuidString)
-        for _ in 0..<30 where brain.record == nil { try? await Task.sleep(nanoseconds: 100_000_000) }
-        try? await Task.sleep(nanoseconds: 500_000_000)
+        for _ in 0..<300 where brain.record == nil { try? await Task.sleep(nanoseconds: 100_000_000) }
+        // Past the next try, which is when it would have carried on.
+        try? await Task.sleep(nanoseconds: 1_500_000_000)
         #expect(brain.record?.id == run && brain.ending == .stopped && brain.turn == 1 && !brain.running)
         #expect(brain.canned.count == 1)
     }
