@@ -61,6 +61,10 @@ final class OrchestratorBrain: ObservableObject {
     }
     /// The command being worked on, as it's kept on disk: its log, and each turn's time and cost.
     @Published private(set) var record: OrchestratorRun?
+    /// The lead agent's plan, waiting for you to look it over; nil when none is.
+    @Published private(set) var proposed: [OrchestratorPlan.Step]?
+    /// The plan you approved for this run. Every turn carries it.
+    @Published private(set) var plan: [OrchestratorPlan.Step]?
     @Published private(set) var engines: [Engine]?
     /// The agent CLIs on this Mac, for starting new agents.
     @Published private(set) var installed: [BoardAgent] = []
@@ -95,6 +99,8 @@ final class OrchestratorBrain: ObservableObject {
     /// The lead agent's session from a run that was put back, and the engine it's with.
     /// Kept apart from `session`, which choosing an engine clears.
     private var kept: (engine: String?, session: String)?
+    /// The next turn only plans: nothing is done before you've seen what it means to do.
+    private var planning = false
     /// The next turn carries on a run that was cut short, and says so.
     private var resuming = false
     /// Whether this resume already fell back to a new conversation.
@@ -130,6 +136,12 @@ final class OrchestratorBrain: ObservableObject {
     }
 
     var limit: Int { host?.orchestrator(id)?.turns ?? BoardTeams.turns }
+
+    /// Whether a command starts with a plan for you to approve. Only where there's somewhere
+    /// to show one: a board's card has no place for it.
+    private var reviewsPlan: Bool {
+        host?.orchestratorPlace == .tabs && host?.orchestrator(id)?.controls?.reviewsPlan == true
+    }
 
     func lookUp() {
         guard engines == nil else { return }
@@ -173,6 +185,8 @@ final class OrchestratorBrain: ObservableObject {
         flagged = []
         refused = []
         retold = false
+        plan = nil
+        planning = reviewsPlan
         think(command: text, updates: [])
     }
 
@@ -193,6 +207,9 @@ final class OrchestratorBrain: ObservableObject {
         }
         kept = run.session.map { (run.header.engine, $0) }
         meter = nil
+        plan = run.plan
+        // A plan nobody had answered when the app stopped is still waiting.
+        proposed = run.wasCutShort ? run.proposed : nil
         switch run.ending {
         case .done: ending = .done
         case .stopped: ending = .stopped
@@ -202,7 +219,7 @@ final class OrchestratorBrain: ObservableObject {
 
     /// A run that stopped short of done can be carried on: by you, a limit, or the app quitting.
     var canResume: Bool {
-        !running && !busy && goal != nil && record != nil && (ending == .interrupted || ending == .stopped)
+        !running && !busy && proposed == nil && goal != nil && record != nil && (ending == .interrupted || ending == .stopped)
     }
 
     /// Carries the run on from where it stopped. The lead agent picks its conversation up
@@ -219,6 +236,8 @@ final class OrchestratorBrain: ObservableObject {
         restarted = false
         // A run put back from disk is measured from here on.
         if meter == nil { meter = OrchestratorMeter() }
+        // Stopped before any plan was approved: it still starts with one.
+        planning = reviewsPlan && plan == nil
         flagged = []
         add(.event, turn > 0 ? "Carrying on from turn \(turn)." : "Carrying on.")
         think(command: nil, updates: [])
@@ -259,6 +278,8 @@ final class OrchestratorBrain: ObservableObject {
         waiting = []
         watchdog?.cancel()
         watchdog = nil
+        proposed = nil
+        planning = false
         if running, !quietly {
             add(.event, "Stopped. Send a command to carry on.")
             ending = .stopped
@@ -279,6 +300,7 @@ final class OrchestratorBrain: ObservableObject {
         journal = nil
         record = nil
         meter = nil
+        plan = nil
         kept = nil
         resuming = false
         host?.orchestratorRun(nil, for: id)
@@ -288,7 +310,8 @@ final class OrchestratorBrain: ObservableObject {
     func agentsChanged(_ updates: [Update]) {
         for update in updates { add(.event, Self.describe(update)) }
         guard running else { return }
-        if busy {
+        // While it thinks, and while its plan waits for you, what happens is kept for later.
+        if busy || proposed != nil {
             waiting += updates
             return
         }
@@ -396,6 +419,11 @@ final class OrchestratorBrain: ObservableObject {
             body += "\n\nNot done last turn:\n" + refused.map { "- " + $0 }.joined(separator: "\n")
             refused = []
         }
+        if planning {
+            body += "\n\n" + OrchestratorPlan.ask
+        } else if let plan, !plan.isEmpty {
+            body += "\n\n" + OrchestratorPlan.reminder(plan)
+        }
         let resumed = resuming
         resuming = false
         if resumed {
@@ -478,6 +506,12 @@ final class OrchestratorBrain: ObservableObject {
         guard let host else { return }
         let say = reply.say.trimmingCharacters(in: .whitespacesAndNewlines)
         if !say.isEmpty { add(.say, say) }
+        if planning {
+            planning = false
+            let steps = OrchestratorPlan.steps(from: reply) { handle in handles[handle.uppercased()].map(host.paneLabel) }
+            // Nothing in it is carried out until you've approved it, whatever it asked for.
+            if !steps.isEmpty { return propose(steps) }
+        }
         var dispatched = false
         // Its own step to undo: replies come between events, so nothing else would close it.
         let undo = host.orchestratorUndo
@@ -527,6 +561,63 @@ final class OrchestratorBrain: ObservableObject {
             return
         }
         if !pending.isEmpty { followUp(pending) }
+    }
+
+    // MARK: The plan
+
+    /// Holds the run until you've looked the plan over.
+    private func propose(_ steps: [OrchestratorPlan.Step]) {
+        proposed = steps
+        journal?.add(OrchestratorPlan.Record(steps: steps, approved: false))
+        record?.proposed = steps
+        add(.event, "It has a plan of \(OrchestratorPlan.count(steps)). Look it over to start.")
+    }
+
+    /// Your go-ahead, with the steps as you left them: the run goes on with that plan.
+    func approvePlan(_ edited: [OrchestratorPlan.Step]) {
+        guard let proposed, !busy else { return }
+        let steps = OrchestratorPlan.checked(edited)
+        guard !steps.isEmpty else {
+            add(.error, "A plan needs at least one step that says what to do.")
+            return
+        }
+        guard turn < limit else {
+            add(.event, "It has used its \(limit) turns. Raise the limit to carry on, or send a new command.")
+            return
+        }
+        self.proposed = nil
+        plan = steps
+        journal?.add(OrchestratorPlan.Record(steps: steps, approved: true))
+        record?.plan = steps
+        record?.proposed = nil
+        add(.event, OrchestratorPlan.same(steps, proposed) ? "Plan approved." : "Plan approved with your changes.")
+        if !running {
+            // It waited through a quit: the lead agent's conversation is picked up again.
+            ending = nil
+            running = true
+            resuming = true
+            restarted = false
+            if meter == nil { meter = OrchestratorMeter() }
+        }
+        let pending = waiting
+        waiting = []
+        think(command: nil, updates: pending)
+    }
+
+    /// The plan isn't what you want: nothing is done, and the run stops there.
+    func dismissPlan() {
+        guard proposed != nil, !busy else { return }
+        proposed = nil
+        record?.proposed = nil
+        waiting = []
+        add(.event, "Plan set aside. Send a command to start again.")
+        if running {
+            running = false
+            ending = .stopped
+        } else if ending == .interrupted {
+            // Put back from disk still waiting: now it has its answer.
+            ending = .stopped
+        }
     }
 
     /// While it waits on its agents: an agent whose message hasn't gone in after a while has
@@ -618,6 +709,8 @@ struct OrchestratorReply: Codable {
     var say: String
     var actions: [OrchestratorAction]
     var done: Bool?
+    /// Its plan, on a turn that was asked for one.
+    var plan: [OrchestratorPlanItem]?
 }
 
 struct OrchestratorAction: Codable, Equatable {
@@ -669,6 +762,9 @@ enum OrchestratorPrompt {
 
         When an agent is waiting for the user's permission, tell the user in "say"; you can't \
         approve it. When nothing is wired and the command needs agents, spawn them.
+
+        Only when a message asks for a plan, add "plan": [{"agent": ..., "task": ...}] and \
+        leave "actions" empty. When a message carries a plan the user approved, work to it.
         """
     }
 
@@ -691,9 +787,11 @@ enum OrchestratorPrompt {
             ],
             "required": ["type"],
         ]
+        let step: [String: Any] = ["type": "object", "properties": ["agent": ["type": "string"], "task": ["type": "string"]]]
         let schema: [String: Any] = [
             "type": "object",
-            "properties": ["say": ["type": "string"], "actions": ["type": "array", "items": action], "done": ["type": "boolean"]],
+            "properties": ["say": ["type": "string"], "actions": ["type": "array", "items": action], "done": ["type": "boolean"],
+                           "plan": ["type": "array", "items": step]],
             "required": ["say", "actions", "done"],
         ]
         let data = (try? JSONSerialization.data(withJSONObject: schema, options: [.sortedKeys])) ?? Data()

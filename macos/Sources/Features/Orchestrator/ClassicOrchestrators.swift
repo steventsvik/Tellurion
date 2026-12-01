@@ -303,7 +303,7 @@ final class ClassicOrchestrator: ObservableObject, Identifiable, OrchestratorHos
         let names = asking.isEmpty ? [] : labels().filter { asking.contains($0.pane) }.map(\.label)
         return OrchestratorStatus(running: brain.running, busy: brain.busy, turn: brain.turn, limit: brain.limit,
                                   working: activities.filter { $0.1 == .working }.count, needPermission: names,
-                                  ending: brain.ending, wired: agents.count)
+                                  ending: brain.ending, wired: agents.count, reviewing: brain.proposed != nil)
     }
 }
 
@@ -322,8 +322,11 @@ struct OrchestratorStatus: Equatable {
     var needPermission: [String] = []
     var ending: OrchestratorBrain.Ending?
     var wired = 0
+    /// Its plan is waiting for you to look it over.
+    var reviewing = false
 
     var tone: Tone {
+        if reviewing { return .needsYou }
         if running { return needPermission.isEmpty ? .working : .needsYou }
         switch ending {
         case .stopped, .interrupted: return .stopped
@@ -339,6 +342,7 @@ struct OrchestratorStatus: Equatable {
         case .stopped: return ending == .interrupted ? "Cut short at turn \(max(turn, 1))" : "Stopped"
         case .done: return "Done"
         case .needsYou:
+            if reviewing { return "Waiting on you: look over its plan" }
             switch needPermission.count {
             case 1: return "Waiting on you: \(needPermission[0]) needs permission"
             case 2: return "Waiting on you: \(needPermission[0]) and \(needPermission[1]) need permission"
