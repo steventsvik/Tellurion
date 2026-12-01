@@ -55,6 +55,8 @@ enum ResumeAfterUpdate {
                 continue
             }
             for surface in controller.surfaceTree {
+                // A session known only by name so far: its file may be there by now.
+                VerticalTabsAgents.shared.settleAwaitedTranscript(for: surface)
                 guard let info = VerticalTabsAgents.shared.info(for: surface), let id = session(for: info) else { continue }
                 let kind: Entry.Kind = info.kind == .claude ? .claude : .codex
                 result.append(Entry(kind: kind, surface: surface.id.uuidString, cwd: surface.pwd, value: id, venice: info.veniceModel,
