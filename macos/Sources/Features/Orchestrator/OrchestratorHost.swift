@@ -65,9 +65,17 @@ protocol OrchestratorHost: AnyObject {
     func spawnWired(_ agent: BoardAgent?, role: String?, task: String?, folder: String?, for id: UUID) -> UUID?
     /// The agent programs running in panes that haven't reported a status, by pane.
     func detectAgents(in panes: Set<UUID>, done: @escaping ([UUID: String]) -> Void)
+
+    /// What its runs are filed under: the project's folder, or the board's name.
+    func orchestratorProject(_ id: UUID) -> String
+    /// The run it's on changed (nil: it has none), for a host that keeps it between launches.
+    func orchestratorRun(_ run: UUID?, for id: UUID)
 }
 
 extension OrchestratorHost {
+    func orchestratorProject(_ id: UUID) -> String { orchestratorName(id) }
+    func orchestratorRun(_ run: UUID?, for id: UUID) {}
+
     func agentInfo(_ pane: UUID) -> VerticalTabAgentInfo? {
         surface(of: pane).flatMap { VerticalTabsAgents.shared.info(for: $0) }
     }

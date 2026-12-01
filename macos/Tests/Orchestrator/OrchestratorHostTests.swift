@@ -67,6 +67,12 @@ final class FakeOrchestratorHost: OrchestratorHost {
         return wire(agent?.kind.displayName ?? "Terminal", kind: agent?.kind, role: role)
     }
 
+    /// The runs it was told about, in order (nil: none any more).
+    var runs: [UUID?] = []
+
+    func orchestratorProject(_ id: UUID) -> String { "/work/app" }
+    func orchestratorRun(_ run: UUID?, for id: UUID) { runs.append(run) }
+
     /// The agents found by their processes right now.
     var running: [UUID: String] = [:]
 
