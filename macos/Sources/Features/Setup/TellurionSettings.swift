@@ -42,6 +42,7 @@ enum TellurionFeature: String, CaseIterable, Identifiable {
     case smallJobs
     case glasses
     case flightRules
+    case modelLab
 
     var id: String { rawValue }
 
@@ -70,6 +71,7 @@ enum TellurionFeature: String, CaseIterable, Identifiable {
         case .environment: return "Environment"
         case .phone: return "Phone"
         case .localModels: return "Local models"
+        case .modelLab: return "Model lab"
         case .menuBar: return "Menu bar"
         case .webTiles: return "Web tiles"
         case .ink: return "Draw on boards"
@@ -110,6 +112,7 @@ enum TellurionFeature: String, CaseIterable, Identifiable {
         case .skills: return "Every skill your agents have installed, with updates, and what's trending on skills.sh"
         case .environment: return "A folder's tool versions and variables (mise, direnv), your containers, and local models"
         case .phone: return "Use your terminal from your phone over your own private Tailscale network"
+        case .modelLab: return "Train an open model on your own examples, on this Mac: pick a model, see what's inside it, give it examples, watch it learn and compare before and after"
         case .localModels: return "Chat with a model on this Mac (Ollama), offline, or use Venice from your own account: open it from the sidebar, or drag it under a chat"
         case .menuBar: return "Which agents need you, from the menu bar, with your boards and a new sketch a click away"
         case .webTiles: return "Any website or your dev server in a tile on a board, sandboxed, at real device sizes"
@@ -135,7 +138,7 @@ enum TellurionFeature: String, CaseIterable, Identifiable {
         case .missionControl: return "M"
         case .orchestrator: return "O"
         case .races: return "R"
-        case .nightShift: return nil
+        case .nightShift, .modelLab: return nil
         case .localhost: return "L"
         case .review: return "I"
         case .commandHistory: return "B"
@@ -298,6 +301,9 @@ final class TellurionSettings: ObservableObject {
             }
         case .missionControl:
             AgentToolWindows.close(id: MissionControl.windowID)
+        case .modelLab:
+            ModelLab.shared.quitting()
+            AgentToolWindows.close(id: ModelLabWindow.windowID)
         case .nightShift:
             NightShiftRunner.shared.stop()
             AgentToolWindows.close(id: NightShiftWindow.windowID)
