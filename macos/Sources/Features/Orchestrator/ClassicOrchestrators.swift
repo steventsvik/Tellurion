@@ -420,6 +420,11 @@ final class ClassicOrchestrators: ObservableObject {
             guard let surface = note.object as? Ghostty.SurfaceView else { return }
             self?.agentChanged(surface)
         })
+        // A check can take longer than an agent's turn takes to be reported: its failure follows.
+        observers.append(center.addObserver(forName: ProjectChecks.didChange, object: nil, queue: .main) { [weak self] note in
+            guard let surface = note.object as? Ghostty.SurfaceView else { return }
+            self?.checkChanged(surface)
+        })
         observers.append(center.addObserver(forName: NSWindow.willCloseNotification, object: nil, queue: .main) { [weak self] _ in
             // The window's panes are gone a moment after this.
             DispatchQueue.main.async { self?.prune() }
@@ -580,6 +585,27 @@ final class ClassicOrchestrators: ObservableObject {
         for orchestrator in list where orchestrator.isWired(surface.id) {
             relay.schedule(event, for: orchestrator.id) { [weak orchestrator] events in orchestrator?.agentsChanged(events) }
         }
+    }
+
+    /// A wired agent's project check failed. Told to its orchestrators once, and only for
+    /// the agent whose turn set the check off: a project's result is shared by every agent
+    /// in it, and the others didn't break it.
+    private func checkChanged(_ surface: Ghostty.SurfaceView) {
+        guard TellurionSettings.isOn(.orchestrator), wired.contains(surface.id),
+              let run = ProjectChecks.shared.run(for: surface),
+              let event = Self.lateCheck(pane: surface.id, state: run.result.state, finished: run.result.finished,
+                                         setOffBy: run.pane, relay: relay) else { return }
+        for orchestrator in list where orchestrator.isWired(surface.id) {
+            relay.schedule(event, for: orchestrator.id) { [weak orchestrator] events in orchestrator?.agentsChanged(events) }
+        }
+    }
+
+    /// The event for a pane's check result, when it's a failure of that pane's own turn
+    /// that hasn't been passed on yet.
+    static func lateCheck(pane: UUID, state: CheckResult.State, finished: Date?, setOffBy: UUID?,
+                          relay: OrchestratorRelay) -> OrchestratorRelay.Event? {
+        guard state == .failed, setOffBy == pane, let finished, relay.noteFailedCheck(pane, finished: finished) else { return nil }
+        return OrchestratorRelay.Event(pane: pane, activity: .done, detail: nil, lateCheck: true)
     }
 
     // MARK: After a relaunch
