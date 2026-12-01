@@ -170,7 +170,9 @@ enum OrchestratorModels {
 
     private static var found: [Choice]?
 
-    /// Codex's models, read once (off the main thread) and shared; `done` runs on the main queue.
+    /// Codex's models, read off the main thread and shared once there are some (an empty list
+    /// is looked up again: Codex may be installed or signed in to later); `done` runs on the
+    /// main queue.
     static func lookUp(_ done: @escaping ([Choice]) -> Void) {
         if let found { return done(found) }
         let file = codexList
@@ -179,7 +181,7 @@ enum OrchestratorModels {
             let data = size > 0 && size <= largest ? (try? Data(contentsOf: file)) : nil
             let choices = data.map(codex(from:)) ?? []
             DispatchQueue.main.async {
-                found = choices
+                if !choices.isEmpty { found = choices }
                 done(choices)
             }
         }

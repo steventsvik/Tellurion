@@ -80,6 +80,8 @@ final class OrchestratorBrain: ObservableObject {
     private var pictures: [ImageAttachment] = []
     /// Spawns turned away since the last turn, as the next one is told.
     private var refused: [String] = []
+    /// Whether the turn before this one was taken only to say what was turned away.
+    private var retold = false
     /// Tests: replies to use instead of running the engine, in order.
     var canned: [OrchestratorReply] = []
 
@@ -130,6 +132,7 @@ final class OrchestratorBrain: ObservableObject {
         running = true
         flagged = []
         refused = []
+        retold = false
         think(command: text, updates: [])
     }
 
@@ -345,6 +348,8 @@ final class OrchestratorBrain: ObservableObject {
             add(.action, line)
             if action.type != "wait" { dispatched = true }
         }
+        let retelling = retold
+        retold = false
         if own {
             undo?.endUndoGrouping()
             undo?.setActionName(host.orchestratorName(id))
@@ -361,6 +366,13 @@ final class OrchestratorBrain: ObservableObject {
         // Nothing sent and nobody working: there's nothing to wait for.
         let working = host.orchestratorAgents(id).contains { host.agentInfo($0.pane)?.activity == .working }
         if !dispatched && !working && pending.isEmpty {
+            // All it asked for was something it may not start: one more turn, so it hears that
+            // and can do it another way. Only one: a brain that asks again is done.
+            if !refused.isEmpty, !retelling, turn < limit {
+                retold = true
+                think(command: nil, updates: [])
+                return
+            }
             running = false
             ending = .done
             return

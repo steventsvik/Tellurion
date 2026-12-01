@@ -237,4 +237,38 @@ struct OrchestratorControlsTests {
         #expect(text.hasSuffix("You may start only: codex. That's the user's choice; a spawn of anything else is refused."))
         #expect(!text.contains("Installed agents"))
     }
+
+    /// Lets the brain's turns (each a moment apart, with replies given ahead) run out.
+    @MainActor private func settle(_ brain: OrchestratorBrain) async {
+        for _ in 0..<100 where brain.running || brain.busy { try? await Task.sleep(nanoseconds: 100_000_000) }
+    }
+
+    @Test @MainActor func aTurnThatOnlyAskedForWhatItMayNotStartIsToldSo() async {
+        let host = restricted(["claude"])
+        let brain = OrchestratorBrain(host: host, id: host.id)
+        // It asks for Codex alone; told no, it starts what it may.
+        brain.canned = [
+            OrchestratorReply(say: "", actions: [OrchestratorAction(type: "spawn", agent: "codex")], done: false),
+            OrchestratorReply(say: "", actions: [OrchestratorAction(type: "spawn", agent: "claude")], done: true),
+        ]
+        brain.command("Review this")
+        await settle(brain)
+        #expect(brain.turn == 2)
+        #expect(host.spawned.map(\.agent) == ["claude"])
+        #expect(brain.log.map(\.kind) == [.user, .error, .action])
+        #expect(brain.ending == .done)
+    }
+
+    @Test @MainActor func aBrainThatAsksAgainIsNotGivenTurnAfterTurn() async {
+        let host = restricted([])
+        let brain = OrchestratorBrain(host: host, id: host.id)
+        let again = OrchestratorReply(say: "", actions: [OrchestratorAction(type: "spawn", agent: "codex")], done: false)
+        brain.canned = [again, again, again]
+        brain.command("Review this")
+        await settle(brain)
+        #expect(brain.turn == 2)
+        #expect(brain.canned.count == 1)
+        #expect(host.spawned.isEmpty)
+        #expect(!brain.running)
+    }
 }

@@ -18,6 +18,11 @@ struct OrchestratorControlsPanel: View {
         }
         .padding(14)
         .frame(width: 300, alignment: .leading)
+        // Its own ground and scheme, as the design in use has them: a popover otherwise takes
+        // the system's, and the design's text on that can't be read.
+        .background(Tellurion.panel)
+        .tint(Tellurion.gold)
+        .environment(\.colorScheme, Tellurion.chrome.isLight ? .light : .dark)
     }
 
     // MARK: What it thinks with
@@ -108,12 +113,14 @@ private extension String {
 
 /// Asks for a model by name, for one that isn't listed.
 enum OrchestratorModelPrompt {
-    static func ask(engine: HeadlessAgent.Engine, current: String?, done: @escaping (String?) -> Void) {
+    /// `refused` is a name just typed that can't be a model's: asked again, with it still there.
+    static func ask(engine: HeadlessAgent.Engine, current: String?, refused: String? = nil, done: @escaping (String?) -> Void) {
         let alert = NSAlert()
         alert.messageText = "Model"
-        alert.informativeText = "The model's name, as \(engine.title) takes it after --model. Leave it empty for the usual one."
+        alert.informativeText = (refused == nil ? "" : "That can't be a model's name: letters, digits and . _ : / [ ] - only, starting with a letter or digit. ")
+            + "The model's name, as \(engine.title) takes it after --model. Leave it empty for the usual one."
         let field = NSTextField(frame: NSRect(x: 0, y: 0, width: 250, height: 24))
-        field.stringValue = current ?? ""
+        field.stringValue = refused ?? current ?? ""
         alert.accessoryView = field
         alert.addButton(withTitle: "Set Model")
         alert.addButton(withTitle: "Cancel")
@@ -123,12 +130,15 @@ enum OrchestratorModelPrompt {
             let name = field.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
             if name.isEmpty { return done(nil) }
             guard OrchestratorControls.isModelName(name) else {
-                NSSound.beep()
+                // After this sheet has gone: a window takes one at a time.
+                DispatchQueue.main.async { ask(engine: engine, current: current, refused: name, done: done) }
                 return
             }
             done(name)
         }
-        if let window = NSApp.keyWindow {
+        // From the controls' popover, the key window is the popover's own, which closes under
+        // a sheet: ask on the window it hangs from.
+        if let window = NSApp.keyWindow.map({ $0.parent ?? $0 }) {
             alert.beginSheetModal(for: window, completionHandler: finish)
         } else {
             finish(alert.runModal())
