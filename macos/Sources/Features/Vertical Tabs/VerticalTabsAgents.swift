@@ -211,6 +211,30 @@ final class VerticalTabsAgents {
     /// kept and looked up again as the session goes on.
     private let awaited = NSMapTable<Ghostty.SurfaceView, NSString>.weakToStrongObjects()
 
+    /// When to look again for a session's file after it was named: it's written with the
+    /// first message, which is usually seconds away.
+    static let awaitedRetries: [TimeInterval] = [2, 5, 12, 30]
+
+    /// Looks for a pane's awaited session now, and takes its transcript if the file is there.
+    /// True when it was found. Called on the retries above, and by anything that needs the
+    /// session this moment (what an update's restart brings back).
+    @discardableResult
+    func settleAwaitedTranscript(for surface: Ghostty.SurfaceView) -> Bool {
+        guard let path = awaitedTranscript(for: surface), let box = states.object(forKey: surface) else { return false }
+        box.info.transcriptPath = path
+        NotificationCenter.default.post(name: Self.didChange, object: surface)
+        return true
+    }
+
+    private func retryAwaited(_ surface: Ghostty.SurfaceView, name: NSString, attempt: Int = 0) {
+        guard attempt < Self.awaitedRetries.count else { return }
+        DispatchQueue.main.asyncAfter(deadline: .now() + Self.awaitedRetries[attempt]) { [weak self, weak surface] in
+            // Still the same session waiting, and not found by an event in the meantime.
+            guard let self, let surface, self.awaited.object(forKey: surface) == name else { return }
+            if !self.settleAwaitedTranscript(for: surface) { self.retryAwaited(surface, name: name, attempt: attempt + 1) }
+        }
+    }
+
     /// The transcript of a pane's awaited session, once its file is there.
     private func awaitedTranscript(for surface: Ghostty.SurfaceView) -> String? {
         guard let name = awaited.object(forKey: surface) as String?,
@@ -254,7 +278,11 @@ final class VerticalTabsAgents {
         }
         if event.event == "transcript" {
             guard let path = event.detail.flatMap({ Self.transcriptPath($0, agent: event.agent) }) else {
-                if let name = event.detail, Self.isSessionName(name, agent: event.agent) { awaited.setObject(name as NSString, forKey: surface) }
+                if let name = event.detail, Self.isSessionName(name, agent: event.agent) {
+                    let known = awaited.object(forKey: surface) as String? == name
+                    awaited.setObject(name as NSString, forKey: surface)
+                    if !known { retryAwaited(surface, name: name as NSString) }
+                }
                 return
             }
             awaited.removeObject(forKey: surface)
