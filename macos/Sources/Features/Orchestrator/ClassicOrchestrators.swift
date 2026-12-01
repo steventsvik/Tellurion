@@ -44,7 +44,7 @@ final class ClassicOrchestrator: ObservableObject, Identifiable, OrchestratorHos
         self.id = id
         self.root = root
         self.owner = owner
-        team = BoardTeam(id: id, goal: record?.goal, turns: record?.turns)
+        team = BoardTeam(id: id, goal: record?.goal, turns: record?.turns, controls: record?.controls)
         // Its own engine, kept with the project; a board's choice stays the board's.
         chosenEngine = record?.engine.flatMap(HeadlessAgent.Engine.init(rawValue:))
         brain.remembersEngine = false
@@ -97,6 +97,14 @@ final class ClassicOrchestrator: ObservableObject, Identifiable, OrchestratorHos
         changed()
     }
 
+    /// The model its brain runs on and what it may start by itself, kept with the project.
+    func setControls(_ change: (inout OrchestratorControls) -> Void) {
+        var controls = team.controls ?? OrchestratorControls()
+        change(&controls)
+        team.controls = controls.isEmpty ? nil : controls
+        changed()
+    }
+
     /// Closed panes come unwired.
     func prune(keeping open: Set<UUID>) {
         guard team.members.contains(where: { !open.contains($0.tile) }) else { return }
@@ -110,7 +118,7 @@ final class ClassicOrchestrator: ObservableObject, Identifiable, OrchestratorHos
     var record: ClassicOrchestratorRecord {
         let members = team.members.map { ClassicOrchestratorRecord.Member(pane: $0.tile.uuidString, role: $0.role) }
         return ClassicOrchestratorRecord(goal: team.goal, turns: team.turns, engine: chosenEngine?.rawValue,
-                                         members: members.isEmpty ? nil : members)
+                                         members: members.isEmpty ? nil : members, controls: team.controls)
     }
 
     private func changed() {

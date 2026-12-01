@@ -25,26 +25,30 @@ enum HeadlessAgent {
     /// The command line for one turn. Claude Code gets the instructions as its system prompt
     /// and the schema for structured output; Codex reads them at the top of the first prompt.
     /// Pictures (PNG files) go to Codex by path; Claude Code gets them inside its prompt (see
-    /// `input`), which it only takes, and answers, as a stream.
+    /// `input`), which it only takes, and answers, as a stream. `model` nil is the usual one:
+    /// Sonnet for Claude Code, and for Codex whatever its own settings say.
     static func arguments(_ engine: Engine, instructions: String, schema: String, session: String?,
-                          images: [URL] = []) -> [String] {
+                          images: [URL] = [], model: String? = nil) -> [String] {
         switch engine {
         case .claude:
             // No tools, MCP servers, hooks or settings: it can only answer, and the board acts.
             let streamed = !images.isEmpty
-            var arguments = ["-p", "--output-format", streamed ? "stream-json" : "json", "--model", "sonnet", "--tools", "",
+            var arguments = ["-p", "--output-format", streamed ? "stream-json" : "json", "--model", model ?? "sonnet", "--tools", "",
                              "--strict-mcp-config", "--setting-sources", "",
                              "--system-prompt", instructions, "--json-schema", schema]
             if streamed { arguments += ["--input-format", "stream-json", "--verbose"] }
             if let session { arguments += ["--resume", session] }
             return arguments
         case .codex:
-            let options = ["--json", "--skip-git-repo-check", "--sandbox", "read-only", "-c", "notify=[]"]
-                + images.flatMap { ["-i", $0.path] }
+            // Read-only said twice: `exec resume` takes no --sandbox of its own (Codex 0.166 turns
+            // it away), so exec's options come before "resume", and the setting holds either way.
+            let options = ["--json", "--skip-git-repo-check", "--sandbox", "read-only", "-c", "sandbox_mode=\"read-only\"",
+                           "-c", "notify=[]"] + (model.map { ["--model", $0] } ?? [])
             // `-i` takes several files: without "--", the session id and the prompt's "-" would be
-            // read as more of them.
-            if let session { return ["exec", "resume"] + options + ["--", session, "-"] }
-            return ["exec"] + options + ["--", "-"]
+            // read as more of them; and before "resume", that word would be.
+            let pictures = images.flatMap { ["-i", $0.path] }
+            if let session { return ["exec"] + options + ["resume"] + pictures + ["--", session, "-"] }
+            return ["exec"] + options + pictures + ["--", "-"]
         }
     }
 
@@ -83,8 +87,10 @@ enum HeadlessAgent {
 
     /// Runs in its own folder, so its sessions stay out of your projects' histories. Gets your
     /// login shell's PATH and nothing else from Tellurion's environment (no event token).
-    /// Call it off the main thread; `handle` stops it.
-    static func run(_ handle: Run, tool: String, arguments: [String], input: Data) -> AgentTools.Result {
+    /// Call it off the main thread; `handle` stops it. One that takes longer than `limit` is
+    /// ended and `handle.timedOut` says so; the handle isn't stopped by that, so a caller
+    /// with another engine to try can go on with it.
+    static func run(_ handle: Run, tool: String, arguments: [String], input: Data, limit: TimeInterval = 120) -> AgentTools.Result {
         let folder = AgentTools.root.appendingPathComponent("board-agent", isDirectory: true)
         try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         let process = Process()
@@ -102,8 +108,8 @@ enum HeadlessAgent {
             return AgentTools.Result(status: -1, output: "", error: "\(error)")
         }
         // A stuck run gives up after two minutes (set first: the write below can wait on it).
-        let timeout = DispatchWorkItem { [weak handle] in handle?.stop() }
-        DispatchQueue.global().asyncAfter(deadline: .now() + 120, execute: timeout)
+        let timeout = DispatchWorkItem { [weak handle] in handle?.expire(process) }
+        DispatchQueue.global().asyncAfter(deadline: .now() + limit, execute: timeout)
         try? stdin.fileHandleForWriting.write(contentsOf: input)
         try? stdin.fileHandleForWriting.close()
         var errData = Data()
@@ -145,9 +151,25 @@ enum HeadlessAgent {
         private let lock = NSLock()
         private var process: Process?
         private var stopped = false
-        fileprivate var timedOut = false
+        private var expired = false
 
         var isStopped: Bool { lock.withLock { stopped } }
+        /// Whether the last run on this handle was ended for taking too long.
+        fileprivate(set) var timedOut: Bool {
+            get { lock.withLock { expired } }
+            set { lock.withLock { expired = newValue } }
+        }
+
+        /// Ends `process` for taking too long, if it's still the one running here. Unlike
+        /// `stop`, the handle can start another afterwards.
+        fileprivate func expire(_ process: Process) {
+            let current = lock.withLock { () -> Bool in
+                guard self.process === process, !stopped else { return false }
+                expired = true
+                return true
+            }
+            if current, process.isRunning { process.terminate() }
+        }
 
         func stop() {
             let process = lock.withLock { () -> Process? in
@@ -161,6 +183,7 @@ enum HeadlessAgent {
         fileprivate func start(_ process: Process) throws -> Bool {
             try lock.withLock {
                 guard !stopped else { return false }
+                expired = false
                 try process.run()
                 self.process = process
                 return true

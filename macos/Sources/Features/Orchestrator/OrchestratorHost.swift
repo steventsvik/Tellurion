@@ -157,7 +157,7 @@ extension OrchestratorHost {
                 lines.append("  Last answer: " + BoardTeams.clip(answer.replacingOccurrences(of: "\n", with: " "), 600))
             }
         }
-        lines.append("Installed agents: " + (installed.isEmpty ? "none found" : installed.map(\.binary).joined(separator: ", ")) + ".")
+        lines.append(OrchestratorControls.startLine(installed: installed.map(\.binary), controls: orchestrator(id)?.controls))
         return OrchestratorContext(text: lines.joined(separator: "\n"), handles: handles)
     }
 
@@ -203,7 +203,9 @@ extension OrchestratorHost {
             return "Sent everyone: " + BoardTeams.clip(text.replacingOccurrences(of: "\n", with: " "), 120)
         case "spawn":
             guard wired.count < BoardTeams.maxAgents else { return "Can't start more than \(BoardTeams.maxAgents) agents" }
-            let name = (action.agent ?? "claude").lowercased()
+            // Only what you let it start, whatever its brain asks for.
+            if let refusal = spawnRefusal(action, for: id) { return refusal }
+            let name = OrchestratorSpawn.name(action, controls: orchestrator(id)?.controls) ?? "claude"
             let agent = BoardAgent.catalog.first { $0.binary == name || $0.kind.rawValue == name }
             guard agent != nil || name == "shell" else { return "Unknown agent \(name)" }
             let folder = action.folder.map { ($0 as NSString).expandingTildeInPath }

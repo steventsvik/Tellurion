@@ -213,6 +213,7 @@ struct ClassicOrchestratorView: View {
     @State private var rows: [OrchestratorRow] = []
     @State private var choices: [OrchestratorWireGroup] = []
     @State private var status = OrchestratorStatus()
+    @State private var showsControls = false
     private let timer = Timer.publish(every: 1, on: .main, in: .common).autoconnect()
 
     private var accent: Color { Tellurion.gold }
@@ -274,23 +275,35 @@ struct ClassicOrchestratorView: View {
         .padding(.bottom, 12)
     }
 
-    /// Which of your CLIs it thinks with, when there's more than one.
+    /// What it thinks with, by name; a click opens its controls: the CLI, the model, and
+    /// which agents it may start by itself.
     @ViewBuilder
     private var enginePicker: some View {
         if let engines = brain.engines {
             if engines.isEmpty {
                 Text("Install Claude Code or Codex").font(Tellurion.font(11.5)).foregroundColor(Tellurion.warn)
-            } else if engines.count > 1 {
-                Picker("Thinks with", selection: Binding(get: { brain.engine ?? engines[0] }, set: { orchestrator.setEngine($0) })) {
-                    ForEach(engines) { Text($0.title).tag($0) }
+            } else if let engine = brain.engine {
+                let controls = orchestrator.team.controls
+                let model = OrchestratorModels.title(controls?.model(for: engine), engine: engine, codex: brain.codexModels)
+                Button {
+                    showsControls.toggle()
+                } label: {
+                    HStack(spacing: 5) {
+                        Image(systemName: "slider.horizontal.3").font(.system(size: 10, weight: .semibold))
+                        Text(verbatim: "\(engine.title) · \(model)").font(Tellurion.font(11.5)).lineLimit(1)
+                    }
+                    .foregroundColor(Tellurion.muted)
+                    .contentShape(Rectangle())
                 }
-                .labelsHidden()
-                .pickerStyle(.menu)
+                .buttonStyle(.plain)
                 .fixedSize()
-                .help("Which of your CLIs it thinks with")
-            } else {
-                Text(engines[0].title).font(Tellurion.font(11.5)).foregroundColor(Tellurion.dim)
-                    .help("It thinks with your \(engines[0].title)")
+                .help("Controls: what it thinks with, on which model, and which agents it may start by itself")
+                .accessibilityLabel("Orchestrator controls")
+                .popover(isPresented: $showsControls, arrowEdge: .bottom) {
+                    OrchestratorControlsPanel(brain: brain, controls: controls,
+                                              setEngine: { orchestrator.setEngine($0) },
+                                              change: { orchestrator.setControls($0) })
+                }
             }
         }
     }
