@@ -63,6 +63,9 @@ struct OrchestratorTimelineView: View {
                 ForEach(row.did.indices, id: \.self) { marked("arrow.turn.down.right", row.did[$0], Tellurion.muted) }
                 ForEach(row.heard.indices, id: \.self) { marked("circle.fill", row.heard[$0], Tellurion.dim, small: true) }
                 ForEach(row.problems.indices, id: \.self) { marked("exclamationmark.triangle.fill", row.problems[$0], Tellurion.warn) }
+                if let agents = row.agentCost {
+                    marked("dollarsign.circle", agents, Tellurion.muted).help("What each agent's own session used on this turn's work, at API prices")
+                }
             }
             .padding(.bottom, 12)
         }

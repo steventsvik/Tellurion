@@ -53,6 +53,8 @@ final class OrchestratorBrain: ObservableObject {
             journal?.end(ending == .done ? .done : .stopped)
             record?.ending = ending == .done ? .done : .stopped
             record?.ended = Date()
+            // What the agents used since the last turn began is that turn's.
+            meterAgents(for: turn)
         }
     }
     /// The command being worked on, as it's kept on disk: its log, and each turn's time and cost.
@@ -82,6 +84,8 @@ final class OrchestratorBrain: ObservableObject {
     private var run: HeadlessAgent.Run?
     /// The run's file; nil until a command is given.
     private var journal: OrchestratorJournal?
+    /// Reads what the wired agents use, turn by turn; nil until a run begins or is carried on.
+    private var meter: OrchestratorMeter?
     /// Where runs are kept (tests point it somewhere of their own).
     var journalFolder = OrchestratorJournal.folder
     /// Putting back a run from disk: what's set then isn't news to write down again.
@@ -186,6 +190,7 @@ final class OrchestratorBrain: ObservableObject {
             Self.kind(named: entry.kind).map { Entry(kind: $0, text: entry.text, images: entry.images, at: entry.at, turn: entry.turn) }
         }
         kept = run.session.map { (run.header.engine, $0) }
+        meter = nil
         switch run.ending {
         case .done: ending = .done
         case .stopped: ending = .stopped
@@ -210,6 +215,8 @@ final class OrchestratorBrain: ObservableObject {
         running = true
         resuming = true
         restarted = false
+        // A run put back from disk is measured from here on.
+        if meter == nil { meter = OrchestratorMeter() }
         flagged = []
         add(.event, turn > 0 ? "Carrying on from turn \(turn)." : "Carrying on.")
         think(command: nil, updates: [])
@@ -224,6 +231,7 @@ final class OrchestratorBrain: ObservableObject {
                                             model: engine.flatMap { host.orchestrator(id)?.controls?.model(for: $0) }, started: Date())
         journal = OrchestratorJournal(header, in: journalFolder)
         record = OrchestratorRun(header: header)
+        meter = OrchestratorMeter(since: header.started)
         kept = nil
         resuming = false
         host.orchestratorRun(header.id, for: id)
@@ -268,6 +276,7 @@ final class OrchestratorBrain: ObservableObject {
         ending = nil
         journal = nil
         record = nil
+        meter = nil
         kept = nil
         resuming = false
         host?.orchestratorRun(nil, for: id)
@@ -364,6 +373,9 @@ final class OrchestratorBrain: ObservableObject {
     private func proceed(command: String?, updates: [Update], detected: [UUID: String]) {
         guard let host, host.ensureTeam(id) != nil, busy else { return }
         self.detected = Set(detected.keys)
+        // What the agents used since the last turn began was that turn's work. The first
+        // reading of a run only notes where each session stands.
+        meterAgents(for: max(turn - 1, 0))
         let engine = self.engine, tool = engine.flatMap { ToolPath.find($0.rawValue) }
         let context = host.orchestratorContext(id, agents: installed, detected: detected)
         let instructions = OrchestratorPrompt.instructions(for: host.orchestratorPlace)
@@ -537,6 +549,22 @@ final class OrchestratorBrain: ObservableObject {
         journal?.add(done)
         record?.turns.removeAll { $0.turn == turn }
         record?.turns.append(done)
+    }
+
+    /// Reads the wired agents' sessions and puts what they used since the last reading down
+    /// for `turn`, in the run's file and in memory.
+    private func meterAgents(for turn: Int) {
+        guard let host, let meter, let run = record?.id else { return }
+        let journal = journal
+        meter.measure(host.meterSources(id)) { [weak self] used in
+            // A new command in the meantime: that reading was the old run's.
+            guard let self, self.record?.id == run else { return }
+            for agent in used {
+                let spend = OrchestratorRun.Spend(turn: turn, name: agent.name, tokens: agent.tokens, dollars: agent.dollars)
+                journal?.add(spend)
+                self.record?.add(spend)
+            }
+        }
     }
 
     func add(_ kind: Entry.Kind, _ text: String, images: Int = 0) {

@@ -90,6 +90,16 @@ struct OrchestratorRun: Identifiable, Equatable {
         }
     }
 
+    /// What one wired agent's own session used on the work a turn handed out.
+    struct Spend: Codable, Equatable {
+        var turn: Int
+        /// The agent's name on its tab.
+        var name: String
+        var tokens: Int
+        /// At API prices; nil when its model has no price Tellurion knows.
+        var dollars: Double?
+    }
+
     /// How a run ended.
     enum Ending: String, Codable {
         /// You, a turn limit or paused agents stopped it.
@@ -100,6 +110,8 @@ struct OrchestratorRun: Identifiable, Equatable {
     var header: Header
     var entries: [Entry] = []
     var turns: [Turn] = []
+    /// What the wired agents used, an entry per agent and turn.
+    var spends: [Spend] = []
     /// Nil while it's going, and for one that was cut short (the app quit under it).
     var ending: Ending?
     var ended: Date?
@@ -116,6 +128,32 @@ struct OrchestratorRun: Identifiable, Equatable {
     var dollars: Double? {
         let known = turns.compactMap(\.dollars)
         return known.isEmpty ? nil : known.reduce(0, +)
+    }
+
+    /// What the wired agents' own sessions cost; nil when none of it is known.
+    var agentDollars: Double? {
+        let known = spends.compactMap(\.dollars)
+        return known.isEmpty ? nil : known.reduce(0, +)
+    }
+
+    /// Whether some of what the agents used isn't in `agentDollars`.
+    var hasUnpricedSpend: Bool { spends.contains { $0.dollars == nil } }
+
+    /// "$1.20", or "$1.20+" when some of it has no price; nil when none of it is known.
+    var agentCostLine: String? {
+        guard let agentDollars else { return nil }
+        return OrchestratorRun.money(agentDollars) + (hasUnpricedSpend ? "+" : "")
+    }
+
+    /// Adds what an agent used on a turn to what's already down for it there.
+    mutating func add(_ spend: Spend) {
+        guard let index = spends.firstIndex(where: { $0.turn == spend.turn && $0.name == spend.name }) else {
+            spends.append(spend)
+            return
+        }
+        spends[index].tokens += spend.tokens
+        // One part without a price leaves the whole without one.
+        spends[index].dollars = spends[index].dollars.flatMap { had in spend.dollars.map { had + $0 } }
     }
 
     /// Whether some turns' cost isn't in `dollars`.
@@ -162,6 +200,7 @@ final class OrchestratorJournal {
         var run: OrchestratorRun.Header?
         var entry: OrchestratorRun.Entry?
         var turn: OrchestratorRun.Turn?
+        var spend: OrchestratorRun.Spend?
         var end: OrchestratorRun.Ending?
         var at: Date?
     }
@@ -173,6 +212,8 @@ final class OrchestratorJournal {
     /// The most of one run that's read back: a long night's worth, not a file someone grew.
     static let largest = 8 * 1024 * 1024
     static let mostEntries = 4000
+    /// The most agent-and-turn pairs read back.
+    static let mostSpends = 20_000
     private static let queue = DispatchQueue(label: "com.steventsvik.ghostty-extreme.orchestrator-journal", qos: .utility)
     private static let log = StoredFile.logger("Orchestrator")
 
@@ -201,6 +242,7 @@ final class OrchestratorJournal {
 
     func add(_ entry: OrchestratorRun.Entry) { write(Line(entry: entry)) }
     func add(_ turn: OrchestratorRun.Turn) { write(Line(turn: turn)) }
+    func add(_ spend: OrchestratorRun.Spend) { write(Line(spend: spend)) }
     func end(_ ending: OrchestratorRun.Ending, at: Date = Date()) { write(Line(end: ending, at: at)) }
 
     private static let encoder: JSONEncoder = {
@@ -279,6 +321,14 @@ final class OrchestratorJournal {
                 run?.turns.removeAll { $0.turn == turn.turn }
                 run?.turns.append(turn)
             }
+            // What agents used is added up after the fact: it doesn't reopen a run that ended.
+            if var spend = line.spend, (run?.spends.count ?? 0) < mostSpends, spend.tokens > 0 {
+                spend.turn = min(max(spend.turn, 0), 10_000)
+                spend.name = BoardTeams.clip(spend.name.replacingOccurrences(of: "\n", with: " "), 80)
+                spend.tokens = min(spend.tokens, 1_000_000_000_000)
+                spend.dollars = spend.dollars.flatMap { $0.isFinite && $0 >= 0 && $0 < 100_000 ? $0 : nil }
+                run?.add(spend)
+            }
             if let end = line.end {
                 run?.ending = end
                 run?.ended = line.at
@@ -351,8 +401,19 @@ enum OrchestratorTimeline {
         var seconds: Double?
         var dollars: Double?
         var at: Date?
+        /// What each agent used on the work this turn handed out.
+        var agents: [OrchestratorRun.Spend] = []
 
         var id: Int { turn }
+
+        /// "Ada $0.42 · Bo 18k tokens", for the agents that used something on this turn.
+        var agentCost: String? {
+            guard !agents.isEmpty else { return nil }
+            return agents.map { spend in
+                "\(spend.name) " + (spend.dollars.map(OrchestratorRun.money) ?? "\(OrchestratorTimeline.count(spend.tokens)) tokens")
+            }
+            .joined(separator: " · ")
+        }
 
         /// "12s · $0.02", "12s", or nothing for a turn with no record of its own.
         var cost: String? {
@@ -382,15 +443,33 @@ enum OrchestratorTimeline {
             if row.at == nil { row.at = turn.started }
             rows[turn.turn] = row
         }
+        for spend in run.spends {
+            var row = rows[spend.turn] ?? Row(turn: spend.turn)
+            row.agents.append(spend)
+            rows[spend.turn] = row
+        }
         return rows.values.sorted { $0.turn < $1.turn }
     }
 
-    /// "4 turns · 38s thinking · $0.11", for the top of the timeline.
+    /// "950", "18k", "2.4M".
+    static func count(_ tokens: Int) -> String {
+        if tokens < 1000 { return "\(tokens)" }
+        if tokens < 1_000_000 { return "\(Int((Double(tokens) / 1000).rounded()))k" }
+        return String(format: "%.1fM", Double(tokens) / 1_000_000)
+    }
+
+    /// "4 turns · 38s thinking · $0.11", for the top of the timeline. Once the agents' own
+    /// spend is known the two are told apart: "… · lead $0.11 · agents $1.20".
     static func summary(_ run: OrchestratorRun) -> String {
         let count = run.turns.count
         var parts = ["\(count) turn\(count == 1 ? "" : "s")"]
         if run.thinking >= 1 { parts.append(OrchestratorRun.time(run.thinking) + " thinking") }
-        if let cost = run.costLine { parts.append(cost) }
+        if let agents = run.agentCostLine {
+            if let cost = run.costLine { parts.append("lead " + cost) }
+            parts.append("agents " + agents)
+        } else if let cost = run.costLine {
+            parts.append(cost)
+        }
         return parts.joined(separator: " · ")
     }
 

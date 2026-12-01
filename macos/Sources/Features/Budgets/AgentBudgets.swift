@@ -135,7 +135,7 @@ final class AgentBudgets: ObservableObject {
         return format(info.kind) != nil
     }
 
-    private static func format(_ kind: VerticalTabAgentKind) -> TranscriptMeter.Format? {
+    static func format(_ kind: VerticalTabAgentKind) -> TranscriptMeter.Format? {
         switch kind {
         case .claude: return .claude
         case .codex: return .codex
@@ -259,7 +259,7 @@ final class AgentBudgets: ObservableObject {
         session.reading = true
         session.lastRead = Date()
         let snapshot = settings, pane = surface.id, folder = surface.pwd
-        let rates = prices(for: info)
+        let rates = Self.prices(for: info)
         queue.async { [weak self, weak surface] in
             guard let self else { return }
             let reading = self.measure(path, format: format, settings: snapshot, pane: pane, folder: folder, prices: rates)
@@ -296,7 +296,7 @@ final class AgentBudgets: ObservableObject {
 
     /// The prices a pane's session is costed with. Venice's come from its own model list,
     /// once the Local Models window has read it.
-    private func prices(for info: VerticalTabAgentInfo) -> BudgetPrices {
+    static func prices(for info: VerticalTabAgentInfo) -> BudgetPrices {
         guard info.kind == .codex else { return BudgetPrices() }
         var prices = BudgetPrices(codex: APIPricing.codexRates)
         if info.veniceModel != nil {
