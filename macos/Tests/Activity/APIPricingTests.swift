@@ -60,4 +60,20 @@ struct APIPricingTests {
         #expect(ClaudeUse.sum(one, unknown)[4] == ClaudeUse.unpriced)
         #expect(ClaudeUse.sum(ClaudeUse.sum(one, unknown), one)[4] == ClaudeUse.unpriced)
     }
+
+    @Test func haiku55HasTwoRateCardsByPromptLength() throws {
+        // A short prompt: $0.10 in, $0.50 out, cache reads a tenth of input.
+        let short: [String: Any] = ["input_tokens": 50_000, "cache_read_input_tokens": 40_000, "output_tokens": 10_000]
+        let low = try #require(APIPricing.claudeCost(model: "claude-haiku-5-5", usage: short))
+        #expect(abs(low.input - (0.005 + 0.0004)) < 1e-9 && abs(low.output - 0.005) < 1e-9)
+        // Past 100K prompt tokens, cached ones included, the whole response is on the higher card.
+        let long: [String: Any] = ["input_tokens": 50_000, "cache_read_input_tokens": 60_000, "cache_creation_input_tokens": 10_000, "output_tokens": 10_000]
+        let high = try #require(APIPricing.claudeCost(model: "claude-haiku-5-5", usage: long))
+        #expect(abs(high.input - (0.025 + 0.003 + 0.00625)) < 1e-9 && abs(high.output - 0.025) < 1e-9)
+        // Exactly at the line is still the lower card; Haiku 4.5 has one card at any length.
+        let edge: [String: Any] = ["input_tokens": 100_000, "output_tokens": 0]
+        #expect(abs((APIPricing.claudeCost(model: "claude-haiku-5-5", usage: edge)?.input ?? 0) - 0.01) < 1e-9)
+        let old = try #require(APIPricing.claudeCost(model: "claude-haiku-4-5", usage: long))
+        #expect(abs(old.output - 0.05) < 1e-9)
+    }
 }

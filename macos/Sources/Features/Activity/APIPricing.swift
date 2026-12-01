@@ -29,6 +29,8 @@ enum APIPricing {
     private static let tier8x40Read02 = Rates(input: 8, output: 40, cacheWrite5m: 10, cacheWrite1h: 16, cacheRead: 0.2)
     private static let tier16x80 = Rates(input: 16, output: 80, cacheWrite5m: 20, cacheWrite1h: 32, cacheRead: 0.4)
     private static let tier2x10Read01 = Rates(input: 2, output: 10, cacheWrite5m: 2.5, cacheWrite1h: 4, cacheRead: 0.1)
+    private static let haiku55 = Rates(input: 0.1, output: 0.5, cacheWrite5m: 0.125, cacheWrite1h: 0.2, cacheRead: 0.01)
+    private static let haiku55Long = Rates(input: 0.5, output: 2.5, cacheWrite5m: 0.625, cacheWrite1h: 1, cacheRead: 0.05)
     private static let haiku45 = Rates(input: 1, output: 5, cacheWrite5m: 1.25, cacheWrite1h: 2, cacheRead: 0.1)
     private static let haiku35 = Rates(input: 0.8, output: 4, cacheWrite5m: 1, cacheWrite1h: 1.6, cacheRead: 0.08)
 
@@ -37,7 +39,7 @@ enum APIPricing {
         "opus-4-5": tier5x25, "opus-4-1": tier15x75, "opus-4-0": tier15x75, "opus-4": tier15x75,
         "sonnet-5-5": tier2x10Read01, "sonnet-5": tier2x10, "sonnet-4-6": tier3x15, "sonnet-4-5": tier3x15,
         "sonnet-4-0": tier3x15, "sonnet-4": tier3x15, "3-7-sonnet": tier3x15, "3-5-sonnet": tier3x15,
-        "haiku-4-5": haiku45, "3-5-haiku": haiku35,
+        "haiku-5-5": haiku55, "haiku-4-5": haiku45, "3-5-haiku": haiku35,
         "fable-5-2": tier8x40Read02, "mythos-5-2": tier8x40Read02,
         "fable-5-1": tier10x50Read025, "fable-5": tier10x50, "mythos-5-1": tier10x50Read025, "mythos-5": tier10x50,
     ]
@@ -46,6 +48,12 @@ enum APIPricing {
     private static let claudeFastRates: [String: Rates] = [
         "opus-5-5": tier8x40, "opus-5": tier10x50, "opus-4-8": tier10x50, "opus-4-7": tier30x150, "opus-4-6": tier30x150,
         "fable-5-2": tier16x80, "mythos-5-2": tier16x80,
+    ]
+
+    /// Models with a second rate card for long prompts: past this many prompt tokens
+    /// (fresh, cached and written together), the whole response is billed at the higher one.
+    private static let claudeLongRates: [String: (over: Int, rates: Rates)] = [
+        "haiku-5-5": (100_000, haiku55Long),
     ]
 
     /// "claude-haiku-4-5-20251001" or "claude-opus-5-5[1m]" -> "haiku-4-5", "opus-5-5".
@@ -67,11 +75,12 @@ enum APIPricing {
     /// The API cost of one Claude response's `usage`, split into what it read (input and
     /// cache) and what it wrote (output), in dollars.
     static func claudeCost(model: String, usage: [String: Any]) -> (input: Double, output: Double)? {
-        guard let rates = claude(model: model, fast: usage["speed"] as? String == "fast") else { return nil }
+        guard var rates = claude(model: model, fast: usage["speed"] as? String == "fast") else { return nil }
         let input = Double(usage["input_tokens"] as? Int ?? 0)
         let output = Double(usage["output_tokens"] as? Int ?? 0)
         let read = Double(usage["cache_read_input_tokens"] as? Int ?? 0)
         let written = Double(usage["cache_creation_input_tokens"] as? Int ?? 0)
+        if let long = claudeLongRates[claudeKey(model)], Int(input + read + written) > long.over { rates = long.rates }
         let details = usage["cache_creation"] as? [String: Any]
         let hour = min(Double(details?["ephemeral_1h_input_tokens"] as? Int ?? 0), written)
         var inputCost = input * rates.input + read * rates.cacheRead + hour * rates.cacheWrite1h + (written - hour) * rates.cacheWrite5m
