@@ -90,6 +90,42 @@ struct HeadlessAgentParseTests {
         #expect(stopped.error == "Stopped.")
     }
 
+    // MARK: What a turn used
+
+    @Test func claudeSaysWhatATurnUsedAndCost() throws {
+        // As Claude Code 2.1 prints it (the fields that matter here).
+        let answer = """
+        {"type":"result","session_id":"2b4826aa","total_cost_usd":0.0001164,"duration_ms":784,
+         "usage":{"input_tokens":2,"cache_creation_input_tokens":571,"cache_read_input_tokens":1000,"output_tokens":4},
+         "structured_output":{"say":"ok","actions":[]}}
+        """
+        let usage = try #require(HeadlessAgent.parseClaude(result(answer)).usage)
+        #expect(usage.tokensIn == 1573 && usage.tokensOut == 4)
+        #expect(usage.dollars == 0.0001164)
+        // No usage in the answer: nothing is made up.
+        #expect(HeadlessAgent.parseClaude(result(#"{"type":"result","result":"{}"}"#)).usage == nil)
+        // A cost that isn't a sane number isn't a cost.
+        let odd = try #require(HeadlessAgent.parseClaude(result(#"{"type":"result","total_cost_usd":-3,"usage":{"input_tokens":5,"output_tokens":-9}}"#)).usage)
+        #expect(odd.dollars == nil && odd.tokensIn == 5 && odd.tokensOut == 0)
+    }
+
+    @Test func codexIsPricedWhenItsModelHasARate() throws {
+        let stream = """
+        {"type":"thread.started","thread_id":"t"}
+        {"type":"item.completed","item":{"type":"agent_message","text":"{\"say\":\"ok\",\"actions\":[]}"}}
+        {"type":"turn.completed","usage":{"input_tokens":1000000,"cached_input_tokens":400000,"output_tokens":100000}}
+        """
+        let rates = ["gpt-test": APIPricing.CodexRates(input: 2, cached: 0.2, output: 10)]
+        let priced = try #require(HeadlessAgent.parseCodex(result(stream), model: "gpt-test", rates: rates).usage)
+        #expect(priced.tokensIn == 1_000_000 && priced.tokensOut == 100_000)
+        // 600K fresh at $2, 400K cached at $0.20, 100K out at $10.
+        #expect(abs((priced.dollars ?? 0) - 2.28) < 0.0001)
+        // Its own model, or one with no rate: the tokens are known, the cost isn't.
+        #expect(HeadlessAgent.parseCodex(result(stream), model: nil, rates: rates).usage?.dollars == nil)
+        #expect(HeadlessAgent.parseCodex(result(stream), model: "gpt-unknown", rates: rates).usage == HeadlessAgent.Usage(tokensIn: 1_000_000, tokensOut: 100_000, dollars: nil))
+        #expect(HeadlessAgent.parse(result(stream), engine: .codex, model: "gpt-test", rates: rates).usage?.dollars != nil)
+    }
+
     @Test func parseGoesByEngine() {
         let codex = "{\"type\":\"thread.started\",\"thread_id\":\"c\"}"
         #expect(HeadlessAgent.parse(result(codex), engine: .codex).session == "c")

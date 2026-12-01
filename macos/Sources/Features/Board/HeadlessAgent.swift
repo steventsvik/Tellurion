@@ -20,6 +20,17 @@ enum HeadlessAgent {
         var json: Data?
         var session: String?
         var error: String?
+        /// What the turn used, when the CLI said.
+        var usage: Usage?
+    }
+
+    /// What one turn used: tokens read (input, cached or not) and written, and the cost at
+    /// API prices when that's known. Claude Code works its own cost out; Codex's is priced
+    /// here from the rates in Agent activity, when its model is known and has one.
+    struct Usage: Equatable {
+        var tokensIn = 0
+        var tokensOut = 0
+        var dollars: Double?
     }
 
     /// The command line for one turn. Claude Code gets the instructions as its system prompt
@@ -370,8 +381,28 @@ enum HeadlessAgent {
         }
     }
 
-    static func parse(_ result: AgentTools.Result, engine: Engine) -> Parsed {
-        engine == .claude ? parseClaude(result) : parseCodex(result)
+    /// `model` is the one Codex was asked for, to price what it used; nil when it chose its own.
+    static func parse(_ result: AgentTools.Result, engine: Engine, model: String? = nil,
+                      rates: [String: APIPricing.CodexRates] = APIPricing.codexRates) -> Parsed {
+        engine == .claude ? parseClaude(result) : parseCodex(result, model: model, rates: rates)
+    }
+
+    /// What Claude Code's answer says the turn used. Its cost is its own figure.
+    static func claudeUsage(_ json: [String: Any]) -> Usage? {
+        guard let usage = json["usage"] as? [String: Any] else { return nil }
+        func count(_ key: String) -> Int { max((usage[key] as? NSNumber)?.intValue ?? 0, 0) }
+        let dollars = (json["total_cost_usd"] as? NSNumber)?.doubleValue
+        return Usage(tokensIn: count("input_tokens") + count("cache_creation_input_tokens") + count("cache_read_input_tokens"),
+                     tokensOut: count("output_tokens"),
+                     dollars: dollars.flatMap { $0.isFinite && $0 >= 0 ? $0 : nil })
+    }
+
+    /// What a Codex turn used, from its `turn.completed` line: input includes the cached part.
+    static func codexUsage(_ usage: [String: Any], model: String?, rates: [String: APIPricing.CodexRates]) -> Usage {
+        func count(_ key: String) -> Int { max((usage[key] as? NSNumber)?.intValue ?? 0, 0) }
+        let tokens = [count("input_tokens"), count("cached_input_tokens"), count("output_tokens")]
+        let cost = model.flatMap { APIPricing.codexCost(model: $0, tokens: tokens, rates: rates) }
+        return Usage(tokensIn: tokens[0], tokensOut: tokens[2], dollars: cost.map { $0.input + $0.output })
     }
 
     static func parseClaude(_ result: AgentTools.Result) -> Parsed {
@@ -379,6 +410,7 @@ enum HeadlessAgent {
             return Parsed(error: failure(result, "Claude Code"))
         }
         var parsed = Parsed(session: json["session_id"] as? String)
+        parsed.usage = claudeUsage(json)
         if let structured = json["structured_output"] as? [String: Any] {
             parsed.json = try? JSONSerialization.data(withJSONObject: structured)
         }
@@ -403,7 +435,8 @@ enum HeadlessAgent {
         return nil
     }
 
-    static func parseCodex(_ result: AgentTools.Result) -> Parsed {
+    static func parseCodex(_ result: AgentTools.Result, model: String? = nil,
+                           rates: [String: APIPricing.CodexRates] = APIPricing.codexRates) -> Parsed {
         var parsed = Parsed()
         var message: String?
         for line in result.output.split(separator: "\n") {
@@ -411,6 +444,9 @@ enum HeadlessAgent {
             if json["type"] as? String == "thread.started" { parsed.session = json["thread_id"] as? String }
             if let item = json["item"] as? [String: Any], item["type"] as? String == "agent_message" {
                 message = item["text"] as? String
+            }
+            if json["type"] as? String == "turn.completed", let usage = json["usage"] as? [String: Any] {
+                parsed.usage = codexUsage(usage, model: model, rates: rates)
             }
             if json["type"] as? String == "error" || json["type"] as? String == "turn.failed" {
                 parsed.error = (json["message"] as? String) ?? ((json["error"] as? [String: Any])?["message"] as? String)
