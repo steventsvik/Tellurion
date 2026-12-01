@@ -649,6 +649,146 @@ class AllowTests(unittest.TestCase):
         self.assertIsNone(verdict(bash("rm -rf docs"), rule("allow", paths=["docs"])))
 
 
+class LeftoverTests(unittest.TestCase):
+    """What a shell does with a line and the first parser didn't follow."""
+    never_push = rule("deny", ["git push"], text="Never push")
+    migrations = rule("deny", paths=["migrations"], text="Never touch migrations")
+    status = rule("allow", ["git status"], text="Allow git status")
+
+    def pushes(self, *commands):
+        for command in commands:
+            with self.subTest(command):
+                self.assertEqual(verdict(bash(command), self.never_push), "deny")
+
+    def touches(self, *commands):
+        for command in commands:
+            with self.subTest(command):
+                self.assertEqual(verdict(bash(command), self.migrations), "deny")
+
+    def passes(self, one, *commands):
+        for command in commands:
+            with self.subTest(command):
+                self.assertIsNone(verdict(bash(command), one))
+
+    def test_a_backslash_at_the_very_end_is_dropped(self):
+        self.pushes("git push\\", "true; git push\\", "eval git push\\", "sh -c 'git push\\'",
+                    "git push origin main\\")
+        self.touches("rm migrations\\", "echo hi > migrations\\", "rm migrations/a.sql\\")
+        self.passes(self.never_push, "git pull\\", "echo git push\\\\; ls")
+        self.passes(self.migrations, "cat migrations/a.sql\\", "ls migrations\\")
+        # Nothing is allowed on the strength of a line that ends in one.
+        self.assertIsNone(verdict(bash("git status\\"), self.status))
+        self.assertIsNone(verdict(bash("git status; git push\\"), self.status))
+        self.assertEqual(rules.words("git push\\"), ["git", "push"])
+        self.assertEqual(rules.words("echo a\\\\"), ["echo", "a\\"])
+
+    def test_a_descriptor_in_front_of_a_here_document(self):
+        self.pushes("1<<E git push\nE", "0<<E git push\nbody\nE", "true; 3<<-E git push\n\tE", "1<<2eval git push\n#")
+        self.touches("1<<E rm migrations/a.sql\nE")
+        self.passes(self.never_push, "cat 0<<E\ngit push\nE", "1<<E git pull\nE", "echo 1 <<E\ngit push\nE")
+        self.passes(self.migrations, "cat 0<<E\nrm migrations/a.sql\nE")
+
+    def test_a_variable_that_may_hold_nothing(self):
+        self.pushes("$SUDO git push", "${x} git push", "${x}git push", "git push${x}", "git $x push",
+                    "$x sudo -u bob git push", "$x sh -c 'git push'", "g$1it pu${y:-}sh")
+        self.touches("$SUDO rm migrations/a.sql", "rm $x migrations/a.sql")
+        self.passes(self.never_push, "$SUDO git pull", "echo $x git push", "git commit -m \"$MSG push\"",
+                    "git log $x --grep push", "FOO=$x git status")
+        self.passes(self.migrations, "cat $x migrations/a.sql", "ls $DIR")
+        self.assertIsNone(verdict(bash("$x git status"), self.status))
+
+    def test_a_parameter_in_braces_is_one_word(self):
+        self.pushes("${x#; }git push", "${x#'{'}git push", "echo ${x:-$(git push)}", "echo ${x:-a b}; git push",
+                    "${x:-} git push", "echo ${x#{a}}; git push")
+        self.touches("${x#; }rm migrations/a.sql", "echo ${x:-a b} > migrations/a.sql")
+        # The shell reads all of this as one parameter, and runs no push.
+        self.passes(self.never_push, 'echo ${x#"}; git push; echo "}', "echo ${x:-a b}", "echo ${x:-git push}")
+        self.passes(self.migrations, "cat ${x:-a b} migrations/a.sql")
+        self.assertIsNone(verdict(bash("git status ${x:-a b}"), self.status))
+        self.assertIsNone(verdict(bash("git status ${x#; }; git push"), self.status))
+
+    def test_braces_are_spelled_out(self):
+        self.pushes("{git,push}", "git pu{sh,ll}", "git {push,pull} origin", "git pus{h..h}",
+                    "git p{u,}{sh,}")
+        self.touches("rm {migrations,x}/a.sql", "rm migrations/{a,b}.sql", "echo hi > {migrations,x}/a.sql",
+                     "rm {x,{y,migrations}}/a.sql", "rm migration{s,}/a.sql")
+        self.passes(self.never_push, "echo '{git,push}'", 'echo "{git,push}"', "echo \\{git,push}", "echo ${x} git",
+                    "find . -name x -exec echo {} \\;", "git stash show stash@{0}", "g{i,}t push",
+                    "for i in {1..1000}; do echo $i; done", "echo {a..z}")
+        self.passes(self.migrations, "cat migrations/{a,b}.sql", "ls {migrations,src}", "rm {x,y}/a.sql",
+                    "for i in {1..1000}; do echo $i; done")
+        self.assertEqual(rules.words("a{1..3}b {x,y}{1,2} '{q,r}' ${v} {} {s}"),
+                         ["a1b", "a2b", "a3b", "x1", "x2", "y1", "y2", "{q,r}", "${v}", "{}", "{s}"])
+        self.assertEqual(verdict(bash("git status {a,b}"), self.status), "allow")
+
+    def test_a_wrapper_long_option_takes_its_value(self):
+        self.touches("sudo --user cat tee migrations/a.sql", "env -P cat tee migrations/a.sql",
+                     "sudo --group ls rm migrations/a.sql", "xargs --max-args cat rm migrations/a.sql",
+                     # An option nobody knows may or may not take the next word.
+                     "sudo --frob cat tee migrations/a.sql", "sudo --user bob rm migrations/a.sql",
+                     "timeout --signal KILL 5 rm migrations/a.sql",
+                     # What the wrapper itself is given still counts.
+                     "script migrations/a.sql ls", "time -o migrations/a.sql ls", "sudo -e migrations/a.sql",
+                     "env --chdir migrations rm a.sql", "watch -d rm migrations/a.sql")
+        self.passes(self.migrations, "sudo --user bob cat migrations/a.sql", "sudo -u bob cat migrations/a.sql",
+                    "timeout --signal KILL 5 cat migrations/a.sql", "xargs --max-args 1 cat migrations/a.sql",
+                    "timeout 10 cat migrations/a.sql", "env -i cat migrations/a.sql", "sudo -n cat migrations/a.sql",
+                    "sudo --non-interactive cat migrations/a.sql", "sudo -- cat migrations/a.sql")
+        self.pushes("sudo --user bob git push", "sudo --frob git push")
+
+    def test_awk_reads_unless_its_program_writes(self):
+        self.passes(self.migrations, "awk 'NR<5' migrations/a.sql", "awk -F, '{print $1}' migrations/a.sql",
+                    "awk -v n=3 'NR==n' migrations/a.sql", "awk -F , '{ print $2 }' migrations/a.sql | sort",
+                    "sudo awk 'NR<5' migrations/a.sql", "gawk 'END{print NR}' migrations/a.sql")
+        self.touches("awk '{print > \"migrations/a.sql\"}' x", "awk '{print > f}' f=migrations/a.sql x",
+                     "awk -f prog.awk migrations/a.sql", "awk -i inplace '{print}' migrations/a.sql",
+                     "awk 'BEGIN{system(\"rm migrations/a.sql\")}'", "awk '{print | \"tee migrations/a.sql\"}' x",
+                     "awk '{print >> \"migrations/a.sql\"}' x")
+        self.pushes("awk 'BEGIN{system(\"git push\")}'", "awk '{print | \"git push\"}' x")
+        self.passes(self.never_push, "awk 'BEGIN{print \"git push\"}'", "awk '/git push/' notes.txt")
+
+    def test_a_copy_only_changes_where_it_copies_to(self):
+        self.passes(self.migrations, "cp migrations/a.sql /tmp/", "cp -r migrations /tmp/backup",
+                    "cp migrations/a.sql migrations/b.sql /tmp/", "sudo cp migrations/a.sql /tmp/x",
+                    "cp -t /tmp migrations/a.sql", "for f in migrations/*.sql; do cp $f /tmp/; done")
+        self.touches("cp /tmp/a.sql migrations/", "cp /tmp/a.sql migrations/a.sql", "cp -t migrations /tmp/a.sql",
+                     "cp --target-directory=migrations /tmp/a.sql", "cp x migrations/a.sql -v",
+                     "sudo cp /tmp/a.sql migrations/a.sql", "for f in migrations/*.sql; do cp /tmp/x $f; done",
+                     "cp migrations/a.sql migrations/b.sql", "mv migrations/a.sql /tmp/")
+        reading = rule("deny", paths=["migrations"], reads=True)
+        self.assertEqual(verdict(bash("cp migrations/a.sql /tmp/"), reading), "deny")
+
+    def test_commands_handed_over_as_one_word(self):
+        self.pushes("env -S 'git push'", "env -S'git push'", "env --split-string='git push'",
+                    "npx -c 'git push'", "watch -n 1 'git push'", "watch 'git push'", "watch git push",
+                    "su -c 'git push'", "su bob -c 'git push'", "busybox sh -c 'git push'",
+                    "trap 'git push' EXIT", "trap 'echo bye; git push' INT TERM")
+        self.touches("busybox rm migrations/a.sql", "watch -n 5 'rm migrations/a.sql'",
+                     "su -c 'rm migrations/a.sql'", "trap 'rm migrations/a.sql' EXIT")
+        self.passes(self.never_push, "env MSG='git push' ./run", "trap - EXIT", "trap cleanup EXIT",
+                    "watch -n 1 'git status'", "su -c 'git status'", "npx -c 'git status'", "env -S 'git status'")
+        self.passes(self.migrations, "busybox cat migrations/a.sql", "watch -n 5 'ls migrations'")
+
+    def test_an_alias_given_on_the_line(self):
+        self.pushes("git -c alias.p=push p", "git -c alias.p='push origin' p main", "git -c alias.p='!git push' p",
+                    "git -C here -c alias.up=push up", "sudo -u bob git -c alias.p='!git push' p")
+        self.passes(self.never_push, "git -c alias.st=status st", "git -c user.name=push commit -m x",
+                    "git -c alias.p=push status", "git -c alias.p='!git status' p")
+
+    def test_text_made_on_the_line_for_a_shell_or_xargs(self):
+        self.pushes("printf 'git %s\\n' push | sh", "printf '%s %s\\n' git push | bash",
+                    "printf '%s %s\\n' git status git push | sh", "bash <(printf 'git %s\\n' push)",
+                    "echo push | xargs git", "echo push | xargs -I{} git {} origin",
+                    "echo push | xargs -I % git % origin", "xargs git <<<push", "printf 'push\\n' | xargs git")
+        self.touches("echo migrations/a.sql | xargs rm", "printf 'rm %s\\n' migrations/a.sql | sh")
+        self.passes(self.never_push, "printf 'git %s\\n' status | sh", "echo status | xargs git",
+                    "git branch --merged | xargs git branch -d", "printf 'git %s\\n' push",
+                    "printf '%s\\n' push pull | sort")
+        self.passes(self.migrations, "echo migrations/a.sql | xargs cat", "ls migrations | xargs -n 1 echo")
+        self.assertEqual(rules.formatted(["%s %s\\n", "git", "push", "git", "status"]), "git push\ngit status\n")
+        self.assertEqual(rules.formatted(["100%% of %d", "5"]), "100% of 5")
+
+
 class OrderTests(unittest.TestCase):
     def test_the_strictest_rule_wins(self):
         allow = rule("allow", ["git"], text="Allow git")
