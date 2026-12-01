@@ -351,6 +351,18 @@ Give an agent session a cap, and Tellurion stops it there.
 - **At the cap** the agent is paused, frozen mid-turn like a board's Pause all, never killed, or Tellurion just tells you, if you'd rather. **Add $5** or **+50%** lets it carry on; **Remove budget** takes the cap off.
 - **Venice and local models:** Venice sessions use Venice's own prices; a model on this Mac costs nothing, so only a token cap counts there.
 
+### Flight rules
+
+Your own rules for what an agent may do, written once and applied to Claude Code and Codex alike (the tools panel, or the command palette).
+
+- **Written in plain words:** "Never push", "Never touch migrations", "Ask before publishing", "Allow npm test". Tellurion shows what it made of each one, the commands and files it will match, and you can correct that.
+- **Three things a rule can do:** **Stop** the tool and tell the agent why, have the agent **ask first**, or **allow** it so the permission prompt never appears. The strictest rule that fits wins.
+- **A Stop is hard to slip past:** it's found anywhere in a chain of commands, behind `sudo`, inside `sh -c`, `xargs` and `$(...)`, and a rule about a folder also stops a command that would change it.
+- **An Allow is narrow:** it covers a command only when every part of it is something you allowed, with nothing substituted or sent to a file. `npm test && rm -rf ~` still asks.
+- **Everywhere or one project:** a rule can be limited to a project folder. Rules live in Tellurion's own folder; nothing inside a repository can add or loosen one.
+- **What the rules did:** the window lists each time a rule stopped, asked or allowed something, with the command and the agent.
+- **What it isn't:** a sandbox. It catches an agent doing the wrong thing by habit; a command inside a script the agent writes and runs isn't seen. Codex can't be made to ask where it wouldn't by itself, and other agents don't let anything decide for them, so they aren't covered.
+
 ### Search sessions
 
 One search box across every Claude Code and Codex session on this Mac (View → Search Sessions, or the command palette). It reads the session history the agents already keep; nothing is indexed and nothing leaves your Mac.
@@ -577,8 +589,25 @@ is installed, it starts Colima and stops it again afterwards.
 one), each in its own git worktree so they can't touch each other's work or yours. Compare
 their diffs side by side and apply the one you want.
 
+- **A referee:** when the agents finish, the project's check runs in each copy, then your own Claude Code or Codex compares the entries and recommends one, with a line on what each does well and what's risky. The judge is never told whose entry is whose, and an entry whose check failed isn't in the running unless every one's did. You still press **Keep**; turn the judging off in the race's setup, or press **Judge** yourself.
 - **A scoreboard that learns:** every time you keep one agent's work, that's a win for it. The race window shows each agent's track record (wins, win rate, median time to finish) for this project and everywhere, by kind of task (bug fix, new feature, refactor, tests, docs, UI, performance, config).
 - **A suggestion when the record is clear:** "For bug fixes in this project, Codex has won 7 of 9. Race 2 Codex + 1 Claude Code?" It only appears after enough races, and never changes the lineup unless you press Use. **Race Scoreboard** (command palette) lists every decided race; the history keeps a short title and the numbers, not your prompts or the changes.
+
+### Night shift
+
+Hand over a list of tasks before you leave, and read what each came to when you're back (the tools panel, or the command palette).
+
+- **A list, one task per line.** Each task gets its own agent in its own git worktree on its own branch, so nothing touches your files or another task's.
+- **Several at once:** up to four tasks are worked on at the same time; the rest wait their turn.
+- **Done means checked:** when an agent finishes, the project's check runs in its worktree. A failure goes back to the agent, twice at most; after that the task is marked as having a failing check.
+- **Under a cap:** a dollar cap per task (at API prices) freezes an agent that reaches it, and the shift can stop starting new work after a total spend or a number of hours.
+- **The right agent:** Claude Code, Codex, or whichever the race scoreboard says wins that kind of task in this project. An agent whose plan limit is used up is passed over, or the shift waits for the limit to reset.
+- **Nobody is asked, nothing is answered for you:** agents are told to make the sensible choice and say which. One that stops at a permission prompt waits ten minutes, then its task is set aside as waiting for you and the next one starts. **Don't stop to ask** starts them so they don't prompt at all: Claude Code with its permission prompts skipped, Codex able to write only inside its worktree. Flight rules still stop what they forbid.
+- **A stuck task doesn't hold the shift:** an agent that never starts (a sign-in or trust prompt), exits, or goes quiet for 45 minutes is given up on and the next task starts.
+- **The Mac stays awake:** it's kept from going to sleep by itself while a shift runs. Closing the lid still sleeps it.
+- **Leftovers are committed, carefully:** what an agent leaves uncommitted is committed on its branch before the check runs, except files that look like secrets (`.env`, keys) or are over 10 MB, which stay in the worktree and are named in the report.
+- **The morning report:** each task with its status, files and lines changed, the check's result, what it cost and how long it took, with **Show Changes**, **Open Tab** and **Merge**. Work is committed on the task's branch and never pushed or merged by itself; a merge with conflicts is taken back. The same report is saved as a Markdown file.
+- **If Tellurion quits** mid-shift, the shift is marked as cut short and what was done stays in its worktrees.
 
 ### Background processes
 
