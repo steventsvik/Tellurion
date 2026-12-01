@@ -65,8 +65,10 @@ struct TranscriptMeter {
 
     /// Reads what was added to `url` since the last call. A file that shrank or was replaced
     /// (a new one at the same path) is read again from the start.
-    mutating func read(_ url: URL, chunk: Int = 1 << 20) {
-        guard let handle = try? FileHandle(forReadingFrom: url) else { return }
+    mutating func read(_ url: URL, chunk: Int = 1 << 20, longest: Int = TranscriptMeter.longestLine) {
+        // The path is whatever an agent reported. Only a file is read: opening a pipe would
+        // hold the reader until someone wrote to it, and a device never ends.
+        guard Self.isFile(url), let handle = try? FileHandle(forReadingFrom: url) else { return }
         defer { try? handle.close() }
         let size = (try? handle.seekToEnd()) ?? 0
         let id = ((try? FileManager.default.attributesOfItem(atPath: url.path))?[.systemFileNumber] as? NSNumber)?.uint64Value
@@ -77,12 +79,28 @@ struct TranscriptMeter {
         while let data = try? handle.read(upToCount: max(chunk, 1)), !data.isEmpty {
             pending.append(data)
             // A line still being written stays unread until its newline arrives.
-            guard let end = pending.lastIndex(of: 0x0A) else { continue }
+            guard let end = pending.lastIndex(of: 0x0A) else {
+                // No transcript has a line this long: let it go instead of holding it all.
+                if pending.count > longest {
+                    offset += UInt64(pending.count)
+                    pending = Data()
+                }
+                continue
+            }
             let complete = pending[pending.startIndex...end]
             for line in complete.split(separator: 0x0A) { add(line: line) }
             offset += UInt64(complete.count)
             pending = Data(pending[pending.index(after: end)...])
         }
+    }
+
+    /// The longest line kept while waiting for its end. Replies with pictures in them run
+    /// to a few megabytes.
+    static let longestLine = 64 << 20
+
+    /// Whether `url` is an ordinary file, once any link at its end is followed.
+    static func isFile(_ url: URL) -> Bool {
+        (try? url.resolvingSymlinksInPath().resourceValues(forKeys: [.isRegularFileKey]))?.isRegularFile == true
     }
 
     /// Takes one complete line of the transcript.
