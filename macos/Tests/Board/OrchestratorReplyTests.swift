@@ -54,7 +54,12 @@ struct OrchestratorReplyTests {
         #expect(schema["type"] as? String == "object")
         #expect(Set(schema["required"] as? [String] ?? []) == ["say", "actions", "done"])
         let properties = try #require(schema["properties"] as? [String: Any])
-        #expect(Set(properties.keys) == ["say", "actions", "done"])
+        // A plan is only asked for on a planning turn, so it isn't required.
+        #expect(Set(properties.keys) == ["say", "actions", "done", "plan"])
+        let plan = try #require((properties["plan"] as? [String: Any])?["items"] as? [String: Any])
+        #expect(Set((plan["properties"] as? [String: Any] ?? [:]).keys) == ["agent", "task"])
+        let planned = try JSONDecoder().decode(OrchestratorReply.self, from: Data(#"{"say":"","actions":[],"done":false,"plan":[{"agent":"A1","task":"Fix it"}]}"#.utf8))
+        #expect(planned.plan == [OrchestratorPlanItem(agent: "A1", task: "Fix it")])
         let actions = try #require(properties["actions"] as? [String: Any])
         let action = try #require(actions["items"] as? [String: Any])
         #expect(action["required"] as? [String] == ["type"])
