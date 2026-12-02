@@ -243,6 +243,23 @@ struct OrchestratorControlsTests {
         for _ in 0..<100 where brain.running || brain.busy { try? await Task.sleep(nanoseconds: 100_000_000) }
     }
 
+    @Test @MainActor func aRunWaitsForAnAgentStoppedAtAPermissionPrompt() async {
+        let host = FakeOrchestratorHost()
+        let ada = host.wire("Ada", kind: .claude, activity: .needsPermission)
+        let brain = OrchestratorBrain(host: host, id: host.id)
+        // Nothing new to hand out, and Ada is mid-turn, waiting for you to allow something.
+        brain.canned = [OrchestratorReply(say: "Waiting on Ada.", actions: [OrchestratorAction(type: "wait")], done: false)]
+        brain.command("Ship it")
+        for _ in 0..<40 where brain.busy || brain.turn < 1 { try? await Task.sleep(nanoseconds: 100_000_000) }
+        #expect(brain.running && brain.ending == nil)
+        // Once she's simply idle, the same answer means there's nothing left to wait for.
+        host.infos[ada]?.activity = .ready
+        brain.canned = [OrchestratorReply(say: "Nothing to do.", actions: [OrchestratorAction(type: "wait")], done: false)]
+        brain.agentsChanged([.init(tile: ada, name: "Ada", activity: .done, detail: nil, answer: "Done.")])
+        for _ in 0..<40 where brain.busy || brain.running { try? await Task.sleep(nanoseconds: 100_000_000) }
+        #expect(!brain.running && brain.ending == .done)
+    }
+
     @Test @MainActor func whatCouldNotBeDoneIsToldAndNotWaitedFor() async {
         let host = FakeOrchestratorHost()
         let brain = OrchestratorBrain(host: host, id: host.id)
