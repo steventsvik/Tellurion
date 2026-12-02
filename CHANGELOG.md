@@ -4,6 +4,10 @@ What changed in each Tellurion (formerly GhosttyEXTREME) release. Work in progre
 **Unreleased**; at release time that heading becomes the version number, and
 `./release.sh` uses the section as the release notes.
 
+## Unreleased
+
+- **Model lab: a small set of examples trains.** Teaching a small model with fewer than about 40 examples stopped at once with “Dataset must have at least batch_size examples”: the few examples held back to check against were fewer than the model looks at in one go. They go round again now, so ten examples are enough, as the lab says.
+
 ## 2.0.0
 
 The biggest release yet. Agents now work under rules you write, through the night, and in races with a referee. The orchestrator plans before it acts, remembers its runs across a quit or an update, and shows what every turn cost. Underneath, Tellurion watches its own health, stops doing work nobody can see, and has been through a security pass from end to end.
