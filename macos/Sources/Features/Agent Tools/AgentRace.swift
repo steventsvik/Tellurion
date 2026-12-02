@@ -422,7 +422,10 @@ enum AgentToolWindows {
             hosting.sizingOptions = []  // the window keeps its size; the content scrolls
             window.contentView = hosting
         }
-        window.center()
+        // Laid out before it's shown, so its first frame is the finished window and not an
+        // empty one that fills in.
+        window.contentView?.layoutSubtreeIfNeeded()
+        place(window, named: frameName(for: id))
         windows[id] = window
         closeObservers[id] = NotificationCenter.default.addObserver(forName: NSWindow.willCloseNotification, object: window, queue: .main) { _ in
             windows.removeValue(forKey: id)
@@ -432,7 +435,44 @@ enum AgentToolWindows {
             // Drop the SwiftUI view (and its timers) with the window, then the window itself.
             DispatchQueue.main.async { window.contentView = nil }
         }
+        present(window)
+    }
+
+    /// The name a kind of window's place on screen is kept under. A window per project or
+    /// per race shares one place with the others of its kind, so there's no entry kept for
+    /// every folder you ever opened one for.
+    static func frameName(for id: String) -> String {
+        let kind = id.contains("/") || id.count > 40 || id.contains(where: \.isNumber)
+            ? String(id.split(separator: "-").first ?? Substring(id)) : id
+        return "TellurionTool-" + kind
+    }
+
+    /// Where you left this kind of window last time; the first time, over the window you
+    /// opened it from, not wherever the main display's middle happens to be.
+    private static func place(_ window: NSWindow, named name: String) {
+        if !window.setFrameUsingName(name) {
+            if let from = (NSApp.keyWindow ?? NSApp.mainWindow)?.frame, from.width > 0 {
+                let size = window.frame.size
+                window.setFrameOrigin(NSPoint(x: from.midX - size.width / 2, y: from.midY - size.height / 2))
+            } else {
+                window.center()
+            }
+        }
+        // From here on its place is kept as it's moved and resized. AppKit puts a window
+        // whose display has gone back on a screen that's there.
+        window.setFrameAutosaveName(name)
+    }
+
+    /// Fades the window in over a moment instead of having it snap onto the screen.
+    private static func present(_ window: NSWindow) {
+        guard !Motion.isReduced else { return window.makeKeyAndOrderFront(nil) }
+        window.alphaValue = 0
         window.makeKeyAndOrderFront(nil)
+        NSAnimationContext.runAnimationGroup { context in
+            context.duration = 0.14
+            context.timingFunction = CAMediaTimingFunction(name: .easeOut)
+            window.animator().alphaValue = 1
+        }
     }
 
     static func close(id: String) {
