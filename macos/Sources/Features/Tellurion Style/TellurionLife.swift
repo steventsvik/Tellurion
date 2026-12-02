@@ -16,8 +16,12 @@ final class AgentPulse: ObservableObject {
 
     @Published private(set) var working = 0
     @Published private(set) var waiting = 0
-    /// When an agent last went from working to done.
+    /// When an agent last went from working to done, while the flare for it lasts; nil once
+    /// that's over. Clearing it is what tells the views the flare has ended: they draw it
+    /// frame by frame, and would go on doing so for as long as nothing else changed.
     @Published private(set) var finishedAt: Date?
+    /// How long the finish flare lasts.
+    static let flare: TimeInterval = 1.6
 
     private var last: [ObjectIdentifier: VerticalTabAgentActivity] = [:]
     private var cancellables: Set<AnyCancellable> = []
@@ -40,7 +44,17 @@ final class AgentPulse: ObservableObject {
         let now = VerticalTabsAgents.shared.info(for: surface)?.activity
         let before = last[key]
         last[key] = now
-        if now == .done, before == .working || before == .needsPermission { finishedAt = Date() }
+        if now == .done, before == .working || before == .needsPermission { noteFinished() }
+    }
+
+    /// An agent finished: the flare starts now and is over `lasting` seconds later, unless
+    /// another agent finishes meanwhile and it starts again.
+    func noteFinished(at date: Date = Date(), lasting: TimeInterval = AgentPulse.flare) {
+        finishedAt = date
+        DispatchQueue.main.asyncAfter(deadline: .now() + lasting + 0.05) { [weak self] in
+            guard let self, self.finishedAt == date else { return }
+            self.finishedAt = nil
+        }
     }
 
     private func recount() {
@@ -184,7 +198,7 @@ struct LivingSigil: View {
     }
 
     private func flaring(at date: Date) -> Bool {
-        pulse.finishedAt.map { date.timeIntervalSince($0) < 1.6 } ?? false
+        pulse.finishedAt.map { date.timeIntervalSince($0) < AgentPulse.flare } ?? false
     }
 
     /// A gold ring and sparks bursting out when an agent finishes.
