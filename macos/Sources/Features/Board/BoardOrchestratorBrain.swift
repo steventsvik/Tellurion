@@ -146,6 +146,8 @@ final class OrchestratorBrain: ObservableObject {
     func lookUp() {
         guard engines == nil else { return }
         OrchestratorModels.lookUp { [weak self] in self?.codexModels = $0 }
+        // The model menu gains Mythos once this Mac's Claude Code is seen to have it.
+        OrchestratorModels.lookUpMythos { [weak self] in self?.objectWillChange.send() }
         HeadlessAgent.lookUp { [weak self] found, agents in
             guard let self else { return }
             self.installed = agents
