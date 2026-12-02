@@ -64,6 +64,7 @@ private struct ToolsPanel: View {
     private struct Section: Identifiable {
         let title: String
         let tools: [Tool]
+        let tint: Color
         var id: String { title }
     }
 
@@ -80,8 +81,8 @@ private struct ToolsPanel: View {
             group.append(Tool(feature: feature, symbol: symbol, title: title, detail: detail,
                               shortcut: feature.shortcut.map { "⌃⌘" + $0 }, action: action))
         }
-        func section(_ title: String) {
-            if !group.isEmpty { all.append(Section(title: title, tools: group)) }
+        func section(_ title: String, _ tint: Color) {
+            if !group.isEmpty { all.append(Section(title: title, tools: group, tint: tint)) }
             group = []
         }
 
@@ -92,7 +93,7 @@ private struct ToolsPanel: View {
             add(.visualFix, PixelIcon.target.symbol, "Visual Fix", "Point at your app, have it changed") { VisualFixPanel.shared.toggle(owner) }
             add(.commandHistory, "list.bullet.rectangle", "Command history", "Every command with its output") { CommandBlocksPanel.shared.toggle(owner) }
         }
-        section(board == nil ? "This tab" : "This tile")
+        section(board == nil ? "This tab" : "This tile", ToolsTint.tab)
 
         if let board {
             group.append(Tool(feature: nil, symbol: "map", title: "Agent map", detail: "Where agents are working, file by file",
@@ -115,7 +116,7 @@ private struct ToolsPanel: View {
         add(.sessionSearch, "magnifyingglass", "Search sessions", "Find a prompt, message, command or file", SessionSearch.toggle)
         add(.budgets, "dollarsign.circle", "Budgets", "What a session may use before it stops", BudgetsWindow.show)
         add(.flightRules, "airplane", "Flight rules", "What every agent may do without asking", FlightRulesWindow.show)
-        section("Agents")
+        section("Agents", ToolsTint.agents)
 
         add(.localhost, PixelIcon.globe.symbol, "Localhost", "Dev servers your agents started", LocalhostManager.toggle)
         add(.skills, PixelIcon.skills.symbol, "Skills", "Installed skills, updates, trending") { SkillsWindow.show(folder: pwd) }
@@ -123,13 +124,13 @@ private struct ToolsPanel: View {
             add(.memory, PixelIcon.memory.symbol, "Project memory", "What your agents remember here") { MemoryWindow.show(folder: pwd) }
         }
         add(.environment, PixelIcon.environment.symbol, "Environment", "Tool versions, containers, models") { EnvironmentWindow.show(folder: pwd) }
-        section("Project")
+        section("Project", ToolsTint.project)
 
         add(.background, "gauge.with.dots.needle.67percent", "Background processes", "Servers and agents left running", HousekeepingWindow.show)
         add(.phone, PixelIcon.phone.symbol, "Phone", "Your terminal on your phone, paired devices", PhoneSetup.show)
         add(.localModels, "cpu", "Local models", "Models on this Mac or on Venice", LocalModelsWindow.show)
         add(.modelLab, "flask", "Model lab", "Train a model on your own examples") { ModelLabWindow.show(folder: pwd) }
-        section("This Mac")
+        section("This Mac", ToolsTint.mac)
 
         let condense = condensed
         group = [
@@ -146,29 +147,36 @@ private struct ToolsPanel: View {
         }
         group.append(Tool(feature: nil, symbol: "gearshape", title: "Settings", detail: "Turn tools on or off",
                           shortcut: "⌃⌘,", action: TellurionSettingsWindow.show))
-        section("View")
+        section("View", ToolsTint.view)
         return all
     }
 
     var body: some View {
         let sections = sections
-        VStack(alignment: .leading, spacing: 1) {
-            ForEach(sections) { section in
-                Text(section.title.uppercased())
-                    .font(Tellurion.font(9.5, weight: .semibold))
-                    .kerning(1.1)
-                    .foregroundColor(Tellurion.muted)
+        let screen = (owner.window?.screen ?? NSScreen.main)?.visibleFrame.height
+        ScrollView(.vertical, showsIndicators: true) {
+            VStack(alignment: .leading, spacing: 1) {
+                ForEach(sections) { section in
+                    HStack(spacing: 6) {
+                        Circle().fill(section.tint).frame(width: 6, height: 6)
+                        Text(section.title.uppercased())
+                            .font(Tellurion.font(9.5, weight: .semibold))
+                            .kerning(1.1)
+                            .foregroundColor(section.tint)
+                    }
                     .padding(.horizontal, 8)
                     .padding(.top, section.id == sections.first?.id ? 4 : 10)
                     .padding(.bottom, 3)
-                ForEach(section.tools) { tool in
-                    ToolsPanelRow(symbol: tool.symbol, title: tool.title, detail: tool.detail,
-                                  shortcut: tool.shortcut) { run(tool.action) }
+                    .accessibilityAddTraits(.isHeader)
+                    ForEach(section.tools) { tool in
+                        ToolsPanelRow(symbol: tool.symbol, title: tool.title, detail: tool.detail,
+                                      shortcut: tool.shortcut, tint: section.tint) { run(tool.action) }
+                    }
                 }
             }
+            .padding(6)
         }
-        .padding(6)
-        .frame(width: 300)
+        .frame(width: 300, height: ToolsPanelSize.height(rows: sections.reduce(0) { $0 + $1.tools.count }, sections: sections.count, screen: screen))
         .onAppear {
             // `TELLURION_TEST_TOOL=<title>`: choose that tool once the panel is open.
             guard let title = TestHooks.tool,
@@ -180,11 +188,53 @@ private struct ToolsPanel: View {
     }
 }
 
+#if TELLURION_TEST_HOOKS
+/// Test-only: the Tools panel drawn into a PNG without opening it, for the demo script's
+/// `toolspanel` line.
+enum ToolsPanelSnapshot {
+    @MainActor
+    static func write(owner: BaseTerminalController, to path: String) -> Bool {
+        let host = NSHostingView(rootView: ToolsPanel(owner: owner, condensed: .constant(false)) { _ in })
+        host.frame = NSRect(origin: .zero, size: host.fittingSize)
+        host.layoutSubtreeIfNeeded()
+        guard let rep = host.bitmapImageRepForCachingDisplay(in: host.bounds) else { return false }
+        host.cacheDisplay(in: host.bounds, to: rep)
+        return (try? rep.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: path))) != nil
+    }
+}
+#endif
+
+/// How tall the tools panel is.
+enum ToolsPanelSize {
+    /// A row with its spacing, and a group's heading.
+    static let row: CGFloat = 33
+    static let heading: CGFloat = 27
+
+    /// The list's own height with everything showing, up to the most of the screen it may
+    /// take: past that it scrolls, so the panel never runs off the display.
+    static func height(rows: Int, sections: Int, screen: CGFloat?) -> CGFloat {
+        let wanted = CGFloat(rows) * row + CGFloat(sections) * heading + 14
+        let most = max(((screen ?? 800) * 0.72).rounded(), 260)
+        return min(wanted, most)
+    }
+}
+
+/// A light colour for each group of tools, so a long list reads by kind at a glance. Soft
+/// enough to sit on the panel in any design; the names next to them still say what's what.
+enum ToolsTint {
+    static let tab = Color(red: 0.62, green: 0.78, blue: 0.98)
+    static let agents = Color(red: 0.98, green: 0.80, blue: 0.52)
+    static let project = Color(red: 0.62, green: 0.88, blue: 0.70)
+    static let mac = Color(red: 0.80, green: 0.72, blue: 0.98)
+    static let view = Color(red: 0.80, green: 0.82, blue: 0.86)
+}
+
 private struct ToolsPanelRow: View {
     let symbol: String
     let title: String
     let detail: String
     var shortcut: String?
+    var tint: Color = Tellurion.gold
     let action: () -> Void
     @State private var hovering = false
 
@@ -193,14 +243,14 @@ private struct ToolsPanelRow: View {
             HStack(spacing: 10) {
                 Image(systemName: symbol)
                     .font(.system(size: 12, weight: .semibold))
-                    .foregroundColor(hovering ? Tellurion.gold : Tellurion.text.opacity(0.85))
+                    .foregroundColor(tint)
                     .frame(width: 26, height: 26)
-                    .background(RoundedRectangle(cornerRadius: 6, style: .continuous).fill(Tellurion.ink))
+                    .background(RoundedRectangle(cornerRadius: 6, style: .continuous).fill(tint.opacity(hovering ? 0.26 : 0.14)))
                     .overlay(RoundedRectangle(cornerRadius: 6, style: .continuous)
-                        .strokeBorder(hovering ? Tellurion.gold.opacity(0.5) : Tellurion.line, lineWidth: 1))
+                        .strokeBorder(tint.opacity(hovering ? 0.7 : 0.28), lineWidth: 1))
                 VStack(alignment: .leading, spacing: 1) {
                     Text(title).font(Tellurion.font(11.5, weight: .semibold))
-                        .foregroundColor(hovering ? Tellurion.gold : Tellurion.text)
+                        .foregroundColor(hovering ? tint : Tellurion.text)
                     Text(detail).font(Tellurion.font(10)).foregroundColor(Tellurion.muted)
                         .lineLimit(1)
                 }
