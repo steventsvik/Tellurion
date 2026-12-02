@@ -317,3 +317,55 @@ struct OrchestratorAfterUpdateTests {
         #expect(orchestrators.orchestrator(root: root) == nil && orchestrators.list.isEmpty)
     }
 }
+
+/// The settings you chose last are what the next orchestrator starts with.
+struct OrchestratorLastChoicesTests {
+    @Test func aProjectWithNoneOfItsOwnStartsWithWhatYouChoseLast() throws {
+        let file = try scratchFile()
+        defer { try? FileManager.default.removeItem(at: file.deletingLastPathComponent()) }
+        let suite = "orchestrator-choices-\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+
+        var orchestrators = ClassicOrchestrators(store: ClassicOrchestratorStore(file: file), choices: defaults)
+        #expect(orchestrators.lastChoices == nil)
+        let web = orchestrators.open(root: "/tmp/web")
+        web.setControls { $0.setModel("claude-mythos-5-2", for: .claude); $0.reviewsPlan = true }
+        web.setTurns(20)
+        web.setEngine(.claude)
+        web.wire([UUID()])
+
+        // Another project, and another launch: the same settings, and none of web's wires or goal.
+        orchestrators = ClassicOrchestrators(store: ClassicOrchestratorStore(file: file), choices: defaults)
+        let api = orchestrators.open(root: "/tmp/api")
+        #expect(api.team.controls?.model(for: .claude) == "claude-mythos-5-2" && api.team.controls?.reviewsPlan == true)
+        #expect(api.team.turns == 20 && api.record.engine == "claude" && api.team.members.isEmpty && api.team.goal == nil)
+        // Web kept its own across the launch.
+        #expect(orchestrators.open(root: "/tmp/web").team.controls?.model(for: .claude) == "claude-mythos-5-2")
+
+        // Changed again, here: that's what the next one starts with, and web keeps what it had.
+        api.setControls { $0.setModel("opus", for: .claude); $0.reviewsPlan = nil }
+        #expect(orchestrators.open(root: "/tmp/docs").team.controls?.model(for: .claude) == "opus")
+        #expect(orchestrators.open(root: "/tmp/docs").team.controls?.reviewsPlan == nil)
+        #expect(orchestrators.open(root: "/tmp/web").team.controls?.reviewsPlan == true)
+    }
+
+    @Test func whatIsKeptIsCheckedWhenItIsRead() throws {
+        let suite = "orchestrator-choices-\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let file = try scratchFile()
+        defer { try? FileManager.default.removeItem(at: file.deletingLastPathComponent()) }
+        defaults.set(Data(#"{"turns":999,"engine":"rm -rf","controls":{"models":{"claude":"--dangerous"}},"goal":"planted"}"#.utf8),
+                     forKey: ClassicOrchestrators.lastChoicesKey)
+        let orchestrators = ClassicOrchestrators(store: ClassicOrchestratorStore(file: file), choices: defaults)
+        let started = orchestrators.open(root: "/tmp/web")
+        #expect(started.team.turns == nil && started.record.engine == nil && started.team.controls == nil && started.team.goal == nil)
+        // Its own settings win over the last ones.
+        let own = ClassicOrchestratorRecord(turns: 8)
+        let last = ClassicOrchestratorRecord(turns: 20, engine: "codex")
+        #expect(ClassicOrchestrators.starting(own, last: last)?.turns == 8)
+        #expect(ClassicOrchestrators.starting(own, last: last)?.engine == "codex")
+        #expect(ClassicOrchestrators.starting(nil, last: nil) == nil)
+    }
+}

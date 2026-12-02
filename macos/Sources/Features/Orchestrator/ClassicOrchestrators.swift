@@ -115,6 +115,7 @@ final class ClassicOrchestrator: ObservableObject, Identifiable, OrchestratorHos
     func setTurns(_ turns: Int) {
         team.turns = turns == BoardTeams.turns ? nil : turns
         changed()
+        owner?.choicesChanged(self)
     }
 
     /// Which of your CLIs its brain runs on, kept with the project.
@@ -123,6 +124,7 @@ final class ClassicOrchestrator: ObservableObject, Identifiable, OrchestratorHos
         brain.preferredEngine = engine
         brain.engine = engine
         changed()
+        owner?.choicesChanged(self)
     }
 
     /// The model its brain runs on and what it may start by itself, kept with the project.
@@ -131,6 +133,7 @@ final class ClassicOrchestrator: ObservableObject, Identifiable, OrchestratorHos
         change(&controls)
         team.controls = controls.isEmpty ? nil : controls
         changed()
+        owner?.choicesChanged(self)
     }
 
     /// Closed panes come unwired.
@@ -388,7 +391,7 @@ struct OrchestratorWireGroup: Identifiable, Equatable {
 /// command one. Feeds each what its wired agents do, unwires panes that close, and keeps the
 /// cheap parts (goal, roles, turn limit, engine) in a file between launches.
 final class ClassicOrchestrators: ObservableObject {
-    static let shared = ClassicOrchestrators(store: .standard, live: true)
+    static let shared = ClassicOrchestrators(store: .standard, live: true, choices: .standard)
 
     @Published private(set) var list: [ClassicOrchestrator] = []
     /// Every pane wired to an orchestrator, for the mark on its sidebar card.
@@ -411,11 +414,15 @@ final class ClassicOrchestrators: ObservableObject {
     private var roots = BoundedCache<String, (root: String, found: Date)>(limit: 512)
     private var started = false
     private let live: Bool
+    /// Where the settings you chose last are kept, for projects that have none of their own.
+    private let choices: UserDefaults?
+    static let lastChoicesKey = "OrchestratorLastChoices"
 
     /// `live`: watches agents and windows (the shared one); tests make their own without.
-    init(store: ClassicOrchestratorStore, live: Bool = false) {
+    init(store: ClassicOrchestratorStore, live: Bool = false, choices: UserDefaults? = nil) {
         self.store = store
         self.live = live
+        self.choices = choices
         records = store.load()
         guard live else { return }
         returning = records.compactMapValues(\.members)
@@ -475,7 +482,7 @@ final class ClassicOrchestrators: ObservableObject {
             if let origin { existing.origin = origin }
             return existing
         }
-        let orchestrator = ClassicOrchestrator(root: root, record: records[root], owner: self)
+        let orchestrator = ClassicOrchestrator(root: root, record: Self.starting(records[root], last: lastChoices), owner: self)
         orchestrator.origin = origin
         list.append(orchestrator)
         adopt(for: orchestrator)
@@ -486,6 +493,36 @@ final class ClassicOrchestrators: ObservableObject {
         // Finds your CLIs (off the main thread, once for the app).
         if live { orchestrator.brain.lookUp() }
         return orchestrator
+    }
+
+    // MARK: The settings you chose last
+
+    /// What you last set on any project's orchestrator: its engine, turn limit and controls.
+    /// Read through `checked`, as anything kept in a file any program can write is.
+    var lastChoices: ClassicOrchestratorRecord? {
+        guard let data = choices?.data(forKey: Self.lastChoicesKey),
+              let record = try? JSONDecoder().decode(ClassicOrchestratorRecord.self, from: data) else { return nil }
+        return record.checked
+    }
+
+    /// A setting was changed by hand: from now on that's what an orchestrator starts with,
+    /// until you change one again.
+    func choicesChanged(_ orchestrator: ClassicOrchestrator) {
+        let record = orchestrator.record
+        let kept = ClassicOrchestratorRecord(turns: record.turns, engine: record.engine, controls: record.controls)
+        guard let data = try? JSONEncoder().encode(kept) else { return }
+        choices?.set(data, forKey: Self.lastChoicesKey)
+    }
+
+    /// What a project's orchestrator starts with: its own settings, and for whatever it has
+    /// none of, the ones you chose last.
+    static func starting(_ own: ClassicOrchestratorRecord?, last: ClassicOrchestratorRecord?) -> ClassicOrchestratorRecord? {
+        guard let last else { return own }
+        var record = own ?? ClassicOrchestratorRecord()
+        record.engine = record.engine ?? last.engine
+        record.turns = record.turns ?? last.turns
+        record.controls = record.controls ?? last.controls
+        return record.isEmpty ? nil : record
     }
 
     // MARK: Changes
