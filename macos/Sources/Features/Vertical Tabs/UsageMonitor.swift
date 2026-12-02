@@ -297,7 +297,7 @@ private struct UsageBar: View {
                 .frame(width: hovering ? 70 : 38, alignment: .trailing)
         }
         .contentShape(Rectangle())
-        .onHover { inside in withAnimation(.spring(response: 0.25, dampingFraction: 0.8)) { hovering = inside } }
+        .onHover { inside in withAnimation(Motion.standard) { hovering = inside } }
         .animation(.easeOut(duration: 0.5), value: used)
     }
 

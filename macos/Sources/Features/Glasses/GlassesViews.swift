@@ -101,7 +101,7 @@ struct GlassesBlock: View {
     @ViewBuilder
     private var packing: some View {
         if let packCommand {
-            Button { withAnimation(.easeOut(duration: 0.15)) { showPacking.toggle() } } label: {
+            Button { withAnimation(Motion.quick) { showPacking.toggle() } } label: {
                 HStack(spacing: 6) {
                     Image(systemName: showPacking ? "chevron.down" : "chevron.right")
                         .font(.system(size: 9, weight: .semibold))

@@ -28,7 +28,7 @@ struct ToolsButton: View {
         }
         .buttonStyle(.plain)
         .onHover { hovering = $0 }
-        .animation(.easeOut(duration: 0.15), value: lit)
+        .animation(Motion.quick, value: lit)
         .help("Every tool, with its shortcut")
 #if TELLURION_TEST_HOOKS
         .onReceive(NotificationCenter.default.publisher(for: VerticalTabsTestSupport.showOverlay)) { _ in
@@ -264,7 +264,7 @@ private struct ToolsPanelRow: View {
             .background(RoundedRectangle(cornerRadius: 7, style: .continuous).fill(hovering ? Tellurion.raised : .clear))
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(PressFeedbackStyle())
         .onHover { hovering = $0 }
     }
 }

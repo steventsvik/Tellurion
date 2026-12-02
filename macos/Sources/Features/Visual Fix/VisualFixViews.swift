@@ -48,7 +48,7 @@ struct VisualFixPanelView: View {
             }
         }
         .background(Tellurion.ink)
-        .animation(.spring(response: 0.4, dampingFraction: 0.85), value: session.requests.isEmpty)
+        .animation(Motion.settle, value: session.requests.isEmpty)
     }
 }
 
@@ -92,7 +92,7 @@ private struct VisualFixToolbar: View {
                 ForEach(VisualFixDevice.allCases) { device in
                     TellurionIconButton(icon: device.icon, help: "\(device.name) · \(Int(device.width))px wide",
                                       active: session.device == device) {
-                        withAnimation(.spring(response: 0.45, dampingFraction: 0.82)) { session.device = device }
+                        withAnimation(Motion.settle) { session.device = device }
                     }
                 }
             }
@@ -185,7 +185,7 @@ private struct VisualFixHint: View {
             }
         }
         .clipped()
-        .animation(.spring(response: 0.35, dampingFraction: 0.85), value: text)
+        .animation(Motion.settle, value: text)
     }
 }
 
@@ -336,9 +336,9 @@ private struct VisualFixOverlay: View {
                     .id(element.selector)
             }
         }
-        .animation(.spring(response: 0.26, dampingFraction: 0.82), value: session.hover)
-        .animation(.spring(response: 0.38, dampingFraction: 0.78), value: session.selectionRect)
-        .animation(.spring(response: 0.4, dampingFraction: 0.8), value: session.requests)
+        .animation(Motion.standard, value: session.hover)
+        .animation(Motion.settle, value: session.selectionRect)
+        .animation(Motion.settle, value: session.requests)
     }
 
     private var nextNumber: Int { (session.requests.map(\.id).max() ?? 0) + 1 }
@@ -686,7 +686,7 @@ private struct ChipButton: View {
                 .scaleEffect(hovering ? 1.04 : 1)
         }
         .buttonStyle(.plain)
-        .onHover { inside in withAnimation(.spring(response: 0.2, dampingFraction: 0.7)) { hovering = inside } }
+        .onHover { inside in withAnimation(Motion.standard) { hovering = inside } }
     }
 }
 
@@ -783,7 +783,7 @@ private struct RequestCard: View {
         .background(request.id == session.justFinished ? Tellurion.live.opacity(0.14) : Tellurion.raised)
         .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous)).overlay(RoundedRectangle(cornerRadius: 6, style: .continuous).strokeBorder(color.opacity(hovering ? 0.9 : 0.45), lineWidth: 1))
         .contentShape(Rectangle())
-        .onHover { inside in withAnimation(.easeOut(duration: 0.15)) { hovering = inside } }
+        .onHover { inside in withAnimation(Motion.quick) { hovering = inside } }
         .onTapGesture { session.reveal(request) }
         .help("\(request.element.label)\nClick to scroll to it")
     }
@@ -979,7 +979,7 @@ struct VisualFixLaunchButton: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .onHover { inside in withAnimation(.easeOut(duration: 0.15)) { hovering = inside } }
+        .onHover { inside in withAnimation(Motion.quick) { hovering = inside } }
         .disabled(url == nil)
         .help("Visual Fix: point at anything in this app and your agent changes it")
         .fixedSize()

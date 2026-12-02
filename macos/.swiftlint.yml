@@ -37,3 +37,13 @@ function_parameter_count:
 
 large_tuple:
   warning: 3
+
+# Tellurion: one set of timings for how things move (see `Motion` in TellurionMotion.swift).
+# A feature that writes its own spring drifts from every other window.
+custom_rules:
+  shared_motion:
+    included: "Sources/Features/.*\\.swift"
+    excluded: "Sources/Features/Tellurion Style/TellurionMotion\\.swift"
+    regex: "\\.spring\\(response:"
+    message: "Use Motion.standard or Motion.settle, so every window moves alike."
+    severity: error

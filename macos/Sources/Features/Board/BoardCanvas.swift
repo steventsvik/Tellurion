@@ -160,7 +160,7 @@ final class BoardDocumentView: NSView {
         guard let controller, let content = window?.contentView else { return nil }
         let point = convert(event.locationInWindow, from: nil)
         let inWindow = content.convert(event.locationInWindow, from: nil)
-        withAnimation(.easeOut(duration: 0.15)) {
+        withAnimation(Motion.quick) {
             controller.model.radial = (CGPoint(x: inWindow.x, y: content.bounds.height - inWindow.y), point)
         }
         return nil

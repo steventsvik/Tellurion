@@ -244,7 +244,7 @@ struct BoardSidePalette: View {
             button("checklist", "Tasks") { showTasks() }
             if TellurionSettings.isOn(.missionMap) {
                 button("point.3.filled.connected.trianglepath.dotted", "Mission Map") {
-                    withAnimation(.easeOut(duration: 0.18)) { model.showMissionMap = true }
+                    withAnimation(Motion.quick) { model.showMissionMap = true }
                 }
             }
             if TellurionSettings.isOn(.documents) {

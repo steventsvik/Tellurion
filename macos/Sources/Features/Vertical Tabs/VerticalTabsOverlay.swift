@@ -114,9 +114,9 @@ struct VerticalTabsOverlayLayer: View {
                 }
             }
             .frame(width: geometry.size.width, height: geometry.size.height, alignment: .topLeading)
-            .animation(.easeOut(duration: 0.14), value: state.hover)
-            .animation(.easeOut(duration: 0.12), value: state.menu != nil)
-            .animation(.easeOut(duration: 0.12), value: state.git != nil)
+            .animation(Motion.quick, value: state.hover)
+            .animation(Motion.quick, value: state.menu != nil)
+            .animation(Motion.quick, value: state.git != nil)
         }
     }
 }

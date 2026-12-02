@@ -130,7 +130,7 @@ struct BoardGroupComposer: View {
                 .transition(.scale(scale: 0.85).combined(with: .opacity))
             }
         }
-        .animation(.easeOut(duration: 0.18), value: slots)
+        .animation(Motion.quick, value: slots)
     }
 
     private func fillAll(_ installed: [BoardAgent]) -> some View {

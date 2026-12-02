@@ -254,7 +254,7 @@ extension BoardController {
     func showDocuments() {
         guard TellurionSettings.isOn(.documents) else { return }
         documents.open(project: documentsProject)
-        withAnimation(.easeOut(duration: 0.18)) { model.showDocuments = true }
+        withAnimation(Motion.quick) { model.showDocuments = true }
     }
 
     /// A document card for a markdown file.
@@ -294,7 +294,7 @@ struct StudioDocumentsView: View {
     }
 
     private func close() {
-        withAnimation(.easeOut(duration: 0.18)) { model.showDocuments = false }
+        withAnimation(Motion.quick) { model.showDocuments = false }
     }
 
     // MARK: Left

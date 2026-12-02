@@ -66,7 +66,7 @@ private struct ProgressRingView: View {
                 .trim(from: 0, to: progress)
                 .stroke(Color.primary, style: StrokeStyle(lineWidth: lineWidth, lineCap: .round))
                 .rotationEffect(.degrees(-90))
-                .animation(.easeInOut(duration: 0.2), value: progress)
+                .animation(Motion.quick, value: progress)
         }
     }
 }
