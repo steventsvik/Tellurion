@@ -194,8 +194,8 @@ struct VerticalTabsProjectGroupView<Content: View>: View {
             guard owner.window?.occlusionState.contains(.visible) == true else { return }
             update()
         }
-        .animation(.spring(response: 0.35, dampingFraction: 0.85), value: collapsed)
-        .animation(.easeOut(duration: 0.2), value: summary)
+        .animation(Motion.settle, value: collapsed)
+        .animation(Motion.quick, value: summary)
     }
 
     // MARK: Header
@@ -207,7 +207,7 @@ struct VerticalTabsProjectGroupView<Content: View>: View {
         }
         .padding(.trailing, 10)
         .contentShape(Rectangle())
-        .onHover { inside in withAnimation(.easeOut(duration: 0.15)) { hovering = inside } }
+        .onHover { inside in withAnimation(Motion.quick) { hovering = inside } }
         .onTapGesture(count: 2, perform: toggleCollapse)
         .contextMenu {
             Button("Open \(group.name) in Code Editor") { EditorPanel.shared.show(from: owner, folder: group.root) }
@@ -215,7 +215,7 @@ struct VerticalTabsProjectGroupView<Content: View>: View {
             Divider()
             Button(collapsed ? "Show Tabs" : "Fold Tabs", action: toggleCollapse)
             Button("Don't Group \(group.name)") {
-                withAnimation(.spring(response: 0.4, dampingFraction: 0.85)) { VerticalTabsProjects.shared.ungroup(group) }
+                withAnimation(Motion.settle) { VerticalTabsProjects.shared.ungroup(group) }
             }
         }
     }

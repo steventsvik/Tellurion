@@ -86,7 +86,7 @@ private struct LayoutMap: View {
                             .onChanged { value in
                                 if dragging != box {
                                     grab = value.startLocation.x - slot.center
-                                    withAnimation(.easeOut(duration: 0.12)) { dragging = box }
+                                    withAnimation(Motion.quick) { dragging = box }
                                 }
                                 // Kept inside the map.
                                 dragX = min(max(value.location.x - grab, inset + slot.width / 2),
@@ -95,7 +95,7 @@ private struct LayoutMap: View {
                             }
                             .onEnded { _ in
                                 let order = draft
-                                withAnimation(.spring(response: 0.32, dampingFraction: 0.82)) { dragging = nil }
+                                withAnimation(Motion.standard) { dragging = nil }
                                 layout.set(order)
                             })
                 }
@@ -104,7 +104,7 @@ private struct LayoutMap: View {
         }
         .onChange(of: layout.order) { order in
             guard dragging == nil else { return }
-            withAnimation(.spring(response: 0.38, dampingFraction: 0.86)) { draft = order }
+            withAnimation(Motion.settle) { draft = order }
         }
     }
 
@@ -147,7 +147,7 @@ private struct LayoutMap: View {
         var candidate = others
         candidate.insert(box, at: best)
         guard candidate != draft else { return }
-        withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) { draft = candidate }
+        withAnimation(Motion.standard) { draft = candidate }
     }
 
     private func distance(inserting box: LayoutBox, at index: Int, into others: [LayoutBox], width: CGFloat) -> CGFloat {
@@ -223,7 +223,7 @@ private struct LayoutBoxCard: View {
             Button("Move Right") { move(1) }.disabled(!canMoveRight)
         }
         .help("Drag to move \(box.title.lowercased()), or right-click to move it one spot")
-        .animation(.easeOut(duration: 0.12), value: hovering)
+        .animation(Motion.quick, value: hovering)
     }
 }
 

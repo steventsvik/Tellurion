@@ -363,7 +363,7 @@ final class VisualFixSession: NSObject, ObservableObject {
             targets[number] = WeakSurface(surface)
             lastActivity[ObjectIdentifier(surface)] = info?.activity
         }
-        withAnimation(.spring(response: 0.45, dampingFraction: 0.75)) {
+        withAnimation(Motion.settle) {
             requests.append(request)
             selection = nil
             selectionRect = nil
@@ -486,7 +486,7 @@ final class VisualFixSession: NSObject, ObservableObject {
 
     func dismiss(_ request: VisualFixRequest) {
         run("__gxFix.unpin(\(request.id))")
-        withAnimation(.spring(response: 0.35, dampingFraction: 0.8)) { requests.removeAll { $0.id == request.id } }
+        withAnimation(Motion.settle) { requests.removeAll { $0.id == request.id } }
     }
 
     /// The pane a request went to, for "Go to agent" and review.
@@ -578,7 +578,7 @@ final class VisualFixPanel: ObservableObject {
         if let url = url ?? (session.url == nil ? Self.bestURL(for: controller) : nil), url != session.url { session.load(url) }
         let id = ObjectIdentifier(controller)
         if !visibleTabs.contains(id), let window = controller.window { widen(window, id: id) }
-        withAnimation(.spring(response: 0.4, dampingFraction: 0.85)) { _ = visibleTabs.insert(id) }
+        withAnimation(Motion.settle) { _ = visibleTabs.insert(id) }
         // Opened from a tool window (like the Localhost manager): bring the tab forward so the
         // panel is seen.
         if let window = controller.window {
@@ -590,7 +590,7 @@ final class VisualFixPanel: ObservableObject {
 
     func hide(_ controller: BaseTerminalController) {
         let id = ObjectIdentifier(controller)
-        withAnimation(.spring(response: 0.4, dampingFraction: 0.85)) { _ = visibleTabs.remove(id) }
+        withAnimation(Motion.settle) { _ = visibleTabs.remove(id) }
         if let window = controller.window { narrow(window, id: id) }
         if let surface = controller.focusedSurface { Ghostty.moveFocus(to: surface) }
     }

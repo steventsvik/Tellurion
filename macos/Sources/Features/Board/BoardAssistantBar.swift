@@ -335,7 +335,7 @@ struct BoardAssistantBar: View {
                 .frame(maxHeight: 300)
                 .onAppear { proxy.scrollTo(assistant.messages.last?.id) }
                 .onChange(of: assistant.messages.count) { _ in
-                    withAnimation(.easeOut(duration: 0.2)) { proxy.scrollTo(assistant.messages.last?.id, anchor: .bottom) }
+                    withAnimation(Motion.quick) { proxy.scrollTo(assistant.messages.last?.id, anchor: .bottom) }
                 }
             }
         }

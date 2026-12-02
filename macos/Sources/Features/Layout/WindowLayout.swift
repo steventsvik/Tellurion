@@ -111,7 +111,7 @@ final class WindowLayout: ObservableObject {
     func set(_ newOrder: [LayoutBox]) {
         let complete = Self.complete(newOrder)
         guard complete != order else { return }
-        withAnimation(.spring(response: 0.38, dampingFraction: 0.86)) { order = complete }
+        withAnimation(Motion.settle) { order = complete }
         if complete == Self.standard {
             UserDefaults.standard.removeObject(forKey: Self.key)
         } else {

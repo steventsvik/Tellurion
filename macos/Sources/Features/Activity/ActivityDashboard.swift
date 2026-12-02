@@ -421,7 +421,7 @@ private struct ActivityDashboardView: View {
                 }
                 .transition(.opacity.combined(with: .move(edge: .trailing)))
             }
-            Toggle(isOn: $showDollars.animation(.spring(response: 0.4, dampingFraction: 0.85))) {
+            Toggle(isOn: $showDollars.animation(Motion.settle)) {
                 Text("API value").font(Tellurion.font(11.5, weight: .semibold))
                     .foregroundColor(showDollars ? Tellurion.gold : Tellurion.muted)
             }

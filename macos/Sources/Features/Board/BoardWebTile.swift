@@ -522,7 +522,7 @@ private struct WebTileChrome: View {
             GeometryReader { geo in
                 Rectangle().fill(Tellurion.core).frame(width: geo.size.width * state.progress, height: 2)
                     .opacity(state.loading ? 1 : 0)
-                    .animation(.easeOut(duration: 0.2), value: state.progress)
+                    .animation(Motion.quick, value: state.progress)
             }
             .frame(height: 0)
         }

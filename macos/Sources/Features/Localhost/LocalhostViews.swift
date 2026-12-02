@@ -132,7 +132,7 @@ struct LocalhostSidebarSection: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 6) {
-                Button { withAnimation(.easeOut(duration: 0.18)) { collapsed.toggle() } } label: {
+                Button { withAnimation(Motion.quick) { collapsed.toggle() } } label: {
                     HStack(spacing: 6) {
                         Image(systemName: collapsed ? "chevron.right" : "chevron.down")
                             .font(.system(size: 8, weight: .bold)).foregroundColor(Tellurion.dim).frame(width: 8)
@@ -176,7 +176,7 @@ struct LocalhostSidebarSection: View {
             }
         }
         .padding(.bottom, collapsed ? 8 : 10)
-        .animation(.spring(response: 0.4, dampingFraction: 0.75), value: entries.map(\.id))
+        .animation(Motion.settle, value: entries.map(\.id))
     }
 
     private var cards: some View {
@@ -426,7 +426,7 @@ struct LocalhostToastLayer: View {
             Spacer()
         }
         .frame(maxWidth: .infinity)
-        .animation(.spring(response: 0.45, dampingFraction: 0.8), value: store.toast?.id)
+        .animation(Motion.settle, value: store.toast?.id)
     }
 }
 #endif
