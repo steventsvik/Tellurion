@@ -337,11 +337,14 @@ struct VerticalTabsSidebar: View {
             HStack(spacing: 9) {
                 LivingSigil(size: 30)
                 VStack(alignment: .leading, spacing: 1) {
-                    Text("TELLURION")
-                        .font(Tellurion.font(11.5))
-                        .kerning(3.6)
-                        .foregroundColor(Tellurion.gold)
-                        .tellurionGlint()
+                    HStack(spacing: 5) {
+                        Text("TELLURION")
+                            .font(Tellurion.font(11.5))
+                            .kerning(3.6)
+                            .foregroundColor(Tellurion.gold)
+                            .tellurionGlint()
+                        ReleaseTag()
+                    }
                     Text("Α Ι · ΣΥΣΤΗΜΑ")
                         .font(Tellurion.font(9))
                         .kerning(2.4)

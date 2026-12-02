@@ -72,16 +72,22 @@ struct NewTabSplash: View {
                 let build = min(1, t / 0.75)
                 let fade = t > 1.05 ? max(0, 1 - (t - 1.05) / 0.45) : 1
                 VStack(spacing: 12) {
-                    Canvas { gc, _ in
-                        let px: CGFloat = 3
-                        let count = Int(Double(order.count) * build)
-                        for pixel in order.prefix(count) {
-                            gc.fill(Path(CGRect(x: CGFloat(pixel.x) * px, y: CGFloat(pixel.y) * px, width: px, height: px)),
-                                    with: .color(TellurionSigil.colors[pixel.c] ?? Tellurion.bronze))
+                    HStack(alignment: .bottom, spacing: 14) {
+                        Canvas { gc, _ in
+                            let px: CGFloat = 3
+                            let count = Int(Double(order.count) * build)
+                            for pixel in order.prefix(count) {
+                                gc.fill(Path(CGRect(x: CGFloat(pixel.x) * px, y: CGFloat(pixel.y) * px, width: px, height: px)),
+                                        with: .color(TellurionSigil.colors[pixel.c] ?? Tellurion.bronze))
+                            }
                         }
+                        .frame(width: 96, height: 93)
+                        .shadow(color: Tellurion.core.opacity(build >= 1 ? 0.6 : 0), radius: 10)
+                        // The release, assembled the way the logo is, a beat behind it.
+                        PixelNumerals(text: TellurionRelease.name, pixel: 4, built: min(1, max(0, (t - 0.25) / 0.6)))
+                            .shadow(color: Tellurion.gold.opacity(t > 0.85 ? 0.55 : 0), radius: 8)
+                            .padding(.bottom, 10)
                     }
-                    .frame(width: 96, height: 93)
-                    .shadow(color: Tellurion.core.opacity(build >= 1 ? 0.6 : 0), radius: 10)
                     Text(String("TELLURION".prefix(Int(9 * min(1, max(0, (t - 0.3) / 0.5))))))
                         .font(Tellurion.font(12))
                         .kerning(4.5)
@@ -99,6 +105,94 @@ struct NewTabSplash: View {
                 DispatchQueue.main.asyncAfter(deadline: .now() + Self.duration) { visible = false }
             }
         }
+    }
+}
+
+// MARK: - The release's mark
+
+/// Which release this is, as it's shown beside the logo.
+enum TellurionRelease {
+    static let name = "2.0"
+}
+
+/// Digits and a point as pixel art, five wide and seven tall, filled in a scattered order as
+/// `built` goes from 0 to 1: the same way the splash assembles the logo.
+struct PixelNumerals: View {
+    let text: String
+    var pixel: CGFloat = 4
+    var built: Double = 1
+    var color: Color = Tellurion.gold
+
+    /// Five columns by seven rows; `#` is a lit pixel. The point is one column wide.
+    static let glyphs: [Character: [String]] = [
+        "0": [".###.", "#...#", "#..##", "#.#.#", "##..#", "#...#", ".###."],
+        "1": ["..#..", ".##..", "..#..", "..#..", "..#..", "..#..", ".###."],
+        "2": [".###.", "#...#", "....#", "...#.", "..#..", ".#...", "#####"],
+        "3": ["####.", "....#", "....#", ".###.", "....#", "....#", "####."],
+        "4": ["...#.", "..##.", ".#.#.", "#..#.", "#####", "...#.", "...#."],
+        "5": ["#####", "#....", "####.", "....#", "....#", "#...#", ".###."],
+        "6": [".###.", "#....", "#....", "####.", "#...#", "#...#", ".###."],
+        "7": ["#####", "....#", "...#.", "..#..", "..#..", "..#..", "..#.."],
+        "8": [".###.", "#...#", "#...#", ".###.", "#...#", "#...#", ".###."],
+        "9": [".###.", "#...#", "#...#", ".####", "....#", "....#", ".###."],
+        ".": [".", ".", ".", ".", ".", ".", "#"],
+    ]
+
+    /// Every lit pixel of `text`, in columns and rows, with a column between characters.
+    static func pixels(of text: String) -> (lit: [(x: Int, y: Int)], columns: Int) {
+        var lit: [(x: Int, y: Int)] = []
+        var column = 0
+        for character in text {
+            guard let rows = glyphs[character] else { continue }
+            if column > 0 { column += 1 }
+            for (y, row) in rows.enumerated() {
+                for (x, c) in row.enumerated() where c == "#" { lit.append((column + x, y)) }
+            }
+            column += rows.first?.count ?? 0
+        }
+        return (lit, column)
+    }
+
+    var body: some View {
+        let drawing = Self.pixels(of: text)
+        var generator = SeededGenerator(seed: 0x20)
+        let order = drawing.lit.shuffled(using: &generator)
+        let count = Int((Double(order.count) * min(1, max(0, built))).rounded())
+        Canvas { gc, _ in
+            for spot in order.prefix(count) {
+                gc.fill(Path(CGRect(x: CGFloat(spot.x) * pixel, y: CGFloat(spot.y) * pixel, width: pixel, height: pixel)),
+                        with: .color(color))
+            }
+        }
+        .frame(width: CGFloat(drawing.columns) * pixel, height: 7 * pixel)
+        .accessibilityLabel("Version \(text)")
+    }
+}
+
+/// The release as a small gold tag beside the wordmark: a slanted plate with the number cut
+/// out of it in the panel's own colour, and the wordmark's glint passing over it.
+struct ReleaseTag: View {
+    var body: some View {
+        PixelNumerals(text: TellurionRelease.name, pixel: 1.5, color: Tellurion.ink)
+            .padding(.horizontal, 6)
+            .padding(.vertical, 2.5)
+            .background(SlantedPlate().fill(Tellurion.gold))
+            .tellurionGlint(every: 9)
+            .help("Tellurion \(TellurionRelease.name)")
+    }
+}
+
+/// A rectangle leaning to the right, like a tag cut on the slant.
+private struct SlantedPlate: Shape {
+    func path(in rect: CGRect) -> Path {
+        let lean = min(rect.height * 0.3, rect.width / 3)
+        var path = Path()
+        path.move(to: CGPoint(x: rect.minX + lean, y: rect.minY))
+        path.addLine(to: CGPoint(x: rect.maxX, y: rect.minY))
+        path.addLine(to: CGPoint(x: rect.maxX - lean, y: rect.maxY))
+        path.addLine(to: CGPoint(x: rect.minX, y: rect.maxY))
+        path.closeSubpath()
+        return path
     }
 }
 
