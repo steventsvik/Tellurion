@@ -392,8 +392,10 @@ struct AgentAurora: View {
 
     var body: some View {
         let reduceMotion = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
-        TimelineView(.animation(minimumInterval: mode == .idle && !sweeping ? 1.0 / 4 : 1.0 / 15,
-                                paused: reduceMotion || !motion)) { context in
+        // At rest it's a still picture: the timeline only runs while an agent works or waits,
+        // and for the sweep when one finishes. A timeline that ticks re-lays out the window.
+        TimelineView(.animation(minimumInterval: 1.0 / 15,
+                                paused: reduceMotion || !motion || (mode == .idle && finishedAt == nil))) { context in
             Canvas { gc, size in draw(gc, size, context.date) }
         }
         .blur(radius: 22)
@@ -407,13 +409,21 @@ struct AgentAurora: View {
         .onAppear(perform: update)
     }
 
-    private var sweeping: Bool { finishedAt.map { Date().timeIntervalSince($0) < 2.6 } ?? false }
+    /// How long the gold sweep takes to cross and fade.
+    private static let sweep: TimeInterval = 2.6
 
     private func update() {
         let infos = controller.surfaceTree.compactMap { VerticalTabsAgents.shared.info(for: $0) }
         let next: Mode = infos.contains { $0.activity == .needsPermission || $0.activity == .needsInput } ? .waiting
             : infos.contains { $0.activity == .working } ? .working : .idle
-        if next == .idle, previous == .working, infos.contains(where: { $0.activity == .done }) { finishedAt = Date() }
+        if next == .idle, previous == .working, infos.contains(where: { $0.activity == .done }) {
+            let finished = Date()
+            finishedAt = finished
+            // The sweep is over when it's over: clearing it is what stops the timeline.
+            DispatchQueue.main.asyncAfter(deadline: .now() + Self.sweep + 0.05) {
+                if finishedAt == finished { finishedAt = nil }
+            }
+        }
         previous = next
         if next != mode { mode = next }
     }
