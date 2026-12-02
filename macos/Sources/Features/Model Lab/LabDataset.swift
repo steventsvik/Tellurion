@@ -43,6 +43,25 @@ struct LabDataset: Equatable, Codable {
     var examples: [LabExample] = []
     /// Where they came from, in words ("pasted", "support.jsonl", "sessions in tellurion").
     var source: String = ""
+    /// Text for a blank model to read: files and folders, read when a run starts.
+    var texts: [LabTextSource] = []
+
+    private enum CodingKeys: String, CodingKey { case name, examples, source, texts }
+
+    init(name: String, examples: [LabExample] = [], source: String = "", texts: [LabTextSource] = []) {
+        self.name = name
+        self.examples = examples
+        self.source = source
+        self.texts = texts
+    }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        name = try container.decode(String.self, forKey: .name)
+        examples = try container.decodeIfPresent([LabExample].self, forKey: .examples) ?? []
+        source = try container.decodeIfPresent(String.self, forKey: .source) ?? ""
+        texts = try container.decodeIfPresent([LabTextSource].self, forKey: .texts) ?? []
+    }
 
     /// The fewest a run is started with: below this a model memorises the examples instead
     /// of learning what they have in common.
@@ -54,6 +73,42 @@ struct LabDataset: Equatable, Codable {
     static let longest = 24_000
 
     var tokens: Int { examples.reduce(0) { $0 + $1.tokens } }
+    /// The fewest tokens a blank model is started on: a few pages.
+    static let fewestToRead = 5000
+    /// The most files and folders of text kept.
+    static let mostTexts = 40
+
+    var textBytes: Int { texts.reduce(0) { $0 + $1.bytes } }
+    /// About how much there is for a blank model to read: its text, and the examples too.
+    var readingTokens: Int { textBytes / 4 + tokens }
+
+    /// What stands in the way of training a blank model on it, or nil.
+    var readingProblem: String? {
+        if texts.isEmpty, examples.isEmpty { return "Add something for it to read first." }
+        if readingTokens < Self.fewestToRead {
+            return "That's too little to learn from: about \(readingTokens) tokens. A blank model needs a few pages at the very least; megabytes are better."
+        }
+        return nil
+    }
+
+    /// What's worth knowing before a blank model reads it.
+    var readingNotes: [String] {
+        var notes: [String] = []
+        if readingTokens >= Self.fewestToRead, readingTokens < 250_000 {
+            notes.append("With under a megabyte of text it mostly learns which words and marks go together. More text does more than more steps.")
+        }
+        if !texts.isEmpty, !examples.isEmpty {
+            notes.append("It reads your examples as conversations among the text, so it can be asked things afterwards.")
+        }
+        return notes
+    }
+
+    /// The same sources as they're safe to keep, whatever was in a saved file.
+    static func cleaned(_ texts: [LabTextSource]) -> [LabTextSource] {
+        var seen = Set<String>()
+        return texts.filter { $0.path.hasPrefix("/") && $0.path.utf8.count <= 4096 && seen.insert($0.path).inserted }
+            .prefix(mostTexts).map { LabTextSource(path: $0.path, files: max($0.files, 0), bytes: max($0.bytes, 0)) }
+    }
     var longestTokens: Int { examples.map(\.tokens).max() ?? 0 }
 
     /// What stands in the way of training on it, or nil.
@@ -100,7 +155,7 @@ struct LabDataset: Equatable, Codable {
     // MARK: Splitting and writing
 
     /// Shuffles the same way every time for a given seed, so a run can be repeated.
-    static func shuffled(_ examples: [LabExample], seed: UInt64) -> [LabExample] {
+    static func shuffled<Item>(_ examples: [Item], seed: UInt64) -> [Item] {
         var state = seed &+ 0x9E37_79B9_7F4A_7C15
         func next() -> UInt64 {
             state = state &* 6_364_136_223_846_793_005 &+ 1_442_695_040_888_963_407
@@ -136,6 +191,45 @@ struct LabDataset: Equatable, Codable {
         } catch {
             return false
         }
+    }
+
+    /// Writes what a blank model reads: the text in pieces it can take whole, and the
+    /// examples as conversations, shuffled together, with a tenth held back (500 at most).
+    /// Call off the main thread.
+    @discardableResult
+    func writeReading(to folder: URL, length: Int, seed: UInt64 = 7) -> Bool {
+        var lines: [Data] = []
+        for piece in LabTextReader.pieces(from: texts, length: length) {
+            if let line = try? JSONSerialization.data(withJSONObject: ["text": piece]) { lines.append(line) }
+        }
+        for example in examples {
+            if let line = try? JSONSerialization.data(withJSONObject: example.line, options: [.sortedKeys]) { lines.append(line) }
+        }
+        let (train, held) = Self.splitReading(lines, seed: seed)
+        guard !train.isEmpty else { return false }
+        func joined(_ lines: [Data]) -> Data {
+            var data = Data()
+            for line in lines {
+                data.append(line)
+                data.append(0x0A)
+            }
+            return data
+        }
+        do {
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            try joined(train).write(to: folder.appendingPathComponent("train.jsonl"), options: .atomic)
+            try joined(held).write(to: folder.appendingPathComponent("valid.jsonl"), options: .atomic)
+            return true
+        } catch {
+            return false
+        }
+    }
+
+    static func splitReading<Item>(_ pieces: [Item], seed: UInt64 = 7) -> (train: [Item], held: [Item]) {
+        let list = shuffled(pieces, seed: seed)
+        guard list.count >= 2 else { return (list, list) }
+        let held = min(max(list.count / 10, 1), 500)
+        return (Array(list.dropLast(held)), Array(list.suffix(held)))
     }
 
     static func lines(_ examples: [LabExample]) -> Data {
