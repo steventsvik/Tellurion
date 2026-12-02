@@ -40,6 +40,7 @@ import IOSurface
 ///     orchdismiss <n> | orchstop <n> | orchresume <n>
 ///     orchstate <n>           log where it stands: status, turn, plan, cost
 ///     updateprepare           write what an update's restart would bring back
+///     toolspanel <n> <file>   draw tab n's Tools panel into a PNG, without opening it
 ///     snap <folder>           draw every visible window into <folder>/<title>.png
 ///     scroll <n> <points>     scroll tab n as a trackpad would, by that many points (positive
 ///                             shows earlier lines); `scroll <n> <steps> wheel` turns a mouse
@@ -241,6 +242,9 @@ enum DemoDirector {
                  + "proposed=\(brain.proposed.map { OrchestratorPlan.text($0).replacingOccurrences(of: "\n", with: " | ") } ?? "none") "
                  + "plan=\(brain.plan.map { OrchestratorPlan.text($0).replacingOccurrences(of: "\n", with: " | ") } ?? "none") "
                  + "summary=\"\(run.map(OrchestratorTimeline.summary) ?? "no run")\" spends=\(spends) run=\(run?.id.uuidString ?? "none")")
+        case "toolspanel":
+            guard let target else { return }
+            note("toolspanel \(ToolsPanelSnapshot.write(owner: target, to: rest) ? "written" : "failed")")
         case "updateprepare":
             ResumeAfterUpdate.prepare()
             note("updateprepare \(ResumeAfterUpdate.entries().map { "\($0.kind.rawValue):\($0.value.prefix(8))" })")

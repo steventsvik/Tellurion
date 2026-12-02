@@ -188,6 +188,22 @@ private struct ToolsPanel: View {
     }
 }
 
+#if TELLURION_TEST_HOOKS
+/// Test-only: the Tools panel drawn into a PNG without opening it, for the demo script's
+/// `toolspanel` line.
+enum ToolsPanelSnapshot {
+    @MainActor
+    static func write(owner: BaseTerminalController, to path: String) -> Bool {
+        let host = NSHostingView(rootView: ToolsPanel(owner: owner, condensed: .constant(false)) { _ in })
+        host.frame = NSRect(origin: .zero, size: host.fittingSize)
+        host.layoutSubtreeIfNeeded()
+        guard let rep = host.bitmapImageRepForCachingDisplay(in: host.bounds) else { return false }
+        host.cacheDisplay(in: host.bounds, to: rep)
+        return (try? rep.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: path))) != nil
+    }
+}
+#endif
+
 /// How tall the tools panel is.
 enum ToolsPanelSize {
     /// A row with its spacing, and a group's heading.
