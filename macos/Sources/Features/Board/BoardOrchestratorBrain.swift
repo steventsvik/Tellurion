@@ -557,8 +557,13 @@ final class OrchestratorBrain: ObservableObject {
         let pending = waiting
         waiting = []
         guard running, host.orchestrator(id) != nil else { return }
-        // Nothing sent and nobody working: there's nothing to wait for.
-        let working = host.orchestratorAgents(id).contains { host.agentInfo($0.pane)?.activity == .working }
+        // Nothing sent and nobody working: there's nothing to wait for. An agent stopped at a
+        // permission prompt is still mid-turn: it carries on the moment you answer, so the
+        // run waits for it (and says it's waiting on you) instead of calling itself done.
+        let working = host.orchestratorAgents(id).contains { agent in
+            let activity = host.agentInfo(agent.pane)?.activity
+            return activity == .working || activity == .needsPermission
+        }
         if !dispatched && !working && pending.isEmpty {
             // All it asked for was something it may not start: one more turn, so it hears that
             // and can do it another way. Only one: a brain that asks again is done.
