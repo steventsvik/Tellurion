@@ -36,6 +36,17 @@ final class ModelLab: ObservableObject {
     @Published private(set) var downloading: String?
     @Published private(set) var downloaded = 0.0
     @Published private(set) var downloadProblem: String?
+    /// Whether a run teaches the chosen model or makes a new one of its design from nothing.
+    @Published var way: LabWay = .adapter {
+        didSet {
+            guard way != oldValue else { return }
+            // Numbers set by hand for one way don't suit the other.
+            if preset == .custom { preset = .balanced }
+            saveDraft()
+        }
+    }
+    /// How big a model made from nothing is.
+    @Published var size: LabSize = .small { didSet { if size != oldValue { saveDraft() } } }
 
     // The examples
     @Published var dataset = LabDataset(name: "") { didSet { if dataset != oldValue { saveDraft() } } }
@@ -76,17 +87,33 @@ final class ModelLab: ObservableObject {
     /// The settings a run would start with now.
     var settings: LabSettings {
         guard preset != .custom else { return custom.checked }
+        if way == .scratch { return preset.scratchSettings(tokens: dataset.readingTokens, size: blankSize) }
         return preset.settings(examples: dataset.examples.count, longest: dataset.longestTokens, modelBytes: model?.bytes ?? 0)
     }
 
     var isTraining: Bool { run?.isActive == true && trainer != nil }
 
+    /// The size a blank model would be made at: a model whose files don't say enough
+    /// about its design can only be made at its own.
+    var blankSize: LabSize {
+        guard let model, LabSize.canResize(model) else { return .own }
+        return size
+    }
+
+    /// How a run would fit in this Mac's memory, for the model and the way chosen.
+    func fit(of model: LabModel) -> LabFit {
+        way == .scratch ? LabFit.of(blankParameters: blankSize.parameters(of: model)) : LabFit.of(modelBytes: model.bytes)
+    }
+
     /// What stands in the way of starting, or nil.
     var cannotStart: String? {
         if !environment.isReady { return "Set the lab up first." }
         guard let model else { return "Choose a model first." }
-        if LabFit.of(modelBytes: model.bytes) == .tooBig { return "\(model.name) is too big to train on this Mac." }
-        if let problem = dataset.problem { return problem }
+        if fit(of: model) == .tooBig {
+            return way == .scratch ? "A blank model that size is too big to train on this Mac. Choose a smaller size."
+                : "\(model.name) is too big to train on this Mac."
+        }
+        if let problem = way == .scratch ? dataset.readingProblem : dataset.problem { return problem }
         if isTraining { return "A run is already going." }
         return nil
     }
@@ -108,7 +135,10 @@ final class ModelLab: ObservableObject {
                 self.runs = runs
                 if let draft {
                     self.dataset = LabDataset(name: String(draft.dataset.name.prefix(80)),
-                                              examples: LabDataset.cleaned(draft.dataset.examples).kept, source: String(draft.dataset.source.prefix(120)))
+                                              examples: LabDataset.cleaned(draft.dataset.examples).kept, source: String(draft.dataset.source.prefix(120)),
+                                              texts: LabDataset.cleaned(draft.dataset.texts))
+                    self.way = draft.way ?? .adapter
+                    self.size = draft.size ?? .small
                     self.chosen = draft.chosen
                     self.preset = draft.preset
                     self.custom = draft.custom.checked
@@ -125,13 +155,15 @@ final class ModelLab: ObservableObject {
         var chosen: String?
         var preset: LabPreset
         var custom: LabSettings
+        var way: LabWay?
+        var size: LabSize?
     }
 
     /// Saved a moment after the last change, off the main thread.
     private func saveDraft() {
         guard opened else { return }
         draftSave?.cancel()
-        let draft = Draft(dataset: dataset, chosen: chosen, preset: preset, custom: custom)
+        let draft = Draft(dataset: dataset, chosen: chosen, preset: preset, custom: custom, way: way, size: size)
         let work = DispatchWorkItem {
             _ = StoredFile.write(json: draft, to: LabStore.draft, what: "the lab's draft", log: Self.log)
         }
@@ -166,8 +198,11 @@ final class ModelLab: ObservableObject {
         lookingForModels = true
         let chosen = chosen
         let known = Set(added.map(\.folder))
+        let made = runs.filter { $0.scratch != nil && $0.hasResult && !$0.isActive }
         queue.async {
-            let found = LabModelReader.downloaded()
+            // The models you made from nothing are models too: they can be taught, or read more.
+            let found = made.compactMap { LabModelReader.read(folder: LabStore.model(of: $0.id).path, name: "Yours · " + $0.name) }
+                + LabModelReader.downloaded()
             // The chosen one may live in a folder of its own, picked in an earlier launch.
             let restored = chosen.flatMap { folder in
                 found.contains { $0.folder == folder } || known.contains(folder) ? nil : LabModelReader.read(folder: folder)
@@ -305,6 +340,31 @@ final class ModelLab: ObservableObject {
         }
     }
 
+    /// Adds files and folders of text for a blank model to read. They're counted now and
+    /// read when a run starts.
+    func importText(_ urls: [URL]) {
+        importing = true
+        queue.async {
+            let found = urls.prefix(LabDataset.mostTexts).map { ($0, LabTextReader.scan($0)) }
+            DispatchQueue.main.async {
+                self.importing = false
+                let sources = found.compactMap(\.1)
+                let had = Set(self.dataset.texts.map(\.path))
+                self.dataset.texts = LabDataset.cleaned(self.dataset.texts.filter { old in !sources.contains { $0.path == old.path } } + sources)
+                if self.dataset.name.isEmpty, let first = sources.first { self.dataset.name = first.name }
+                let empty = found.filter { $0.1 == nil }.map(\.0.lastPathComponent)
+                let fresh = sources.filter { !had.contains($0.path) }
+                var note = fresh.isEmpty ? "" : "Added \(LabFormat.size(Int64(fresh.reduce(0) { $0 + $1.bytes }))) of text in \(fresh.reduce(0) { $0 + $1.files }) file\(fresh.reduce(0) { $0 + $1.files } == 1 ? "" : "s")."
+                if !empty.isEmpty { note += (note.isEmpty ? "" : " ") + "No text found in \(empty.joined(separator: ", "))." }
+                self.importNote = note.isEmpty ? "Counted again." : note
+            }
+        }
+    }
+
+    func remove(_ source: LabTextSource) {
+        dataset.texts.removeAll { $0.path == source.path }
+    }
+
     func add(prompt: String, answer: String) {
         let (kept, _) = LabDataset.cleaned(dataset.examples + [LabExample(prompt: prompt, answer: answer)])
         dataset.examples = kept
@@ -330,15 +390,25 @@ final class ModelLab: ObservableObject {
         run.preset = preset
         run.settings = settings
         run.phase = "Getting ready"
+        if way == .scratch {
+            // One that was shown conversations can be asked things; one that only read carries text on.
+            run.scratch = LabShape(size: blankSize, raw: dataset.examples.isEmpty)
+            run.examples = 0
+        }
         let dataset = dataset
         self.run = run
         runs.insert(run, at: 0)
         page = .train
         queue.async {
-            let written = dataset.write(to: LabStore.data(of: run.id), seed: UInt64(run.settings.seed) + 7)
+            let seed = UInt64(run.settings.seed) + 7
+            let written = run.scratch == nil ? dataset.write(to: LabStore.data(of: run.id), seed: seed)
+                : dataset.writeReading(to: LabStore.data(of: run.id), length: run.settings.length, seed: seed)
             LabStore.save(run)
             DispatchQueue.main.async {
-                guard written else { return self.take(.failed("Couldn't write the examples to disk."), for: run.id) }
+                guard written else {
+                    return self.take(.failed(run.scratch == nil ? "Couldn't write the examples to disk."
+                                             : "Couldn't read that text, or write it to disk. Check the files are still there."), for: run.id)
+                }
                 self.launch(run, resume: nil)
             }
         }
@@ -362,7 +432,8 @@ final class ModelLab: ObservableObject {
         let done = resume == nil ? 0 : run.saved
         if resume != nil { settings.steps = max(run.settings.steps - done, 10) }
         let arguments = settings.arguments(model: run.modelFolder, data: LabStore.data(of: run.id).path,
-                                           out: LabStore.adapter(of: run.id).path, resume: resume)
+                                           out: (run.scratch == nil ? LabStore.adapter(of: run.id) : LabStore.model(of: run.id)).path,
+                                           resume: resume, scratch: run.scratch)
         let id = run.id
         let process = LabProcess(arguments: arguments) { [weak self] event in
             self?.take(Self.shifted(event, by: done, of: run.settings.steps), for: id)
@@ -410,6 +481,8 @@ final class ModelLab: ObservableObject {
         if ended {
             finished()
             if run.state == .done, self.run?.id == id { page = .result }
+            // A model made from nothing joins the ones that can be chosen.
+            if run.scratch != nil, run.hasResult { refreshModels() }
         }
     }
 
@@ -460,9 +533,14 @@ final class ModelLab: ObservableObject {
 
     func delete(_ id: UUID) {
         guard runs.first(where: { $0.id == id })?.isActive != true else { return }
+        let made = runs.first { $0.id == id }?.scratch != nil
         runs.removeAll { $0.id == id }
         if run?.id == id { run = runs.first }
-        queue.async { LabStore.remove(id) }
+        queue.async {
+            LabStore.remove(id)
+            // The model it made goes with it, from the list too.
+            if made { DispatchQueue.main.async { self.refreshModels() } }
+        }
     }
 
     // MARK: Trying it
@@ -475,14 +553,15 @@ final class ModelLab: ObservableObject {
         before = ""
         after = ""
         answerProblem = nil
+        // A model made from nothing has no "before" to compare with.
+        guard run.scratch == nil else { return answer(prompt, run: run, tuned: true) { [weak self] in self?.answering = nil } }
         answer(prompt, run: run, tuned: false) { [weak self] in
             self?.answer(prompt, run: run, tuned: true) { self?.answering = nil }
         }
     }
 
     private func answer(_ prompt: String, run: LabRun, tuned: Bool, then: @escaping () -> Void) {
-        var arguments = ["answer", "--model", run.modelFolder, "--prompt", prompt, "--max-tokens", "500"]
-        if tuned { arguments += ["--adapter", LabStore.adapter(of: run.id).path] }
+        let arguments = Self.answerArguments(prompt, run: run, tuned: tuned)
         answering = tuned ? "after" : "before"
         let process = LabProcess(arguments: arguments) { [weak self] event in
             guard let self else { return }
@@ -506,6 +585,19 @@ final class ModelLab: ObservableObject {
         if !process.start() { answering = nil }
     }
 
+    /// The runner's arguments for one answer: the original model, the model with what a run
+    /// taught it, or the model a run made from nothing.
+    static func answerArguments(_ prompt: String, run: LabRun, tuned: Bool) -> [String] {
+        if let shape = run.scratch {
+            // A little chance in each word: a small model asked for its single likeliest goes round in circles.
+            return ["answer", "--model", LabStore.model(of: run.id).path, "--prompt", prompt, "--max-tokens", "300", "--temperature", "0.7"]
+                + (shape.raw ? ["--raw"] : [])
+        }
+        var arguments = ["answer", "--model", run.modelFolder, "--prompt", prompt, "--max-tokens", "500"]
+        if tuned { arguments += ["--adapter", LabStore.adapter(of: run.id).path] }
+        return arguments
+    }
+
     func stopAnswering() {
         answerer?.stop()
     }
@@ -515,6 +607,9 @@ final class ModelLab: ObservableObject {
     /// The command that chats with a run's model in a terminal.
     static func chatCommand(_ run: LabRun) -> String {
         let chat = LabStore.environment.appendingPathComponent("bin/mlx_lm.chat").path
+        if run.scratch != nil {
+            return "env -u PYTHONPATH -u PYTHONHOME \(AgentTools.shellQuote(chat)) --model \(AgentTools.shellQuote(LabStore.model(of: run.id).path))"
+        }
         return "env -u PYTHONPATH -u PYTHONHOME \(AgentTools.shellQuote(chat)) --model \(AgentTools.shellQuote(run.modelFolder))"
             + " --adapter-path \(AgentTools.shellQuote(LabStore.adapter(of: run.id).path))"
     }
@@ -526,7 +621,7 @@ final class ModelLab: ObservableObject {
 
     func revealResult() {
         guard let run else { return }
-        NSWorkspace.shared.activateFileViewerSelecting([LabStore.adapter(of: run.id)])
+        NSWorkspace.shared.activateFileViewerSelecting([run.scratch == nil ? LabStore.adapter(of: run.id) : LabStore.model(of: run.id)])
     }
 }
 #endif

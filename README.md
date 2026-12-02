@@ -167,7 +167,7 @@ and logo when you start them.
 <tr>
 <td valign="top"><b><a href="#search-sessions">Search sessions</a></b><br><sub>Find any past conversation and pick it up again</sub></td>
 <td valign="top"><b><a href="#glasses">Glasses</a></b><br><sub>Your agents on smart glasses, answered by voice</sub></td>
-<td valign="top"><b><a href="#model-lab">Model lab</a></b><br><sub>Train an open model on your own examples, on your Mac</sub></td>
+<td valign="top"><b><a href="#model-lab">Model lab</a></b><br><sub>Teach an open model your own examples, or train one from nothing, on your Mac</sub></td>
 </tr>
 <tr>
 <td valign="top"><b><a href="#boards">Boards</a></b><br><sub>Prefer a canvas? Every terminal as a tile instead</sub></td>
@@ -537,7 +537,7 @@ each turn, and its web search only works on some of them.
 
 ### Model lab
 
-Train an open model on your own examples, on your Mac (the tools panel, or the command palette). Four steps, and nothing leaves the machine.
+Teach an open model your own examples, or train a new one from nothing, on your Mac (the tools panel, or the command palette). Four steps, and nothing leaves the machine.
 
 - **Pick a model.** The MLX models already on your Mac are listed, with a short list of small ones to download. Each says whether it fits this Mac's memory before you start.
 - **See what's inside it.** The lab reads a model's own files, without loading its weights, and shows it top to bottom: the embedding, the layers (alike ones as one block, repeated), the output, with what each part does, its shapes and how many numbers it holds.
@@ -546,7 +546,9 @@ Train an open model on your own examples, on your Mac (the tools panel, or the c
 - **What the chart means is said in words:** that it learned well, barely moved, or has started to memorise your examples instead of learning from them.
 - **Try it.** Ask the original model and the trained one the same thing and read the two answers side by side. **Chat in a Tab** opens a chat with the trained model; **Show Its Files** is the adapter, which any MLX tool can use with the same base model.
 - **Its own Python.** Training runs on MLX, Apple's machine-learning library. The lab installs it into a Python of its own in Tellurion's folder (about 400 MB, a minute or two, once), so it can't disturb a Python you already use and is removed by deleting one folder.
-- **What it isn't:** a way to train a model from nothing, or to retrain a large one in full. It teaches an existing model a tone, a format or a task, by adding a small adapter beside it; the model itself isn't changed. Apple silicon only.
+- **Or start from nothing.** Under the model you pick, choose **Start from nothing**: the lab makes a new model with that model's design and none of what it knows, at the size you choose (Tiny, Small, Medium, or the model's own), and says how many numbers that is and whether it fits this Mac. It learns by reading: point it at text files or a whole folder, and add examples if it should answer questions. Pictures, archives and files that look like secrets are passed over. What comes out is a whole model in MLX's format, which joins the list so you can teach it or have it read more.
+- **What to expect from a model made from nothing:** on a Mac it learns the language and style of what it reads. It won't answer like a model trained on the whole internet; for a model that's useful at a task, teaching an existing one is the way.
+- **What it isn't:** a way to retrain a large model in full. Teaching adds a small adapter beside an existing model, and the model itself isn't changed. Apple silicon only.
 
 ### Localhost sessions
 

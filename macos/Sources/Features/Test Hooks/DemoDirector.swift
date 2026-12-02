@@ -41,6 +41,9 @@ import IOSurface
 ///     orchstate <n>           log where it stands: status, turn, plan, cost
 ///     updateprepare           write what an update's restart would bring back
 ///     toolspanel <n> <file>   draw tab n's Tools panel into a PNG, without opening it
+///     lab <teach|blank> [size]  set the Model Lab up without opening it: what's on this Mac, the way to train, a blank model's size
+///     labtext <path>          give the lab a file or folder of text to read
+///     labshot <page> <file>   draw one of the lab's pages (model, examples, train, result) into a PNG
 ///     snap <folder>           draw every visible window into <folder>/<title>.png
 ///     scroll <n> <points>     scroll tab n as a trackpad would, by that many points (positive
 ///                             shows earlier lines); `scroll <n> <steps> wheel` turns a mouse
@@ -245,6 +248,20 @@ enum DemoDirector {
         case "toolspanel":
             guard let target else { return }
             note("toolspanel \(ToolsPanelSnapshot.write(owner: target, to: rest) ? "written" : "failed")")
+        case "lab":
+            let lab = ModelLab.shared
+            lab.open()
+            lab.way = arg == "blank" ? .scratch : .adapter
+            if let size = LabSize(rawValue: rest) { lab.size = size }
+            if lab.chosen == nil { lab.chosen = lab.models.first?.folder }
+            note("lab way=\(lab.way.rawValue) size=\(lab.blankSize.rawValue) models=\(lab.models.count) chosen=\(lab.model?.name ?? "none")")
+        case "labtext":
+            ModelLab.shared.importText([URL(fileURLWithPath: String(command.dropFirst("labtext ".count)).trimmingCharacters(in: .whitespaces))])
+        case "labshot":
+            guard let page = ModelLab.Page(rawValue: arg), !rest.isEmpty else { return }
+            let lab = ModelLab.shared
+            note("labshot \(arg) \(LabSnapshot.write(page: page, to: rest) ? "written" : "failed") cannotStart=\(lab.cannotStart ?? "nothing") "
+                 + "steps=\(lab.settings.steps) tokens=\(lab.dataset.readingTokens) note=\(lab.importNote ?? "")")
         case "updateprepare":
             ResumeAfterUpdate.prepare()
             note("updateprepare \(ResumeAfterUpdate.entries().map { "\($0.kind.rawValue):\($0.value.prefix(8))" })")

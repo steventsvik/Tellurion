@@ -17,13 +17,41 @@ enum ModelLabWindow {
         guard TellurionSettings.isOn(.modelLab) else { return nil }
         return CommandOption(
             title: "Model Lab",
-            description: "Train an open model on your own examples, on this Mac",
+            description: "Teach an open model your own examples, or train one from nothing, on this Mac",
             leadingIcon: "flask"
         ) {
             show(folder: folder)
         }
     }
 }
+
+#if TELLURION_TEST_HOOKS
+/// Test-only: one of the lab's pages drawn into a PNG without opening its window, for the
+/// demo script's `labshot` line.
+enum LabSnapshot {
+    @MainActor
+    static func write(page: ModelLab.Page, to path: String) -> Bool {
+        let lab = ModelLab.shared
+        let content = Group {
+            switch page {
+            case .model: LabModelPage(lab: lab)
+            case .examples: LabExamplesPage(lab: lab, folder: nil)
+            case .train: LabTrainPage(lab: lab)
+            case .result: LabResultPage(lab: lab)
+            }
+        }
+        .padding(20)
+        .frame(width: 760)
+        .background(Tellurion.ink)
+        let host = NSHostingView(rootView: content)
+        host.frame = NSRect(origin: .zero, size: host.fittingSize)
+        host.layoutSubtreeIfNeeded()
+        guard let rep = host.bitmapImageRepForCachingDisplay(in: host.bounds) else { return false }
+        host.cacheDisplay(in: host.bounds, to: rep)
+        return (try? rep.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: path))) != nil
+    }
+}
+#endif
 
 /// The lab's surfaces: one shape and one edge for every panel in the window.
 struct LabPanel<Content: View>: View {
@@ -64,7 +92,7 @@ private struct ModelLabView: View {
         VStack(spacing: 0) {
             HStack(spacing: 12) {
                 TellurionWindowTitle(icon: nil, title: "Model Lab",
-                                     subtitle: "Train an open model on your own examples, on this Mac", sigil: true)
+                                     subtitle: "Teach an open model your own examples, or train one from nothing, on this Mac", sigil: true)
                 Spacer()
                 environmentBadge
             }
@@ -144,7 +172,7 @@ private struct ModelLabView: View {
                     .frame(width: 22, height: 22)
                     .background(Circle().fill(selected ? Tellurion.gold : Tellurion.raised))
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(page.title).font(Tellurion.font(12.5, weight: .semibold)).foregroundColor(selected ? Tellurion.text : Tellurion.muted)
+                    Text(title(of: page)).font(Tellurion.font(12.5, weight: .semibold)).foregroundColor(selected ? Tellurion.text : Tellurion.muted)
                     Text(summary(of: page)).font(Tellurion.font(10)).foregroundColor(Tellurion.dim).lineLimit(1)
                 }
                 Spacer(minLength: 0)
@@ -155,15 +183,27 @@ private struct ModelLabView: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .accessibilityLabel("Step \(number), \(page.title): \(summary(of: page))")
+        .accessibilityLabel("Step \(number), \(title(of: page)): \(summary(of: page))")
         .accessibilityAddTraits(selected ? .isSelected : [])
+    }
+
+    /// A blank model reads; it isn't given examples of answers.
+    private func title(of page: ModelLab.Page) -> String {
+        page == .examples && lab.way == .scratch ? "Reading" : page.title
     }
 
     /// What's been decided on each step, in a few words.
     private func summary(of page: ModelLab.Page) -> String {
         switch page {
-        case .model: return lab.model.map { ($0.name as NSString).lastPathComponent } ?? "None chosen"
+        case .model:
+            guard let model = lab.model else { return "None chosen" }
+            let name = (model.name as NSString).lastPathComponent
+            return lab.way == .scratch ? "Blank · \(lab.blankSize.title) · \(name)" : name
         case .examples:
+            if lab.way == .scratch {
+                let tokens = lab.dataset.readingTokens
+                return tokens == 0 ? "Nothing yet" : "About \(LabFormat.count(tokens)) tokens"
+            }
             let count = lab.dataset.examples.count
             return count == 0 ? "None yet" : "\(count) example\(count == 1 ? "" : "s")"
         case .train:
@@ -203,7 +243,8 @@ private struct ModelLabView: View {
     private func confirmDelete(_ run: LabRun) {
         let alert = NSAlert()
         alert.messageText = "Delete “\(run.name)”?"
-        alert.informativeText = "What it learned is deleted with it. The base model and your examples stay."
+        alert.informativeText = run.scratch == nil ? "What it learned is deleted with it. The base model and your examples stay."
+            : "The model it made is deleted with it. What it read stays where it was."
         alert.addButton(withTitle: "Delete")
         alert.addButton(withTitle: "Cancel")
         if alert.runModal() == .alertFirstButtonReturn { lab.delete(run.id) }
@@ -253,6 +294,8 @@ struct LabModelPage: View {
                 }
                 ForEach(lab.models) { model in modelRow(model) }
             }
+            // Straight under the model it's about, not below a list of others to download.
+            if let model = lab.model { ways(for: model) }
             LabPanel {
                 TellurionSectionLabel("Good ones to start with")
                 ForEach(LabStarter.all) { starter in starterRow(starter) }
@@ -265,7 +308,7 @@ struct LabModelPage: View {
             if let model = lab.model { structure(of: model) }
             HStack {
                 Spacer()
-                Button("Next: Examples") { lab.page = .examples }
+                Button(lab.way == .scratch ? "Next: Reading" : "Next: Examples") { lab.page = .examples }
                     .buttonStyle(TellurionButtonStyle(prominent: true))
                     .disabled(lab.model == nil)
             }
@@ -374,6 +417,63 @@ struct LabModelPage: View {
         panel.prompt = "Add"
         panel.message = "Choose a model's folder (config.json and .safetensors weights, in MLX's format)"
         if panel.runModal() == .OK, let url = panel.url { lab.addModel(folder: url) }
+    }
+
+    // MARK: What to do with it
+
+    private func ways(for model: LabModel) -> some View {
+        LabPanel {
+            TellurionSectionLabel("What to do with it")
+            HStack(alignment: .top, spacing: 8) {
+                ForEach(LabWay.allCases) { way in
+                    choice(way.title, way.note, selected: lab.way == way) { lab.way = way }
+                }
+            }
+            if lab.way == .scratch { sizes(for: model) }
+        }
+    }
+
+    private func sizes(for model: LabModel) -> some View {
+        let resizable = LabSize.canResize(model)
+        let size = lab.blankSize
+        let count = size.parameters(of: model)
+        let fit = LabFit.of(blankParameters: count)
+        return VStack(alignment: .leading, spacing: 12) {
+            TellurionSectionLabel("How big")
+            HStack(alignment: .top, spacing: 8) {
+                ForEach(resizable ? LabSize.allCases : [.own]) { each in
+                    choice(each.title, "About " + LabFormat.count(each.parameters(of: model)) + " numbers", selected: size == each) { lab.size = each }
+                }
+            }
+            if !resizable {
+                Text("This model's files don't say enough about its design to make it at another size.")
+                    .font(Tellurion.font(10.5)).foregroundColor(Tellurion.dim).fixedSize(horizontal: false, vertical: true)
+            }
+            Text(size.note).font(Tellurion.font(11.5)).foregroundColor(Tellurion.muted).fixedSize(horizontal: false, vertical: true)
+            Text(fit.line + ".").font(Tellurion.font(11))
+                .foregroundColor(fit == .comfortable ? Tellurion.muted : (fit == .tight ? Tellurion.warn : Tellurion.danger))
+            Text("It takes \((model.name as NSString).lastPathComponent)'s design and its way of splitting text into tokens, and nothing it learned. A model trained from nothing on a Mac learns the language and style of what it reads; it won't answer like one trained on the whole internet. To get a model that's useful for a task, Teach it is the way.")
+                .font(Tellurion.font(10.5)).foregroundColor(Tellurion.dim).fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
+    private func choice(_ title: String, _ note: String, selected: Bool, pick: @escaping () -> Void) -> some View {
+        Button(action: pick) {
+            VStack(alignment: .leading, spacing: 4) {
+                Text(title).font(Tellurion.font(12.5, weight: .semibold)).foregroundColor(selected ? Tellurion.text : Tellurion.muted)
+                Text(note).font(Tellurion.font(10.5)).foregroundColor(Tellurion.dim).multilineTextAlignment(.leading)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 10)
+            .frame(maxWidth: .infinity, alignment: .topLeading)
+            .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(selected ? Tellurion.raised : Tellurion.ink.opacity(0.35)))
+            .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(selected ? Tellurion.gold.opacity(0.55) : .clear, lineWidth: 1))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("\(title). \(note)")
+        .accessibilityAddTraits(selected ? .isSelected : [])
     }
 
     // MARK: What's inside it

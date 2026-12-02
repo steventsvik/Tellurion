@@ -95,9 +95,20 @@ struct LabSettings: Equatable, Codable {
         return settings
     }
 
-    /// The runner's arguments for these settings.
-    func arguments(model: String, data: String, out: String, resume: String? = nil) -> [String] {
+    /// The runner's arguments for these settings: an adapter beside `model`, or with
+    /// `scratch` a blank model of its design, written to `out` whole.
+    func arguments(model: String, data: String, out: String, resume: String? = nil, scratch: LabShape? = nil) -> [String] {
         let settings = checked
+        if let shape = scratch?.checked {
+            var arguments = ["train", "--kind", "scratch", "--model", model, "--data", data, "--out", out,
+                             "--width", String(shape.width), "--depth", String(shape.depth), "--heads", String(shape.heads),
+                             "--iters", String(settings.steps), "--rate", String(settings.rate), "--batch", String(settings.batch),
+                             "--length", String(settings.length), "--report", String(settings.reportEvery),
+                             "--evaluate", String(settings.checkEvery), "--save", String(settings.checkEvery),
+                             "--seed", String(settings.seed)]
+            if let resume { arguments += ["--resume", resume] }
+            return arguments
+        }
         var arguments = ["train", "--model", model, "--data", data, "--out", out,
                          "--iters", String(settings.steps), "--layers", String(settings.layers), "--rank", String(settings.rank),
                          "--rate", String(settings.rate), "--batch", String(settings.batch), "--length", String(settings.length),
@@ -209,6 +220,8 @@ struct LabRun: Identifiable, Equatable, Codable {
     var problem: String?
     /// What it's doing before the first step ("Loading the model").
     var phase: String?
+    /// Set when the run makes a new model from nothing; nil for one that teaches a model.
+    var scratch: LabShape?
 
     /// The most points kept for the chart; older ones are thinned, never the newest.
     static let mostPoints = 600
@@ -229,7 +242,11 @@ struct LabRun: Identifiable, Equatable, Codable {
         switch event {
         case .versions: break
         case .loading(let what):
-            phase = what == "data" ? "Reading your examples" : "Loading the model"
+            switch what {
+            case "data": phase = scratch == nil ? "Reading your examples" : "Reading what you gave it"
+            case "design": phase = "Laying out a blank model"
+            default: phase = "Loading the model"
+            }
         case .started(let count, _, _, _):
             examples = count
             phase = "Checking where it starts from"
@@ -290,6 +307,13 @@ struct LabRun: Identifiable, Equatable, Codable {
     var verdict: String? {
         guard let first = checks.first ?? points.first, let last = checks.last ?? points.last, first.step != last.step else { return nil }
         let fell = first.loss > 0 ? (first.loss - last.loss) / first.loss : 0
+        if scratch != nil {
+            if isMemorising { return "It kept getting better on what it read but worse on the pieces held back: it's learning its text by heart. More text would help more than more steps." }
+            if fell > 0.5 { return "It learned: its error on text it never read fell by \(Int((fell * 100).rounded()))%. From nothing, that's the shape of the language and a good deal of the style." }
+            if fell > 0.2 { return "It's learning: its error on text it never read fell by \(Int((fell * 100).rounded()))%. More text or more steps would take it further." }
+            if fell > 0 { return "It barely moved. A blank model needs more text, more steps, or both." }
+            return "It got worse. Try gentler steps (a lower learning rate)."
+        }
         if isMemorising { return "It kept getting better on what it trained on but worse on the examples held back: it has started to memorise. An earlier checkpoint or fewer steps would do better." }
         if fell > 0.6 { return "It learned your examples well: its error on examples it never trained on fell by \(Int((fell * 100).rounded()))%." }
         if fell > 0.2 { return "It learned something: its error on examples it never trained on fell by \(Int((fell * 100).rounded()))%. More examples or more steps would take it further." }
@@ -319,6 +343,8 @@ enum LabStore {
     static func folder(of run: UUID) -> URL { runs.appendingPathComponent(run.uuidString, isDirectory: true) }
     static func adapter(of run: UUID) -> URL { folder(of: run).appendingPathComponent("adapter", isDirectory: true) }
     static func data(of run: UUID) -> URL { folder(of: run).appendingPathComponent("data", isDirectory: true) }
+    /// The whole model a from-scratch run makes.
+    static func model(of run: UUID) -> URL { folder(of: run).appendingPathComponent("model", isDirectory: true) }
 
     @discardableResult
     static func save(_ run: LabRun) -> Bool {
@@ -335,6 +361,7 @@ enum LabStore {
                   var run = StoredFile.load(LabRun.self, from: folder.appendingPathComponent("run.json"), what: "a lab run", log: log).value,
                   run.id.uuidString == folder.lastPathComponent else { continue }
             run.settings = run.settings.checked
+            run.scratch = run.scratch?.checked
             run.name = String(run.name.prefix(80))
             if run.isActive {
                 run.interrupted()
@@ -353,8 +380,9 @@ enum LabStore {
 
     /// The newest checkpoint a run left, to carry on from.
     static func checkpoint(of run: UUID) -> URL? {
-        let file = adapter(of: run).appendingPathComponent("adapters.safetensors")
-        return FileManager.default.fileExists(atPath: file.path) ? file : nil
+        // A run leaves one or the other: an adapter, or a model of its own.
+        [adapter(of: run).appendingPathComponent("adapters.safetensors"), model(of: run).appendingPathComponent("model.safetensors")]
+            .first { FileManager.default.fileExists(atPath: $0.path) }
     }
 }
 #endif
