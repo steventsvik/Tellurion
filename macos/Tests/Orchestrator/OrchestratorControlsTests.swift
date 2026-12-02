@@ -289,4 +289,44 @@ struct OrchestratorControlsTests {
         #expect(host.spawned.isEmpty)
         #expect(!brain.running)
     }
+
+    // MARK: Mythos
+
+    private func claudeHome() throws -> URL {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("claude-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: url.appendingPathComponent("projects/-work-app"), withIntermediateDirectories: true)
+        return url
+    }
+
+    @Test func mythosIsSeenInTheSettingsOrInALatestSession() throws {
+        let home = try claudeHome()
+        defer { try? FileManager.default.removeItem(at: home) }
+        let settings = home.appendingPathComponent("settings.json"), projects = home.appendingPathComponent("projects")
+        #expect(!OrchestratorModels.mythosSeen(settings: settings, projects: projects))
+        // A session that ran on something else says nothing.
+        let session = projects.appendingPathComponent("-work-app/a.jsonl")
+        try Data(#"{"type":"assistant","message":{"id":"m","model":"claude-fable-5-2","usage":{}}}"#.utf8).write(to: session)
+        #expect(!OrchestratorModels.mythosSeen(settings: settings, projects: projects))
+        try Data(#"{"type":"assistant","message":{"id":"m","model":"claude-mythos-5-2","usage":{}}}"#.utf8).write(to: session)
+        #expect(OrchestratorModels.mythosSeen(settings: settings, projects: projects))
+        // Or it's simply the model Claude Code is set to.
+        try FileManager.default.removeItem(at: session)
+        try Data(#"{"model":"claude-mythos-5-2[1m]"}"#.utf8).write(to: settings)
+        #expect(OrchestratorModels.mythosSeen(settings: settings, projects: projects))
+    }
+
+    @Test @MainActor func mythosIsOfferedOnlyWhereItHasBeenSeen() {
+        let was = OrchestratorModels.hasMythos
+        defer { OrchestratorModels.hasMythos = was }
+        OrchestratorModels.hasMythos = false
+        #expect(!OrchestratorModels.options(for: .claude, codex: [], chosen: nil).contains { $0.title == "Mythos" })
+        // Chosen by name anyway, it still goes by its name and shows as the one in use.
+        let typed = OrchestratorModels.options(for: .claude, codex: [], chosen: OrchestratorModels.mythos.name)
+        #expect(typed.last?.title == "Mythos" && typed.last?.isOn == true)
+        OrchestratorModels.hasMythos = true
+        let offered = OrchestratorModels.options(for: .claude, codex: [], chosen: nil)
+        #expect(offered.map(\.title) == ["Sonnet", "Opus", "Fable", "Haiku", "Mythos"])
+        #expect(offered.last?.model == "claude-mythos-5-2" && OrchestratorControls.isModelName(OrchestratorModels.mythos.name))
+        #expect(OrchestratorModels.title(OrchestratorModels.mythos.name, engine: .claude, codex: []) == "Mythos")
+    }
 }

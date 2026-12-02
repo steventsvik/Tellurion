@@ -147,6 +147,71 @@ enum OrchestratorModels {
     static let claude = [Choice(name: "sonnet", title: "Sonnet"), Choice(name: "opus", title: "Opus"),
                          Choice(name: "fable", title: "Fable"), Choice(name: "haiku", title: "Haiku")]
 
+    /// Mythos, by its full name: Claude Code has no short one for it. Only offered on a Mac
+    /// whose Claude Code has it (see `lookUpMythos`); typed in under Other…, it works anywhere
+    /// the account allows it.
+    static let mythos = Choice(name: "claude-mythos-5-2", title: "Mythos")
+    static let mythosSeenKey = "OrchestratorMythosSeen"
+
+    /// Whether this Mac's Claude Code has been seen to run Mythos. Main thread.
+    static var hasMythos = UserDefaults.standard.bool(forKey: mythosSeenKey)
+
+    /// Claude Code's models as they're offered here.
+    static var claudeChoices: [Choice] { hasMythos ? claude + [mythos] : claude }
+
+    /// Whether Claude Code on this Mac has Mythos: it's the model its settings name, or one
+    /// of its latest sessions ran on it. Only model names are read, and only from the end of
+    /// the newest few sessions, within a second or so. Call off the main thread.
+    static func mythosSeen(settings: URL, projects: URL, now: Date = Date()) -> Bool {
+        if let data = try? Data(contentsOf: settings), data.count <= largest,
+           let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+           (json["model"] as? String)?.lowercased().contains("mythos") == true { return true }
+        let fm = FileManager.default
+        let deadline = Date().addingTimeInterval(1.5)
+        var newest: [(url: URL, changed: Date)] = []
+        for folder in ((try? fm.contentsOfDirectory(at: projects, includingPropertiesForKeys: [.contentModificationDateKey])) ?? []).prefix(2000) {
+            guard Date() < deadline else { break }
+            // A project nobody has worked in for a month says nothing about today's account.
+            guard let touched = try? folder.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate,
+                  now.timeIntervalSince(touched) < 30 * 24 * 3600 else { continue }
+            for file in ((try? fm.contentsOfDirectory(at: folder, includingPropertiesForKeys: [.contentModificationDateKey])) ?? []).prefix(500)
+            where file.pathExtension == "jsonl" {
+                if let changed = try? file.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate {
+                    newest.append((file, changed))
+                }
+            }
+        }
+        let marker = Data(#""model":"claude-mythos"#.utf8)
+        for entry in newest.sorted(by: { $0.changed > $1.changed }).prefix(12) {
+            guard Date() < deadline, let handle = try? FileHandle(forReadingFrom: entry.url) else { continue }
+            defer { try? handle.close() }
+            let size = (try? handle.seekToEnd()) ?? 0
+            let tail: UInt64 = 256 * 1024
+            try? handle.seek(toOffset: size > tail ? size - tail : 0)
+            if let data = try? handle.read(upToCount: Int(tail)), data.range(of: marker) != nil { return true }
+        }
+        return false
+    }
+
+    private static var lookedForMythos = false
+
+    /// Looks once a launch, off the main thread; `done` runs on the main queue when Mythos
+    /// was found for the first time. Once seen it stays offered.
+    static func lookUpMythos(_ done: @escaping () -> Void) {
+        guard !hasMythos, !lookedForMythos else { return }
+        lookedForMythos = true
+        let home = URL(fileURLWithPath: NSHomeDirectory()).appendingPathComponent(".claude", isDirectory: true)
+        DispatchQueue.global(qos: .utility).async {
+            let seen = mythosSeen(settings: home.appendingPathComponent("settings.json"), projects: home.appendingPathComponent("projects", isDirectory: true))
+            guard seen else { return }
+            DispatchQueue.main.async {
+                hasMythos = true
+                UserDefaults.standard.set(true, forKey: mythosSeenKey)
+                done()
+            }
+        }
+    }
+
     /// The most of Codex's list that's read, and shown.
     static let largest = 4 * 1024 * 1024
     static let most = 40
@@ -193,8 +258,11 @@ enum OrchestratorModels {
     /// What's on offer for an engine. A model chosen by name that isn't listed is added, so
     /// it shows as chosen.
     static func choices(for engine: HeadlessAgent.Engine, codex: [Choice], chosen: String?) -> [Choice] {
-        var choices = engine == .claude ? claude : codex
-        if let chosen, !choices.contains(where: { $0.name == chosen }) { choices.append(Choice(name: chosen, title: chosen)) }
+        var choices = engine == .claude ? claudeChoices : codex
+        if let chosen, !choices.contains(where: { $0.name == chosen }) {
+            // Chosen by name on a Mac that hasn't been seen to have it: it still goes by its name.
+            choices.append(engine == .claude && chosen == mythos.name ? mythos : Choice(name: chosen, title: chosen))
+        }
         return choices
     }
 
