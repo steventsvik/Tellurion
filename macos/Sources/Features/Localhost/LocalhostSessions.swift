@@ -86,7 +86,28 @@ struct LocalhostOtherServer: Identifiable, Equatable {
 struct LocalhostProject: Hashable {
     let root: String
 
-    init(folder: String) {
+    /// Recent answers by folder. This is asked from view bodies and from timers, many times
+    /// a second for the same few folders, and each answer is up to a dozen looks at the disk.
+    private static let known = OSAllocatedUnfairLock(uncheckedState: BoundedCache<String, (root: String, found: Date)>(limit: 512))
+    /// How long an answer stands: a folder can become a repository (`git init`) at any time.
+    static let knownFor: TimeInterval = 15
+
+    init(folder: String, now: Date = Date()) {
+        if let known = Self.known.withLockUnchecked({ $0.peek(folder) }), now.timeIntervalSince(known.found) < Self.knownFor {
+            root = known.root
+            return
+        }
+        root = Self.find(folder)
+        let root = root
+        Self.known.withLockUnchecked { $0[folder] = (root, now) }
+    }
+
+    /// Forgets the recent answers (tests).
+    static func forgetKnown() {
+        known.withLockUnchecked { $0.removeAll() }
+    }
+
+    private static func find(_ folder: String) -> String {
         var dir = URL(fileURLWithPath: folder)
         var found: String?
         // Walk up to the repository root without running git (this is called from views).
@@ -99,7 +120,7 @@ struct LocalhostProject: Hashable {
             if parent.path == dir.path || parent.path == NSHomeDirectory() { break }
             dir = parent
         }
-        root = found ?? folder
+        return found ?? folder
     }
 
     var name: String { (root as NSString).lastPathComponent }
@@ -157,7 +178,7 @@ struct LocalhostFramework: Equatable {
         ("phx.server", .init(name: "Phoenix", symbol: "flame.fill", color: Color(red: 0.99, green: 0.44, blue: 0.2))),
     ]
 
-    private static var scriptCache: [String: String] = [:]
+    private static var scriptCache = BoundedCache<String, String>(limit: 256)
 
     /// Matches the command, looking through `npm run <script>` to the script's own command.
     static func detect(command: String, cwd: String?) -> LocalhostFramework {
@@ -177,7 +198,7 @@ struct LocalhostFramework: Equatable {
 
     private static func scriptBody(_ script: String, cwd: String) -> String {
         let key = cwd + "#" + script
-        if let cached = scriptCache[key] { return cached }
+        if let cached = scriptCache.peek(key) { return cached }
         let file = URL(fileURLWithPath: cwd).appendingPathComponent("package.json")
         var body = ""
         if let data = try? Data(contentsOf: file),
@@ -303,6 +324,11 @@ final class LocalhostSessions: ObservableObject {
                 if let modified, modified < weekAgo { try? fm.removeItem(at: file) }
             } else if file.lastPathComponent.hasSuffix(".status.json") || file.lastPathComponent.hasSuffix(".restart") {
                 try? fm.removeItem(at: file)
+            } else if file.pathExtension == "json" {
+                // What a session was asked to run. The hook reads every one of these before
+                // each command an agent runs, so they don't pile up for ever.
+                let modified = (try? file.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate
+                if let modified, modified < Date().addingTimeInterval(-90 * 86400) { try? fm.removeItem(at: file) }
             }
         }
     }
@@ -681,6 +707,7 @@ final class LocalhostSessions: ObservableObject {
                 let ports = Set(family.flatMap { listening[$0] ?? [] }).sorted()
                 let cpu = family.compactMap { table[$0]?.cpu }.reduce(0, +)
                 let mem = family.compactMap { table[$0]?.rssKB }.reduce(0, +) / 1024
+                LocalhostAddress.trimLog(at: session.log)
                 // The address it printed, read here since it's a file (and the server's own text).
                 var probe = session
                 probe.ports = ports

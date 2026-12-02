@@ -32,6 +32,22 @@ struct AgentRace: Codable, Identifiable, Equatable {
     let contestants: [Contestant]
 
     var repoName: String { (repoRoot as NSString).lastPathComponent }
+
+    /// Whether a race read from `folder` is one this app could have written there. The file
+    /// is plain JSON any program running as you can write, and what's in it becomes git
+    /// arguments and the folder that Clean Up deletes: its folder is the one it was found
+    /// in, the copies are inside that, and commits and branches are what they say they are.
+    func isSound(in folder: URL) -> Bool {
+        let home = folder.path.hasSuffix("/") ? String(folder.path.dropLast()) : folder.path
+        guard id == folder.lastPathComponent, directory == home || directory == home + "/",
+              repoRoot.hasPrefix("/"), (1...12).contains(contestants.count),
+              Set(contestants.map(\.id)).count == contestants.count else { return false }
+        return contestants.allSatisfy { contestant in
+            AgentWorktrees.isCommit(contestant.baseline) && AgentWorktrees.isValidBranch(contestant.branch)
+                && AgentWorktrees.isInside(contestant.worktree, home)
+                && contestant.id.range(of: #"^[a-z0-9]+-[0-9]{1,3}$"#, options: .regularExpression) != nil
+        }
+    }
 }
 
 /// Changes one contestant has made since the baseline.
@@ -68,14 +84,28 @@ final class AgentRaces: ObservableObject {
     }
 
     /// Races survive restarts (their worktrees are on disk), so they can still be compared and cleaned up.
+    /// Read on the race queue: a folder per race, and this runs as the app starts.
     private func load() {
-        let fm = FileManager.default
-        let dirs = (try? fm.contentsOfDirectory(at: Self.directory, includingPropertiesForKeys: nil)) ?? []
+        queue.async {
+            let saved = Self.saved()
+            DispatchQueue.main.async {
+                // A race started before the read finished is already in the list.
+                let known = Set(self.races.map(\.id))
+                self.races = (self.races + saved.filter { !known.contains($0.id) }).sorted { $0.created > $1.created }
+            }
+        }
+    }
+
+    /// The races on disk.
+    private static func saved() -> [AgentRace] {
+        OffMain.require("reading the saved races")
+        let dirs = (try? FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil)) ?? []
         let decoder = JSONDecoder()
-        races = dirs.compactMap { dir in
-            guard let data = try? Data(contentsOf: dir.appendingPathComponent("race.json")) else { return nil }
-            return try? decoder.decode(AgentRace.self, from: data)
-        }.sorted { $0.created > $1.created }
+        return dirs.compactMap { dir in
+            guard let data = try? Data(contentsOf: dir.appendingPathComponent("race.json")),
+                  let race = try? decoder.decode(AgentRace.self, from: data), race.isSound(in: dir) else { return nil }
+            return race
+        }
     }
 
     /// The contestant's terminal, while it's open.
@@ -107,8 +137,11 @@ final class AgentRaces: ObservableObject {
         var facts: [String: AgentRaceFacts] = [:]
         for contestant in race.contestants {
             guard let surface = surface(for: race, contestant) else { continue }
+            // The check as it ran in this contestant's own copy; a pane's own result is about
+            // the project the race was started from, not this copy.
+            let passed = AgentRaceReferee.shared.check(for: race, contestant)?.passed
             facts[contestant.id] = AgentRaceFacts(info: VerticalTabsAgents.shared.info(for: surface),
-                                                  checkPassed: AgentRaceScores.checkPassed(surface))
+                                                  checkPassed: passed ?? AgentRaceScores.checkPassed(surface))
         }
         return facts
     }
@@ -228,6 +261,7 @@ final class AgentRaces: ObservableObject {
             var config = Ghostty.SurfaceConfiguration()
             config.workingDirectory = contestant.worktree
             config.initialInput = AgentTools.agentCommand(contestant.kind, promptFile: promptFile)
+            AgentTrust.prepare(folder: contestant.worktree, agent: contestant.kind, worktreeOf: race.repoRoot)
             guard let surface = open(config, title: "Race · \(contestant.name)", from: owner) else { continue }
             tabs["\(race.id)/\(contestant.id)"] = Weak(surface)
         }
@@ -332,6 +366,7 @@ final class AgentRaces: ObservableObject {
         let category = self.category(of: race)
         corrected.removeValue(forKey: race.id)
         classified.removeValue(forKey: race.id)
+        AgentRaceReferee.shared.forget(race)
         for contestant in race.contestants {
             if let surface = surface(for: race, contestant) { TerminalWindows.close(surface) }
             tabs.removeValue(forKey: "\(race.id)/\(contestant.id)")
@@ -387,7 +422,10 @@ enum AgentToolWindows {
             hosting.sizingOptions = []  // the window keeps its size; the content scrolls
             window.contentView = hosting
         }
-        window.center()
+        // Laid out before it's shown, so its first frame is the finished window and not an
+        // empty one that fills in.
+        window.contentView?.layoutSubtreeIfNeeded()
+        place(window, named: frameName(for: id))
         windows[id] = window
         closeObservers[id] = NotificationCenter.default.addObserver(forName: NSWindow.willCloseNotification, object: window, queue: .main) { _ in
             windows.removeValue(forKey: id)
@@ -397,7 +435,44 @@ enum AgentToolWindows {
             // Drop the SwiftUI view (and its timers) with the window, then the window itself.
             DispatchQueue.main.async { window.contentView = nil }
         }
+        present(window)
+    }
+
+    /// The name a kind of window's place on screen is kept under. A window per project or
+    /// per race shares one place with the others of its kind, so there's no entry kept for
+    /// every folder you ever opened one for.
+    static func frameName(for id: String) -> String {
+        let kind = id.contains("/") || id.count > 40 || id.contains(where: \.isNumber)
+            ? String(id.split(separator: "-").first ?? Substring(id)) : id
+        return "TellurionTool-" + kind
+    }
+
+    /// Where you left this kind of window last time; the first time, over the window you
+    /// opened it from, not wherever the main display's middle happens to be.
+    private static func place(_ window: NSWindow, named name: String) {
+        if !window.setFrameUsingName(name) {
+            if let from = (NSApp.keyWindow ?? NSApp.mainWindow)?.frame, from.width > 0 {
+                let size = window.frame.size
+                window.setFrameOrigin(NSPoint(x: from.midX - size.width / 2, y: from.midY - size.height / 2))
+            } else {
+                window.center()
+            }
+        }
+        // From here on its place is kept as it's moved and resized. AppKit puts a window
+        // whose display has gone back on a screen that's there.
+        window.setFrameAutosaveName(name)
+    }
+
+    /// Fades the window in over a moment instead of having it snap onto the screen.
+    private static func present(_ window: NSWindow) {
+        guard !Motion.isReduced else { return window.makeKeyAndOrderFront(nil) }
+        window.alphaValue = 0
         window.makeKeyAndOrderFront(nil)
+        NSAnimationContext.runAnimationGroup { context in
+            context.duration = 0.14
+            context.timingFunction = CAMediaTimingFunction(name: .easeOut)
+            window.animator().alphaValue = 1
+        }
     }
 
     static func close(id: String) {
@@ -442,6 +517,7 @@ private struct AgentRaceSetupView: View {
     @State private var claude = 1
     @State private var codex = 1
     @State private var includeChanges = true
+    @State private var judged = AgentRaceReferee.judgesAutomatically
     @State private var starting = false
     @State private var error: String?
     /// The folder's repository, for its track record; found once the window is up.
@@ -481,6 +557,10 @@ private struct AgentRaceSetupView: View {
             }
             Toggle("Include my uncommitted changes", isOn: $includeChanges)
                 .font(Tellurion.font(12))
+            Toggle("Judge it when everyone has finished", isOn: $judged)
+                .font(Tellurion.font(12))
+                .help("The project's check runs in each copy, then your Claude Code or Codex compares the entries without knowing whose is whose and recommends one. You still choose what to keep.")
+                .onChange(of: judged) { AgentRaceReferee.judgesAutomatically = $0 }
             Text("Project: \(folder.map { ($0 as NSString).abbreviatingWithTildeInPath } ?? "unknown folder")")
                 .font(Tellurion.font(11)).foregroundColor(Tellurion.muted)
             if let error {
@@ -553,6 +633,7 @@ private struct AgentRaceView: View {
     let owner: BaseTerminalController?
 
     @ObservedObject private var races = AgentRaces.shared
+    @ObservedObject private var referee = AgentRaceReferee.shared
     @State private var diffs: [String: AgentRaceDiff] = [:]
     @State private var message: String?
     @State private var tick = Date()
@@ -588,6 +669,7 @@ private struct AgentRaceView: View {
                     Text(message).font(Tellurion.font(12)).foregroundColor(.orange)
                         .fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
                 }
+                verdictLine
             }
             Spacer()
             Picker("Kind of task", selection: Binding(get: { races.category(of: race) },
@@ -598,10 +680,16 @@ private struct AgentRaceView: View {
             }
             .fixedSize()
             .help("What the scoreboard counts this race as when you keep a winner. Change it if it's wrong.")
+            Button {
+                referee.judgeAgain(race)
+            } label: { Label(referee.judging.contains(race.id) ? "Judging…" : "Judge", systemImage: "scalemass") }
+                .disabled(referee.judging.contains(race.id))
+                .help("The project's check and your Claude Code or Codex recommend which entry to keep. The judge isn't told whose entry is whose.")
             if let owner {
                 Button {
                     AgentRaces.shared.judge(race, from: owner)
-                } label: { Label("Ask Claude to judge", systemImage: "scalemass") }
+                } label: { Label("Discuss in a tab", systemImage: "bubble.left.and.text.bubble.right") }
+                    .help("Opens Claude Code in the project to compare the entries with you")
             }
             Button(role: .destructive) { confirmCleanUp() } label: { Label("Clean up", systemImage: "trash") }
         }
@@ -610,9 +698,51 @@ private struct AgentRaceView: View {
         .padding(.bottom, 12)
     }
 
+    /// The judge's recommendation, or why there isn't one.
+    @ViewBuilder private var verdictLine: some View {
+        if referee.judging.contains(race.id) {
+            Text("Judging the entries…").font(Tellurion.font(12)).foregroundColor(Tellurion.muted)
+        } else if let verdict = referee.verdicts[race.id] {
+            let winner = race.contestants.first { $0.id == verdict.winner }
+            let stale = !referee.isCurrent(verdict, for: race)
+            VStack(alignment: .leading, spacing: 2) {
+                Text((winner.map { "Recommended: \($0.name)" } ?? "No entry recommended")
+                     + (stale ? " (before the latest changes)" : ""))
+                    .font(Tellurion.font(12.5, weight: .semibold))
+                    .foregroundColor(stale ? Tellurion.muted : winner == nil ? Tellurion.warn : Tellurion.live)
+                Text(verdict.judge.isEmpty ? verdict.reason : "\(verdict.reason) Judged by \(verdict.judge).")
+                    .font(Tellurion.font(11.5)).foregroundColor(Tellurion.muted)
+                    .fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
+            }
+            .padding(.top, 3)
+        } else if let problem = referee.problems[race.id] {
+            Text("Not judged: \(problem)").font(Tellurion.font(11.5)).foregroundColor(Tellurion.warn)
+                .lineLimit(3).textSelection(.enabled)
+        }
+    }
+
+    @ViewBuilder private func checkLine(_ contestant: AgentRace.Contestant) -> some View {
+        switch referee.check(for: race, contestant) {
+        case .running?:
+            Text("Running the project's check…").font(Tellurion.font(11)).foregroundColor(Tellurion.muted)
+        case .passed?:
+            Text("Check passed").font(Tellurion.font(11)).foregroundColor(Tellurion.live)
+        case .failed(let why)?:
+            Text("Check failed: \(why)").font(Tellurion.font(11)).foregroundColor(Tellurion.danger)
+                .lineLimit(2).help(why)
+        case .unknown(let why)?:
+            Text("Check didn't run: \(why)").font(Tellurion.font(11)).foregroundColor(Tellurion.warn)
+                .lineLimit(2).help(why)
+        case nil:
+            EmptyView()
+        }
+    }
+
     private func column(_ contestant: AgentRace.Contestant) -> some View {
         let diff = diffs[contestant.id]
         let info = races.activity(for: race, contestant)
+        let verdict = referee.verdicts[race.id]
+        let recommended = referee.recommended(in: race) == contestant.id
         return VStack(alignment: .leading, spacing: 0) {
             VStack(alignment: .leading, spacing: 8) {
                 HStack(spacing: 8) {
@@ -626,8 +756,21 @@ private struct AgentRaceView: View {
                             "\(diff.files.count) file\(diff.files.count == 1 ? "" : "s") · +\(diff.added) −\(diff.removed)")
                         .font(Tellurion.font(11).monospacedDigit()).foregroundColor(Tellurion.muted)
                 }
+                checkLine(contestant)
+                if let note = verdict?.notes[contestant.id], !(note.good + note.risks).isEmpty {
+                    VStack(alignment: .leading, spacing: 2) {
+                        if !note.good.isEmpty {
+                            Text("+ \(note.good)").font(Tellurion.font(11)).foregroundColor(Tellurion.text)
+                        }
+                        if !note.risks.isEmpty {
+                            Text("− \(note.risks)").font(Tellurion.font(11)).foregroundColor(Tellurion.muted)
+                        }
+                    }
+                    .fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
+                }
                 HStack(spacing: 8) {
-                    Button("Keep this one") { keep(contestant) }
+                    Button(recommended ? "Keep the recommended one" : "Keep this one") { keep(contestant) }
+                        .buttonStyle(TellurionButtonStyle(prominent: recommended))
                         .disabled(diff?.files.isEmpty ?? true)
                     if let surface = races.surface(for: race, contestant) {
                         Button(TerminalWindows.controller(for: surface) is BoardController ? "Show tile" : "Open tab") {
@@ -645,9 +788,17 @@ private struct AgentRaceView: View {
         .background(Tellurion.ink)
     }
 
+    /// The copies whose changes are being read right now.
+    @State private var reading: Set<String> = []
+
     private func refresh() {
-        for contestant in race.contestants {
+        referee.look(at: race)
+        // One at a time for each copy: in a big project a diff can take longer than the
+        // wait before the next, and they'd queue up ahead of Keep and Clean Up.
+        for contestant in race.contestants where !reading.contains(contestant.id) {
+            reading.insert(contestant.id)
             AgentRaces.shared.diff(contestant) { diff in
+                reading.remove(contestant.id)
                 if diffs[contestant.id] != diff { diffs[contestant.id] = diff }
             }
         }

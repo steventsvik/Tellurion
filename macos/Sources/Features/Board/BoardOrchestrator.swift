@@ -395,7 +395,7 @@ private struct OrchestratorPanel: View {
             .overlay(alignment: .topTrailing) {
                 if !brain.log.isEmpty || showLog {
                     Button {
-                        withAnimation(.easeInOut(duration: 0.15)) { showLog.toggle() }
+                        withAnimation(Motion.quick) { showLog.toggle() }
                     } label: {
                         Image(systemName: showLog ? "chevron.down" : "chevron.up")
                             .font(.system(size: 9, weight: .bold)).foregroundColor(Tellurion.muted)

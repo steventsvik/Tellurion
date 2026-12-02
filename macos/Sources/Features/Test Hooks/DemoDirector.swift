@@ -1,5 +1,7 @@
 #if os(macOS)
 import AppKit
+import CoreImage
+import IOSurface
 
 #if TELLURION_TEST_HOOKS
 /// Test-only: `TELLURION_DEMO=<file>` plays a timed script against the first window so
@@ -32,7 +34,21 @@ import AppKit
 ///     orchwire <n>            wire tab n's focused pane to its project's orchestrator
 ///     orchcanned <n> <reply JSON>   that orchestrator's next turn answers this instead of running its engine
 ///     orchcmd <n> <text>      send that orchestrator a command
+///     orchmodel <n> <model>   the model that orchestrator thinks with, on the engine it has
+///     orchplan <n> on|off     whether its commands start with a plan to approve
+///     orchapprove <n> [steps JSON]  approve its waiting plan, as it is or as these steps
+///     orchdismiss <n> | orchstop <n> | orchresume <n>
+///     orchstate <n>           log where it stands: status, turn, plan, cost
+///     updateprepare           write what an update's restart would bring back
+///     toolspanel <n> <file>   draw tab n's Tools panel into a PNG, without opening it
 ///     snap <folder>           draw every visible window into <folder>/<title>.png
+///     scroll <n> <points>     scroll tab n as a trackpad would, by that many points (positive
+///                             shows earlier lines); `scroll <n> <steps> wheel` turns a mouse
+///                             wheel that many steps instead
+///     shot <n> <file>         write the frame tab n's terminal last drew, as a PNG
+///
+/// With `TELLURION_DEMO_BACKGROUND=1` the script leaves the app where it is instead of
+/// bringing it to the front before every line, for tests that run behind other work.
 @MainActor
 enum DemoDirector {
     private static var started = false
@@ -81,7 +97,7 @@ enum DemoDirector {
         let target = tab(arg, of: controller)
 
         // Keep the demo in front even if something else took focus.
-        NSApp.activate(ignoringOtherApps: true)
+        if !TestHooks.flag("TELLURION_DEMO_BACKGROUND") { NSApp.activate(ignoringOtherApps: true) }
 
         switch action {
         case "frame" where arg == "visible":
@@ -184,6 +200,54 @@ enum DemoDirector {
             guard let target, let orchestrator = orchestrator(of: target) else { return }
             orchestrator.command(rest)
             note("orchcmd \(orchestrator.status.line)")
+        case "orchmodel":
+            guard let target, let orchestrator = orchestrator(of: target), let engine = orchestrator.brain.engine else {
+                note("orchmodel: no engine yet")
+                return
+            }
+            orchestrator.setControls { $0.setModel(rest, for: engine) }
+            note("orchmodel \(engine.rawValue) \(orchestrator.team.controls?.model(for: engine) ?? "usual")")
+        case "orchplan":
+            guard let target, let orchestrator = orchestrator(of: target) else { return }
+            orchestrator.setControls { $0.reviewsPlan = rest == "on" ? true : nil }
+            note("orchplan \(orchestrator.team.controls?.reviewsPlan == true ? "on" : "off")")
+        case "orchapprove":
+            guard let target, let orchestrator = orchestrator(of: target) else { return }
+            let edited = rest.isEmpty ? nil : try? JSONDecoder().decode([OrchestratorPlan.Step].self, from: Data(rest.utf8))
+            guard let steps = edited ?? orchestrator.brain.proposed else {
+                note("orchapprove: no plan waiting")
+                return
+            }
+            orchestrator.brain.approvePlan(steps)
+            note("orchapprove \(orchestrator.status.line)")
+        case "orchdismiss":
+            guard let target, let orchestrator = orchestrator(of: target) else { return }
+            orchestrator.brain.dismissPlan()
+            note("orchdismiss \(orchestrator.status.line)")
+        case "orchstop":
+            guard let target, let orchestrator = orchestrator(of: target) else { return }
+            orchestrator.brain.stop()
+            note("orchstop \(orchestrator.status.line)")
+        case "orchresume":
+            guard let target, let orchestrator = orchestrator(of: target) else { return }
+            note("orchresume canResume=\(orchestrator.brain.canResume)")
+            orchestrator.brain.resume()
+        case "orchstate":
+            guard let target, let orchestrator = orchestrator(of: target) else { return }
+            let brain = orchestrator.brain
+            let run = brain.record
+            let spends = (run?.spends ?? []).map { "t\($0.turn) \($0.name) \($0.tokens)tok \($0.dollars.map(OrchestratorRun.money) ?? "unpriced")" }
+            note("orchstate \"\(orchestrator.status.line)\" running=\(brain.running) busy=\(brain.busy) turn=\(brain.turn) "
+                 + "ending=\(brain.ending.map { "\($0)" } ?? "none") canResume=\(brain.canResume) wired=\(orchestrator.team.members.count) "
+                 + "proposed=\(brain.proposed.map { OrchestratorPlan.text($0).replacingOccurrences(of: "\n", with: " | ") } ?? "none") "
+                 + "plan=\(brain.plan.map { OrchestratorPlan.text($0).replacingOccurrences(of: "\n", with: " | ") } ?? "none") "
+                 + "summary=\"\(run.map(OrchestratorTimeline.summary) ?? "no run")\" spends=\(spends) run=\(run?.id.uuidString ?? "none")")
+        case "toolspanel":
+            guard let target else { return }
+            note("toolspanel \(ToolsPanelSnapshot.write(owner: target, to: rest) ? "written" : "failed")")
+        case "updateprepare":
+            ResumeAfterUpdate.prepare()
+            note("updateprepare \(ResumeAfterUpdate.entries().map { "\($0.kind.rawValue):\($0.value.prefix(8))" })")
         case "snap":
             for (index, window) in NSApp.windows.enumerated() where window.isVisible {
                 guard let view = window.contentView?.superview ?? window.contentView,
@@ -192,6 +256,38 @@ enum DemoDirector {
                 let name = window.title.isEmpty ? "window" : window.title.filter { $0.isLetter || $0.isNumber }
                 try? rep.representation(using: .png, properties: [:])?
                     .write(to: URL(fileURLWithPath: arg).appendingPathComponent("\(index)-\(name).png"))
+            }
+        case "scroll":
+            // The event goes straight to the terminal's own handler, so this is the path a
+            // real trackpad or wheel takes, without moving the pointer or needing focus.
+            guard let surface = target?.focusedSurface else { return }
+            let parts = rest.split(separator: " ")
+            guard let amount = parts.first.flatMap({ Double($0) }) else { return }
+            let wheel = parts.dropFirst().first == "wheel"
+            if let bar = surface.scrollbar {
+                note("scroll before row=\(bar.offset) of=\(bar.total) rows=\(bar.len)")
+            }
+            guard let event = CGEvent(
+                scrollWheelEvent2Source: nil, units: wheel ? .line : .pixel,
+                wheelCount: 1, wheel1: Int32(amount.rounded()), wheel2: 0, wheel3: 0
+            ), let scroll = NSEvent(cgEvent: event) else { return }
+            note("scroll \(wheel ? "wheel" : "trackpad") dy=\(scroll.scrollingDeltaY) precise=\(scroll.hasPreciseScrollingDeltas)")
+            surface.scrollWheel(with: scroll)
+        case "shot":
+            // The terminal draws into an IOSurface that its layer shows as is, so this is the
+            // exact frame, whether or not the window is on screen.
+            guard let surface = target?.focusedSurface, let contents = surface.layer?.contents,
+                  CFGetTypeID(contents as CFTypeRef) == IOSurfaceGetTypeID() else {
+                note("shot: no frame")
+                return
+            }
+            // swiftlint:disable:next force_cast
+            let image = CIImage(ioSurface: contents as! IOSurfaceRef)
+            let space = CGColorSpace(name: CGColorSpace.sRGB) ?? CGColorSpaceCreateDeviceRGB()
+            try? CIContext().writePNGRepresentation(
+                of: image, to: URL(fileURLWithPath: rest), format: .RGBA8, colorSpace: space)
+            if let bar = surface.scrollbar {
+                note("shot \(rest) row=\(bar.offset) of=\(bar.total) rows=\(bar.len)")
             }
         case "mark":
             guard let marks else { return }

@@ -226,8 +226,10 @@ final class AgentMapContent: CardContent {
         var path = path
         while true {
             if let index = cellIndex[path] { return cells[index] }
-            if path.isEmpty { return nil }
-            path = (path as NSString).deletingLastPathComponent
+            // The folder above a relative path ends empty; above "/" it's "/" again, forever.
+            let above = (path as NSString).deletingLastPathComponent
+            if path.isEmpty || above.count >= path.count { return nil }
+            path = above
         }
     }
 
@@ -432,7 +434,9 @@ final class AgentMapContent: CardContent {
                 BoardTileTitle.title(surface, info, name: board.model.titles[surface.id])
             } ?? info.name
             if track.update(info: info, name: name) { changed = true }
-            if let transcript = track.lookup.transcript(for: info, in: pwd), transcript != track.feed.path {
+            // The look reads folders, so it happens on a queue and comes back here.
+            let found = track.lookup.transcript(for: info, in: pwd) { [weak self] in self?.refreshTracks() }
+            if let transcript = found, transcript != track.feed.path {
                 track.feed.follow(path: transcript, kind: info.kind)
             }
         }
@@ -680,7 +684,8 @@ final class MapNode {
     static func scan(_ root: String, limit: Int) -> MapNode {
         var files: [String] = []
         if FileManager.default.fileExists(atPath: (root as NSString).appendingPathComponent(".git")) {
-            let result = AgentTools.git(["ls-files", "-z", "--cached", "--others", "--exclude-standard"], in: root)
+            let result = AgentTools.git(["ls-files", "-z", "--cached", "--others", "--exclude-standard"], in: root,
+                                        maxOutput: 8 * 1024 * 1024)
             if result.ok { files = result.output.split(separator: "\0").map(String.init) }
         }
         if files.isEmpty { files = walk(root, limit: limit) }
@@ -815,7 +820,7 @@ private final class AgentTrack {
     weak var surface: Ghostty.SurfaceView?
     let color: NSColor
     let feed = AgentFeed()
-    let lookup = AgentTranscriptLookup()
+    let lookup = AgentTranscriptFollower()
     let dot = CALayer()
     let trail = CAShapeLayer()
     private let letter = CATextLayer()

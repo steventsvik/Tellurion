@@ -183,12 +183,11 @@ final class VerticalTabsAgents {
 
     /// A transcript's path from a "transcript" event: the path itself, or (when it was too
     /// long to send) a Claude Code session id, found in ~/.claude/projects.
-    static func transcriptPath(_ detail: String, agent: String?) -> String? {
+    static func transcriptPath(_ detail: String, agent: String?, in projects: URL? = nil) -> String? {
         if detail.hasPrefix("/") { return detail }
-        guard agent == "claude", (8...64).contains(detail.count),
-              detail.allSatisfy({ $0.isASCII && ($0.isLetter || $0.isNumber || $0 == "-") }) else { return nil }
-        if let known = sessionPaths[detail] { return known }
-        let root = URL(fileURLWithPath: NSHomeDirectory()).appendingPathComponent(".claude/projects", isDirectory: true)
+        guard isSessionName(detail, agent: agent) else { return nil }
+        if let known = sessionPaths.peek(detail) { return known }
+        let root = projects ?? URL(fileURLWithPath: NSHomeDirectory()).appendingPathComponent(".claude/projects", isDirectory: true)
         for folder in (try? FileManager.default.contentsOfDirectory(atPath: root.path)) ?? [] {
             let path = root.appendingPathComponent(folder).appendingPathComponent(detail + ".jsonl").path
             if FileManager.default.fileExists(atPath: path) {
@@ -199,7 +198,50 @@ final class VerticalTabsAgents {
         return nil
     }
 
-    private static var sessionPaths: [String: String] = [:]
+    private static var sessionPaths = BoundedCache<String, String>(limit: 1024)
+
+    /// Whether a "transcript" event carries a Claude Code session's name in place of a path.
+    static func isSessionName(_ detail: String, agent: String?) -> Bool {
+        agent == "claude" && (8...64).contains(detail.count)
+            && detail.allSatisfy { $0.isASCII && ($0.isLetter || $0.isNumber || $0 == "-") }
+    }
+
+    /// Sessions reported by name whose file wasn't there yet. Claude Code writes a session's
+    /// file with its first message, after it has said the session started, so the name is
+    /// kept and looked up again as the session goes on.
+    private let awaited = NSMapTable<Ghostty.SurfaceView, NSString>.weakToStrongObjects()
+
+    /// When to look again for a session's file after it was named: it's written with the
+    /// first message, which is usually seconds away.
+    static let awaitedRetries: [TimeInterval] = [2, 5, 12, 30]
+
+    /// Looks for a pane's awaited session now, and takes its transcript if the file is there.
+    /// True when it was found. Called on the retries above, and by anything that needs the
+    /// session this moment (what an update's restart brings back).
+    @discardableResult
+    func settleAwaitedTranscript(for surface: Ghostty.SurfaceView) -> Bool {
+        guard let path = awaitedTranscript(for: surface), let box = states.object(forKey: surface) else { return false }
+        box.info.transcriptPath = path
+        NotificationCenter.default.post(name: Self.didChange, object: surface)
+        return true
+    }
+
+    private func retryAwaited(_ surface: Ghostty.SurfaceView, name: NSString, attempt: Int = 0) {
+        guard attempt < Self.awaitedRetries.count else { return }
+        DispatchQueue.main.asyncAfter(deadline: .now() + Self.awaitedRetries[attempt]) { [weak self, weak surface] in
+            // Still the same session waiting, and not found by an event in the meantime.
+            guard let self, let surface, self.awaited.object(forKey: surface) == name else { return }
+            if !self.settleAwaitedTranscript(for: surface) { self.retryAwaited(surface, name: name, attempt: attempt + 1) }
+        }
+    }
+
+    /// The transcript of a pane's awaited session, once its file is there.
+    private func awaitedTranscript(for surface: Ghostty.SurfaceView) -> String? {
+        guard let name = awaited.object(forKey: surface) as String?,
+              let path = Self.transcriptPath(name, agent: "claude") else { return nil }
+        awaited.removeObject(forKey: surface)
+        return path
+    }
 
     private func apply(_ event: Event, to surface: Ghostty.SurfaceView) {
         if event.agent == "codex", let session = event.session {
@@ -228,13 +270,22 @@ final class VerticalTabsAgents {
         }
         if event.event == "session_end" {
             states.removeObject(forKey: surface)
+            awaited.removeObject(forKey: surface)
             // The shell's own event, when the process is gone. Codex's hook also sends one, with
             // its session, for a session ending in a Codex that keeps running: still on its backend.
             if event.session == nil { backends.removeObject(forKey: surface) }
             return
         }
         if event.event == "transcript" {
-            guard let path = event.detail.flatMap({ Self.transcriptPath($0, agent: event.agent) }) else { return }
+            guard let path = event.detail.flatMap({ Self.transcriptPath($0, agent: event.agent) }) else {
+                if let name = event.detail, Self.isSessionName(name, agent: event.agent) {
+                    let known = awaited.object(forKey: surface) as String? == name
+                    awaited.setObject(name as NSString, forKey: surface)
+                    if !known { retryAwaited(surface, name: name as NSString) }
+                }
+                return
+            }
+            awaited.removeObject(forKey: surface)
             if let box = states.object(forKey: surface) {
                 box.info.transcriptPath = path
             } else {
@@ -273,7 +324,7 @@ final class VerticalTabsAgents {
             task: task,
             detail: detail,
             unseen: needsEyes && !Self.isBeingViewed(surface),
-            transcriptPath: existing?.transcriptPath,
+            transcriptPath: awaitedTranscript(for: surface) ?? existing?.transcriptPath,
             since: existing?.activity == activity ? existing?.since ?? Date() : Date(),
             lastAction: lastAction,
             codexSessionID: kind == .codex ? event.session ?? existing?.codexSessionID : nil)

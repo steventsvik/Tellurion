@@ -38,7 +38,7 @@ struct PortsSidebarSection: View {
         .fixedSize(horizontal: false, vertical: true)
         .onAppear { monitor.watch(true) }
         .onDisappear { monitor.watch(false) }
-        .animation(.easeOut(duration: 0.18), value: dev.map(\.id))
+        .animation(Motion.quick, value: dev.map(\.id))
     }
 
     private func header(count: Int, others: Int) -> some View {

@@ -23,6 +23,8 @@ struct BoardTeam: Codable, Identifiable, Equatable {
     var color = BoardTeams.color
     /// How many turns it takes on its own per command (nil: BoardTeams.turns).
     var turns: Int?
+    /// The model its brain runs on and what it may start by itself (nil: nothing set).
+    var controls: OrchestratorControls?
 }
 
 /// A wire from an orchestrator to a terminal or a group, for BoardGroupsView.
@@ -253,6 +255,15 @@ extension BoardController {
         changeTeam(id, action: "Turn Limit") { $0.turns = turns == BoardTeams.turns ? nil : turns }
     }
 
+    /// The model its brain runs on and what it may start by itself.
+    func setControls(for id: UUID, _ change: (inout OrchestratorControls) -> Void) {
+        changeTeam(id, action: "Orchestrator Controls") { team in
+            var controls = team.controls ?? OrchestratorControls()
+            change(&controls)
+            team.controls = controls.isEmpty ? nil : controls
+        }
+    }
+
     /// Clicks on tiles and group labels wire them to this orchestrator until it's done.
     func startWiring(_ id: UUID) {
         model.wiring = id
@@ -371,6 +382,8 @@ extension BoardController {
             config.initialInput = member.agent.map { $0.binary + "\n" }
             let accounts = applyAccounts(&config)
             VeniceCodex.adapt(&config)
+            AgentTrust.prepare(folder: config.workingDirectory, agent: member.agent?.kind,
+                               worktreeOf: folders == nil ? nil : start, environment: config.environmentVariables)
             let view = Ghostty.SurfaceView(app, baseConfig: config)
             if !accounts.isEmpty { model.tileAccounts[view.id] = accounts }
             model.frames[view.id] = CGRect(x: area.minX + CGFloat(col) * (size.width + Self.gap),

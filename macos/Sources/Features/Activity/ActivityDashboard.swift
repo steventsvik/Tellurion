@@ -183,6 +183,55 @@ private final class ActivityModel: ObservableObject {
         sessions.map { cost($0) }.reduce((0, 0)) { ($0.0 + $1.input, $0.1 + $1.output) }
     }
 
+    /// One model's use in the range, for the Models card.
+    struct ModelUse: Identifiable, Equatable {
+        /// "Mythos 5.2", "gpt-6.1-sol".
+        let title: String
+        let agent: String
+        /// Input that was new, read back from cache, and written to cache; then output.
+        let fresh: Int, cached: Int, written: Int, output: Int
+        /// At API prices; nil when the model has no price here.
+        let dollars: Double?
+        /// "$8 in · $40 out": the model's price for a million tokens.
+        let rate: String?
+
+        var id: String { agent + title }
+        var tokens: Int { fresh + cached + written + output }
+    }
+
+    /// Every model used in the range, the one that cost most first.
+    var modelUse: [ModelUse] {
+        let keys = Set(dayKeys)
+        var claude: [String: [Double]] = [:]
+        for session in sessions {
+            for (day, models) in session.claudeModels where keys.contains(day) {
+                for (name, use) in models { claude[name] = ClaudeUse.sum(claude[name], use) }
+            }
+        }
+        var rows = claude.compactMap { name, use -> ModelUse? in
+            guard use.count == 5 else { return nil }
+            let fast = name.hasSuffix(" fast")
+            let rates = APIPricing.claude(model: fast ? String(name.dropLast(5)) : name, fast: fast)
+            return ModelUse(title: ClaudeUse.title(name), agent: "claude", fresh: Int(use[0]), cached: Int(use[1]),
+                            written: Int(use[2]), output: Int(use[3]), dollars: use[4] < 0 ? nil : use[4],
+                            rate: rates.map { "\(Self.price($0.input)) in · \(Self.price($0.output)) out" })
+        }
+        for (name, tokens) in codexModels where tokens.count == 3 {
+            let cost = APIPricing.codexCost(model: name, tokens: tokens, rates: codexRates)
+            let rates = codexRates[name]
+            rows.append(ModelUse(title: name, agent: "codex", fresh: max(tokens[0] - tokens[1], 0), cached: tokens[1], written: 0,
+                                 output: tokens[2], dollars: cost.map { $0.input + $0.output },
+                                 rate: rates.map { "\(Self.price($0.input)) in · \(Self.price($0.output)) out" }))
+        }
+        return rows.sorted { ($0.dollars ?? -1, $0.tokens) > ($1.dollars ?? -1, $1.tokens) }
+    }
+
+    /// "$8", "$0.50", "$1.75": a price for a million tokens.
+    static func price(_ dollars: Double) -> String {
+        dollars == dollars.rounded() ? String(format: "$%.0f", dollars) : "$" + String(format: "%.3f", dollars)
+            .replacingOccurrences(of: #"0+$"#, with: "", options: .regularExpression)
+    }
+
     /// Codex models used in the range, with their tokens: [input, cached input, output].
     var codexModels: [(model: String, tokens: [Int])] {
         let keys = Set(dayKeys)
@@ -294,6 +343,7 @@ private struct ActivityDashboardView: View {
                         agentSplit.frame(width: 280)
                     }
                     hourStrip
+                    modelsTable
                     HStack(alignment: .top, spacing: 16) {
                         projectsTable.frame(maxWidth: .infinity)
                         recentSessions.frame(maxWidth: .infinity)
@@ -371,7 +421,7 @@ private struct ActivityDashboardView: View {
                 }
                 .transition(.opacity.combined(with: .move(edge: .trailing)))
             }
-            Toggle(isOn: $showDollars.animation(.spring(response: 0.4, dampingFraction: 0.85))) {
+            Toggle(isOn: $showDollars.animation(Motion.settle)) {
                 Text("API value").font(Tellurion.font(11.5, weight: .semibold))
                     .foregroundColor(showDollars ? Tellurion.gold : Tellurion.muted)
             }
@@ -551,6 +601,53 @@ private struct ActivityDashboardView: View {
                         if hour != 23 { Spacer() }
                     }
                 }
+            }
+        }
+    }
+
+    /// Each model's tokens and what they'd cost at API prices, whichever way the window is
+    /// showing the rest: this is where a model's own price is seen.
+    private var modelsTable: some View {
+        let rows = model.modelUse
+        return card("Models", "cpu.fill") {
+            if rows.isEmpty {
+                Text("No model use in this period.").font(Tellurion.font(12)).foregroundColor(Tellurion.muted)
+            }
+            Grid(alignment: .leading, horizontalSpacing: 18, verticalSpacing: 9) {
+                if !rows.isEmpty {
+                    GridRow {
+                        Text("MODEL")
+                        Text("INPUT").gridColumnAlignment(.trailing)
+                        Text("FROM CACHE").gridColumnAlignment(.trailing)
+                        Text("TO CACHE").gridColumnAlignment(.trailing)
+                        Text("OUTPUT").gridColumnAlignment(.trailing)
+                        Text("PER MILLION").gridColumnAlignment(.trailing)
+                        Text("API VALUE").gridColumnAlignment(.trailing)
+                    }
+                    .font(Tellurion.font(9)).kerning(1.2).foregroundColor(Tellurion.dim)
+                }
+                ForEach(rows.prefix(12)) { row in
+                    GridRow {
+                        HStack(spacing: 7) {
+                            Rectangle().fill(row.agent == "codex" ? ActivityColors.codex : ActivityColors.claude).frame(width: 6, height: 6)
+                            Text(row.title).font(Tellurion.font(12.5)).lineLimit(1)
+                        }
+                        Text(formatCount(row.fresh))
+                        Text(formatCount(row.cached))
+                        Text(row.agent == "codex" ? "" : formatCount(row.written))
+                        Text(formatCount(row.output))
+                        Text(row.rate ?? "no price").foregroundColor(row.rate == nil ? Tellurion.warn : Tellurion.muted)
+                        Text(row.dollars.map(formatMoney) ?? "not priced")
+                            .foregroundColor(row.dollars == nil ? Tellurion.warn : Tellurion.gold)
+                    }
+                    .font(Tellurion.font(11.5)).foregroundColor(Tellurion.text)
+                    .accessibilityElement(children: .combine)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            if !rows.isEmpty {
+                Text("What this use would cost through the API, at each model's list price. A subscription isn't billed this way.")
+                    .font(Tellurion.font(10)).foregroundColor(Tellurion.dim)
             }
         }
     }

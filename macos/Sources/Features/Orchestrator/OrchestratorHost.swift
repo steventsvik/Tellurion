@@ -65,9 +65,17 @@ protocol OrchestratorHost: AnyObject {
     func spawnWired(_ agent: BoardAgent?, role: String?, task: String?, folder: String?, for id: UUID) -> UUID?
     /// The agent programs running in panes that haven't reported a status, by pane.
     func detectAgents(in panes: Set<UUID>, done: @escaping ([UUID: String]) -> Void)
+
+    /// What its runs are filed under: the project's folder, or the board's name.
+    func orchestratorProject(_ id: UUID) -> String
+    /// The run it's on changed (nil: it has none), for a host that keeps it between launches.
+    func orchestratorRun(_ run: UUID?, for id: UUID)
 }
 
 extension OrchestratorHost {
+    func orchestratorProject(_ id: UUID) -> String { orchestratorName(id) }
+    func orchestratorRun(_ run: UUID?, for id: UUID) {}
+
     func agentInfo(_ pane: UUID) -> VerticalTabAgentInfo? {
         surface(of: pane).flatMap { VerticalTabsAgents.shared.info(for: $0) }
     }
@@ -93,6 +101,12 @@ extension OrchestratorHost {
         }
     }
 
+    /// What a pane shows right now.
+    func screen(of pane: UUID) -> String {
+        guard let surface = surface(of: pane) else { return "" }
+        return MainActor.assumeIsolated { surface.cachedVisibleContents.get() }
+    }
+
     func typeLine(_ line: String, into pane: UUID) {
         guard let surface = surface(of: pane) else { return }
         // Always on the main thread, as everything here is.
@@ -112,6 +126,18 @@ extension OrchestratorHost {
             let found = BoardPause.agents(in: panes)
             DispatchQueue.main.async { done(found) }
         }
+    }
+}
+
+/// Typing into a pane whose agent doesn't report what it's doing.
+enum OrchestratorTyping {
+    /// Whether the bottom of a screen looks like a yes-or-no question (a permission prompt
+    /// of an agent that has no hooks). A line and Enter typed there would answer it.
+    static func isAsking(_ screen: String) -> Bool {
+        let lines = screen.split(separator: "\n").suffix(14)
+        let patterns = [#"(?i)[\[(]\s*y(es)?\s*/\s*n(o)?\s*[\])]"#, #"(?i)\b(allow|approve|permission|proceed|confirm|trust)\b[^\n]*\?"#,
+                        #"(?i)^\s*[❯›>▶●]?\s*(?:[1-9]\.\s+)?(yes|allow)\b"#]
+        return lines.contains { line in patterns.contains { line.range(of: $0, options: .regularExpression) != nil } }
     }
 }
 
@@ -157,7 +183,7 @@ extension OrchestratorHost {
                 lines.append("  Last answer: " + BoardTeams.clip(answer.replacingOccurrences(of: "\n", with: " "), 600))
             }
         }
-        lines.append("Installed agents: " + (installed.isEmpty ? "none found" : installed.map(\.binary).joined(separator: ", ")) + ".")
+        lines.append(OrchestratorControls.startLine(installed: installed.map(\.binary), controls: orchestrator(id)?.controls))
         return OrchestratorContext(text: lines.joined(separator: "\n"), handles: handles)
     }
 
@@ -166,7 +192,17 @@ extension OrchestratorHost {
     /// typed in directly.
     func performOrchestration(_ action: OrchestratorAction, for id: UUID, handles: [String: UUID],
                               detected: Set<UUID> = []) -> String? {
+        carryOut(action, for: id, handles: handles, detected: detected)?.line
+    }
+
+    /// The same, saying whether it was done. An action that couldn't be carried out (an agent
+    /// that doesn't exist, a folder that isn't there, nobody to send to) hands out no work:
+    /// the brain is told, and doesn't wait for it.
+    func carryOut(_ action: OrchestratorAction, for id: UUID, handles: [String: UUID],
+                  detected: Set<UUID> = []) -> (line: String, done: Bool)? {
         guard orchestrator(id) != nil else { return nil }
+        func did(_ line: String) -> (line: String, done: Bool) { (line, true) }
+        func failed(_ line: String) -> (line: String, done: Bool) { (line, false) }
         let wired = orchestratorAgents(id)
         let from = orchestratorName(id)
         func target(_ name: String?) -> OrchestratorAgent? {
@@ -183,7 +219,14 @@ extension OrchestratorHost {
                 guard detected.contains(agent.pane) else { return false }
                 // An agent's input box takes one line (a newline would send it early).
                 let line = text.replacingOccurrences(of: "\n", with: " ")
-                typeLine("From \(from)" + (agent.role.map { ", to you as the \($0)" } ?? "") + ": " + line, into: agent.pane)
+                let message = "From \(from)" + (agent.role.map { ", to you as the \($0)" } ?? "") + ": " + line
+                // It was running when this turn began, which can be two minutes ago: look
+                // again now. Typed after it quit, the line would be the shell's to run.
+                let pane = agent.pane
+                detectAgents(in: [pane]) { [self] running in
+                    guard running[pane] != nil, !OrchestratorTyping.isAsking(screen(of: pane)) else { return }
+                    typeLine(message, into: pane)
+                }
             } else {
                 deliver("From \(from)" + (agent.role.map { ", to you as the \($0)" } ?? "") + ":\n\n" + text,
                         toAgentIn: agent.pane, label: "From \(from)")
@@ -193,24 +236,28 @@ extension OrchestratorHost {
         switch action.type {
         case "send":
             guard let agent = target(action.agent), let text = action.text, !text.isEmpty else { return nil }
-            guard send(text, to: agent) else { return "\(paneLabel(agent.pane)) has no agent running; not sent" }
-            return "Sent \(paneLabel(agent.pane)): " + BoardTeams.clip(text.replacingOccurrences(of: "\n", with: " "), 120)
+            guard send(text, to: agent) else { return failed("\(paneLabel(agent.pane)) has no agent running; not sent") }
+            return did("Sent \(paneLabel(agent.pane)): " + BoardTeams.clip(text.replacingOccurrences(of: "\n", with: " "), 120))
         case "broadcast":
             guard let text = action.text, !text.isEmpty, !wired.isEmpty else { return nil }
             let skipped = wired.filter { !send(text, to: $0) }.map { paneLabel($0.pane) }
-            if skipped.count == wired.count { return "Not sent: no agent running in \(skipped.joined(separator: ", "))" }
-            if !skipped.isEmpty { return "Sent everyone with an agent (not \(skipped.joined(separator: ", "))): " + BoardTeams.clip(text.replacingOccurrences(of: "\n", with: " "), 100) }
-            return "Sent everyone: " + BoardTeams.clip(text.replacingOccurrences(of: "\n", with: " "), 120)
+            if skipped.count == wired.count { return failed("Not sent: no agent running in \(skipped.joined(separator: ", "))") }
+            if !skipped.isEmpty { return did("Sent everyone with an agent (not \(skipped.joined(separator: ", "))): " + BoardTeams.clip(text.replacingOccurrences(of: "\n", with: " "), 100)) }
+            return did("Sent everyone: " + BoardTeams.clip(text.replacingOccurrences(of: "\n", with: " "), 120))
         case "spawn":
-            guard wired.count < BoardTeams.maxAgents else { return "Can't start more than \(BoardTeams.maxAgents) agents" }
-            let name = (action.agent ?? "claude").lowercased()
+            guard wired.count < BoardTeams.maxAgents else { return failed("Can't start more than \(BoardTeams.maxAgents) agents") }
+            // Only what you let it start, whatever its brain asks for.
+            if let refusal = spawnRefusal(action, for: id) { return failed(refusal) }
+            let name = OrchestratorSpawn.name(action, controls: orchestrator(id)?.controls) ?? "claude"
             let agent = BoardAgent.catalog.first { $0.binary == name || $0.kind.rawValue == name }
-            guard agent != nil || name == "shell" else { return "Unknown agent \(name)" }
+            guard agent != nil || name == "shell" else {
+                return failed("Not started: there's no agent called \"\(BoardTeams.clip(name, 40))\". The agent to start goes in \"agent\" (claude, codex…), what it's for in \"role\"")
+            }
             let folder = action.folder.map { ($0 as NSString).expandingTildeInPath }
-            if let folder, !FileManager.default.fileExists(atPath: folder) { return "No folder \(action.folder ?? "")" }
+            if let folder, !FileManager.default.fileExists(atPath: folder) { return failed("Not started: no folder \(BoardTeams.clip(action.folder ?? "", 200))") }
             let role = action.role?.isEmpty == false ? action.role : nil
             guard spawnWired(agent, role: role, task: action.task, folder: folder, for: id) != nil else { return nil }
-            return "Started " + (agent?.kind.displayName ?? "a terminal") + (role.map { " · \($0)" } ?? "")
+            return did("Started " + (agent?.kind.displayName ?? "a terminal") + (role.map { " · \($0)" } ?? ""))
         case "wait":
             return nil
         default:
@@ -224,6 +271,14 @@ extension OrchestratorHost {
         let wired = Set(orchestratorAgents(id).map(\.pane))
         return OrchestratorRelay.latest(events).compactMap { event in
             guard wired.contains(event.pane) else { return nil }
+            if event.lateCheck {
+                // Still true a moment later? An agent that's already back at work (the check's
+                // failure was sent to it, or you gave it something else) has it in hand.
+                let activity = agentInfo(event.pane)?.activity
+                guard activity == .done || activity == .ready, let check = failedCheck(of: event.pane) else { return nil }
+                return OrchestratorBrain.Update(tile: event.pane, name: paneLabel(event.pane), activity: .done, detail: nil,
+                                                answer: nil, failedCheck: check, lateCheck: true)
+            }
             let quiet = event.activity == .needsPermission || event.activity == .failed
             let finished = event.activity == .done || event.activity == .ready
             return OrchestratorBrain.Update(tile: event.pane, name: paneLabel(event.pane), activity: event.activity,
@@ -241,6 +296,8 @@ final class OrchestratorRelay {
         let pane: UUID
         let activity: VerticalTabAgentActivity
         let detail: String?
+        /// Its project's check failed after its turn had already been reported.
+        var lateCheck = false
     }
 
     /// A few seconds, so agents finishing together arrive as one update, and their
@@ -266,10 +323,23 @@ final class OrchestratorRelay {
         }
     }
 
-    /// The latest event per pane, in the order those happened.
+    /// The latest event per pane, in the order those happened. A check that failed late
+    /// only counts for a pane nothing else happened to: its turn's own report says it too.
     static func latest(_ events: [Event]) -> [Event] {
+        let reported = Set(events.filter { !$0.lateCheck }.map(\.pane))
         var seen = Set<UUID>()
-        return events.reversed().filter { seen.insert($0.pane).inserted }.reversed()
+        return events.filter { !$0.lateCheck || !reported.contains($0.pane) }
+            .reversed().filter { seen.insert($0.pane).inserted }.reversed()
+    }
+
+    /// The failed checks already passed on, by pane: when each one finished.
+    private var toldChecks: [UUID: Date] = [:]
+
+    /// Whether a pane's failed check is news: each failure is passed on once.
+    func noteFailedCheck(_ pane: UUID, finished: Date) -> Bool {
+        guard toldChecks[pane] != finished else { return false }
+        toldChecks[pane] = finished
+        return true
     }
 
     /// Remembers a pane's status; the event to report, if the change is one.
@@ -303,6 +373,7 @@ final class OrchestratorRelay {
 
     func forget(pane: UUID) {
         last[pane] = nil
+        toldChecks[pane] = nil
     }
 }
 

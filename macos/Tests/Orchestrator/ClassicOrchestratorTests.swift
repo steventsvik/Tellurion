@@ -231,4 +231,141 @@ struct ClassicOrchestratorTests {
         #expect(none.panes.isEmpty)
         #expect(none.rest == "ship the form")
     }
+
+    @Test func agentsAlreadyInTheProjectAreItsAgents() {
+        let here = UUID(), shell = UUID(), elsewhere = UUID(), taken = UUID(), removed = UUID()
+        let panes = [
+            ClassicOrchestrators.AdoptablePane(id: here, root: "/work/app", isAgent: true),
+            ClassicOrchestrators.AdoptablePane(id: shell, root: "/work/app", isAgent: false),
+            ClassicOrchestrators.AdoptablePane(id: elsewhere, root: "/work/other", isAgent: true),
+            ClassicOrchestrators.AdoptablePane(id: taken, root: "/work/app", isAgent: true),
+            ClassicOrchestrators.AdoptablePane(id: removed, root: "/work/app", isAgent: true),
+        ]
+        let adopted = ClassicOrchestrators.adoptable(panes, root: "/work/app", wired: [taken], leftOut: [removed])
+        // Not a plain terminal, another project's agent, one already wired, or one you took off.
+        #expect(adopted == [here])
+    }
+
+    @Test func anAgentYouUnwiredStaysOutUntilYouWireItAgain() {
+        let orchestrator = ClassicOrchestrator(root: "/work/app")
+        let pane = UUID()
+        orchestrator.wire([pane])
+        #expect(orchestrator.leftOut.isEmpty)
+        orchestrator.unwire(pane)
+        #expect(orchestrator.leftOut == [pane])
+        orchestrator.wire([pane])
+        #expect(orchestrator.leftOut.isEmpty)
+    }
+}
+
+/// After an update's restart, an orchestrator that was working carries on by itself.
+struct OrchestratorAfterUpdateTests {
+    /// A project's record naming `run`, and that run on disk as `write` leaves it.
+    private func setUp(_ write: (OrchestratorJournal, OrchestratorRun.Header) -> Void) throws -> (ClassicOrchestrators, String, UUID, URL) {
+        let file = try scratchFile()
+        let root = "/tmp/after-update-\(UUID().uuidString)"
+        let header = OrchestratorRun.Header(id: UUID(), goal: "Ship the login fix", project: root, engine: "claude", model: nil, started: Date())
+        let journal = OrchestratorJournal(header)
+        journal.add(.init(at: header.started, turn: 0, kind: "user", text: "Ship the login fix"))
+        journal.add(.init(turn: 1, started: header.started, seconds: 2))
+        write(journal, header)
+        OrchestratorJournal.flush()
+        ClassicOrchestratorStore(file: file).save([root: ClassicOrchestratorRecord(goal: header.goal, run: header.id.uuidString)])
+        return (ClassicOrchestrators(store: ClassicOrchestratorStore(file: file)), root, header.id, file)
+    }
+
+    private func tidy(_ file: URL, _ run: UUID) {
+        try? FileManager.default.removeItem(at: file.deletingLastPathComponent())
+        try? FileManager.default.removeItem(at: OrchestratorJournal.file(for: run))
+    }
+
+    @Test @MainActor func aRunCutShortByTheUpdateCarriesOnByItself() async throws {
+        let (orchestrators, root, run, file) = try setUp { _, _ in }
+        defer { tidy(file, run) }
+        // Long enough in all for a busy machine to read the run back: it gives up after 60 tries.
+        ClassicOrchestrators.carryOnPause = 0.5
+        let brain = orchestrators.open(root: root).brain
+        brain.canned = [OrchestratorReply(say: "Everything was already in.", actions: [], done: true)]
+        orchestrators.carryOnAfterUpdate(root: root, run: run.uuidString)
+        for _ in 0..<400 where brain.ending != .done { try? await Task.sleep(nanoseconds: 100_000_000) }
+        #expect(brain.ending == .done && brain.turn == 2 && brain.record?.id == run)
+        #expect(brain.log.contains { $0.text == "Tellurion restarted for an update." })
+        #expect(brain.lastBody?.contains("You were cut off") == true)
+        #expect(orchestrators.workingRuns.isEmpty)
+    }
+
+    @Test @MainActor func aRunYouStoppedStaysStopped() async throws {
+        let (orchestrators, root, run, file) = try setUp { journal, _ in journal.end(.stopped) }
+        defer { tidy(file, run) }
+        ClassicOrchestrators.carryOnPause = 0.5
+        let brain = orchestrators.open(root: root).brain
+        brain.canned = [OrchestratorReply(say: "Off again.", actions: [], done: true)]
+        orchestrators.carryOnAfterUpdate(root: root, run: run.uuidString)
+        for _ in 0..<300 where brain.record == nil { try? await Task.sleep(nanoseconds: 100_000_000) }
+        // Past the next try, which is when it would have carried on.
+        try? await Task.sleep(nanoseconds: 1_500_000_000)
+        #expect(brain.record?.id == run && brain.ending == .stopped && brain.turn == 1 && !brain.running)
+        #expect(brain.canned.count == 1)
+    }
+
+    @Test @MainActor func aRunTheProjectDoesNotNameIsLeftAlone() async throws {
+        let (orchestrators, root, run, file) = try setUp { _, _ in }
+        defer { tidy(file, run) }
+        // The note asks for some other run: nothing is even opened for it.
+        orchestrators.carryOnAfterUpdate(root: root, run: UUID().uuidString)
+        orchestrators.carryOnAfterUpdate(root: "/tmp/not-a-project", run: run.uuidString)
+        #expect(orchestrators.orchestrator(root: root) == nil && orchestrators.list.isEmpty)
+    }
+}
+
+/// The settings you chose last are what the next orchestrator starts with.
+struct OrchestratorLastChoicesTests {
+    @Test func aProjectWithNoneOfItsOwnStartsWithWhatYouChoseLast() throws {
+        let file = try scratchFile()
+        defer { try? FileManager.default.removeItem(at: file.deletingLastPathComponent()) }
+        let suite = "orchestrator-choices-\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+
+        var orchestrators = ClassicOrchestrators(store: ClassicOrchestratorStore(file: file), choices: defaults)
+        #expect(orchestrators.lastChoices == nil)
+        let web = orchestrators.open(root: "/tmp/web")
+        web.setControls { $0.setModel("claude-mythos-5-2", for: .claude); $0.reviewsPlan = true }
+        web.setTurns(20)
+        web.setEngine(.claude)
+        web.wire([UUID()])
+
+        // Another project, and another launch: the same settings, and none of web's wires or goal.
+        orchestrators = ClassicOrchestrators(store: ClassicOrchestratorStore(file: file), choices: defaults)
+        let api = orchestrators.open(root: "/tmp/api")
+        #expect(api.team.controls?.model(for: .claude) == "claude-mythos-5-2" && api.team.controls?.reviewsPlan == true)
+        #expect(api.team.turns == 20 && api.record.engine == "claude" && api.team.members.isEmpty && api.team.goal == nil)
+        // Web kept its own across the launch.
+        #expect(orchestrators.open(root: "/tmp/web").team.controls?.model(for: .claude) == "claude-mythos-5-2")
+
+        // Changed again, here: that's what the next one starts with, and web keeps what it had.
+        api.setControls { $0.setModel("opus", for: .claude); $0.reviewsPlan = nil }
+        #expect(orchestrators.open(root: "/tmp/docs").team.controls?.model(for: .claude) == "opus")
+        #expect(orchestrators.open(root: "/tmp/docs").team.controls?.reviewsPlan == nil)
+        #expect(orchestrators.open(root: "/tmp/web").team.controls?.reviewsPlan == true)
+    }
+
+    @Test func whatIsKeptIsCheckedWhenItIsRead() throws {
+        let suite = "orchestrator-choices-\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let file = try scratchFile()
+        defer { try? FileManager.default.removeItem(at: file.deletingLastPathComponent()) }
+        defaults.set(Data(#"{"turns":999,"engine":"rm -rf","controls":{"models":{"claude":"--dangerous"}},"goal":"planted"}"#.utf8),
+                     forKey: ClassicOrchestrators.lastChoicesKey)
+        let orchestrators = ClassicOrchestrators(store: ClassicOrchestratorStore(file: file), choices: defaults)
+        let started = orchestrators.open(root: "/tmp/web")
+        #expect(started.team.turns == nil && started.record.engine == nil && started.team.controls == nil && started.team.goal == nil)
+        // Its own settings win over the last ones.
+        let own = ClassicOrchestratorRecord(turns: 8)
+        let last = ClassicOrchestratorRecord(turns: 20, engine: "codex")
+        #expect(ClassicOrchestrators.starting(own, last: last)?.turns == 8)
+        #expect(ClassicOrchestrators.starting(own, last: last)?.engine == "codex")
+        #expect(ClassicOrchestrators.starting(nil, last: nil) == nil)
+    }
 }

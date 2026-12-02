@@ -41,7 +41,7 @@ struct CommandFailureChip: View {
                 }
             }
         }
-        .animation(.spring(response: 0.4, dampingFraction: 0.8), value: store.failure(for: surfaceView)?.id)
+        .animation(Motion.settle, value: store.failure(for: surfaceView)?.id)
     }
 
     private func chip(_ block: CommandBlock, compact: Bool) -> some View {

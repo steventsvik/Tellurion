@@ -130,7 +130,7 @@ struct BoardGroupComposer: View {
                 .transition(.scale(scale: 0.85).combined(with: .opacity))
             }
         }
-        .animation(.easeOut(duration: 0.18), value: slots)
+        .animation(Motion.quick, value: slots)
     }
 
     private func fillAll(_ installed: [BoardAgent]) -> some View {
@@ -260,7 +260,10 @@ struct BoardGroupComposer: View {
         panel.canChooseDirectories = true
         panel.canChooseFiles = false
         if !folder.isEmpty { panel.directoryURL = URL(fileURLWithPath: folder) }
-        if panel.runModal() == .OK, let url = panel.url { folder = url.path }
+        if panel.runModal() == .OK, let url = panel.url {
+            folder = url.path
+            AgentTrust.chose(url.path)
+        }
     }
 
     private func spawn() {

@@ -96,6 +96,15 @@ enum FolderEnvironmentProbe {
         "pnpm": ("pnpm", ["--version"]), "yarn": ("yarn", ["--version"]), "uv": ("uv", ["--version"]),
     ]
 
+    /// A project's small settings file as text; nil for anything that isn't an ordinary file
+    /// of a sensible size (a repository can carry a link to an endless device, or a huge file).
+    static func small(_ path: String, limit: Int = 1_048_576) -> String? {
+        let url = URL(fileURLWithPath: path).resolvingSymlinksInPath()
+        guard let values = try? url.resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey]), values.isRegularFile == true,
+              let size = values.fileSize, size <= limit, let data = try? Data(contentsOf: url) else { return nil }
+        return String(data: data, encoding: .utf8)
+    }
+
     /// Reads everything about `folder`. Runs mise, direnv and each tool once; call off the main thread.
     static func probe(_ folder: String) -> FolderEnvironment {
         var env = FolderEnvironment(folder: folder)
@@ -146,13 +155,13 @@ enum FolderEnvironmentProbe {
         // Version files mise didn't already account for.
         for (file, tool) in versionFiles where !env.tools.contains(where: { $0.name == tool }) {
             guard let path = nearest(file, from: folder),
-                  let text = try? String(contentsOfFile: path, encoding: .utf8) else { continue }
+                  let text = small(path) else { continue }
             let requested = text.split(separator: "\n").first.map { $0.trimmingCharacters(in: .whitespaces) } ?? ""
             env.tools.append(.init(name: tool, requested: requested.replacingOccurrences(of: "v", with: ""), resolved: nil,
                                    installed: nil, source: display(path, in: folder)))
         }
         if env.mise != .active, let path = nearest(".tool-versions", from: folder),
-           let text = try? String(contentsOfFile: path, encoding: .utf8) {
+           let text = small(path) {
             for line in text.split(separator: "\n") {
                 let parts = line.split(separator: " ").map(String.init)
                 guard parts.count >= 2, !parts[0].hasPrefix("#"), !env.tools.contains(where: { $0.name == parts[0] }) else { continue }
@@ -165,7 +174,9 @@ enum FolderEnvironmentProbe {
             for index in env.tools.indices {
                 guard let (command, args) = versionCommand[env.tools[index].name],
                       let binary = SetupChecks.locate(command) else { continue }
-                let result = ToolPath.run(binary, args, in: folder)
+                // Run from your home folder, never the project's: yarn and pnpm hand any
+                // command, `--version` included, to a program the folder's own config names.
+                let result = ToolPath.run(binary, args, in: NSHomeDirectory())
                 env.tools[index].onPath = version(in: result.output + result.error)
             }
         }
@@ -183,7 +194,7 @@ enum FolderEnvironmentProbe {
                 default: env.direnv = .notAllowed(path)
                 }
                 // Read, never run: the exports' names, straight from the file.
-                if let text = try? String(contentsOfFile: path, encoding: .utf8) {
+                if let text = small(path) {
                     env.variables += exportedNames(text).map { .init(name: $0, source: display(path, in: folder)) }
                 }
             } else {

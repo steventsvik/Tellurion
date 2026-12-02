@@ -11,6 +11,7 @@ enum TellurionFeature: String, CaseIterable, Identifiable {
     case missionControl
     case orchestrator
     case races
+    case nightShift
     case localhost
     case review
     case undo
@@ -40,6 +41,8 @@ enum TellurionFeature: String, CaseIterable, Identifiable {
     case budgets
     case smallJobs
     case glasses
+    case flightRules
+    case modelLab
 
     var id: String { rawValue }
 
@@ -50,6 +53,7 @@ enum TellurionFeature: String, CaseIterable, Identifiable {
         case .missionControl: return "Mission Control"
         case .orchestrator: return "Orchestrator"
         case .races: return "Agent races"
+        case .nightShift: return "Night shift"
         case .localhost: return "Localhost sessions"
         case .review: return "Review changes"
         case .undo: return "Undo agent turns"
@@ -67,6 +71,7 @@ enum TellurionFeature: String, CaseIterable, Identifiable {
         case .environment: return "Environment"
         case .phone: return "Phone"
         case .localModels: return "Local models"
+        case .modelLab: return "Model lab"
         case .menuBar: return "Menu bar"
         case .webTiles: return "Web tiles"
         case .ink: return "Draw on boards"
@@ -77,6 +82,7 @@ enum TellurionFeature: String, CaseIterable, Identifiable {
         case .conflicts: return "Conflict radar"
         case .media: return "Media tiles"
         case .budgets: return "Budgets"
+        case .flightRules: return "Flight rules"
         case .smallJobs: return "Small jobs on this Mac"
         case .glasses: return "Glasses"
         }
@@ -88,6 +94,7 @@ enum TellurionFeature: String, CaseIterable, Identifiable {
         case .visualFix: return "Preview your dev server beside the terminal and point at what to change"
         case .missionControl: return "Every agent in every window as a live card"
         case .orchestrator: return "One command for a project's tabs: your own Claude Code or Codex splits the work between the wired agents and follows up"
+        case .nightShift: return "Hand over a list of tasks and agents work through it unattended, each in its own worktree under a cap, with a report of what each came to"
         case .races: return "Give one task to several agents in separate copies and keep the best"
         case .localhost: return "Dev servers agents start open in their own tab and keep running"
         case .review: return "An inbox of each agent's finished changes, with comments and commit"
@@ -105,6 +112,7 @@ enum TellurionFeature: String, CaseIterable, Identifiable {
         case .skills: return "Every skill your agents have installed, with updates, and what's trending on skills.sh"
         case .environment: return "A folder's tool versions and variables (mise, direnv), your containers, and local models"
         case .phone: return "Use your terminal from your phone over your own private Tailscale network"
+        case .modelLab: return "Train an open model on your own examples, on this Mac: pick a model, see what's inside it, give it examples, watch it learn and compare before and after"
         case .localModels: return "Chat with a model on this Mac (Ollama), offline, or use Venice from your own account: open it from the sidebar, or drag it under a chat"
         case .menuBar: return "Which agents need you, from the menu bar, with your boards and a new sketch a click away"
         case .webTiles: return "Any website or your dev server in a tile on a board, sandboxed, at real device sizes"
@@ -115,6 +123,7 @@ enum TellurionFeature: String, CaseIterable, Identifiable {
         case .missionMap: return "Who runs whom on a board: orchestrators, groups and every agent's status"
         case .conflicts: return "Warns when two agents change the same file in the same folder, and can give each agent of a group its own worktree"
         case .media: return "Video and music files playing in a tile on a board"
+        case .flightRules: return "Your own rules for Claude Code and Codex: what is stopped, what asks first, and what runs without a permission prompt"
         case .budgets: return "A cap on what one agent session may cost at API prices or use in tokens, which pauses the agent when it's reached"
         case .smallJobs: return "Short texts Tellurion asks a model for, such as a commit message, are written by a model on this Mac when one can; the rest go to Claude Code or Codex as before"
         case .glasses: return "Even G2 glasses, through phone access: your projects and tabs with each tab's terminal, the orchestrator's screen, the tools, Allow or Deny for a permission prompt, a few keys for an agent's pane, and talking to an agent or the orchestrator"
@@ -129,6 +138,7 @@ enum TellurionFeature: String, CaseIterable, Identifiable {
         case .missionControl: return "M"
         case .orchestrator: return "O"
         case .races: return "R"
+        case .nightShift, .modelLab: return nil
         case .localhost: return "L"
         case .review: return "I"
         case .commandHistory: return "B"
@@ -139,7 +149,7 @@ enum TellurionFeature: String, CaseIterable, Identifiable {
         case .skills: return "U"
         case .environment: return "N"
         case .undo, .checks, .usage, .ports, .git, .sharedMemory, .phone, .localModels, .menuBar,
-             .webTiles, .ink, .documents, .diagrams, .accounts, .missionMap, .conflicts, .media, .budgets, .smallJobs, .glasses: return nil
+             .webTiles, .ink, .documents, .diagrams, .accounts, .missionMap, .conflicts, .media, .budgets, .smallJobs, .glasses, .flightRules: return nil
         }
     }
 
@@ -257,6 +267,8 @@ final class TellurionSettings: ObservableObject {
         for (feature, name) in [(TellurionFeature.localhost, "localhost-off"), (.sharedMemory, "shared-memory-off")] {
             setFlag(name, on: !isOn(feature))
         }
+        // The rules the hooks apply are there only while the feature is on.
+        FlightRules.publish()
     }
 
     private static let log = StoredFile.logger("Settings")
@@ -289,6 +301,12 @@ final class TellurionSettings: ObservableObject {
             }
         case .missionControl:
             AgentToolWindows.close(id: MissionControl.windowID)
+        case .modelLab:
+            ModelLab.shared.quitting()
+            AgentToolWindows.close(id: ModelLabWindow.windowID)
+        case .nightShift:
+            NightShiftRunner.shared.stop()
+            AgentToolWindows.close(id: NightShiftWindow.windowID)
         case .orchestrator:
             ClassicOrchestrators.shared.turnedOff()
         case .background:
@@ -329,6 +347,8 @@ final class TellurionSettings: ObservableObject {
             for board in BoardController.all { board.model.showAccounts = false }
         case .budgets:
             AgentToolWindows.close(id: BudgetsWindow.windowID)
+        case .flightRules:
+            AgentToolWindows.close(id: FlightRulesWindow.windowID)
         case .glasses:
             GlassesServer.shared.turnedOff()
         case .races, .undo, .usage, .git, .sharedMemory, .menuBar, .diagrams, .conflicts, .media, .smallJobs:

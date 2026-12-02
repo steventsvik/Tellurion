@@ -28,8 +28,8 @@ enum HookConfig {
         Event(name: "Stop", argument: "stop", matcher: nil),
         Event(name: "StopFailure", argument: "stop_failure", matcher: nil),
         Event(name: "SessionEnd", argument: "session_end", matcher: nil),
-        // Moves dev servers into localhost sessions.
-        Event(name: "PreToolUse", argument: "pre_tool_use", matcher: "Bash"),
+        // Applies the flight rules to every tool, and moves dev servers into localhost sessions.
+        Event(name: "PreToolUse", argument: "pre_tool_use", matcher: "*"),
     ]
 
     static let codexEvents: [Event] = [
@@ -122,6 +122,25 @@ enum HookConfig {
         return report
     }
 
+    /// Whether a matcher lets a hook see every tool: `*`, or none at all.
+    static func matchesEveryTool(_ matcher: String?) -> Bool {
+        matcher == nil || matcher == "" || matcher == "*"
+    }
+
+    /// Whether our pre-tool entry in `config` sees every tool, which the flight rules need:
+    /// an entry from before them only sees shell commands. Nil when there is no entry.
+    static func seesEveryTool(_ config: [String: Any], agent: Agent) -> Bool? {
+        guard let event = events(for: agent).first(where: { $0.name == "PreToolUse" }) else { return nil }
+        let groups = (config["hooks"] as? [String: Any])?[event.name] as? [[String: Any]] ?? []
+        let ours = groups.filter { group in
+            (group["hooks"] as? [[String: Any]] ?? []).contains {
+                ($0["command"] as? String).map { isOurs($0, agent: agent, event: event) } ?? false
+            }
+        }
+        guard !ours.isEmpty else { return nil }
+        return ours.contains { matchesEveryTool($0["matcher"] as? String) }
+    }
+
     // MARK: Merging
 
     struct Merge {
@@ -149,6 +168,14 @@ enum HookConfig {
                     if !isInstalledScript(current, home: home) || needsQuoting(command, script: current) {
                         handlers[h]["command"] = self.command(script: script, agent: agent, event: event)
                         changes.append("Repointed \(event.name)")
+                    }
+                    // An entry written when the hook only looked at shell commands: now it
+                    // sees every tool. Only in a group of our own; a group shared with
+                    // someone else's handler keeps the matcher they chose.
+                    if event.matcher == "*", handlers.count == 1, let narrow = groups[g]["matcher"] as? String,
+                       !matchesEveryTool(narrow) {
+                        groups[g]["matcher"] = "*"
+                        changes.append("Widened \(event.name)")
                     }
                 }
                 groups[g]["hooks"] = handlers

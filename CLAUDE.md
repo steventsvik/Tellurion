@@ -13,6 +13,9 @@ People watch this repo. Keep `custom` (the default branch) release-quality.
   request (`gh pr create --base custom --head dev`, then `gh pr merge --merge`); GitHub
   rejects direct pushes, force-pushes and deletion there, and force-pushes or deletion of
   `dev` and of release tags.
+- 2.0 is built on `next`, a long-lived branch off `dev`: its work goes in feature branches
+  with pull requests into `next`, and `dev` is merged into `next` regularly. `dev` and
+  `custom` stay free for 1.9.x fixes; `next` reaches `custom` only when 2.0 is ready.
 - Never rewrite pushed history (there are forks).
 - Add every user-visible change to the **Unreleased** section of `CHANGELOG.md` in the
   same commit, written for users.
@@ -54,7 +57,12 @@ The maintainer runs Tellurion all day with live agent sessions.
 - Test-only switches: `TELLURION_TEST_TABS=N`, `TELLURION_DEMO=<script>`
   (see `DemoDirector.swift`), `TELLURION_TEST_BOARD=<script>` (see `BoardTest.swift`),
   `TELLURION_TEST_LOG=<file>`, `TELLURION_TEST_VENICE=<url>` (a mock in place of Venice),
-  `TELLURION_PHONE_DEV=1` (phone access on this Mac only, without Tailscale; `TELLURION_PHONE_DEV_PORT=<port>` moves it off the installed app's port). They're read through `TestHooks.swift` and exist only
+  `TELLURION_TEST_HEALTH=critical|stall` (the health monitor sees critical memory, or one main-thread stall),
+  `TELLURION_PHONE_DEV=1` (phone access on this Mac only, without Tailscale; `TELLURION_PHONE_DEV_PORT=<port>` moves it off the installed app's port),
+  `TELLURION_TEST_DRAW_HIDDEN=1` (terminals keep drawing in a window nobody can see) and
+  `TELLURION_DEMO_BACKGROUND=1` (the demo script doesn't bring the app to the front); with
+  those two and `open -g`, a script's `scroll` and `shot` lines test the terminal without
+  showing anything on screen. They're read through `TestHooks.swift` and exist only
   in builds made with the `TELLURION_TEST_HOOKS` flag: Debug, and ReleaseLocal as built
   above. `release.sh` builds without it and checks that the shipped app has none of them.
 - Always set `TELLURION_TEST_HOME=<empty folder>` on a test copy: it moves

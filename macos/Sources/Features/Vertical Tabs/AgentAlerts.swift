@@ -59,7 +59,8 @@ final class AgentAlerts {
                     surface?.showUserNotification(
                         title: title, body: body,
                         category: info.activity == .needsPermission ? AgentPermissions.notificationCategory
-                                                                    : Ghostty.userNotificationCategory)
+                                                                    : Ghostty.userNotificationCategory,
+                        prompt: AgentPermissions.identity(of: info))
                 }
             }
         }

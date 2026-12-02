@@ -189,7 +189,7 @@ struct MissionMapView: View {
     }
 
     private func close() {
-        withAnimation(.easeOut(duration: 0.18)) { model.showMissionMap = false }
+        withAnimation(Motion.quick) { model.showMissionMap = false }
     }
 
     // MARK: Header

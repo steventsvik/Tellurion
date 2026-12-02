@@ -65,6 +65,37 @@ enum Motion {
     static let chromeRate = CAFrameRateRange(minimum: 15, maximum: 30, preferred: 30)
 }
 
+/// How things move, the same everywhere: three timings and one press. A feature picks the
+/// one that fits what's moving and never writes its own curve (SwiftLint holds it to that),
+/// so a panel in one window opens the way a panel in any other does. With Reduce Motion on
+/// in System Settings, the springs become short fades.
+extension Motion {
+    /// Whether the user has asked macOS for less motion.
+    static var isReduced: Bool { NSWorkspace.shared.accessibilityDisplayShouldReduceMotion }
+
+    /// Hover, press and other small changes of state: quick enough to feel immediate.
+    static var quick: Animation { .easeOut(duration: 0.14) }
+
+    /// Something opening, closing, appearing or moving a short way: a panel, a row, a strip.
+    static var standard: Animation { isReduced ? .easeOut(duration: 0.12) : .spring(response: 0.3, dampingFraction: 0.86) }
+
+    /// A larger move that should land softly: a whole column, a window's layout.
+    static var settle: Animation { isReduced ? .easeOut(duration: 0.16) : .spring(response: 0.4, dampingFraction: 0.86) }
+
+    /// How far a control gives when it's pressed.
+    static let pressScale: CGFloat = 0.97
+}
+
+/// A button that looks like whatever its label is and gives a little when pressed, like
+/// every other control in the app: for rows and tiles that draw themselves.
+struct PressFeedbackStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .scaleEffect(configuration.isPressed ? Motion.pressScale : 1)
+            .animation(Motion.quick, value: configuration.isPressed)
+    }
+}
+
 // MARK: - Core Animation primitives
 
 /// A layer-hosting view that doesn't clip its glow.

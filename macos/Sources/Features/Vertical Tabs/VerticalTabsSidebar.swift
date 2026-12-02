@@ -230,7 +230,7 @@ struct VerticalTabsSidebar: View {
                     }
                 }
                 .padding(.bottom, 10)
-                .animation(.spring(response: 0.45, dampingFraction: 0.85), value: groupLayout)
+                .animation(Motion.settle, value: groupLayout)
             }
 
             // One command for the project's agents.
@@ -337,11 +337,14 @@ struct VerticalTabsSidebar: View {
             HStack(spacing: 9) {
                 LivingSigil(size: 30)
                 VStack(alignment: .leading, spacing: 1) {
-                    Text("TELLURION")
-                        .font(Tellurion.font(11.5))
-                        .kerning(3.6)
-                        .foregroundColor(Tellurion.gold)
-                        .tellurionGlint()
+                    HStack(spacing: 5) {
+                        Text("TELLURION")
+                            .font(Tellurion.font(11.5))
+                            .kerning(3.6)
+                            .foregroundColor(Tellurion.gold)
+                            .tellurionGlint()
+                        ReleaseTag()
+                    }
                     Text("Α Ι · ΣΥΣΤΗΜΑ")
                         .font(Tellurion.font(9))
                         .kerning(2.4)
@@ -743,8 +746,8 @@ private struct VerticalTabPaneRow: View {
                     .shadow(color: Tellurion.warn.opacity(0.6), radius: 3)
             }
         }
-        .animation(.easeOut(duration: 0.15), value: hovering)
-        .animation(.easeOut(duration: 0.2), value: isSelected)
+        .animation(Motion.quick, value: hovering)
+        .animation(Motion.quick, value: isSelected)
         .overlay(alignment: .topTrailing) {
             if hovering || overlay.menu?.pane.id == pane.id { hoverChip.padding(.top, 4).padding(.trailing, 4) }
         }

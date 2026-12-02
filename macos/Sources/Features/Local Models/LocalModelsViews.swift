@@ -188,7 +188,7 @@ struct LocalModelsSidebarSection: View {
         .fixedSize(horizontal: false, vertical: true)
         .onAppear { models.watch(true) }
         .onDisappear { models.watch(false) }
-        .animation(.easeOut(duration: 0.18), value: list.map(\.id))
+        .animation(Motion.quick, value: list.map(\.id))
     }
 
     private func header(count: Int) -> some View {

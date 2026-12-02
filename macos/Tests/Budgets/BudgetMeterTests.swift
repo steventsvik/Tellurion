@@ -255,4 +255,42 @@ struct BudgetMeterTests {
         session.read()
         #expect(session.usage(prices).tokens == 13_500 * 4)
     }
+
+    // MARK: What a reported path can be
+
+    @Test func onlyAnOrdinaryFileIsRead() throws {
+        let folder = try folder()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let file = folder.appendingPathComponent("session.jsonl")
+        try append(claude("m1") + "\n", to: file)
+        // A pipe would hold the reader until someone wrote to it.
+        let pipe = folder.appendingPathComponent("pipe")
+        #expect(mkfifo(pipe.path, 0o600) == 0)
+        var meter = TranscriptMeter(format: .claude)
+        meter.read(pipe)
+        meter.read(folder)
+        meter.read(URL(fileURLWithPath: "/dev/zero"))
+        #expect(meter.offset == 0 && meter.usage(BudgetPrices()).tokens == 0)
+        #expect(!TranscriptMeter.isFile(pipe) && !TranscriptMeter.isFile(folder) && TranscriptMeter.isFile(file))
+        // A link to a transcript is still that transcript.
+        let link = folder.appendingPathComponent("link.jsonl")
+        try FileManager.default.createSymbolicLink(at: link, withDestinationURL: file)
+        meter.read(link)
+        #expect(meter.usage(BudgetPrices()).tokens > 0)
+    }
+
+    @Test func aLineWithNoEndIsLetGo() throws {
+        let folder = try folder()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let file = folder.appendingPathComponent("session.jsonl")
+        try append(String(repeating: "x", count: 5000), to: file)
+        var meter = TranscriptMeter(format: .claude)
+        meter.read(file, chunk: 512, longest: 2048)
+        // Nothing was kept waiting for a newline that never came.
+        #expect(meter.offset >= 4096 && meter.usage(BudgetPrices()).tokens == 0)
+        // What comes after it on proper lines still counts.
+        try append("\n" + claude("m1") + "\n", to: file)
+        meter.read(file, chunk: 512, longest: 2048)
+        #expect(meter.usage(BudgetPrices()).tokens > 0)
+    }
 }

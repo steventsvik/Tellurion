@@ -1,8 +1,8 @@
 #if os(macOS)
 import Foundation
 
-/// What's kept about a project's orchestrator between launches: its goal, turn limit, engine
-/// and which panes were wired with which roles. Its log and whether it was running aren't
+/// What's kept about a project's orchestrator between launches: its goal, turn limit, engine,
+/// controls and which panes were wired with which roles. Its log and whether it was running aren't
 /// kept: an orchestrator always comes back stopped.
 struct ClassicOrchestratorRecord: Codable, Equatable {
     struct Member: Codable, Equatable {
@@ -16,6 +16,10 @@ struct ClassicOrchestratorRecord: Codable, Equatable {
     /// `HeadlessAgent.Engine`'s name.
     var engine: String?
     var members: [Member]?
+    /// The model its brain runs on and what it may start by itself.
+    var controls: OrchestratorControls?
+    /// The run it's on (see `OrchestratorJournal`), so it comes back with its log.
+    var run: String?
 
     /// The turn limits on offer, as on a board.
     static let turnChoices = [4, 8, 12, 20, 40]
@@ -36,10 +40,12 @@ struct ClassicOrchestratorRecord: Codable, Equatable {
             return Member(pane: id.uuidString, role: role?.isEmpty == false ? role : nil)
         }
         if record.members?.isEmpty == true { record.members = nil }
+        record.controls = controls.map(\.checked).flatMap { $0.isEmpty ? nil : $0 }
+        record.run = run.flatMap { UUID(uuidString: $0)?.uuidString }
         return record
     }
 
-    var isEmpty: Bool { goal == nil && turns == nil && engine == nil && members == nil }
+    var isEmpty: Bool { goal == nil && turns == nil && engine == nil && members == nil && controls == nil && run == nil }
 }
 
 /// The file the records are in, keyed by project root.

@@ -18,6 +18,18 @@ enum AgentTools {
         return library.appendingPathComponent("GhosttyEXTREME", isDirectory: true)
     }
 
+    /// At launch: both of the app's folders are yours alone. They hold prompts, logs of your
+    /// dev servers, snapshots of project files and boards, and macOS makes new folders
+    /// readable by every account on the Mac.
+    static func keepFoldersPrivate() {
+        for folder in [root, supportFolder] {
+            try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true,
+                                                     attributes: [.posixPermissions: 0o700])
+            let mode = (try? FileManager.default.attributesOfItem(atPath: folder.path))?[.posixPermissions] as? Int
+            if mode != 0o700 { try? FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: folder.path) }
+        }
+    }
+
     struct Result {
         let status: Int32
         let output: String
@@ -106,8 +118,8 @@ enum AgentTools {
     /// on top of that. Call off the main thread for anything that can be slow.
     @discardableResult
     static func git(_ args: [String], in directory: String, gitPath: String = "/usr/bin/git",
-                    environment extra: [String: String] = [:]) -> Result {
-        run(gitProcess(args, in: directory, gitPath: gitPath, environment: extra))
+                    environment extra: [String: String] = [:], maxOutput: Int = ProcessRunner.outputLimit) -> Result {
+        run(gitProcess(args, in: directory, gitPath: gitPath, environment: extra), maxOutput: maxOutput)
     }
 
     /// A git process set up like `git(_:in:)` runs one, for a caller that has to feed its
@@ -132,8 +144,8 @@ enum AgentTools {
 
     /// Runs a process to the end and collects what it wrote. Git's own commands here are
     /// local, so one that's still going after `timeout` seconds is stuck, and is stopped.
-    private static func run(_ process: Process, timeout: TimeInterval = 300) -> Result {
-        let result = ProcessRunner.run(process, timeout: timeout)
+    private static func run(_ process: Process, timeout: TimeInterval = 300, maxOutput: Int = ProcessRunner.outputLimit) -> Result {
+        let result = ProcessRunner.run(process, timeout: timeout, maxOutput: maxOutput)
         if let failure = result.launchError { return Result(status: -1, output: "", error: failure) }
         return Result(status: result.status, output: result.text,
                       error: result.timedOut && result.stderr.isEmpty ? "Timed out after \(Int(timeout)) seconds" : result.errorText)
@@ -162,10 +174,24 @@ enum AgentTools {
     }
 
     /// The shell line that starts `agent` with the prompt stored in `promptFile`. The prompt
-    /// is read by the shell, so it can be any length and contain any characters.
+    /// is read by the shell, so it can be any length and contain any characters. The `--`
+    /// keeps it a prompt whatever it starts with: without it, one beginning with a dash is
+    /// read as an option (a list that opens with "- ", or `--settings=…` from a model).
     static func agentCommand(_ agent: VerticalTabAgentKind, promptFile: URL) -> String {
         let binary = agent == .codex ? "codex" : "claude"
-        return "\(binary) \"$(cat \(shellQuote(promptFile.path)))\"\n"
+        return "\(binary) -- \"$(cat \(shellQuote(promptFile.path)))\"\n"
+    }
+
+    /// The folders prompts are saved in to be read once, as an agent starts. Nothing reads
+    /// one again, so after a while they're only clutter (and they hold what was asked).
+    static let promptFolders = ["board-prompts", "board", "handoffs", "fixes", "visual-fix", "night-shift/prompts"]
+    static let promptsKeptFor: TimeInterval = 14 * 24 * 3600
+
+    /// Removes prompt files older than two weeks. Off the main thread, once at launch.
+    static func pruneOldPrompts(now: Date = Date()) {
+        for folder in promptFolders {
+            StoredFile.removeFiles(in: root.appendingPathComponent(folder, isDirectory: true), olderThan: promptsKeptFor, now: now)
+        }
     }
 
     /// Saves a prompt under ~/.ghostty-extreme/<folder>/ and returns its file.

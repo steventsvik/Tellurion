@@ -7,15 +7,17 @@ import AppKit
 /// server is written to a small file, and macOS is told to keep the windows for this one
 /// quit (it restores tabs, splits and folders). After the relaunch, each agent is resumed in
 /// its own pane (`claude --resume <id>`, `codex resume <id>`) and each server is started
-/// again in its tab. A pane whose window didn't come back gets a new tab instead.
+/// again in its tab. A pane whose window didn't come back gets a new tab instead. A project's
+/// orchestrator that was working carries on with its run once its agents are back.
 enum ResumeAfterUpdate {
     struct Entry: Codable {
-        enum Kind: String, Codable { case claude, codex, localhost }
+        enum Kind: String, Codable { case claude, codex, localhost, orchestrator }
         let kind: Kind
-        /// The pane it ran in; restored windows keep their panes' ids.
+        /// The pane it ran in; restored windows keep their panes' ids. Empty for an orchestrator.
         let surface: String
+        /// Where it ran; for an orchestrator, its project's root.
         let cwd: String?
-        /// The agent's session id, or the server's command.
+        /// The agent's session id, the server's command, or the orchestrator's run.
         let value: String
         /// The Venice model a Codex pane ran on, so it comes back on Venice and not on another
         /// provider ("" if it was given on its command line).
@@ -35,6 +37,11 @@ enum ResumeAfterUpdate {
 
     /// A plan older than this is from an update that never finished; it's ignored.
     private static let maxAge: TimeInterval = 30 * 60
+    /// The most orchestrators carried on from one plan: one per project you had going.
+    static let mostOrchestrators = 12
+    /// How long the agents typed back into their panes get to start before their
+    /// orchestrator is told where they are.
+    private static let orchestratorDelay: TimeInterval = 6
 
     // MARK: Before the relaunch
 
@@ -48,13 +55,21 @@ enum ResumeAfterUpdate {
                 continue
             }
             for surface in controller.surfaceTree {
+                // A session known only by name so far: its file may be there by now.
+                VerticalTabsAgents.shared.settleAwaitedTranscript(for: surface)
                 guard let info = VerticalTabsAgents.shared.info(for: surface), let id = session(for: info) else { continue }
                 let kind: Entry.Kind = info.kind == .claude ? .claude : .codex
                 result.append(Entry(kind: kind, surface: surface.id.uuidString, cwd: surface.pwd, value: id, venice: info.veniceModel,
                                     localModel: info.localCodex?.model, localProvider: info.localCodex?.provider))
             }
         }
+        if TellurionSettings.isOn(.orchestrator) { result += orchestrators(ClassicOrchestrators.shared.workingRuns) }
         return result
+    }
+
+    /// The orchestrators that were working, as entries: each project's root and its run.
+    static func orchestrators(_ working: [(root: String, run: UUID)]) -> [Entry] {
+        working.prefix(mostOrchestrators).map { Entry(kind: .orchestrator, surface: "", cwd: $0.root, value: $0.run.uuidString) }
     }
 
     /// The session id a Claude Code or Codex pane can be resumed with.
@@ -96,8 +111,9 @@ enum ResumeAfterUpdate {
         guard let data = try? Data(contentsOf: file) else { return }
         try? FileManager.default.removeItem(at: file)
         guard let plan = try? JSONDecoder().decode(Plan.self, from: data),
-              Date().timeIntervalSince(plan.saved) < maxAge, !plan.entries.isEmpty else { return }
-        resume(plan.entries, attempt: 0)
+              (0..<maxAge).contains(Date().timeIntervalSince(plan.saved)), !plan.entries.isEmpty else { return }
+        let orchestrators = Array(plan.entries.filter { $0.kind == .orchestrator }.prefix(mostOrchestrators))
+        resume(plan.entries.filter { $0.kind != .orchestrator }, attempt: 0, orchestrators: orchestrators)
     }
 
     private static func surface(_ id: String) -> (Ghostty.SurfaceView, TerminalController)? {
@@ -110,14 +126,16 @@ enum ResumeAfterUpdate {
     }
 
     @MainActor
-    private static func resume(_ entries: [Entry], attempt: Int) {
+    private static func resume(_ entries: [Entry], attempt: Int, orchestrators: [Entry]) {
         // Restored windows show up shortly after launch; give their shells a moment too.
         let pending = entries.filter { entry in
             guard let (surface, _) = surface(entry.surface) else { return true }
             return surface.surfaceModel == nil || surface.pwd == nil
         }
         if !pending.isEmpty && attempt < 20 {
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { MainActor.assumeIsolated { resume(entries, attempt: attempt + 1) } }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
+                MainActor.assumeIsolated { resume(entries, attempt: attempt + 1, orchestrators: orchestrators) }
+            }
             return
         }
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { MainActor.assumeIsolated {
@@ -135,6 +153,8 @@ enum ResumeAfterUpdate {
                             Self.run(" \(line)", in: model)
                             resumed += 1
                         }
+                    case .orchestrator:
+                        break
                     }
                 } else {
                     // The window didn't come back: open the session in a new tab.
@@ -142,7 +162,22 @@ enum ResumeAfterUpdate {
                 }
             }
             DemoDirector.note("resume after update: \(resumed) of \(entries.count)")
+            carryOn(orchestrators)
         } }
+    }
+
+    /// Orchestrators carry on last, a moment after their agents were typed back in. What
+    /// each may carry on is decided where its own records are (`carryOnAfterUpdate`): this
+    /// file only says which projects to look at.
+    @MainActor
+    private static func carryOn(_ orchestrators: [Entry]) {
+        guard !orchestrators.isEmpty, TellurionSettings.isOn(.orchestrator) else { return }
+        DispatchQueue.main.asyncAfter(deadline: .now() + orchestratorDelay) {
+            for entry in orchestrators {
+                guard let root = entry.cwd else { continue }
+                ClassicOrchestrators.shared.carryOnAfterUpdate(root: root, run: entry.value)
+            }
+        }
     }
 
     /// Types a command at the shell prompt and presses Enter. Text arrives as a paste, so
@@ -172,6 +207,9 @@ enum ResumeAfterUpdate {
             return AgentResume.command(.codex, session: entry.value, on: entry.venice.map { AgentResume.Backend.venice(model: $0) } ?? .plain)
         case .localhost:
             return Ghostty.Shell.containsControlCharacters(entry.value) ? nil : entry.value
+        case .orchestrator:
+            // Nothing is typed for one: it's carried on inside the app.
+            return nil
         }
     }
 

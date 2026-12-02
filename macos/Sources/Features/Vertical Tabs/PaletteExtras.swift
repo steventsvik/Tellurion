@@ -107,6 +107,8 @@ enum PaletteExtras {
                     MemoryWindow.show(folder: pwd)
                 })
             }
+            if let night = NightShiftWindow.paletteOption(folder: surfaceView.pwd) { options.append(night) }
+            if let lab = ModelLabWindow.paletteOption(folder: surfaceView.pwd) { options.append(lab) }
             if TellurionSettings.isOn(.checks) { options.append(ProjectChecksWindow.paletteOption(folder: surfaceView.pwd)) }
             if TellurionSettings.isOn(.skills) {
                 options.append(CommandOption(
@@ -150,6 +152,7 @@ enum PaletteExtras {
             }
         }
         options += AgentBudgets.paletteOptions(for: surfaceView)
+        if let rules = FlightRulesWindow.paletteOption() { options.append(rules) }
         options.append(CommandOption(
             title: "Toggle Aurora",
             description: "The light behind the terminal that follows your agents",

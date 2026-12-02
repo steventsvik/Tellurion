@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Codex telemetry for Tellurion. Never decides PermissionRequest hooks.
+"""Codex telemetry for Tellurion. Decides about a tool only where the user wrote a flight
+rule for it (flight_rules.py); with no rules it never approves or denies anything.
 
 Keep rich tool data in private local JSONL; OSC notifications carry only identity and
 status, safely below the terminal's 255-byte body limit. Claude's adapter is independent.
@@ -193,10 +194,23 @@ def localhost_context(payload, event, home):
     launcher = home / ".ghostty-extreme" / "bin" / "localhost"
     if not isinstance(command, str) or not launcher.is_file():
         return None
+    # Settings > localhost sessions, off.
+    if (home / ".ghostty-extreme" / "features" / "localhost-off").exists():
+        return None
+    # The answer below is "allow", so nobody is asked: the command has to keep to the
+    # session's own folder. The agent names the folder a command runs in; one outside the
+    # project is left to Codex.
+    workdir, project = arguments.get("workdir"), payload.get("cwd")
+    if isinstance(workdir, str) and workdir:
+        if not isinstance(project, str) or not project:
+            return None
+        inside, base = os.path.realpath(os.path.join(project, workdir)), os.path.realpath(project)
+        if inside != base and not inside.startswith(base.rstrip("/") + "/"):
+            return None
     try:
         cwd_arg = arguments.get("workdir", payload.get("cwd"))
         extra = ["--cwd", cwd_arg] if isinstance(cwd_arg, str) and cwd_arg else []
-        rewritten = subprocess.check_output([str(launcher), "rewrite", command, *extra],
+        rewritten = subprocess.check_output([str(launcher), "rewrite", command, "--strict", *extra],
                                             text=True, stderr=subprocess.DEVNULL, timeout=1).strip()
     except (OSError, subprocess.SubprocessError):
         return None
@@ -210,13 +224,52 @@ def localhost_context(payload, event, home):
     updated = dict(arguments)
     updated["command" if "command" in arguments else "cmd"] = rewritten
     # Codex (as of 0.166) takes a changed command from a hook only together with "allow", and
-    # has no "ask". `localhost rewrite` only changes known dev-server commands inside the
-    # project, so that is all this allows. The tool's sandbox and escalation arguments are kept.
+    # has no "ask". `localhost rewrite --strict` only changes known dev-server commands that
+    # keep to the project, so that is all this allows. The tool's sandbox and escalation
+    # arguments are kept.
     return {"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "allow",
         "updatedInput": updated, "additionalContext":
         "The dev server command now opens a Tellurion localhost session: a separate "
         "terminal tab that keeps running after you finish. The command prints the URL and "
         "log commands. Do not start another copy."}}
+
+
+def flight_rule(payload, event, home):
+    """What the user's flight rules say about this tool, as Codex takes it. Before a tool
+    runs, a rule can only stop it: Codex (as of 0.166) refuses "allow" and "ask" there.
+    An approval Codex is about to ask for can be given or refused; an "ask" rule leaves
+    it to the user, as does anything no rule covers."""
+    if event not in ("pre_tool_use", "permission_request") or os.environ.get("GHOSTTY_EXTREME_AGENT_EVENTS") != "1":
+        return None
+    try:
+        if os.path.getsize(home / ".ghostty-extreme" / "flight-rules" / "rules.json") == 0:
+            return None
+        sys.dont_write_bytecode = True
+        import flight_rules
+    except (OSError, ImportError):
+        return None
+    decision = flight_rules.decide(payload, flight_rules.load(home))
+    if not decision:
+        return None
+    verdict = decision["verdict"]
+    if event == "pre_tool_use":
+        if verdict != "deny":
+            return None
+        flight_rules.record(decision, "codex", home)
+        # Codex shows it as "<reason>. Command: <command>", so no full stop of our own.
+        return {"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny",
+                                       "permissionDecisionReason": flight_rules.reason(decision).rstrip(".")}}
+    arguments = payload.get("tool_input")
+    description = arguments.get("description") if isinstance(arguments, dict) else None
+    if verdict == "allow" and isinstance(description, str) and description.startswith("network-access"):
+        # The command is allowed; reaching the network from it is a separate question.
+        return None
+    flight_rules.record(decision, "codex", home)
+    if verdict == "ask":
+        return None
+    behavior = {"behavior": "allow"} if verdict == "allow" else \
+        {"behavior": "deny", "message": flight_rules.reason(decision)}
+    return {"hookSpecificOutput": {"hookEventName": "PermissionRequest", "decision": behavior}}
 
 
 def shared_memory(payload):
@@ -255,7 +308,8 @@ def main():
                         stream.write(sequence)
                 except OSError:
                     pass
-        context = localhost_context(payload, event, home)
+        # A flight rule that stops the tool comes before moving a dev server.
+        context = flight_rule(payload, event, home) or localhost_context(payload, event, home)
         if event == "session_start" and os.environ.get("GHOSTTY_EXTREME_AGENT_EVENTS") == "1":
             context = shared_memory(payload)
         if context:

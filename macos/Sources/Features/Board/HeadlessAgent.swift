@@ -20,31 +20,47 @@ enum HeadlessAgent {
         var json: Data?
         var session: String?
         var error: String?
+        /// What the turn used, when the CLI said.
+        var usage: Usage?
+    }
+
+    /// What one turn used: tokens read (input, cached or not) and written, and the cost at
+    /// API prices when that's known. Claude Code works its own cost out; Codex's is priced
+    /// here from the rates in Agent activity, when its model is known and has one.
+    struct Usage: Equatable {
+        var tokensIn = 0
+        var tokensOut = 0
+        var dollars: Double?
     }
 
     /// The command line for one turn. Claude Code gets the instructions as its system prompt
     /// and the schema for structured output; Codex reads them at the top of the first prompt.
     /// Pictures (PNG files) go to Codex by path; Claude Code gets them inside its prompt (see
-    /// `input`), which it only takes, and answers, as a stream.
+    /// `input`), which it only takes, and answers, as a stream. `model` nil is the usual one:
+    /// Sonnet for Claude Code, and for Codex whatever its own settings say.
     static func arguments(_ engine: Engine, instructions: String, schema: String, session: String?,
-                          images: [URL] = []) -> [String] {
+                          images: [URL] = [], model: String? = nil) -> [String] {
         switch engine {
         case .claude:
             // No tools, MCP servers, hooks or settings: it can only answer, and the board acts.
             let streamed = !images.isEmpty
-            var arguments = ["-p", "--output-format", streamed ? "stream-json" : "json", "--model", "sonnet", "--tools", "",
+            var arguments = ["-p", "--output-format", streamed ? "stream-json" : "json", "--model", model ?? "sonnet", "--tools", "",
                              "--strict-mcp-config", "--setting-sources", "",
                              "--system-prompt", instructions, "--json-schema", schema]
             if streamed { arguments += ["--input-format", "stream-json", "--verbose"] }
             if let session { arguments += ["--resume", session] }
             return arguments
         case .codex:
-            let options = ["--json", "--skip-git-repo-check", "--sandbox", "read-only", "-c", "notify=[]"]
-                + images.flatMap { ["-i", $0.path] }
+            // No MCP servers: they run outside the sandbox, and the brain and the judge read text
+            // an agent wrote. Read-only said twice: `exec resume` takes no --sandbox of its own (Codex 0.166 turns
+            // it away), so exec's options come before "resume", and the setting holds either way.
+            let options = ["--json", "--skip-git-repo-check", "--sandbox", "read-only", "-c", "sandbox_mode=\"read-only\"",
+                           "-c", "notify=[]", "-c", "mcp_servers={}"] + (model.map { ["--model", $0] } ?? [])
             // `-i` takes several files: without "--", the session id and the prompt's "-" would be
-            // read as more of them.
-            if let session { return ["exec", "resume"] + options + ["--", session, "-"] }
-            return ["exec"] + options + ["--", "-"]
+            // read as more of them; and before "resume", that word would be.
+            let pictures = images.flatMap { ["-i", $0.path] }
+            if let session { return ["exec"] + options + ["resume"] + pictures + ["--", session, "-"] }
+            return ["exec"] + options + pictures + ["--", "-"]
         }
     }
 
@@ -83,8 +99,10 @@ enum HeadlessAgent {
 
     /// Runs in its own folder, so its sessions stay out of your projects' histories. Gets your
     /// login shell's PATH and nothing else from Tellurion's environment (no event token).
-    /// Call it off the main thread; `handle` stops it.
-    static func run(_ handle: Run, tool: String, arguments: [String], input: Data) -> AgentTools.Result {
+    /// Call it off the main thread; `handle` stops it. One that takes longer than `limit` is
+    /// ended and `handle.timedOut` says so; the handle isn't stopped by that, so a caller
+    /// with another engine to try can go on with it.
+    static func run(_ handle: Run, tool: String, arguments: [String], input: Data, limit: TimeInterval = 120) -> AgentTools.Result {
         let folder = AgentTools.root.appendingPathComponent("board-agent", isDirectory: true)
         try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         let process = Process()
@@ -102,8 +120,8 @@ enum HeadlessAgent {
             return AgentTools.Result(status: -1, output: "", error: "\(error)")
         }
         // A stuck run gives up after two minutes (set first: the write below can wait on it).
-        let timeout = DispatchWorkItem { [weak handle] in handle?.stop() }
-        DispatchQueue.global().asyncAfter(deadline: .now() + 120, execute: timeout)
+        let timeout = DispatchWorkItem { [weak handle] in handle?.expire(process) }
+        DispatchQueue.global().asyncAfter(deadline: .now() + limit, execute: timeout)
         try? stdin.fileHandleForWriting.write(contentsOf: input)
         try? stdin.fileHandleForWriting.close()
         var errData = Data()
@@ -136,28 +154,58 @@ enum HeadlessAgent {
 
     /// How long a streaming run may take.
     static let streamLimit: TimeInterval = 600
+    /// The most of one streamed line, and of the reply's text, that's held.
+    static let lineLimit = 8 * 1024 * 1024
+    static let textLimit = 4 * 1024 * 1024
 
     /// A streaming run; `stop()` works before or after the process starts.
     final class Run {
         private let lock = NSLock()
         private var process: Process?
         private var stopped = false
-        fileprivate var timedOut = false
+        private var expired = false
 
         var isStopped: Bool { lock.withLock { stopped } }
+        /// Whether the last run on this handle was ended for taking too long.
+        fileprivate(set) var timedOut: Bool {
+            get { lock.withLock { expired } }
+            set { lock.withLock { expired = newValue } }
+        }
+
+        /// Ends `process` for taking too long, if it's still the one running here. Unlike
+        /// `stop`, the handle can start another afterwards.
+        fileprivate func expire(_ process: Process) {
+            let current = lock.withLock { () -> Bool in
+                guard self.process === process, !stopped else { return false }
+                expired = true
+                return true
+            }
+            if current { Self.end(process) }
+        }
+
+        /// Asks a process to quit, and ends it for good a few seconds later if it didn't:
+        /// one that ignores the request would hold its caller's thread for ever.
+        private static func end(_ process: Process) {
+            guard process.isRunning else { return }
+            process.terminate()
+            DispatchQueue.global().asyncAfter(deadline: .now() + 5) {
+                if process.isRunning { kill(process.processIdentifier, SIGKILL) }
+            }
+        }
 
         func stop() {
             let process = lock.withLock { () -> Process? in
                 stopped = true
                 return self.process
             }
-            if process?.isRunning == true { process?.terminate() }
+            if let process { Self.end(process) }
         }
 
         /// Starts it unless it was stopped first.
         fileprivate func start(_ process: Process) throws -> Bool {
             try lock.withLock {
                 guard !stopped else { return false }
+                expired = false
                 try process.run()
                 self.process = process
                 return true
@@ -254,7 +302,7 @@ enum HeadlessAgent {
                 case .claude:
                     if type == "stream_event", let event = json["event"] as? [String: Any] {
                         if let delta = event["delta"] as? [String: Any], let chunk = delta["text"] as? String {
-                            text += chunk
+                            if text.utf8.count < Self.textLimit { text += chunk }
                             emit(.writing)
                         } else if event["type"] as? String == "content_block_start",
                                   (event["content_block"] as? [String: Any])?["type"] as? String == "tool_use" {
@@ -293,6 +341,9 @@ enum HeadlessAgent {
                     line(buffer[buffer.startIndex..<newline])
                     buffer.removeSubrange(buffer.startIndex...newline)
                 }
+                // One record is one line. A "line" this long isn't a record: let it go, so
+                // a program that never ends its line can't fill memory.
+                if buffer.count > Self.lineLimit { buffer.removeAll() }
             }
             if !buffer.isEmpty { line(buffer) }
             process.waitUntilExit()
@@ -330,8 +381,28 @@ enum HeadlessAgent {
         }
     }
 
-    static func parse(_ result: AgentTools.Result, engine: Engine) -> Parsed {
-        engine == .claude ? parseClaude(result) : parseCodex(result)
+    /// `model` is the one Codex was asked for, to price what it used; nil when it chose its own.
+    static func parse(_ result: AgentTools.Result, engine: Engine, model: String? = nil,
+                      rates: [String: APIPricing.CodexRates] = APIPricing.codexRates) -> Parsed {
+        engine == .claude ? parseClaude(result) : parseCodex(result, model: model, rates: rates)
+    }
+
+    /// What Claude Code's answer says the turn used. Its cost is its own figure.
+    static func claudeUsage(_ json: [String: Any]) -> Usage? {
+        guard let usage = json["usage"] as? [String: Any] else { return nil }
+        func count(_ key: String) -> Int { max((usage[key] as? NSNumber)?.intValue ?? 0, 0) }
+        let dollars = (json["total_cost_usd"] as? NSNumber)?.doubleValue
+        return Usage(tokensIn: count("input_tokens") + count("cache_creation_input_tokens") + count("cache_read_input_tokens"),
+                     tokensOut: count("output_tokens"),
+                     dollars: dollars.flatMap { $0.isFinite && $0 >= 0 ? $0 : nil })
+    }
+
+    /// What a Codex turn used, from its `turn.completed` line: input includes the cached part.
+    static func codexUsage(_ usage: [String: Any], model: String?, rates: [String: APIPricing.CodexRates]) -> Usage {
+        func count(_ key: String) -> Int { max((usage[key] as? NSNumber)?.intValue ?? 0, 0) }
+        let tokens = [count("input_tokens"), count("cached_input_tokens"), count("output_tokens")]
+        let cost = model.flatMap { APIPricing.codexCost(model: $0, tokens: tokens, rates: rates) }
+        return Usage(tokensIn: tokens[0], tokensOut: tokens[2], dollars: cost.map { $0.input + $0.output })
     }
 
     static func parseClaude(_ result: AgentTools.Result) -> Parsed {
@@ -339,6 +410,7 @@ enum HeadlessAgent {
             return Parsed(error: failure(result, "Claude Code"))
         }
         var parsed = Parsed(session: json["session_id"] as? String)
+        parsed.usage = claudeUsage(json)
         if let structured = json["structured_output"] as? [String: Any] {
             parsed.json = try? JSONSerialization.data(withJSONObject: structured)
         }
@@ -363,7 +435,8 @@ enum HeadlessAgent {
         return nil
     }
 
-    static func parseCodex(_ result: AgentTools.Result) -> Parsed {
+    static func parseCodex(_ result: AgentTools.Result, model: String? = nil,
+                           rates: [String: APIPricing.CodexRates] = APIPricing.codexRates) -> Parsed {
         var parsed = Parsed()
         var message: String?
         for line in result.output.split(separator: "\n") {
@@ -371,6 +444,9 @@ enum HeadlessAgent {
             if json["type"] as? String == "thread.started" { parsed.session = json["thread_id"] as? String }
             if let item = json["item"] as? [String: Any], item["type"] as? String == "agent_message" {
                 message = item["text"] as? String
+            }
+            if json["type"] as? String == "turn.completed", let usage = json["usage"] as? [String: Any] {
+                parsed.usage = codexUsage(usage, model: model, rates: rates)
             }
             if json["type"] as? String == "error" || json["type"] as? String == "turn.failed" {
                 parsed.error = (json["message"] as? String) ?? ((json["error"] as? [String: Any])?["message"] as? String)

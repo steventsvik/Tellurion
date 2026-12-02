@@ -438,11 +438,11 @@ private struct TellurionButtonBody: View {
             .background(shape.fill(prominent ? (hovering ? Tellurion.gold : Tellurion.gold.opacity(0.9)) : (hovering ? Tellurion.raised : Tellurion.panel)))
             .overlay(shape.strokeBorder(prominent ? Tellurion.gold : (hovering ? Tellurion.gold.opacity(0.45) : Tellurion.line), lineWidth: 1))
             .shadow(color: prominent && hovering ? Tellurion.gold.opacity(0.35) : .clear, radius: 6)
-            .scaleEffect(configuration.isPressed ? 0.97 : 1)
+            .scaleEffect(configuration.isPressed ? Motion.pressScale : 1)
             .opacity(enabled ? 1 : 0.4)
             .contentShape(shape)
-            .onHover { inside in withAnimation(.easeOut(duration: 0.12)) { hovering = inside } }
-            .animation(.easeOut(duration: 0.1), value: configuration.isPressed)
+            .onHover { inside in withAnimation(Motion.quick) { hovering = inside } }
+            .animation(Motion.quick, value: configuration.isPressed)
             .fixedSize()
     }
 }
@@ -533,8 +533,8 @@ struct TellurionIconButton: View {
             .contentShape(shape)
         }
         .buttonStyle(.plain)
-        .onHover { inside in withAnimation(.spring(response: 0.25, dampingFraction: 0.7)) { hovering = inside } }
-        .animation(.spring(response: 0.3, dampingFraction: 0.7), value: badge)
+        .onHover { inside in withAnimation(Motion.standard) { hovering = inside } }
+        .animation(Motion.standard, value: badge)
         .help(help)
         // Its label never gets squeezed when the row is tight.
         .fixedSize()

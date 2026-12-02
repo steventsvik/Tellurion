@@ -46,11 +46,21 @@ enum TestHooks {
     static var welcome: Bool { flag("TELLURION_TEST_WELCOME") }
     /// `TELLURION_TEST_TOOL=<title>`: chooses that tool once the Tools panel is open.
     static var tool: String? { value("TELLURION_TEST_TOOL") }
+    /// `TELLURION_TEST_ORCH_TIMELINE=1`: an orchestrator's window opens on its timeline.
+    static var orchestratorTimeline: Bool { flag("TELLURION_TEST_ORCH_TIMELINE") }
     /// `TELLURION_TEST_BACKGROUND_SAMPLE=1`: the Background window shows sample items.
     static var showsBackgroundSample: Bool { flag("TELLURION_TEST_BACKGROUND_SAMPLE") }
+    /// `TELLURION_TEST_HEALTH=critical|stall`: the health monitor reads half the Mac's memory
+    /// as used, or the main thread is held for a few seconds once (see `AppHealth`).
+    static var health: String? { value("TELLURION_TEST_HEALTH") }
     /// `TELLURION_TEST_NOANIM=comet,spinner,bar,dot,film,bracket`: turns those motions
     /// off, to measure what each costs the window server.
     static let motionOff = Set((value("TELLURION_TEST_NOANIM") ?? "").split(separator: ",").map(String.init))
+
+    /// `TELLURION_TEST_DRAW_HIDDEN=1`: terminals keep drawing while their window can't be seen,
+    /// so a test copy behind other work (or on another desktop) can have its frames checked
+    /// with the demo script's `shot`.
+    static let drawsHidden = flag("TELLURION_TEST_DRAW_HIDDEN")
 
     /// `TELLURION_PHONE_DEV=1`: the phone server serves on this Mac only, without Tailscale,
     /// and lets in local requests that carry no login. Its paired phones are a separate list.
@@ -80,8 +90,11 @@ enum TestHooks {
     static var updateFeed: String? { nil }
     static var veniceServer: String? { nil }
     static var welcome: Bool { false }
+    static var orchestratorTimeline: Bool { false }
     static var tool: String? { nil }
     static var showsBackgroundSample: Bool { false }
+    static var health: String? { nil }
+    static let drawsHidden = false
     static let motionOff: Set<String> = []
     static var phoneDev: Bool { false }
     static var phonePort: UInt16? { nil }

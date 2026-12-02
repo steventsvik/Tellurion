@@ -73,7 +73,7 @@ struct PhoneCornerBadge: View {
             .contentShape(Capsule())
         }
         .buttonStyle(.plain)
-        .onHover { inside in withAnimation(.easeOut(duration: 0.12)) { hovering = inside } }
+        .onHover { inside in withAnimation(Motion.quick) { hovering = inside } }
         .help("Use this terminal from your phone. Click to set up, pair a phone or see who's connected.")
         .accessibilityLabel(label)
     }
@@ -176,7 +176,7 @@ private struct PhoneSetupView: View {
     /// The finished checklist, folded away.
     private func setupSummary(_ status: TailscaleStatus) -> some View {
         VStack(alignment: .leading, spacing: 10) {
-            Button { withAnimation(.easeOut(duration: 0.15)) { showSetup.toggle() } } label: {
+            Button { withAnimation(Motion.quick) { showSetup.toggle() } } label: {
                 HStack(spacing: 8) {
                     Image(systemName: "checkmark.circle.fill").foregroundColor(Tellurion.live)
                     Text("Tailscale is set up").font(Tellurion.font(12, weight: .semibold)).foregroundColor(Tellurion.text)

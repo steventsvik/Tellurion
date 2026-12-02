@@ -213,6 +213,14 @@ struct ClassicOrchestratorView: View {
     @State private var rows: [OrchestratorRow] = []
     @State private var choices: [OrchestratorWireGroup] = []
     @State private var status = OrchestratorStatus()
+    @State private var showsControls = false
+    /// The conversation as a timeline of turns instead of a log.
+    @State private var showsTimeline = TestHooks.orchestratorTimeline
+    /// This project's earlier runs, and the one opened to read.
+    @State private var pastRuns: [OrchestratorRun] = []
+    @State private var reading: OrchestratorRun?
+    /// The waiting plan, open to change.
+    @State private var showsPlan = false
     private let timer = Timer.publish(every: 1, on: .main, in: .common).autoconnect()
 
     private var accent: Color { Tellurion.gold }
@@ -225,13 +233,33 @@ struct ClassicOrchestratorView: View {
                 wiredColumn.frame(width: 290)
                 Rectangle().fill(Tellurion.line).frame(width: 1)
                 VStack(spacing: 0) {
+                    runBar
                     conversation.frame(maxWidth: .infinity, maxHeight: .infinity)
+                    if brain.canResume { carryOn }
+                    if let proposed = brain.proposed {
+                        OrchestratorPlanStrip(steps: proposed, review: { showsPlan = true }, dismiss: { brain.dismissPlan() })
+                            .sheet(isPresented: $showsPlan) {
+                                OrchestratorPlanSheet(proposed: proposed, goal: orchestrator.team.goal, people: planPeople, accent: accent,
+                                                      approve: { steps in
+                                                          showsPlan = false
+                                                          brain.approvePlan(steps)
+                                                      },
+                                                      close: { showsPlan = false })
+                            }
+                    }
                     commandArea.padding(.horizontal, 12).padding(.top, 8).padding(.bottom, 12)
                 }
             }
         }
         .frame(minWidth: 720, minHeight: 440)
         .onAppear(perform: refresh)
+        .onAppear(perform: loadPastRuns)
+        .onChange(of: brain.record?.id) { _ in loadPastRuns() }
+        // A plan that arrives while you're looking opens by itself; one that's gone closes.
+        .onChange(of: brain.proposed != nil) { waiting in showsPlan = waiting }
+        .sheet(item: $reading) { run in
+            OrchestratorPastRunView(run: run, accent: accent) { reading = nil }
+        }
         .onReceive(timer) { _ in refresh() }
         .onReceive(NotificationCenter.default.publisher(for: VerticalTabsAgents.didChange)) { _ in refresh() }
         .onChange(of: orchestrator.team) { _ in refresh() }
@@ -274,23 +302,35 @@ struct ClassicOrchestratorView: View {
         .padding(.bottom, 12)
     }
 
-    /// Which of your CLIs it thinks with, when there's more than one.
+    /// What it thinks with, by name; a click opens its controls: the CLI, the model, and
+    /// which agents it may start by itself.
     @ViewBuilder
     private var enginePicker: some View {
         if let engines = brain.engines {
             if engines.isEmpty {
                 Text("Install Claude Code or Codex").font(Tellurion.font(11.5)).foregroundColor(Tellurion.warn)
-            } else if engines.count > 1 {
-                Picker("Thinks with", selection: Binding(get: { brain.engine ?? engines[0] }, set: { orchestrator.setEngine($0) })) {
-                    ForEach(engines) { Text($0.title).tag($0) }
+            } else if let engine = brain.engine {
+                let controls = orchestrator.team.controls
+                let model = OrchestratorModels.title(controls?.model(for: engine), engine: engine, codex: brain.codexModels)
+                Button {
+                    showsControls.toggle()
+                } label: {
+                    HStack(spacing: 5) {
+                        Image(systemName: "slider.horizontal.3").font(.system(size: 10, weight: .semibold))
+                        Text(verbatim: "\(engine.title) · \(model)").font(Tellurion.font(11.5)).lineLimit(1)
+                    }
+                    .foregroundColor(Tellurion.muted)
+                    .contentShape(Rectangle())
                 }
-                .labelsHidden()
-                .pickerStyle(.menu)
+                .buttonStyle(.plain)
                 .fixedSize()
-                .help("Which of your CLIs it thinks with")
-            } else {
-                Text(engines[0].title).font(Tellurion.font(11.5)).foregroundColor(Tellurion.dim)
-                    .help("It thinks with your \(engines[0].title)")
+                .help("Controls: what it thinks with, on which model, and which agents it may start by itself")
+                .accessibilityLabel("Orchestrator controls")
+                .popover(isPresented: $showsControls, arrowEdge: .bottom) {
+                    OrchestratorControlsPanel(brain: brain, controls: controls,
+                                              setEngine: { orchestrator.setEngine($0) },
+                                              change: { orchestrator.setControls($0) })
+                }
             }
         }
     }
@@ -397,6 +437,39 @@ struct ClassicOrchestratorView: View {
         .help("Wire tabs and panes that are already open")
     }
 
+    /// Who a plan's step can be given to: the wired agents by name, then what it may start.
+    private var planPeople: [String] {
+        let controls = orchestrator.team.controls
+        return orchestrator.labels().map(\.label) + brain.installed.map(\.binary).filter { controls?.mayStart($0) ?? true }
+    }
+
+    // MARK: Carrying on
+
+    /// Shown for a run that stopped short of done: what happened, and the way back in.
+    private var carryOn: some View {
+        HStack(spacing: 10) {
+            Image(systemName: brain.ending == .interrupted ? "bolt.slash" : "pause.circle")
+                .foregroundColor(Tellurion.warn)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(OrchestratorResume.title(ending: brain.ending, turn: brain.turn))
+                    .font(Tellurion.font(12, weight: .semibold)).foregroundColor(Tellurion.text)
+                Text(OrchestratorResume.note(turn: brain.turn, limit: brain.limit))
+                    .font(Tellurion.font(11)).foregroundColor(Tellurion.muted).fixedSize(horizontal: false, vertical: true)
+            }
+            Spacer(minLength: 8)
+            Button("Carry On") { brain.resume() }
+                .buttonStyle(TellurionButtonStyle(prominent: true))
+                .disabled(brain.engines?.isEmpty != false)
+                .help("The lead agent picks up where it stopped, told where every agent is now")
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 9)
+        .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Tellurion.raised))
+        .padding(.horizontal, 12)
+        .padding(.top, 8)
+        .accessibilityElement(children: .contain)
+    }
+
     // MARK: Conversation
 
     @ViewBuilder
@@ -417,8 +490,57 @@ struct ClassicOrchestratorView: View {
                 }
             }
             .padding(24)
+        } else if showsTimeline, let run = brain.record {
+            OrchestratorTimelineView(run: run, accent: accent)
         } else {
             OrchestratorLogView(log: brain.log, accent: accent)
+        }
+    }
+
+    /// Log or timeline, and the way to earlier runs: above the conversation once there's a run.
+    @ViewBuilder
+    private var runBar: some View {
+        if brain.record != nil || !pastRuns.isEmpty {
+            HStack(spacing: 10) {
+                if let run = brain.record {
+                    Picker("", selection: $showsTimeline) {
+                        Text("Log").tag(false)
+                        Text("Timeline").tag(true)
+                    }
+                    .pickerStyle(.segmented).labelsHidden().fixedSize()
+                    .help("The conversation as it happened, or turn by turn with what each took and cost")
+                    // The timeline says it at its own top.
+                    if !showsTimeline {
+                        Text(verbatim: OrchestratorTimeline.summary(run)).font(Tellurion.font(11)).foregroundColor(Tellurion.muted).lineLimit(1)
+                    }
+                }
+                Spacer(minLength: 8)
+                if !pastRuns.isEmpty {
+                    Menu("Earlier runs") {
+                        ForEach(pastRuns.prefix(20)) { run in
+                            Button {
+                                reading = run
+                            } label: {
+                                Text(verbatim: "\(BoardTeams.clip(run.header.goal, 50)) · \(OrchestratorTimeline.outcome(run)) · "
+                                     + run.header.started.formatted(date: .abbreviated, time: .shortened))
+                            }
+                        }
+                    }
+                    .fixedSize()
+                }
+            }
+            .padding(.horizontal, 12)
+            .padding(.top, 8)
+        }
+    }
+
+    /// This project's runs other than the one on show, read off the main thread.
+    private func loadPastRuns() {
+        let project = orchestrator.root, current = brain.record?.id
+        DispatchQueue.global(qos: .utility).async {
+            OrchestratorJournal.prune()
+            let runs = OrchestratorJournal.runs(project: project).filter { $0.id != current }
+            DispatchQueue.main.async { pastRuns = runs }
         }
     }
 

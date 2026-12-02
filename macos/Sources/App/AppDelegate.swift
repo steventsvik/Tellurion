@@ -240,6 +240,9 @@ class AppDelegate: NSObject,
         updateController.startUpdater()
         TellurionUpdates.shared.start(updateController)
 
+        // Tellurion: its own folders are readable by this account only.
+        AgentTools.keepFoldersPrivate()
+
         // After an update's restart, reopen the agents and servers that were running.
         // Before anything is resumed, so agents on Venice find it.
         VeniceAccount.shared.startProxyIfConnected()
@@ -465,6 +468,10 @@ class AppDelegate: NSObject,
         // so remove them all now. In the future we may want to be
         // more selective and only remove surface-targeted notifications.
         UNUserNotificationCenter.current().removeAllDeliveredNotifications()
+        // Tellurion: a model that's training isn't left going with nobody to listen to it.
+        ModelLab.shared.quitting()
+        // Tellurion: this launch's local model servers are gone, so are the notes of where they were.
+        AppleModelServer.forgetAddresses()
         // Tellurion: a copy updated from GhosttyEXTREME takes the new name.
         RenameAfterRebrand.renameIfNeeded()
     }

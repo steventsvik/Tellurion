@@ -29,7 +29,7 @@ done
 # (Codex ties its hook approvals to the exact command), so keep that copy current too.
 legacy="$HOME/.ghostty-custom/agent-hooks"
 if [ -d "$legacy" ]; then
-  cp "$here/agent-hook.sh" "$here/ghostty-extreme.zsh" "$here/codex-hook.py" "$here/memory_context.py" "$legacy/"
+  cp "$here/agent-hook.sh" "$here/ghostty-extreme.zsh" "$here/codex-hook.py" "$here/memory_context.py" "$here/flight_rules.py" "$legacy/"
   chmod +x "$legacy/agent-hook.sh"
 fi
 echo "Installed agent hooks to $hooks and localhost scripts to $bin"

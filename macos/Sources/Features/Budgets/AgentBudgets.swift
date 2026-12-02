@@ -60,7 +60,7 @@ final class AgentBudgets: ObservableObject {
     /// How far each transcript has been read. Only on `queue`.
     private var meters: [String: SessionMeter] = [:]
     /// Each folder's project. Only on `queue`.
-    private var projects: [String: String] = [:]
+    private var projects = BoundedCache<String, String>(limit: 1024)
 
     private init() {
         settings = Self.load(from: Self.file)
@@ -135,7 +135,7 @@ final class AgentBudgets: ObservableObject {
         return format(info.kind) != nil
     }
 
-    private static func format(_ kind: VerticalTabAgentKind) -> TranscriptMeter.Format? {
+    static func format(_ kind: VerticalTabAgentKind) -> TranscriptMeter.Format? {
         switch kind {
         case .claude: return .claude
         case .codex: return .codex
@@ -259,7 +259,7 @@ final class AgentBudgets: ObservableObject {
         session.reading = true
         session.lastRead = Date()
         let snapshot = settings, pane = surface.id, folder = surface.pwd
-        let rates = prices(for: info)
+        let rates = Self.prices(for: info)
         queue.async { [weak self, weak surface] in
             guard let self else { return }
             let reading = self.measure(path, format: format, settings: snapshot, pane: pane, folder: folder, prices: rates)
@@ -288,7 +288,7 @@ final class AgentBudgets: ObservableObject {
 
     /// On `queue`. Git is asked once per folder.
     private func project(of folder: String) -> String {
-        if let known = projects[folder] { return known }
+        if let known = projects.peek(folder) { return known }
         let project = AgentTools.repoRoot(of: folder) ?? folder
         projects[folder] = project
         return project
@@ -296,7 +296,7 @@ final class AgentBudgets: ObservableObject {
 
     /// The prices a pane's session is costed with. Venice's come from its own model list,
     /// once the Local Models window has read it.
-    private func prices(for info: VerticalTabAgentInfo) -> BudgetPrices {
+    static func prices(for info: VerticalTabAgentInfo) -> BudgetPrices {
         guard info.kind == .codex else { return BudgetPrices() }
         var prices = BudgetPrices(codex: APIPricing.codexRates)
         if info.veniceModel != nil {

@@ -23,11 +23,21 @@
   <b><a href="https://steventsvik.github.io/Tellurion/">Website</a></b> ·
   <a href="#watch-your-agents-work-live">Live agents</a> ·
   <a href="#features">Features</a> ·
-  <a href="#boards">Boards</a> ·
   <a href="#how-it-compares">Compare</a> ·
   <a href="#install">Install</a> ·
   <a href="#keyboard-shortcuts">Shortcuts</a> ·
-  <a href="#security-and-privacy">Security</a>
+  <a href="#security-and-privacy">Security</a> ·
+  <a href="#boards">Boards</a>
+</p>
+
+<p align="center">
+  <a href="CHANGELOG.md#200"><img src="images/readme/2.0.png" alt="Tellurion 2.0: the logo with a pixel 2.0 beside it" width="218"></a>
+</p>
+
+<p align="center">
+  <b>New in 2.0:</b> <a href="#flight-rules">flight rules</a>, night shift, refereed races, a model lab, and an
+  <a href="#orchestrator">orchestrator</a> that plans first, survives a quit and shows what every turn cost.
+  <a href="CHANGELOG.md#200">Everything that changed</a>.
 </p>
 
 <p align="center">
@@ -145,9 +155,24 @@ and logo when you start them.
 <td valign="top"><b><a href="#design">Design</a></b><br><sub>Twenty templates, your own colors, and a logo you draw</sub></td>
 </tr>
 <tr>
-<td valign="top"><b><a href="#boards">Boards</a></b><br><sub>Every terminal a tile, on a board you can zoom</sub></td>
-<td valign="top"><b><a href="#orchestrator-1">Orchestrator card</a></b><br><sub>One card runs a group of agents for you</sub></td>
-<td valign="top"><b><a href="#agent-map">Agent Map</a></b><br><sub>Every agent as a dot on the project's files</sub></td>
+<td valign="top"><b><a href="#orchestrator">Orchestrator</a></b><br><sub>One lead agent runs a project's agents for you</sub></td>
+<td valign="top"><b><a href="#flight-rules">Flight rules</a></b><br><sub>Your own rules for what any agent may do</sub></td>
+<td valign="top"><b><a href="#night-shift">Night shift</a></b><br><sub>A list of tasks, worked through while you're away</sub></td>
+</tr>
+<tr>
+<td valign="top"><b><a href="#budgets">Budgets</a></b><br><sub>A spending cap per agent, paused when it's reached</sub></td>
+<td valign="top"><b><a href="#conflict-radar">Conflict radar</a></b><br><sub>Know when two agents change the same file</sub></td>
+<td valign="top"><b><a href="#done-means-verified">Verified</a></b><br><sub>Your project's check runs when an agent says it's done</sub></td>
+</tr>
+<tr>
+<td valign="top"><b><a href="#search-sessions">Search sessions</a></b><br><sub>Find any past conversation and pick it up again</sub></td>
+<td valign="top"><b><a href="#glasses">Glasses</a></b><br><sub>Your agents on smart glasses, answered by voice</sub></td>
+<td valign="top"><b><a href="#model-lab">Model lab</a></b><br><sub>Train an open model on your own examples, on your Mac</sub></td>
+</tr>
+<tr>
+<td valign="top"><b><a href="#boards">Boards</a></b><br><sub>Prefer a canvas? Every terminal as a tile instead</sub></td>
+<td valign="top"></td>
+<td valign="top"></td>
 </tr>
 </table>
 
@@ -201,9 +226,14 @@ two keystrokes. It also starts new sessions and opens every tool.
 One command for a project's agents, from the sidebar. Your own Claude Code (or Codex) splits the work, sends each agent its part, reads what they answer and hands out the next steps until the command is done, its turn limit is reached, or you stop it.
 
 - **In the sidebar:** the Orchestrator section shows the goal and where it's at ("Turn 3 of 12 · 2 working", or who is waiting on you) and takes a command. The window button, or ⌃⌘O, opens it in full: the wired agents, everything it said and did, and its settings.
-- **Wire the tabs you have:** **Wire…** lists every pane by project, or use **Wire to orchestrator** in a pane's ⋮ menu. Wired panes wear a small link.
+- **It starts with the agents you have:** every agent already running in the project is wired to it, and agents that start later join by themselves. Wired panes wear a small link.
+- **Wire anything else by hand:** **Wire…** lists every other pane by project (plain terminals, agents elsewhere), or use **Wire to orchestrator** in a pane's ⋮ menu. An agent you unwire stays out until you wire it back.
 - **New agents open as tabs** in the project's folder, with a short name (Ada, Otto…), and you stay in the tab you're in.
 - **It only messages agents.** A wired terminal with no agent is never typed into, and permission prompts still come to you. When an agent's project check fails, the orchestrator hears about it and can send it back to fix it.
+- **It survives a quit:** each command is written down as it's worked on. After quitting, an update or a crash the orchestrator comes back with its log, and **Carry On** picks the run up where it stopped, with the lead agent told where every agent stands now. After an update's restart it carries on by itself.
+- **Plan first:** with **Show me the plan first** on in its controls, a command starts with a plan you can edit: reword, reassign, reorder, remove or add steps. Nothing is sent to an agent until you approve it.
+- **Timeline:** a run turn by turn: what was decided, who was sent what, how long the lead agent thought, what that cost, and what each agent used on the work. Earlier runs are kept for a month to read back.
+- **Controls:** the button with the engine's name at the top of its window sets what it thinks with (Claude Code or Codex), on which model, and which agents it may start by itself: only Anthropic's, only OpenAI's, both, others you have installed, or none. Anything else it tries to start is refused. On a board the same choices are in the card's menu.
 - One orchestrator per project. On a [board](#orchestrator-1) it's a card you wire terminals to instead.
 
 ### Your terminal on your phone
@@ -349,6 +379,18 @@ Give an agent session a cap, and Tellurion stops it there.
 - **At the cap** the agent is paused, frozen mid-turn like a board's Pause all, never killed, or Tellurion just tells you, if you'd rather. **Add $5** or **+50%** lets it carry on; **Remove budget** takes the cap off.
 - **Venice and local models:** Venice sessions use Venice's own prices; a model on this Mac costs nothing, so only a token cap counts there.
 
+### Flight rules
+
+Your own rules for what an agent may do, written once and applied to Claude Code and Codex alike (the tools panel, or the command palette).
+
+- **Written in plain words:** "Never push", "Never touch migrations", "Ask before publishing", "Allow npm test". Tellurion shows what it made of each one, the commands and files it will match, and you can correct that.
+- **Three things a rule can do:** **Stop** the tool and tell the agent why, have the agent **ask first**, or **allow** it so the permission prompt never appears. The strictest rule that fits wins.
+- **A Stop is hard to slip past:** it's found anywhere in a chain of commands, behind `sudo`, inside `sh -c`, `xargs` and `$(...)`, and a rule about a folder also stops a command that would change it.
+- **An Allow is narrow:** it covers a command only when every part of it is something you allowed, with nothing substituted or sent to a file. `npm test && rm -rf ~` still asks.
+- **Everywhere or one project:** a rule can be limited to a project folder. Rules live in Tellurion's own folder; nothing inside a repository can add or loosen one.
+- **What the rules did:** the window lists each time a rule stopped, asked or allowed something, with the command and the agent.
+- **What it isn't:** a sandbox. It catches an agent doing the wrong thing by habit; a command inside a script the agent writes and runs isn't seen. Codex can't be made to ask where it wouldn't by itself, and other agents don't let anything decide for them, so they aren't covered.
+
 ### Search sessions
 
 One search box across every Claude Code and Codex session on this Mac (View → Search Sessions, or the command palette). It reads the session history the agents already keep; nothing is indexed and nothing leaves your Mac.
@@ -493,6 +535,19 @@ Tellurion warns each time you pick one. Compared with Codex on its own models: V
 other models through a translation layer that drops reasoning between turns, so they think again
 each turn, and its web search only works on some of them.
 
+### Model lab
+
+Train an open model on your own examples, on your Mac (the tools panel, or the command palette). Four steps, and nothing leaves the machine.
+
+- **Pick a model.** The MLX models already on your Mac are listed, with a short list of small ones to download. Each says whether it fits this Mac's memory before you start.
+- **See what's inside it.** The lab reads a model's own files, without loading its weights, and shows it top to bottom: the embedding, the layers (alike ones as one block, repeated), the output, with what each part does, its shapes and how many numbers it holds.
+- **Give it examples.** Something a person might ask, and the answer you'd want. Add a file (JSON lines or a CSV), paste them, type them in, or use what you asked Claude Code in this project and what it answered. Repeats and over-long ones are left out, and a tenth is held back to check the model against.
+- **Train.** Quick try, Balanced or Thorough work the numbers out from your examples; Your own sets each one, with a line on what it does. A chart shows the model's error falling step by step, with the time left, speed and memory. Pause, stop, or carry a stopped run on from its last checkpoint.
+- **What the chart means is said in words:** that it learned well, barely moved, or has started to memorise your examples instead of learning from them.
+- **Try it.** Ask the original model and the trained one the same thing and read the two answers side by side. **Chat in a Tab** opens a chat with the trained model; **Show Its Files** is the adapter, which any MLX tool can use with the same base model.
+- **Its own Python.** Training runs on MLX, Apple's machine-learning library. The lab installs it into a Python of its own in Tellurion's folder (about 400 MB, a minute or two, once), so it can't disturb a Python you already use and is removed by deleting one folder.
+- **What it isn't:** a way to train a model from nothing, or to retrain a large one in full. It teaches an existing model a tone, a format or a task, by adding a small adapter beside it; the model itself isn't changed. Apple silicon only.
+
 ### Localhost sessions
 
 <p align="center">
@@ -575,8 +630,25 @@ is installed, it starts Colima and stops it again afterwards.
 one), each in its own git worktree so they can't touch each other's work or yours. Compare
 their diffs side by side and apply the one you want.
 
+- **A referee:** when the agents finish, the project's check runs in each copy, then your own Claude Code or Codex compares the entries and recommends one, with a line on what each does well and what's risky. The judge is never told whose entry is whose, and an entry whose check failed isn't in the running unless every one's did. You still press **Keep**; turn the judging off in the race's setup, or press **Judge** yourself.
 - **A scoreboard that learns:** every time you keep one agent's work, that's a win for it. The race window shows each agent's track record (wins, win rate, median time to finish) for this project and everywhere, by kind of task (bug fix, new feature, refactor, tests, docs, UI, performance, config).
 - **A suggestion when the record is clear:** "For bug fixes in this project, Codex has won 7 of 9. Race 2 Codex + 1 Claude Code?" It only appears after enough races, and never changes the lineup unless you press Use. **Race Scoreboard** (command palette) lists every decided race; the history keeps a short title and the numbers, not your prompts or the changes.
+
+### Night shift
+
+Hand over a list of tasks before you leave, and read what each came to when you're back (the tools panel, or the command palette).
+
+- **A list, one task per line.** Each task gets its own agent in its own git worktree on its own branch, so nothing touches your files or another task's.
+- **Several at once:** up to four tasks are worked on at the same time; the rest wait their turn.
+- **Done means checked:** when an agent finishes, the project's check runs in its worktree. A failure goes back to the agent, twice at most; after that the task is marked as having a failing check.
+- **Under a cap:** a dollar cap per task (at API prices) freezes an agent that reaches it, and the shift can stop starting new work after a total spend or a number of hours.
+- **The right agent:** Claude Code, Codex, or whichever the race scoreboard says wins that kind of task in this project. An agent whose plan limit is used up is passed over, or the shift waits for the limit to reset.
+- **Nobody is asked, nothing is answered for you:** agents are told to make the sensible choice and say which. One that stops at a permission prompt waits ten minutes, then its task is set aside as waiting for you and the next one starts. **Don't stop to ask** starts them so they don't prompt at all: Claude Code with its permission prompts skipped, Codex able to write only inside its worktree. Flight rules still stop what they forbid.
+- **A stuck task doesn't hold the shift:** an agent that never starts (a sign-in or trust prompt), exits, or goes quiet for 45 minutes is given up on and the next task starts.
+- **The Mac stays awake:** it's kept from going to sleep by itself while a shift runs. Closing the lid still sleeps it.
+- **Leftovers are committed, carefully:** what an agent leaves uncommitted is committed on its branch before the check runs, except files that look like secrets (`.env`, keys) or are over 10 MB, which stay in the worktree and are named in the report.
+- **The morning report:** each task with its status, files and lines changed, the check's result, what it cost and how long it took, with **Show Changes**, **Open Tab** and **Merge**. Work is committed on the task's branch and never pushed or merged by itself; a merge with conflicts is taken back. The same report is saved as a Markdown file.
+- **If Tellurion quits** mid-shift, the shift is marked as cut short and what was done stays in its worktrees.
 
 ### Background processes
 

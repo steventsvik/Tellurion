@@ -44,6 +44,8 @@ final class ProjectChecks: ObservableObject {
         var triggeredBy: String
         /// Seconds the command was given.
         var timeout: TimeInterval
+        /// The pane whose agent's finished turn set it off; nil for one run by hand.
+        var pane: UUID?
     }
 
     /// What asked for a run.
@@ -53,6 +55,9 @@ final class ProjectChecks: ObservableObject {
         let label: String
         /// Set off by a finished turn, not by a button: only these send failures back by themselves.
         let automatic: Bool
+
+        /// The pane whose turn it was, for a run a finished turn set off.
+        var pane: UUID? { automatic ? surface?.id : nil }
     }
 
     @Published private(set) var store: ProjectCheckStore
@@ -70,7 +75,7 @@ final class ProjectChecks: ObservableObject {
     /// Counts a pane's turn starts and ends, so a late answer about an old turn is dropped.
     private var turnSerial: [ObjectIdentifier: Int] = [:]
     /// Folders whose repository is known.
-    private var roots: [String: String] = [:]
+    private var roots = BoundedCache<String, String>(limit: 1024)
     private let queue = DispatchQueue(label: "com.steventsvik.ghostty-extreme.checks", qos: .utility)
     private var cancellables: Set<AnyCancellable> = []
 
@@ -126,7 +131,7 @@ final class ProjectChecks: ObservableObject {
     }
 
     func root(forFolder folder: String) -> String? {
-        roots[folder] ?? store.root(containing: folder)
+        roots.peek(folder) ?? store.root(containing: folder)
     }
 
     /// Where a project's log is kept: `~/.ghostty-extreme/checks/logs/<name>-<hash>.log`.
@@ -251,7 +256,7 @@ final class ProjectChecks: ObservableObject {
     /// Finds the repository `folder` is in (asking git once per folder) and calls back on the
     /// main thread; right away when it's known.
     private func withRoot(of folder: String, then: @escaping (String?) -> Void) {
-        if let known = roots[folder] {
+        if let known = roots.peek(folder) {
             then(known)
             return
         }
@@ -302,7 +307,7 @@ final class ProjectChecks: ObservableObject {
         let started = Date()
         runs[root] = Run(result: CheckResult(state: .running, command: check.command, started: started, finished: nil,
                                              summary: "Running…"),
-                         exitStatus: nil, triggeredBy: trigger.label, timeout: check.timeout)
+                         exitStatus: nil, triggeredBy: trigger.label, timeout: check.timeout, pane: trigger.pane)
         announce(root)
         let log = Self.logFile(for: root)
         DispatchQueue.global(qos: .utility).async {
@@ -326,7 +331,7 @@ final class ProjectChecks: ObservableObject {
         }
         runs[root] = Run(result: CheckResult(state: outcome.state, command: check.command, started: started, finished: Date(),
                                              summary: outcome.summary),
-                         exitStatus: outcome.status, triggeredBy: trigger.label, timeout: check.timeout)
+                         exitStatus: outcome.status, triggeredBy: trigger.label, timeout: check.timeout, pane: trigger.pane)
         announce(root)
         guard outcome.state == .failed || outcome.state == .timedOut, trigger.automatic,
               TellurionSettings.isOn(.checks), store.check(for: root)?.autoSend == true,

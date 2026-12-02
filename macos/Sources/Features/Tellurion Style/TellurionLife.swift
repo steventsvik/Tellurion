@@ -16,8 +16,12 @@ final class AgentPulse: ObservableObject {
 
     @Published private(set) var working = 0
     @Published private(set) var waiting = 0
-    /// When an agent last went from working to done.
+    /// When an agent last went from working to done, while the flare for it lasts; nil once
+    /// that's over. Clearing it is what tells the views the flare has ended: they draw it
+    /// frame by frame, and would go on doing so for as long as nothing else changed.
     @Published private(set) var finishedAt: Date?
+    /// How long the finish flare lasts.
+    static let flare: TimeInterval = 1.6
 
     private var last: [ObjectIdentifier: VerticalTabAgentActivity] = [:]
     private var cancellables: Set<AnyCancellable> = []
@@ -40,7 +44,17 @@ final class AgentPulse: ObservableObject {
         let now = VerticalTabsAgents.shared.info(for: surface)?.activity
         let before = last[key]
         last[key] = now
-        if now == .done, before == .working || before == .needsPermission { finishedAt = Date() }
+        if now == .done, before == .working || before == .needsPermission { noteFinished() }
+    }
+
+    /// An agent finished: the flare starts now and is over `lasting` seconds later, unless
+    /// another agent finishes meanwhile and it starts again.
+    func noteFinished(at date: Date = Date(), lasting: TimeInterval = AgentPulse.flare) {
+        finishedAt = date
+        DispatchQueue.main.asyncAfter(deadline: .now() + lasting + 0.05) { [weak self] in
+            guard let self, self.finishedAt == date else { return }
+            self.finishedAt = nil
+        }
     }
 
     private func recount() {
@@ -184,7 +198,7 @@ struct LivingSigil: View {
     }
 
     private func flaring(at date: Date) -> Bool {
-        pulse.finishedAt.map { date.timeIntervalSince($0) < 1.6 } ?? false
+        pulse.finishedAt.map { date.timeIntervalSince($0) < AgentPulse.flare } ?? false
     }
 
     /// A gold ring and sparks bursting out when an agent finishes.
@@ -378,8 +392,10 @@ struct AgentAurora: View {
 
     var body: some View {
         let reduceMotion = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
-        TimelineView(.animation(minimumInterval: mode == .idle && !sweeping ? 1.0 / 4 : 1.0 / 15,
-                                paused: reduceMotion || !motion)) { context in
+        // At rest it's a still picture: the timeline only runs while an agent works or waits,
+        // and for the sweep when one finishes. A timeline that ticks re-lays out the window.
+        TimelineView(.animation(minimumInterval: 1.0 / 15,
+                                paused: reduceMotion || !motion || (mode == .idle && finishedAt == nil))) { context in
             Canvas { gc, size in draw(gc, size, context.date) }
         }
         .blur(radius: 22)
@@ -393,13 +409,21 @@ struct AgentAurora: View {
         .onAppear(perform: update)
     }
 
-    private var sweeping: Bool { finishedAt.map { Date().timeIntervalSince($0) < 2.6 } ?? false }
+    /// How long the gold sweep takes to cross and fade.
+    private static let sweep: TimeInterval = 2.6
 
     private func update() {
         let infos = controller.surfaceTree.compactMap { VerticalTabsAgents.shared.info(for: $0) }
         let next: Mode = infos.contains { $0.activity == .needsPermission || $0.activity == .needsInput } ? .waiting
             : infos.contains { $0.activity == .working } ? .working : .idle
-        if next == .idle, previous == .working, infos.contains(where: { $0.activity == .done }) { finishedAt = Date() }
+        if next == .idle, previous == .working, infos.contains(where: { $0.activity == .done }) {
+            let finished = Date()
+            finishedAt = finished
+            // The sweep is over when it's over: clearing it is what stops the timeline.
+            DispatchQueue.main.asyncAfter(deadline: .now() + Self.sweep + 0.05) {
+                if finishedAt == finished { finishedAt = nil }
+            }
+        }
         previous = next
         if next != mode { mode = next }
     }
