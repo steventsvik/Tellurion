@@ -112,7 +112,7 @@ enum TellurionFeature: String, CaseIterable, Identifiable {
         case .skills: return "Every skill your agents have installed, with updates, and what's trending on skills.sh"
         case .environment: return "A folder's tool versions and variables (mise, direnv), your containers, and local models"
         case .phone: return "Use your terminal from your phone over your own private Tailscale network"
-        case .modelLab: return "Train an open model on your own examples, on this Mac: pick a model, see what's inside it, give it examples, watch it learn and compare before and after"
+        case .modelLab: return "Teach an open model your own examples, or train one from nothing, on this Mac: pick a model, see what's inside it, give it examples or text to read, watch it learn and try the result"
         case .localModels: return "Chat with a model on this Mac (Ollama), offline, or use Venice from your own account: open it from the sidebar, or drag it under a chat"
         case .menuBar: return "Which agents need you, from the menu bar, with your boards and a new sketch a click away"
         case .webTiles: return "Any website or your dev server in a tile on a board, sandboxed, at real device sizes"

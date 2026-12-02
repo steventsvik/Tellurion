@@ -129,7 +129,7 @@ private struct ToolsPanel: View {
         add(.background, "gauge.with.dots.needle.67percent", "Background processes", "Servers and agents left running", HousekeepingWindow.show)
         add(.phone, PixelIcon.phone.symbol, "Phone", "Your terminal on your phone, paired devices", PhoneSetup.show)
         add(.localModels, "cpu", "Local models", "Models on this Mac or on Venice", LocalModelsWindow.show)
-        add(.modelLab, "flask", "Model lab", "Train a model on your own examples") { ModelLabWindow.show(folder: pwd) }
+        add(.modelLab, "flask", "Model lab", "Teach a model your examples, or train one from nothing") { ModelLabWindow.show(folder: pwd) }
         section("This Mac", ToolsTint.mac)
 
         let condense = condensed
