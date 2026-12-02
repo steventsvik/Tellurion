@@ -31,6 +31,16 @@
 </p>
 
 <p align="center">
+  <a href="CHANGELOG.md#200"><img src="images/readme/2.0.png" alt="Tellurion 2.0: the logo with a pixel 2.0 beside it" width="218"></a>
+</p>
+
+<p align="center">
+  <b>New in 2.0:</b> <a href="#flight-rules">flight rules</a>, night shift, refereed races, a model lab, and an
+  <a href="#orchestrator">orchestrator</a> that plans first, survives a quit and shows what every turn cost.
+  <a href="CHANGELOG.md#200">Everything that changed</a>.
+</p>
+
+<p align="center">
   <a href="images/readme/demo.mp4"><img src="images/readme/demo.gif" alt="A 52-second launch-style tour: real Claude Code and Codex sessions shown in a floating window, the editor following the agent, Mission Control, the review inbox, Visual Fix, a local model chat through Ollama, an agent race, and undoing a turn, with typographic feature cards between scenes" width="100%"></a>
 </p>
 
