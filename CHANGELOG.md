@@ -6,6 +6,12 @@ What changed in each Tellurion (formerly GhosttyEXTREME) release. Work in progre
 
 ## Unreleased
 
+- **Model lab: train a model from nothing.** Under the model you pick, the lab now asks what to do with it. **Teach it** is what the lab did before: the model keeps what it knows and your examples go on top. **Start from nothing** makes a new model with that model's design and none of its knowledge.
+  - **Choose how big:** Tiny, Small, Medium, or the model's own size. Each says about how many numbers it has, what to expect of it, and whether training it fits this Mac's memory.
+  - **Give it something to read:** text files or a whole folder (notes, books, documents, code). The lab counts what's there, passes over pictures, archives and files that look like secrets (`.env`, keys), never follows a link out of the folder, and reads up to 200 MB. Add examples too if it should answer questions; without them it carries on whatever text you start.
+  - **Train as before:** the presets work their numbers out from how much there is to read, the chart shows the error falling from pure guessing, and you can pause, stop and carry on from the last checkpoint.
+  - **What comes out is a whole model** in MLX's format, not an adapter. Start it off with a few words and watch it write, open its files, or pick it in the lab's list as “Yours” to teach it examples or have it read more.
+  - A model trained from nothing on a Mac learns the language and style of what it reads; it won't answer like one trained on the whole internet, and the lab says so where you choose.
 - **Model lab: a small set of examples trains.** Teaching a small model with fewer than about 40 examples stopped at once with “Dataset must have at least batch_size examples”: the few examples held back to check against were fewer than the model looks at in one go. They go round again now, so ten examples are enough, as the lab says.
 
 ## 2.0.0

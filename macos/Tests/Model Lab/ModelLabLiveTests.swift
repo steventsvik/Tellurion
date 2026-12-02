@@ -86,4 +86,82 @@ struct ModelLabLiveTests {
         #expect(after.lowercased().contains("barnacles") || after.lowercased().contains("ahoy"), "after: \(after)")
         #expect(!before.lowercased().contains("barnacles"), "before: \(before)")
     }
+
+    @MainActor
+    @Test(.enabled(if: ModelLabLiveTests.isAsked))
+    func aModelIsMadeFromNothingAndWrites() async throws {
+        let model = try #require(LabModelReader.downloaded().min { $0.bytes < $1.bytes }, "no MLX model is downloaded")
+        try #require(LabSize.canResize(model))
+        let state: LabEnvironment.State = await withCheckedContinuation { continuation in
+            DispatchQueue.global().async { continuation.resume(returning: LabEnvironment.setUp { _ in }) }
+        }
+        guard case .ready = state else {
+            Issue.record("the lab didn't set up: \(state)")
+            return
+        }
+
+        // Something to read with a manner of its own.
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("lab-reading-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let things = ["ships", "gulls", "waves", "lanterns", "ropes", "barrels"]
+        let text = (0..<1200).map { "The lighthouse keeper counts \($0 % 9 + 2) \(things[$0 % things.count]) at dawn and writes it in the log." }
+            .joined(separator: "\n")
+        try Data(text.utf8).write(to: folder.appendingPathComponent("log.txt"))
+        try Data("TOKEN=never-read".utf8).write(to: folder.appendingPathComponent(".env"))
+        let source = try #require(LabTextReader.scan(folder))
+        #expect(source.files == 1)
+        let dataset = LabDataset(name: "lighthouse", texts: [source])
+        #expect(dataset.readingProblem == nil)
+
+        var run = LabRun(name: "lighthouse", model: model.name, modelFolder: model.folder, dataset: "lighthouse")
+        run.scratch = LabShape(size: .tiny, raw: true)
+        var settings = LabPreset.quick.scratchSettings(tokens: dataset.readingTokens, size: .tiny)
+        settings.steps = 80
+        run.settings = settings
+        defer { LabStore.remove(run.id) }
+        let written = await withCheckedContinuation { continuation in
+            DispatchQueue.global().async {
+                continuation.resume(returning: dataset.writeReading(to: LabStore.data(of: run.id), length: settings.length))
+            }
+        }
+        #expect(written)
+
+        let out = LabStore.model(of: run.id)
+        var record = run
+        let trained = await collect(settings.arguments(model: model.folder, data: LabStore.data(of: run.id).path, out: out.path, scratch: run.scratch))
+        for event in trained { record.apply(event) }
+        #expect(record.state == .done, "\(trained.last.map { "\($0)" } ?? "nothing was said")")
+        #expect(record.step == 80 && record.saved == 80)
+        // Every number in it is its own, and learning.
+        #expect(record.parameters > 1_000_000 && record.trainable == record.parameters)
+        #expect(abs(Double(record.parameters) - Double(LabSize.tiny.parameters(of: model))) < Double(record.parameters) * 0.1,
+                "made \(record.parameters), expected about \(LabSize.tiny.parameters(of: model))")
+        let first = try #require(record.checks.first), last = try #require(record.checks.last)
+        #expect(first.loss > 9 && last.loss < first.loss * 0.6, "the error went from \(first.loss) to \(last.loss)")
+
+        // What it left is a whole model the lab reads like any other, with nothing of the trainer's lying about.
+        let made = try #require(LabModelReader.read(folder: out.path))
+        #expect(made.width == 128 && made.layers == 4 && made.bits == nil && made.vocabulary == model.vocabulary)
+        #expect(LabStore.checkpoint(of: run.id)?.lastPathComponent == "model.safetensors")
+        let left = try FileManager.default.contentsOfDirectory(atPath: out.path)
+        #expect(!left.contains { $0.hasSuffix("_adapters.safetensors") } && left.contains("config.json") && left.contains("tokenizer.json"))
+
+        // Carried on from its checkpoint, it starts where it stopped, not from guessing.
+        var more = settings
+        more.steps = 20
+        let carried = await collect(more.arguments(model: model.folder, data: LabStore.data(of: run.id).path, out: out.path,
+                                                   resume: out.appendingPathComponent("model.safetensors").path, scratch: run.scratch))
+        var again = run
+        for event in carried { again.apply(event) }
+        #expect(again.state == .done, "\(carried.last.map { "\($0)" } ?? "nothing was said")")
+        #expect((again.checks.first?.loss ?? 99) < first.loss * 0.7)
+
+        // It writes, in words it read.
+        let wrote = await collect(ModelLab.answerArguments("The lighthouse keeper", run: record, tuned: true)).reduce(into: "") { text, event in
+            if case .text(let part) = event { text += part }
+        }
+        #expect(!wrote.isEmpty)
+        #expect(["counts", "dawn", "log", "writes"].contains { wrote.contains($0) }, "it wrote: \(wrote)")
+    }
 }
