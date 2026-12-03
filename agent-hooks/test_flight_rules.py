@@ -637,6 +637,30 @@ class AllowTests(unittest.TestCase):
         ):
             self.assertIsNone(verdict(bash(command), self.tests), command)
 
+    def test_an_escaped_quote_hides_no_redirection(self):
+        # `\'` is a character to the shell, so what follows it is still read as operators.
+        allow = rule("allow", ["git status", "git log", "echo", "cat"])
+        for command in (
+            r"git status \' > /tmp/x \'",
+            r"git log -1 --format=%B -- \' >> ~/.zshenv \'",
+            r"cat \' < /etc/passwd \'",
+            r'echo hi \" > out.txt \"',
+            r'echo \" 2> out.txt \"',
+            r"echo \' >| out.txt \'",
+            r"echo \' &> out.txt \'",
+            r"echo \' <<< text \'",
+            r"echo \'\' > out.txt ''",
+            r"echo '\' > out.txt '\'",
+            r"echo \` > out.txt \`",
+            r"echo \# > out.txt",
+            r"echo it\'s > out.txt",
+            r"echo a 2>&1 \' > out.txt",
+        ):
+            self.assertIsNone(verdict(bash(command), allow), command)
+        for command in (r"echo it\'s fine", r"echo a\>b", "echo 'a > b'", 'echo "a > b"', r"echo \\' > x '",
+                        r"echo \' 2>&1 \'", r"echo \' >/dev/null \'"):
+            self.assertEqual(verdict(bash(command), allow), "allow", command)
+
     def test_allowed_files(self):
         docs = rule("allow", paths=["docs"])
         self.assertEqual(verdict(edit("docs/guide.md"), docs), "allow")

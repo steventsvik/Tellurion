@@ -237,6 +237,10 @@ def split(command, nested_commands=None, fed=None):
             current = []
             complicated = True
         elif redirect := REDIRECTION.match(command, index):
+            # Seen here, where quotes and escapes are known for certain: only one that
+            # changes nothing on disk leaves the command simple.
+            if not HARMLESS_REDIRECT.match(command, index):
+                complicated = True
             current.append(redirect.group())
             index = redirect.end()
             continue
@@ -644,8 +648,9 @@ def substitution(command, index):
 
 
 def unquoted(text):
-    """The text with everything inside quotes blanked, for looking at its operators."""
-    return re.sub(r"'[^']*'|\"(?:\\.|[^\"\\])*\"", lambda found: " " * len(found.group()), text)
+    """The text with everything inside quotes blanked, for looking at its operators. A
+    quote with a backslash in front of it is a character, and opens nothing."""
+    return re.sub(r"\\[\s\S]|'[^']*'|\"(?:\\.|[^\"\\])*\"", lambda found: " " * len(found.group()), text)
 
 
 def words(part):
