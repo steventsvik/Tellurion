@@ -223,6 +223,8 @@ class AppDelegate: NSObject,
         // Store our start time
         applicationLaunchTime = ProcessInfo.processInfo.systemUptime
 
+        // Tellurion: a launch that crashed left notes of where its local model servers were; they go.
+        AppleModelServer.forgetStaleAddresses()
         // Tellurion: phone access, if the user left it on (it doesn't need a window).
         PhoneServer.shared.startIfEnabled()
         // Tellurion: agents' status in the menu bar, if it's on.
@@ -470,6 +472,8 @@ class AppDelegate: NSObject,
         UNUserNotificationCenter.current().removeAllDeliveredNotifications()
         // Tellurion: a model that's training isn't left going with nobody to listen to it.
         ModelLab.shared.quitting()
+        // Tellurion: nothing answers phones from here on, so Tailscale stops sending them this way.
+        PhoneServer.shared.quitting()
         // Tellurion: this launch's local model servers are gone, so are the notes of where they were.
         AppleModelServer.forgetAddresses()
         // Tellurion: a copy updated from GhosttyEXTREME takes the new name.

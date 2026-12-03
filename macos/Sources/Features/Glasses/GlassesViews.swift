@@ -35,7 +35,7 @@ struct GlassesBlock: View {
             } else if origin != nil {
                 HStack(spacing: 10) {
                     Button("Pair glasses…") {
-                        phones.newPairingCode()
+                        phones.newPairingCode(kind: PhoneDevice.glassesKind)
                         requests.open()
                         pairing = true
                     }

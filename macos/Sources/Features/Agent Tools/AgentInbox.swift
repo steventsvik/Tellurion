@@ -11,6 +11,10 @@ import GhosttyKit
 /// never typed over something the user started writing, into a permission prompt, or while
 /// the agent works. Waiting messages show on the agent's sidebar card, where they can be
 /// sent now (once the box is ready) or dropped.
+///
+/// Only Claude Code's and Codex's input boxes can be read. A sender that also writes to
+/// other agents says so (`anyAgent`); those get the message when they report being between
+/// turns, and never while they report a permission prompt.
 final class AgentInbox: ObservableObject {
     static let shared = AgentInbox()
 
@@ -28,6 +32,8 @@ final class AgentInbox: ObservableObject {
         let text: String
         /// What it is, for the card: "Review from Codex", "Failed: npm test".
         let label: String
+        /// Also for an agent that isn't Claude Code or Codex, going by the status it reports.
+        var anyAgent = false
         let created = Date()
         var state: State = .waiting
     }
@@ -56,11 +62,13 @@ final class AgentInbox: ObservableObject {
         case noAgent
     }
 
-    static func readiness(of surface: Ghostty.SurfaceView) -> Readiness {
-        guard let info = VerticalTabsAgents.shared.info(for: surface), info.kind == .claude || info.kind == .codex else {
-            return .noAgent
+    /// `anyAgent`: an agent of another kind counts too, going by the status it reports.
+    static func readiness(of surface: Ghostty.SurfaceView, anyAgent: Bool = false) -> Readiness {
+        guard let info = VerticalTabsAgents.shared.info(for: surface) else { return .noAgent }
+        guard info.kind == .claude || info.kind == .codex else {
+            return anyAgent ? readiness(reported: info.activity) : .noAgent
         }
-        if info.activity == .working || info.activity == .needsPermission { return .working }
+        if readiness(reported: info.activity) == .working { return .working }
         switch AgentInputBox.parse(surface.cachedVisibleContents.get()) {
         case .empty: return .ready
         case .typed: return MainActor.assumeIsolated { AgentInputBox.isGreyedOut(surface) } ? .ready : .typed
@@ -68,10 +76,19 @@ final class AgentInbox: ObservableObject {
         }
     }
 
+    /// Going by an agent's reported status alone, for one whose input box can't be read:
+    /// it takes a message between turns. While it works or shows a permission prompt the
+    /// message waits; a line and Enter typed into that prompt would answer it.
+    static func readiness(reported activity: VerticalTabAgentActivity) -> Readiness {
+        activity == .working || activity == .needsPermission ? .working : .ready
+    }
+
     /// Queues `text` for the agent in `surface` and sends it as soon as the agent is ready.
+    /// `anyAgent`: also to an agent that isn't Claude Code or Codex (see `readiness`). A pane
+    /// whose agent has quit gets nothing either way: there it would be the shell's to run.
     @discardableResult
-    func deliver(_ text: String, to surface: Ghostty.SurfaceView, label: String) -> UUID {
-        let delivery = Delivery(surface: surface, text: text, label: label)
+    func deliver(_ text: String, to surface: Ghostty.SurfaceView, label: String, anyAgent: Bool = false) -> UUID {
+        let delivery = Delivery(surface: surface, text: text, label: label, anyAgent: anyAgent)
         deliveries[delivery.id] = delivery
         tryDeliver(delivery.id)
         updateTimer()
@@ -121,7 +138,7 @@ final class AgentInbox: ObservableObject {
         }
         guard !alreadySent else { return }
         let before = delivery.state
-        switch Self.readiness(of: surface) {
+        switch Self.readiness(of: surface, anyAgent: delivery.anyAgent) {
         case .ready:
             // Always on the main thread (timer, notification and callers all run there).
             MainActor.assumeIsolated { Self.send(delivery.text, to: surface) }

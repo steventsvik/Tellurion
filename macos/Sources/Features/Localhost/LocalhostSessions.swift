@@ -421,7 +421,38 @@ final class LocalhostSessions: ObservableObject {
             log: request.log ?? Self.directory.appendingPathComponent("\(id).log").path,
             agent: kind, created: Date())
         let owner = TerminalWindows.controller(of: surface.window)
-        launch(session, from: owner, focus: false)
+        // Codex's hook lets a dev server through without Codex asking, and a session runs
+        // outside Codex's sandbox, while what `npm run dev` runs is the project's to say.
+        // So the first one in a project is asked about here.
+        guard kind == .codex, !LocalhostCodexConsent.isApproved(request.cwd) else {
+            launch(session, from: owner, focus: false)
+            return
+        }
+        Self.writeState("asking", for: id)
+        let alert = NSAlert()
+        alert.messageText = "Let Codex start a dev server here?"
+        alert.informativeText = "Codex wants to run this in its own tab, outside its sandbox:\n\n\(BoardController.visible(request.command))\n\nin \(request.cwd)\n\n"
+            + "What the command runs is up to the project's own files, which Codex can change."
+        alert.addButton(withTitle: "Start")
+        alert.addButton(withTitle: "Always in This Project")
+        alert.addButton(withTitle: "Don't Start")
+        let answer: (NSApplication.ModalResponse) -> Void = { [weak self] response in
+            switch response {
+            case .alertFirstButtonReturn, .alertSecondButtonReturn:
+                if response == .alertSecondButtonReturn { LocalhostCodexConsent.approve(request.cwd) }
+                try? FileManager.default.removeItem(at: Self.directory.appendingPathComponent("\(id).status.json"))
+                self?.launch(session, from: owner, focus: false)
+            default:
+                Self.writeState("refused", for: id)
+            }
+        }
+        if let window = surface.window { alert.beginSheetModal(for: window, completionHandler: answer) } else { answer(alert.runModal()) }
+    }
+
+    /// Tells the waiting `localhost start` where its request stands.
+    private static func writeState(_ state: String, for id: String) {
+        let body = try? JSONSerialization.data(withJSONObject: ["id": id, "state": state])
+        try? body?.write(to: directory.appendingPathComponent("\(id).status.json"), options: .atomic)
     }
 
     // MARK: Starting
@@ -907,6 +938,34 @@ extension LocalhostSession {
         case .stopped(let code): return Self.isCleanExit(code) ? Tellurion.muted : Tellurion.danger
         case .detached: return Tellurion.muted
         }
+    }
+}
+/// The projects where Codex may start dev servers without being asked each time. Kept in
+/// the app's own preferences, which an agent in Codex's sandbox can't write.
+enum LocalhostCodexConsent {
+    static let key = "LocalhostCodexProjects"
+
+    /// The folder an approval is for: the repository `folder` is in, or the folder itself.
+    static func project(_ folder: String) -> String {
+        let folder = URL(fileURLWithPath: folder).resolvingSymlinksInPath().standardizedFileURL.path
+        return VerticalTabsGit.shared.root(for: folder) ?? folder
+    }
+
+    /// Whether `folder` is an approved project or inside one.
+    static func covers(_ approved: [String], folder: String) -> Bool {
+        approved.contains { $0 == folder || (!$0.isEmpty && $0 != "/" && folder.hasPrefix($0.hasSuffix("/") ? $0 : $0 + "/")) }
+    }
+
+    static func isApproved(_ folder: String, defaults: UserDefaults = .standard) -> Bool {
+        covers(defaults.stringArray(forKey: key) ?? [], folder: project(folder))
+    }
+
+    static func approve(_ folder: String, defaults: UserDefaults = .standard) {
+        let project = project(folder)
+        guard project != "/", project != NSHomeDirectory() else { return }
+        var approved = defaults.stringArray(forKey: key) ?? []
+        if !approved.contains(project) { approved.append(project) }
+        defaults.set(Array(approved.suffix(200)), forKey: key)
     }
 }
 #endif

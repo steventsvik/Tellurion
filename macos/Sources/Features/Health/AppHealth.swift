@@ -240,10 +240,29 @@ final class AppHealth: NSObject, MXMetricManagerSubscriber {
         queue.async {
             for (index, payload) in payloads.enumerated() {
                 let url = Self.folder.appendingPathComponent("diagnostic-\(StoredFile.stamp())-\(index + 1).json")
-                StoredFile.write(payload.jsonRepresentation(), to: url, what: "a diagnostic from macOS", log: Self.log)
+                StoredFile.write(Self.withoutFreeText(payload.jsonRepresentation()), to: url, what: "a diagnostic from macOS", log: Self.log)
             }
             StoredFile.prune(in: Self.folder, prefix: "diagnostic-", keep: 10)
         }
+    }
+
+    /// The fields of a diagnostic that are free text: an exception's own words and a memory
+    /// region's description can name files and hold data, and a saved report is for
+    /// attaching to an issue. The call stacks and figures stay.
+    static let freeTextFields: Set<String> = ["exceptionReason", "objectiveCExceptionReason", "terminationReason", "virtualMemoryRegionInfo"]
+
+    /// `diagnostic` (JSON) without `freeTextFields`, at any depth. Unreadable JSON is kept out whole.
+    static func withoutFreeText(_ diagnostic: Data) -> Data {
+        func cleaned(_ value: Any) -> Any {
+            if let dictionary = value as? [String: Any] {
+                return dictionary.filter { !freeTextFields.contains($0.key) }.mapValues(cleaned)
+            }
+            if let array = value as? [Any] { return array.map(cleaned) }
+            return value
+        }
+        guard let json = try? JSONSerialization.jsonObject(with: diagnostic),
+              let data = try? JSONSerialization.data(withJSONObject: cleaned(json), options: [.sortedKeys]) else { return Data("{}".utf8) }
+        return data
     }
 
     private static func notify(_ bytes: UInt64) {

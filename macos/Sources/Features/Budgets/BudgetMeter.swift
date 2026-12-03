@@ -14,7 +14,7 @@ struct BudgetUsage: Equatable {
     var spent: Double? { unpriced.isEmpty ? dollars : nil }
 
     static func + (a: BudgetUsage, b: BudgetUsage) -> BudgetUsage {
-        BudgetUsage(tokens: a.tokens + b.tokens, dollars: a.dollars + b.dollars, unpriced: a.unpriced.union(b.unpriced))
+        BudgetUsage(tokens: FileNumber.sum(a.tokens, b.tokens), dollars: a.dollars + b.dollars, unpriced: a.unpriced.union(b.unpriced))
     }
 }
 
@@ -129,13 +129,14 @@ struct TranscriptMeter {
               let id = message["id"] as? String, let usage = message["usage"] as? [String: Any] else { return }
         if let latest, latest.id == id {
             // The same reply again: its newest figures replace the ones counted before.
-            claudeTokens -= latest.tokens
+            claudeTokens = max(claudeTokens - latest.tokens, 0)
             claudeDollars -= latest.dollars
         } else if !seenMessages.insert(id).inserted {
             return
         }
-        let tokens = (usage["input_tokens"] as? Int ?? 0) + (usage["cache_creation_input_tokens"] as? Int ?? 0)
-            + (usage["cache_read_input_tokens"] as? Int ?? 0) + (usage["output_tokens"] as? Int ?? 0)
+        // Whatever the transcript says, each figure and the total stay in range (see `FileNumber`).
+        let tokens = ["input_tokens", "cache_creation_input_tokens", "cache_read_input_tokens", "output_tokens"]
+            .reduce(0) { FileNumber.sum($0, FileNumber.count(usage[$1])) }
         var dollars = 0.0
         let model = message["model"] as? String ?? "unknown"
         if let cost = APIPricing.claudeCost(model: model, usage: usage) {
@@ -143,7 +144,7 @@ struct TranscriptMeter {
         } else if tokens > 0 {
             claudeUnpriced.insert(model)
         }
-        claudeTokens += tokens
+        claudeTokens = FileNumber.sum(claudeTokens, tokens)
         claudeDollars += dollars
         latest = (id, tokens, dollars)
     }
@@ -155,11 +156,10 @@ struct TranscriptMeter {
         if type == "turn_context", let name = payload["model"] as? String, !name.isEmpty { codexModel = name }
         guard type == "event_msg", payload["type"] as? String == "token_count",
               let usage = (payload["info"] as? [String: Any])?["total_token_usage"] as? [String: Any] else { return }
-        let total = [usage["input_tokens"] as? Int ?? 0, usage["cached_input_tokens"] as? Int ?? 0,
-                     usage["output_tokens"] as? Int ?? 0]
+        let total = ["input_tokens", "cached_input_tokens", "output_tokens"].map { FileNumber.count(usage[$0]) }
         let delta = zip(total, codexCounted).map { max(0, $0 - $1) }
         if delta.contains(where: { $0 > 0 }) {
-            codexTokens[codexModel] = zip(codexTokens[codexModel] ?? [0, 0, 0], delta).map(+)
+            codexTokens[codexModel] = zip(codexTokens[codexModel] ?? [0, 0, 0], delta).map(FileNumber.sum)
         }
         codexCounted = zip(total, codexCounted).map { max($0, $1) }
     }

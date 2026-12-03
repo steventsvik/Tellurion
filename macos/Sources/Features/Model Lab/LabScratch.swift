@@ -76,7 +76,9 @@ enum LabSize: String, Codable, CaseIterable, Identifiable {
         let inLayers = max(model.parameters - tables * vocabulary * width, 0)
         let scale = Double(shape.width) / Double(width)
         let layer = Double(inLayers) / Double(layers) * scale * scale
-        return tables * vocabulary * shape.width + Int(layer * Double(shape.depth))
+        // A model whose files say it's one number wide would make this as big as it likes:
+        // it's kept to a size that can still be counted and multiplied.
+        return tables * vocabulary * shape.width + Int(min(layer * Double(shape.depth), 1e15))
     }
 }
 

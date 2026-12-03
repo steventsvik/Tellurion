@@ -186,9 +186,16 @@ extension BoardController {
         }
     }
 
-    /// Types the prompt into a running agent and submits it (a busy agent queues it).
+    /// Types the prompt into a running agent and submits it. An agent that reports its status
+    /// gets it once it's between turns: typed while it shows a permission prompt, the line
+    /// and its Enter would answer that. A tile with no agent reporting gets it at once.
     /// `show`: go to the tile too; off for messages the board sends on its own.
-    func deliver(_ prompt: String, to surface: Ghostty.SurfaceView, show: Bool = true) {
+    func deliver(_ prompt: String, to surface: Ghostty.SurfaceView, show: Bool = true, label: String = "From you") {
+        if VerticalTabsAgents.shared.info(for: surface) != nil {
+            AgentInbox.shared.deliver(prompt, to: surface, label: label, anyAgent: true)
+            if show { TerminalWindows.show(surface) }
+            return
+        }
         guard let model = surface.surfaceModel else { return }
         model.sendText(prompt)
         Task { @MainActor in

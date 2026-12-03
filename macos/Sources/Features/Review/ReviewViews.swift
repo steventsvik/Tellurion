@@ -249,7 +249,7 @@ private struct ReviewItemView: View {
         let canSend = count > 0 && ReviewInbox.shared.surface(for: item) != nil
         return Button {
             if !ReviewInbox.shared.sendFeedback(item) {
-                message = "The agent's tab is closed, so the feedback can't be sent. Copy it from a comment instead."
+                message = ReviewInbox.shared.feedbackRefusal(item)
             } else {
                 message = nil
                 ReviewInbox.shared.focusAgent(item)

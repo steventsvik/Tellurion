@@ -1,4 +1,5 @@
 #if os(macOS)
+import CryptoKit
 import AppKit
 
 /// Brings back what was running when Tellurion restarts to install an update.
@@ -31,6 +32,13 @@ enum ResumeAfterUpdate {
     private struct Plan: Codable {
         let saved: Date
         let entries: [Entry]
+    }
+
+    static let sealKey = "ResumeAfterUpdateSeal"
+
+    /// A plan's fingerprint.
+    static func seal(_ plan: Data) -> String {
+        SHA256.hash(data: plan).map { String(format: "%02x", $0) }.joined()
     }
 
     private static var file: URL { AgentTools.root.appendingPathComponent("resume-after-update.json") }
@@ -95,6 +103,10 @@ enum ResumeAfterUpdate {
             // Without it the agents aren't resumed after the relaunch, so a failure is logged.
             StoredFile.write(json: Plan(saved: Date(), entries: entries), to: file, what: "the agents to resume after the update",
                              log: StoredFile.logger("Update"), encoder: JSONEncoder())
+            // The plan is a file other programs can write, and it's carried out at the
+            // next launch. Its fingerprint goes in the app's own settings, so only the
+            // plan written here is.
+            UserDefaults.standard.set((try? Data(contentsOf: file)).map(seal), forKey: sealKey)
         }
         // Keep the windows for this quit whatever the system setting says; the next launch
         // sets this back from `window-save-state`.
@@ -108,8 +120,11 @@ enum ResumeAfterUpdate {
     /// Called once at launch. Waits for restored windows, then resumes what ran in them.
     @MainActor
     static func resumeIfNeeded() {
+        let expected = UserDefaults.standard.string(forKey: sealKey)
+        UserDefaults.standard.removeObject(forKey: sealKey)
         guard let data = try? Data(contentsOf: file) else { return }
         try? FileManager.default.removeItem(at: file)
+        guard let expected, seal(data) == expected else { return }
         guard let plan = try? JSONDecoder().decode(Plan.self, from: data),
               (0..<maxAge).contains(Date().timeIntervalSince(plan.saved)), !plan.entries.isEmpty else { return }
         let orchestrators = Array(plan.entries.filter { $0.kind == .orchestrator }.prefix(mostOrchestrators))

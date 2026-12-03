@@ -128,8 +128,9 @@ sequence=$(jq -r --arg agent "$agent" --arg event "$event" --arg ns "$namespace"
     }
   | {agent: $agent, t: $t} + .
   # The limit is on bytes, token and all, and a letter can take up to four: shorten the
-  # detail until the whole body fits.
-  | until((tojson | utf8bytelength) <= 250 or .detail == ""; .detail |= .[0:-1])
+  # detail until the whole body fits. It keeps its mark: that tells the app there was more.
+  | until((tojson | utf8bytelength) <= 250 or .detail == "";
+          .detail |= (rtrimstr("…") | if length <= 1 then "" else .[0:-1] + "…" end))
   | "\u001b]777;notify;\($ns)://agent;\(tojson)\u0007"
 ' <<<"$input" 2>/dev/null) || exit 0
 

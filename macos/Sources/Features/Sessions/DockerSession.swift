@@ -80,7 +80,12 @@ enum DockerSessions {
         guard sharesFolder else { return "-" }
         guard let folder else { return "-home" }
         let path = (folder as NSString).standardizingPath
-        if path == "/" || path == (NSHomeDirectory() as NSString).standardizingPath { return "-home" }
+        let home = (NSHomeDirectory() as NSString).standardizingPath
+        // The home folder, anything above it, and the folders in it that hold keys and
+        // app data: sharing any of those shares nearly everything.
+        if path == "/" || path == home || home.hasPrefix(path.hasSuffix("/") ? path : path + "/") { return "-home" }
+        let kept = [".ssh", ".aws", ".gnupg", ".config", ".kube", ".docker", "Library", ".ghostty-extreme"]
+        if kept.contains(where: { path == home + "/" + $0 || path.hasPrefix(home + "/" + $0 + "/") }) { return "-home" }
         return shellQuote(path)
     }
 

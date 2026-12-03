@@ -100,13 +100,31 @@ enum HookInstaller {
     /// only when they were installed before and only from the real app (test copies have
     /// their own bundle id and leave the user's hooks alone).
     static func refreshIfInstalled() {
-        guard Bundle.main.bundleIdentifier == "com.steventsvik.ghostty-extreme",
-              filesState() == .outdated else { return }
+        guard Bundle.main.bundleIdentifier == "com.steventsvik.ghostty-extreme" else { return }
+        refreshPlugins()
+        guard filesState() == .outdated else { return }
         do {
             try installFiles()
         } catch {
             // The older hooks keep working; the Setup Check offers a repair.
             log.error("Couldn't refresh the installed agent hooks: \(error.localizedDescription, privacy: .public)")
+        }
+    }
+
+    /// The plugins some agents take in place of hook entries (OpenCode, Amp) are copies of
+    /// the app's own. One that's installed and differs is written again, so a fix to a
+    /// plugin reaches it and a copy changed behind your back doesn't stay.
+    static func refreshPlugins() {
+        for agent in MoreAgent.allCases {
+            guard let plugin = agent.plugin, let source = bundled?.appendingPathComponent(plugin),
+                  let ours = try? Data(contentsOf: source) else { continue }
+            let url = agent.file(home: home)
+            guard let theirs = FileManager.default.contents(atPath: url.path), theirs != ours else { continue }
+            do {
+                try ours.write(to: url, options: .atomic)
+            } catch {
+                log.error("Couldn't refresh the \(agent.title, privacy: .public) plugin: \(error.localizedDescription, privacy: .public)")
+            }
         }
     }
 

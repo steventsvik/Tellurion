@@ -196,7 +196,7 @@ private final class ActivityModel: ObservableObject {
         let rate: String?
 
         var id: String { agent + title }
-        var tokens: Int { fresh + cached + written + output }
+        var tokens: Int { [fresh, cached, written, output].reduce(0, FileNumber.sum) }
     }
 
     /// Every model used in the range, the one that cost most first.
@@ -212,8 +212,9 @@ private final class ActivityModel: ObservableObject {
             guard use.count == 5 else { return nil }
             let fast = name.hasSuffix(" fast")
             let rates = APIPricing.claude(model: fast ? String(name.dropLast(5)) : name, fast: fast)
-            return ModelUse(title: ClaudeUse.title(name), agent: "claude", fresh: Int(use[0]), cached: Int(use[1]),
-                            written: Int(use[2]), output: Int(use[3]), dollars: use[4] < 0 ? nil : use[4],
+            return ModelUse(title: ClaudeUse.title(name), agent: "claude", fresh: FileNumber.whole(use[0]),
+                            cached: FileNumber.whole(use[1]), written: FileNumber.whole(use[2]), output: FileNumber.whole(use[3]),
+                            dollars: use[4] < 0 ? nil : use[4],
                             rate: rates.map { "\(Self.price($0.input)) in · \(Self.price($0.output)) out" })
         }
         for (name, tokens) in codexModels where tokens.count == 3 {
@@ -238,7 +239,7 @@ private final class ActivityModel: ObservableObject {
         var totals: [String: [Int]] = [:]
         for session in sessions {
             for (day, models) in session.codexTokens where keys.contains(day) {
-                for (model, tokens) in models { totals[model] = zip(totals[model] ?? [0, 0, 0], tokens).map(+) }
+                for (model, tokens) in models { totals[model] = zip(totals[model] ?? [0, 0, 0], tokens).map(FileNumber.sum) }
             }
         }
         return totals.map { ($0.key, $0.value) }.sorted { $0.tokens[0] > $1.tokens[0] }
@@ -297,7 +298,7 @@ private final class ActivityModel: ObservableObject {
             let codex: Double = list.filter { $0.agent == "codex" }.map(measure).reduce(0, +)
             let prompts: Int = list.map(\.prompts).reduce(0, +)
             let files: Int = Set(list.flatMap(\.files)).count
-            let lines: Int = list.map { $0.linesAdded + $0.linesRemoved }.reduce(0, +)
+            let lines: Int = list.map { FileNumber.sum($0.linesAdded, $0.linesRemoved) }.reduce(0, FileNumber.sum)
             rows.append(ProjectRow(name: name, claude: claude, codex: codex, sessions: list.count,
                                    prompts: prompts, files: files, lines: lines))
         }
@@ -455,7 +456,7 @@ private struct ActivityDashboardView: View {
     private var tiles: some View {
         let sessions = model.sessions
         let files = Set(sessions.flatMap(\.files)).count
-        let lines = sessions.map { $0.linesAdded + $0.linesRemoved }.reduce(0, +)
+        let lines = sessions.map { FileNumber.sum($0.linesAdded, $0.linesRemoved) }.reduce(0, FileNumber.sum)
         let money = model.totalDollars
         var items = [
             Tile("dollarsign.circle.fill", "API value", formatMoney(money.input + money.output),
@@ -468,9 +469,9 @@ private struct ActivityDashboardView: View {
             Tile("text.bubble.fill", "Prompts", "\(sessions.map(\.prompts).reduce(0, +))", "\(sessions.map(\.toolCalls).reduce(0, +)) tool calls"),
             Tile("doc.text.fill", "Files changed", "\(files)", "\(formatCount(lines)) lines"),
             Tile("terminal.fill", "Commands", "\(sessions.map(\.commands).reduce(0, +))", "\(sessions.map(\.tests).reduce(0, +)) test runs"),
-            Tile("arrow.down.circle.fill", "Tokens in", formatCount(sessions.map(\.tokensIn).reduce(0, +)),
+            Tile("arrow.down.circle.fill", "Tokens in", formatCount(sessions.map(\.tokensIn).reduce(0, FileNumber.sum)),
              showDollars ? "\(formatMoney(money.input)) at API prices" : "incl. cached context"),
-            Tile("arrow.up.circle.fill", "Tokens out", formatCount(sessions.map(\.tokensOut).reduce(0, +)),
+            Tile("arrow.up.circle.fill", "Tokens out", formatCount(sessions.map(\.tokensOut).reduce(0, FileNumber.sum)),
              showDollars ? "\(formatMoney(money.output)) at API prices" : "written by agents"),
         ]
         // Seven tiles with the API value; keep them on one row in a normal-size window.
