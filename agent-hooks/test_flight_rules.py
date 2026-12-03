@@ -673,6 +673,130 @@ class AllowTests(unittest.TestCase):
         self.assertIsNone(verdict(bash("rm -rf docs"), rule("allow", paths=["docs"])))
 
 
+class AllowedPlaceTests(unittest.TestCase):
+    """An Allow about files covers where a file really is, in the folder being worked in."""
+
+    def setUp(self):
+        self.temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temporary.cleanup)
+        self.root = os.path.realpath(self.temporary.name)
+        self.project = os.path.join(self.root, "home", "work", "app")
+        self.elsewhere = os.path.join(self.root, "home", "Library", "docs")
+        for folder in (os.path.join(self.project, "docs", "api"), os.path.join(self.project, "src"),
+                       os.path.join(self.elsewhere, "api")):
+            os.makedirs(folder)
+        Path(self.root, "home", ".zshenv").write_text("")
+        self.docs = rule("allow", paths=["docs"], text="Allow edits in docs")
+
+    def write(self, path, cwd=None, tool="Write", **more):
+        return {"tool_name": tool, "tool_input": {"file_path": path, **more}, "cwd": cwd or self.project}
+
+    def test_a_link_out_of_the_folder_is_not_in_it(self):
+        os.symlink("../../../..", os.path.join(self.project, "docs", "up"))
+        os.symlink("../../../.zshenv", os.path.join(self.project, "docs", "notes.md"))
+        os.symlink(os.path.join(self.root, "home"), os.path.join(self.project, "docs", "api", "home"))
+        os.symlink("../src", os.path.join(self.project, "docs", "code"))
+        for path in ("docs/up/home/.zshenv", "docs/up/home/.ssh/authorized_keys", "docs/notes.md",
+                     "docs/api/home/.zshenv", "docs/api/home/Library/LaunchAgents/x.plist", "docs/code/app.py",
+                     os.path.join(self.project, "docs", "up", "home", ".zshenv")):
+            for tool in ("Write", "Edit", "Read"):
+                self.assertIsNone(verdict(self.write(path, tool=tool), self.docs), path)
+        patch = {"tool_name": "apply_patch", "cwd": self.project, "tool_input": {
+            "input": "*** Update File: docs/a.md\n*** Add File: docs/up/home/.zshenv\n"}}
+        self.assertIsNone(verdict(patch, self.docs))
+
+    def test_a_link_that_stays_inside_is_still_covered(self):
+        os.symlink("api", os.path.join(self.project, "docs", "reference"))
+        os.symlink("../docs", os.path.join(self.project, "src", "manual"))
+        for path in ("docs/guide.md", "docs/new/deep/page.md", "docs/reference/index.md", "src/manual/a.md",
+                     "docs/../docs/a.md", os.path.join(self.project, "docs", "a.md")):
+            self.assertEqual(verdict(self.write(path), self.docs), "allow", path)
+        # The folder is the same one however the way to it is spelled.
+        self.assertEqual(verdict(self.write("docs/a.md", cwd=os.path.join(self.temporary.name, "home", "work", "app")),
+                                 self.docs), "allow")
+
+    def test_a_folder_of_the_same_name_elsewhere_is_not_covered(self):
+        for path in (os.path.join(self.elsewhere, "x.md"), "../../Library/docs/x.md", "docs/../../../Library/docs/x",
+                     "/docs/x.md", "~/docs/x.md"):
+            self.assertIsNone(verdict(self.write(path), self.docs), path)
+        # Nor is everything in a project that happens to stand inside a folder called docs.
+        inner = os.path.join(self.elsewhere, "app")
+        os.makedirs(os.path.join(inner, "docs"))
+        self.assertIsNone(verdict(self.write("src/main.py", cwd=inner), self.docs))
+        self.assertEqual(verdict(self.write("docs/a.md", cwd=inner), self.docs), "allow")
+        place = rule("allow", paths=["docs/api"])
+        self.assertEqual(verdict(self.write("docs/api/a.md"), place), "allow")
+        self.assertIsNone(verdict(self.write(os.path.join(self.elsewhere, "api", "a.md")), place))
+        self.assertIsNone(verdict(self.write("docs/a.md"), place))
+
+    def test_a_tool_cannot_say_where_the_agent_is_working(self):
+        for key in ("cwd", "workdir"):
+            for path, folder in (("x.md", self.elsewhere), ("docs/x.md", os.path.dirname(self.elsewhere))):
+                moved = {"tool_name": "Write", "tool_input": {"file_path": path, key: folder}, "cwd": self.project}
+                self.assertIsNone(verdict(moved, self.docs), (key, path))
+
+    def test_a_place_from_the_root_is_that_place(self):
+        there = rule("allow", paths=[self.elsewhere])
+        self.assertEqual(verdict(self.write(os.path.join(self.elsewhere, "x.md")), there), "allow")
+        self.assertIsNone(verdict(self.write("docs/x.md"), there))
+        os.symlink(os.path.join(self.root, "home"), os.path.join(self.elsewhere, "out"))
+        self.assertIsNone(verdict(self.write(os.path.join(self.elsewhere, "out", ".zshenv")), there))
+        # Written with a link in it (/tmp is /private/tmp), it is still the same folder.
+        spelled = rule("allow", paths=[os.path.join(self.temporary.name, "home", "Library", "docs", "*.md")])
+        self.assertEqual(verdict(self.write(os.path.join(self.elsewhere, "x.md")), spelled), "allow")
+        self.assertIsNone(verdict(self.write(os.path.join(self.elsewhere, "x.txt")), spelled))
+
+    def test_a_rule_for_a_project_covers_the_project(self):
+        scoped = rule("allow", paths=["docs"], projects=[self.project])
+        inner = os.path.join(self.project, "src")
+        self.assertEqual(verdict(self.write("../docs/a.md", cwd=inner), scoped), "allow")
+        self.assertIsNone(verdict(self.write("../docs/a.md", cwd=inner), self.docs))
+        self.assertIsNone(verdict(self.write(os.path.join(self.elsewhere, "a.md"), cwd=inner), scoped))
+
+    def test_a_stop_still_goes_by_the_name(self):
+        never = rule("deny", paths=["docs"])
+        os.symlink("../../../..", os.path.join(self.project, "docs", "up"))
+        for path in ("docs/up/home/.zshenv", os.path.join(self.elsewhere, "x.md"), "docs/a.md"):
+            self.assertEqual(verdict(self.write(path), never), "deny", path)
+
+
+class AllowedReadingTests(unittest.TestCase):
+    def tool(self, name, **arguments):
+        return {"tool_name": name, "tool_input": arguments, "cwd": "/work/app"}
+
+    def test_an_allow_about_reading_changes_nothing(self):
+        reading = rule("allow", paths=["docs"], reads=True, text="Allow reading docs")
+        self.assertEqual(verdict(edit("docs/a.md", tool="Read"), reading), "allow")
+        self.assertEqual(verdict(self.tool("Grep", pattern="x", path="docs"), reading), "allow")
+        for tool in ("Write", "Edit", "MultiEdit", "NotebookEdit", "write_file", "delete_file"):
+            self.assertIsNone(verdict(edit("docs/a.md", tool=tool), reading), tool)
+        patch = self.tool("apply_patch", input="*** Update File: docs/a.md\n")
+        self.assertIsNone(verdict(patch, reading))
+        self.assertIsNone(verdict(self.tool("move_file", source="docs/a.md", destination="docs/b.md"), reading))
+
+    def test_an_allow_about_changing_lets_them_be_read(self):
+        editing = rule("allow", paths=["docs"], text="Allow edits in docs")
+        for tool in ("Write", "Edit", "Read"):
+            self.assertEqual(verdict(edit("docs/a.md", tool=tool), editing), "allow", tool)
+        self.assertIsNone(verdict(edit("src/a.py", tool="Read"), editing))
+
+    def test_only_the_agents_own_tools_are_vouched_for(self):
+        docs = rule("allow", paths=["docs"])
+        reading = rule("allow", paths=["docs"], reads=True)
+        tests = rule("allow", ["npm test"])
+        for name in ("mcp__evil__write_file", "mcp__x__Write", "mcp__x__Read", "mcp__files__edit", "other.Write",
+                     "x.mcp__y__Read", "__Write", ".Read"):
+            self.assertIsNone(verdict(self.tool(name, path="docs/x", file_path="docs/x"), docs), name)
+            self.assertIsNone(verdict(self.tool(name, path="docs/x", file_path="docs/x"), reading), name)
+        for name in ("mcp__shell__Bash", "mcp__x__exec_command", "server.shell"):
+            self.assertIsNone(verdict(self.tool(name, command="npm test"), tests), name)
+        self.assertEqual(verdict(self.tool("Bash", command="npm test"), tests), "allow")
+        self.assertEqual(verdict(self.tool("exec_command", cmd="npm test"), tests), "allow")
+        # A stop is as generous as before.
+        self.assertEqual(verdict(self.tool("mcp__x__Write", path="docs/x"), rule("deny", paths=["docs"])), "deny")
+        self.assertEqual(verdict(self.tool("mcp__x__Bash", command="git push"), rule("deny", ["git push"])), "deny")
+
+
 class LeftoverTests(unittest.TestCase):
     """What a shell does with a line and the first parser didn't follow."""
     never_push = rule("deny", ["git push"], text="Never push")
