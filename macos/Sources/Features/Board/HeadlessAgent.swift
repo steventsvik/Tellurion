@@ -390,7 +390,7 @@ enum HeadlessAgent {
     /// What Claude Code's answer says the turn used. Its cost is its own figure.
     static func claudeUsage(_ json: [String: Any]) -> Usage? {
         guard let usage = json["usage"] as? [String: Any] else { return nil }
-        func count(_ key: String) -> Int { max((usage[key] as? NSNumber)?.intValue ?? 0, 0) }
+        func count(_ key: String) -> Int { FileNumber.count((usage[key] as? NSNumber)?.intValue) }
         let dollars = (json["total_cost_usd"] as? NSNumber)?.doubleValue
         return Usage(tokensIn: count("input_tokens") + count("cache_creation_input_tokens") + count("cache_read_input_tokens"),
                      tokensOut: count("output_tokens"),
@@ -399,7 +399,7 @@ enum HeadlessAgent {
 
     /// What a Codex turn used, from its `turn.completed` line: input includes the cached part.
     static func codexUsage(_ usage: [String: Any], model: String?, rates: [String: APIPricing.CodexRates]) -> Usage {
-        func count(_ key: String) -> Int { max((usage[key] as? NSNumber)?.intValue ?? 0, 0) }
+        func count(_ key: String) -> Int { FileNumber.count((usage[key] as? NSNumber)?.intValue) }
         let tokens = [count("input_tokens"), count("cached_input_tokens"), count("output_tokens")]
         let cost = model.flatMap { APIPricing.codexCost(model: $0, tokens: tokens, rates: rates) }
         return Usage(tokensIn: tokens[0], tokensOut: tokens[2], dollars: cost.map { $0.input + $0.output })
