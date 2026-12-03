@@ -13,7 +13,8 @@ import os
 /// - A permission answer names the prompt it's for, and is dropped if the agent is showing
 ///   another one by then (`GlassesRules.answerRefusal`), or if the prompt isn't on screen.
 /// - Text only ever goes to a pane with an agent in it, never one with a bare shell, and
-///   never with control characters (`GlassesRules.sayRefusal`). The same goes for the few
+///   never with control characters (`GlassesRules.sayRefusal`). It waits until the agent is
+///   between turns, so it's never typed into a permission prompt. The same goes for the few
 ///   keys the glasses may press (`GlassesKey`), which are also refused while the agent
 ///   shows a permission prompt (`GlassesRules.keyRefusal`).
 /// - What the glasses hear is turned into text on this Mac and sent back to the glasses.
@@ -307,15 +308,11 @@ final class GlassesServer {
         var sent = false
         if message == nil, let target, let info {
             sent = true
-            if info.kind == .claude || info.kind == .codex {
-                // Waits until the agent is between turns with an empty input box.
-                let ready = AgentInbox.readiness(of: target) == .ready
-                AgentInbox.shared.deliver(text, to: target, label: "From your glasses")
-                message = ready ? "Sent" : "Queued until it's ready"
-            } else {
-                Self.typeLine(text, into: target)
-                message = "Sent"
-            }
+            // Waits until the agent is between turns (Claude Code and Codex: with an empty input
+            // box too). An agent of any kind that's asking for permission gets nothing typed.
+            let ready = AgentInbox.readiness(of: target, anyAgent: true) == .ready
+            AgentInbox.shared.deliver(text, to: target, label: "From your glasses", anyAgent: true)
+            message = GlassesRules.saidMessage(ready: ready, waitingForPermission: info.activity == .needsPermission)
         }
         Self.log.info("Message from \(session.peer.device.id, privacy: .public): delivered \(sent)")
         session.peer.send(GlassesRoutes.json(["t": "said", "id": id.uuidString, "ok": sent, "message": message ?? ""]))
@@ -371,19 +368,6 @@ final class GlassesServer {
         model.sendKeyEvent(.init(key: input, action: .press, text: text, mods: mods, unshiftedCodepoint: codepoint))
         model.sendKeyEvent(.init(key: input, action: .release, mods: mods, unshiftedCodepoint: codepoint))
         return true
-    }
-
-    /// One line typed into an agent's input box, then Enter.
-    private static func typeLine(_ line: String, into surface: Ghostty.SurfaceView) {
-        MainActor.assumeIsolated {
-            guard let model = surface.surfaceModel else { return }
-            model.sendText(line.replacingOccurrences(of: "\n", with: " "))
-            Task { @MainActor in
-                try? await Task.sleep(nanoseconds: 250_000_000)
-                model.sendKeyEvent(.init(key: .enter, action: .press, text: "\r"))
-                model.sendKeyEvent(.init(key: .enter, action: .release))
-            }
-        }
     }
 
     // MARK: Orchestrators
