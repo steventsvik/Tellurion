@@ -502,7 +502,9 @@ enum SketchRenderer {
     /// PNG data at twice the picture's size, sharp on Retina screens and for agents.
     static func png(_ image: NSImage, scale: CGFloat = 2) -> Data? {
         let size = image.size
-        guard size.width > 0, size.height > 0,
+        // A size that isn't a number, or is beyond any screen, can't be turned into pixels.
+        guard size.width.isFinite, size.height.isFinite, size.width * scale <= 16_384, size.height * scale <= 16_384,
+              size.width > 0, size.height > 0,
               let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: Int(size.width * scale),
                                          pixelsHigh: Int(size.height * scale), bitsPerSample: 8, samplesPerPixel: 4,
                                          hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB,

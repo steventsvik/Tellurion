@@ -214,7 +214,10 @@ extension BoardController {
             case .document:
                 lines.append("- \(handle) document \"\(card.title)\"")
             case .web:
-                lines.append("- \(handle) web tile \"\(card.title)\": " + (card.tabs ?? []).filter { !$0.isEmpty }.joined(separator: ", "))
+                // A page names itself and its address: only where it is goes to the agent, as
+                // a site's name, so a page can't write itself into the agent's instructions.
+                let sites = (card.tabs ?? []).compactMap { URL(string: $0)?.host }.filter { !$0.isEmpty }.prefix(6)
+                lines.append("- \(handle) web tile: " + sites.map { Self.clip($0, 80) }.joined(separator: ", "))
             case .orchestrator:
                 lines.append("- \(handle) orchestrator \"\(card.title)\"" + orchestratorSummary(card.id))
             case .map:

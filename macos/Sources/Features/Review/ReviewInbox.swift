@@ -527,7 +527,9 @@ final class ReviewInbox: ObservableObject {
         }
         func finishFile() {
             finishHunk()
-            if inFile { files.append(ReviewFile(path: path, oldPath: oldPath, status: status, hunks: hunks, isBinary: binary)) }
+            // A file whose name couldn't be read (git quotes unusual ones) is left out: under
+            // the name of the file before it, Undo would revert or delete that other file.
+            if inFile, !path.isEmpty { files.append(ReviewFile(path: path, oldPath: oldPath, status: status, hunks: hunks, isBinary: binary)) }
             hunks = []
             oldPath = nil
             status = .modified
@@ -540,6 +542,7 @@ final class ReviewInbox: ObservableObject {
             if line.hasPrefix("diff --git ") {
                 finishFile()
                 inFile = true
+                path = ""
                 // "diff --git a/x b/x": the new path is the part after " b/".
                 if let range = line.range(of: " b/", options: .backwards) { path = String(line[range.upperBound...]) }
                 continue

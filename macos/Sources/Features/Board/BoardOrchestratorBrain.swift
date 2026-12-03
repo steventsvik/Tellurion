@@ -516,6 +516,10 @@ final class OrchestratorBrain: ObservableObject {
             let steps = OrchestratorPlan.steps(from: reply) { handle in handles[handle.uppercased()].map(host.paneLabel) }
             // Nothing in it is carried out until you've approved it, whatever it asked for.
             if !steps.isEmpty { return propose(steps) }
+            // No plan came back. You asked to see one first, so what it asked for in its
+            // place isn't carried out either.
+            add(.error, "It was asked for a plan first and didn't give one, so nothing was done. Start it again, or turn off \"Review the plan first\".")
+            return stop(quietly: true)
         }
         var dispatched = false
         // Its own step to undo: replies come between events, so nothing else would close it.

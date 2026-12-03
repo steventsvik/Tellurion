@@ -31,6 +31,35 @@ def verdict(payload, *some):
     return decision["verdict"] if decision else None
 
 
+class OwnRuleTests(unittest.TestCase):
+    """Was: an agent could rewrite or remove the rules file it is checked against."""
+
+    def setUp(self):
+        self.home = Path(tempfile.mkdtemp())
+        self.folder = self.home / ".ghostty-extreme" / "flight-rules"
+        self.folder.mkdir(parents=True)
+        self.addCleanup(shutil.rmtree, self.home, True)
+
+    def save(self, *some):
+        (self.folder / "rules.json").write_text(json.dumps({"rules": list(some)}))
+        return rules.load(self.home)
+
+    def test_the_rules_and_hooks_arent_changed_without_asking(self):
+        loaded = self.save(rule("deny", ["git push"]))
+        file = str(self.folder / "rules.json")
+        for payload in (edit(file, "Write"), edit(file), bash(f"rm {file}"), bash(f"echo '[]' > {file}"),
+                        bash(f"rm -rf {self.folder}"), bash(f"mv {self.home}/.ghostty-extreme /tmp/x"),
+                        edit(f"{self.home}/.ghostty-extreme/agent-hooks/agent-hook.sh", "Write")):
+            self.assertEqual(verdict(payload, *loaded), "ask", payload)
+        for payload in (bash("ls -la"), edit(file, "Read"), bash(f"cat {file}"), edit("/work/app/rules.json")):
+            self.assertIsNone(verdict(payload, *loaded), payload)
+
+    def test_it_is_only_on_while_yours_are(self):
+        self.assertEqual(self.save(), [])
+        self.assertEqual(rules.load(self.home / "nowhere"), [])
+        self.assertEqual(len(self.save(rule("deny", ["git push"]))), 2)
+
+
 class DenyCommandTests(unittest.TestCase):
     never_push = rule("deny", ["git push"], text="Never push")
 

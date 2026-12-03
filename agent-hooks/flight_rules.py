@@ -120,8 +120,19 @@ def load(home=None):
     rules = saved.get("rules") if isinstance(saved, dict) else None
     if not isinstance(rules, list):
         return []
-    return [rule for rule in rules
-            if isinstance(rule, dict) and isinstance(rule.get("verdict"), str) and rule["verdict"] in STRICTNESS]
+    rules = [rule for rule in rules
+             if isinstance(rule, dict) and isinstance(rule.get("verdict"), str) and rule["verdict"] in STRICTNESS]
+    return rules + [own_rule(home)] if rules else rules
+
+
+def own_rule(home=None):
+    """A rule of Tellurion's own, on whenever yours are: the rules file and the hooks that
+    check against it aren't changed, moved or removed without you being asked. An agent
+    that could rewrite them would be under no rules at all."""
+    folder = str(Path(home) if home else home_folder()) + "/.ghostty-extreme"
+    kept = [f"{folder}/{name}" for name in ("flight-rules", "agent-hooks", "bin")]
+    return {"verdict": "ask", "id": "tellurion-own", "text": "Tellurion's rules and hooks aren't changed without you",
+            "paths": kept + [path + "/**" for path in kept]}
 
 
 class TooLong(Exception):
