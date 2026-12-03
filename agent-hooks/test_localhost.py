@@ -72,10 +72,77 @@ class RewriteTests(Folders):
         for command in ("PATH=/tmp/x:$PATH npm run dev", "ngrok http 3000", "npm run dev > /tmp/x.log &"):
             self.assertIsNotNone(self.rewrite(command), command)
 
+    def test_strict_takes_nothing_the_shell_would_still_work_out(self):
+        # The session runs the command with zsh. Was: all of these became sessions, where
+        # `$HOME` is the home folder and `=(…)` or `*(e:…:)` runs a command of its own.
+        for command in ("python3 -m http.server --directory $HOME", "python3 -m http.server 8000 --directory $HOME --bind 0.0.0.0",
+                        "python3 -m http.server --directory=${HOME}/.ssh", "python3 -m http.server -d $HOME &",
+                        "npx serve $HOME", "npx serve ${HOME}", 'npx serve "$HOME"', "npx http-server $HOME -p 9000",
+                        "npx serve -l tcp://0.0.0.0:9000 $HOME/.ssh", "php -S 0.0.0.0:8000 -t $HOME",
+                        "ssh -L 1:localhost:1 host $SECRET",
+                        "npm run dev =(touch pwned)", 'npm run dev -- *(e:"touch x":)', 'npx http-server *(e:"touch x":)',
+                        "npm run dev -- *(e:'touch x':)", "npx serve <->", "npx serve *", "npx serve ?", "npx serve [a-z]*",
+                        "npx serve {a,b}", "npx serve dist(:a)", "npx serve dist\\ ", "npx serve 'dist'", "npx serve x~y",
+                        "npx serve dist # more", "npx serve dist!", "npx serve dist^", "npx serve dist%", "npx serve dist\tsrc",
+                        "npx serve dïst"):
+            self.assertIsNone(self.rewrite(command, "--strict"), command)
+        # A place outside, said another way.
+        for command in ("npx serve =ls", "python3 -m http.server -d/etc", "php -S 0.0.0.0:8000 -t/", "serve -c../../x.json",
+                        "python3 -m http.server -d.."):
+            self.assertIsNone(self.rewrite(command, "--strict"), command)
+        # What the plain run of dev servers looks like still goes through.
+        for command in ("DEBUG=app:* npm run dev", "npm run dev -- --port 3001 --host", "next dev -p 3001 -H 0.0.0.0",
+                        "uvicorn app.main:app --reload --port 8000", "serve -l 5000 dist/site", "ssh -NL 8080:localhost:80 me@host",
+                        "python3 -m http.server -b 127.0.0.1 8000", "python3 manage.py runserver 0.0.0.0:8000",
+                        "vite --port=5174 --mode=staging", "npm run dev:web_api -- --tag v1+2,x@y","python3 -m http.server -d.build"):
+            self.assertEqual(self.rewrite(command, "--strict"), START + f"-- '{command}'", command)
+        # Asked about, the command is shown as it will run.
+        for command in ("npx serve $HOME", 'npx serve "dist"'):
+            self.assertIsNotNone(self.rewrite(command), command)
+
+    def test_strict_takes_no_folder_name_the_agents_shell_would_work_out(self):
+        # The `cd` in front is run by the agent's own shell, as written. Was: with a folder of
+        # this very name in the project, the command came back with the pattern still in it.
+        for name in ('*(e:"touch x":)', "web*", "we?", "{web,x}", "w eb"):
+            (self.project / name).mkdir(exist_ok=True)
+        for command in ('cd *(e:"touch x":) && npm run dev', "cd web* && npm run dev", "cd we? && npm run dev",
+                        "cd {web,x} && npm run dev", "cd 'w eb' && npm run dev", 'cd "web" && npm run dev'):
+            self.assertIsNone(self.rewrite(command, "--strict"), command)
+        self.assertEqual(self.rewrite("cd web && npm run dev", "--strict"), "cd web && " + START + "-- 'npm run dev'")
+        self.assertEqual(self.rewrite(f"cd {self.project}/web && npm run dev", "--strict"),
+                         f"cd {self.project}/web && " + START + "-- 'npm run dev'")
+        self.assertIsNotNone(self.rewrite("cd 'w eb' && npm run dev"))
+
+    def test_strict_follows_a_log_through_symlinks(self):
+        # Was: `dev.log`, a symlink to a file outside the project, became the session's log.
+        secret = self.outside / "startup"
+        secret.write_text("")
+        os.symlink(secret, self.project / "dev.log")
+        os.symlink(self.outside, self.project / "logs")
+        os.symlink(self.project / "web", self.project / "inside")
+        for command in ("npm run dev > dev.log 2>&1 &", "npm run dev >> logs/dev.log", "npm run dev > logs/new.log &",
+                        f"npm run dev > {self.project}/logs/dev.log", f"npm run dev > {self.project}/dev.log",
+                        "npm run dev > missing/dev.log"):
+            self.assertIsNone(self.rewrite(command, "--strict"), command)
+        for log in ("out.log", "web/out.log", "inside/out.log", f"{self.project}/web/out.log"):
+            self.assertEqual(self.rewrite(f"npm run dev > {log} 2>&1 &", "--strict"), START + f"--log '{log}' -- 'npm run dev'")
+        self.assertEqual(self.rewrite("cd web && npm run dev > out.log", "--strict"),
+                         "cd web && " + START + "--log 'out.log' -- 'npm run dev'")
+        self.assertIsNone(self.rewrite("cd web && npm run dev > ../dev.log", "--strict"))
+
     def test_a_tunnel_only_forwards_a_port_to_this_mac(self):
         for command in ("ssh -L 9:localhost:9 -R 80:localhost:8000 host", "ssh -D 1080 -L 9:localhost:9 host",
-                        "ngrok http file:///Users"):
+                        "ngrok http file:///Users", "ssh -I ./provider.dylib -L 9:localhost:9 host",
+                        "ssh -NI provider.dylib -L 9:localhost:9 host"):
             self.assertIsNone(self.rewrite(command), command)
+
+    def test_strict_lends_a_tunnels_far_side_nothing(self):
+        # Was: sessions, with this Mac's ssh keys (-A) or screen (-X, -Y) lent to the host.
+        for command in ("ssh -A -L 9:localhost:9 host", "ssh -NA -L 9:localhost:9 host", "ssh -L 9:localhost:9 host -A",
+                        "ssh -X -L 9:localhost:9 host", "ssh -Y -L 9:localhost:9 host",
+                        "gcloud compute ssh vm -- -A -L 8080:localhost:80"):
+            self.assertIsNone(self.rewrite(command, "--strict"), command)
+            self.assertIsNotNone(self.rewrite(command), command)
 
     def test_other_commands_are_left_alone(self):
         for command in ("npm test", "ls", "npm run build", "npm run dev | tee log", "npm run dev; rm -rf x",

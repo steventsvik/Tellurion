@@ -94,13 +94,17 @@ is_dev_server() {
 # A session runs in a normal tab, outside the sandbox the agent's own commands get, so a
 # tunnel only counts when all it can do is forward a port. ssh runs a program of the
 # caller's choice through ProxyCommand and the like, set with -o, -J or a config file (-F),
-# and kubectl through a kubeconfig's login command: with any of those it's left to the agent.
+# and loads a library of the caller's choice with -I; kubectl runs one through a kubeconfig's
+# login command: with any of those it's left to the agent.
 is_tunnel() {
   local c="$1" lower
   lower=$(printf '%s' "$c" | tr '[:upper:]' '[:lower:]')
   if [[ "$c" =~ ^(ssh|autossh|gcloud)[[:space:]] ]]; then
     [[ "$lower" == *proxycommand* || "$lower" == *proxyjump* || "$lower" == *--ssh-flag* ]] && return 1
-    [[ "$c" =~ [[:space:]]-[A-Za-z0-9]*[oJF] ]] && return 1
+    [[ "$c" =~ [[:space:]]-[A-Za-z0-9]*[oJFI] ]] && return 1
+    # With nobody asked (`strict`), none that lends the far side this Mac's ssh keys (-A)
+    # or its screen (-X, -Y) either.
+    [ "${2:-0}" = 1 ] && [[ "$c" =~ [[:space:]]-[A-Za-z0-9]*[AXY] ]] && return 1
   fi
   # A forward the other way (-R) or a proxy (-D) opens this Mac to the far side.
   [[ "$c" =~ ^(ssh|autossh|gcloud)([[:space:]].*)?[[:space:]]-[A-Za-z0-9]*[RD] ]] && return 1
@@ -120,29 +124,47 @@ is_tunnel() {
 # keeps to the project. No variables set in front of it beyond the everyday ones (PATH,
 # NODE_OPTIONS and the like choose what really runs) and no argument that names a place outside: an absolute path,
 # the home folder, or a way up with `..` (a file server pointed at your home folder).
+# And nothing the session's shell would still work out. The command is run by zsh later,
+# where `$HOME` is that same home folder, and `=(command)` or a pattern like
+# `*(e:'command':)` runs a command of its own: only plain words are taken (`plain_words`).
 keeps_to_project() {
   local c="$1" word
   # The everyday ones stay: which port, which mode.
   local plain='^(PORT|HOST|HOSTNAME|NODE_ENV|BROWSER|DEBUG|CI|FORCE_COLOR|RAILS_ENV|RACK_ENV|FLASK_ENV|FLASK_DEBUG|APP_ENV)=[A-Za-z0-9._:*-]*[[:space:]]+(.*)$'
   while [[ "$c" =~ $plain ]]; do c="${BASH_REMATCH[2]}"; done
   [[ "$c" =~ ^[A-Za-z_][A-Za-z0-9_]*= ]] && return 1
+  plain_words "$c" || return 1
   for word in $c; do
-    word="${word#[\'\"]}"
     case "$word" in
-      /*|"~"*|..|../*|*/..|*/../*|*=/*|*="~"*|*=..*) return 1 ;;
+      # `=name` is zsh for the full path of the program `name`.
+      /*|=*|..|../*|*/..|*/../*|*=/*|*=..*) return 1 ;;
     esac
+    # An option with its path attached (`-d/etc`, `-t../..`).
+    [[ "$word" =~ ^-[A-Za-z]+(/|\.\.(/|$)) ]] && return 1
   done
   return 0
 }
 
-# Whether a log's path stays inside folder `$2` (for `rewrite --strict`).
-log_in_project() {
-  case "$1" in
-    ..|../*|*/..|*/../*) return 1 ;;
-    /*) local project; project=$(real_folder "${2:-.}") || return 1
-        [[ "$1" == "${project%/}"/* ]] || return 1 ;;
-  esac
+# True when a shell takes `$1` as it stands: words of letters, digits and `_ . , : = @ + / -`
+# with spaces between them, so nothing in it is expanded, matched against files or run.
+plain_words() {
+  # Letters and digits as bytes, whatever language is set here.
+  local LC_ALL=C
+  case "$1" in *[!A-Za-z0-9\ _.,:=@+/-]*) return 1 ;; esac
   return 0
+}
+
+# Whether a log's path stays inside folder `$2` (for `rewrite --strict`). The folder the log
+# is in counts with its symlinks followed, and the log can't be a symlink itself: either
+# could lead to a file outside (`dev.log` -> your shell's startup file).
+log_in_project() {
+  local file="$1" project folder
+  case "$file" in ..|../*|*/..|*/../*) return 1 ;; esac
+  project=$(real_folder "${2:-.}") || return 1
+  case "$file" in /*) ;; *) file="$project/$file" ;; esac
+  [ -L "$file" ] && return 1
+  folder=$(real_folder "$(dirname "$file")") || return 1
+  [[ "$folder" == "$project" || "$folder" == "${project%/}"/* ]]
 }
 
 # True when `command` has run in a localhost session in folder `cwd` before.
@@ -201,6 +223,9 @@ rewrite() {
     # The folder it runs in, for `was_session`.
     local target
     target=$(trim "${BASH_REMATCH[1]#cd}")
+    # The `cd` stays in the command as written and the agent's shell runs it. With nobody
+    # asked, a folder name that shell would still work out (a pattern, quotes) isn't taken.
+    [ $strict = 1 ] && ! plain_words "$target" && return 1
     target="${target#[\'\"]}"; target="${target%[\'\"]}"
     case "$target" in "~"*) target="$HOME${target#\~}" ;; /*) ;; *) target="${cwd:-.}/$target" ;; esac
     local project
