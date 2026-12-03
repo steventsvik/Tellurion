@@ -102,6 +102,35 @@ struct ModelLabTests {
         #expect(LabModelReader.tensors(header: Data(#"{"a":{"dtype":"F16","shape":[-1,4]},"b":{"dtype":"F16","shape":"x"}}"#.utf8)).isEmpty)
     }
 
+    @Test func aShapeNoArrayCouldHaveIsLeftOut() throws {
+        // Sizes that overflow when multiplied or added, one too big for any number, and
+        // one past the most an array may say it holds; the honest ones beside them stay.
+        let header = #"""
+        {"a.weight":{"dtype":"F32","shape":[4611686018427387904]},"b.weight":{"dtype":"F32","shape":[4611686018427387904]},
+         "c.weight":{"dtype":"F32","shape":[3037000500,3037000500]},"d.weight":{"dtype":"F32","shape":[9223372036854775807]},
+         "e.weight":{"dtype":"F32","shape":[100000000001]},"f.weight":{"dtype":"F32","shape":[1000000,1000000]},
+         "g.weight":{"dtype":"F32","shape":[2,2,2,2,2,2,2,4611686018427387904]},
+         "most.weight":{"dtype":"U32","shape":[100000000000]},"none.weight":{"dtype":"F32","shape":[0,8]},"small.weight":{"dtype":"F32","shape":[4,8]}}
+        """#
+        let kept = LabModelReader.tensors(header: Data(header.utf8))
+        #expect(kept.map(\.name) == ["most.weight", "none.weight", "small.weight"])
+        #expect(LabModelReader.fits([]) && LabModelReader.fits([0, .max]) && !LabModelReader.fits([.max, 0]) && !LabModelReader.fits([-1]))
+
+        // A whole model of them is read and counted.
+        let folder = try scratch()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        try JSONSerialization.data(withJSONObject: ["model_type": "qwen2", "quantization": ["bits": 4]])
+            .write(to: folder.appendingPathComponent("config.json"))
+        var length = UInt64(header.utf8.count).littleEndian
+        try (withUnsafeBytes(of: &length) { Data($0) } + Data(header.utf8)).write(to: folder.appendingPathComponent("model.safetensors"))
+        let read = try #require(LabModelReader.read(folder: folder.path))
+        #expect(read.stored == 100_000_000_000 + 32)
+        // Each packed number is counted as the eight weights it holds.
+        #expect(read.parameters == 800_000_000_000 + 32)
+        #expect(read.blocks.map(\.total).reduce(0, +) == read.stored)
+        #expect(LabFormat.count(read.parameters) == "800B")
+    }
+
     @Test func downloadedModelsAreFoundInTheCache() throws {
         let cache = try scratch()
         defer { try? FileManager.default.removeItem(at: cache) }

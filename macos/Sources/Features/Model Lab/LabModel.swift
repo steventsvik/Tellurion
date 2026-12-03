@@ -107,6 +107,9 @@ enum LabModelReader {
     static let largestHeader = 64 * 1024 * 1024
     /// The most arrays kept from one model.
     static let mostTensors = 20_000
+    /// The most numbers one array may say it holds. No real model comes near it, and with
+    /// it every sum made of these counts stays far inside what an Int can hold.
+    static let mostNumbers = 100_000_000_000
 
     /// The arrays a safetensors file says it holds. The file starts with the length of a
     /// JSON description, then the description; the weights after it are never read.
@@ -127,11 +130,23 @@ enum LabModelReader {
             guard let entry = value as? [String: Any], let dtype = entry["dtype"] as? String,
                   let shape = entry["shape"] as? [Any], shape.count <= 8 else { continue }
             let sizes = shape.compactMap { ($0 as? NSNumber)?.intValue }
-            guard sizes.count == shape.count, sizes.allSatisfy({ $0 >= 0 }) else { continue }
+            guard sizes.count == shape.count, fits(sizes) else { continue }
             found.append(LabTensor(name: String(name.prefix(300)), shape: sizes, dtype: String(dtype.prefix(12))))
             if found.count >= mostTensors { break }
         }
         return found.sorted { natural($0.name, $1.name) }
+    }
+
+    /// Whether a shape is one an array could have: no size below zero, and no more numbers
+    /// in all than `mostNumbers`. The file says what it likes and nothing checks it against
+    /// the weights, so an array with a shape past this is left out, not counted.
+    static func fits(_ sizes: [Int]) -> Bool {
+        var count = 1
+        for size in sizes {
+            guard size >= 0, size == 0 || count <= mostNumbers / size else { return false }
+            count *= size
+        }
+        return true
     }
 
     /// Names in order, with the numbers in them compared as numbers ("layers.2" before "layers.10").
