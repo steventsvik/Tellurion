@@ -19,6 +19,11 @@ struct TestHooksTests {
         #expect(TestHooks.log == path)
         TestHooks.note("first")
         TestHooks.note("setup: ok")
-        #expect(try String(contentsOfFile: path, encoding: .utf8) == "first\nsetup: ok\n")
+        // Other suites run at the same time and may note lines of their own while the log
+        // points here, so look for these two, in order, and not for the whole file.
+        let lines = try String(contentsOfFile: path, encoding: .utf8).split(separator: "\n").map(String.init)
+        let first = try #require(lines.firstIndex(of: "first"))
+        #expect(lines[first...].contains("setup: ok"))
+        #expect(try String(contentsOfFile: path, encoding: .utf8).hasSuffix("\n"))
     }
 }
