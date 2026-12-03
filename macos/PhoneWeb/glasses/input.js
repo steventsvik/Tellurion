@@ -261,6 +261,9 @@ function stepVoice(ui, model, event, now, out, fx) {
     case "heard": {
       if (event.type === "double") return flash({ ...ui, voice: null }, "Cancelled", now);
       if (event.type !== "click") return ui;
+      // The tap that stopped the listening can land just after the words arrive: it isn't
+      // taken as "send" until the text has been up long enough to read.
+      if (now - (voice.at ?? 0) < PROMPT_GUARD) return ui;
       if (model.link !== "ok") return flash(ui, "Not connected", now);
       const target = voice.target;
       if (target.kind === "orch") out.push({ t: "orchcmd", id: target.id, text: voice.text });
@@ -612,7 +615,7 @@ export function step(ui, model, event, now) {
       } else if (ui.voice.target.kind === "home") {
         next = runSpoken({ ...ui, voice: null }, model, event.text, now);
       } else {
-        next = { ...ui, voice: { ...ui.voice, phase: "heard", text: String(event.text ?? "") } };
+        next = { ...ui, voice: { ...ui.voice, phase: "heard", text: String(event.text ?? ""), at: now } };
       }
       break;
     case "reply":

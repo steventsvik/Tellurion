@@ -131,7 +131,7 @@ final class SkillsModel: ObservableObject {
 
     private func loadPreview() {
         guard let skill = selected else { preview = ""; return }
-        let text = (try? String(contentsOfFile: skill.skillFile, encoding: .utf8)) ?? ""
+        let text = SkillInventory.skillText(skill.skillFile) ?? ""
         let body = SkillInventory.body(text)
         // Some skills inline whole references; a few screens is plenty to read here.
         preview = body.count > 40_000 ? String(body.prefix(40_000)) + "\n\n… (Open SKILL.md for the rest)" : body
@@ -200,9 +200,9 @@ final class SkillsModel: ObservableObject {
             if let command = SkillInventory.removeCommand(skill) { SetupChecks.openTab(running: command) }
             return
         }
-        NSWorkspace.shared.recycle([URL(fileURLWithPath: skill.id)]) { _, _ in
-            // A link to it elsewhere would point at nothing.
-            if skill.folder != skill.id { try? FileManager.default.removeItem(atPath: skill.folder) }
+        // A skill that is a link goes by taking the link away. What it points at is left:
+        // a project can link a skill to anything, its own top folder included.
+        NSWorkspace.shared.recycle([URL(fileURLWithPath: skill.folder != skill.id ? skill.folder : skill.id)]) { _, _ in
             DispatchQueue.main.async { self.reload() }
         }
     }
@@ -550,7 +550,7 @@ private struct InstalledPane: View {
                     Button("Show in Finder") {
                         NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: skill.skillFile)])
                     }
-                    Button("Open SKILL.md") { NSWorkspace.shared.open(URL(fileURLWithPath: skill.skillFile)) }
+                    Button("Open SKILL.md") { ProjectFileOpen.open(skill.skillFile) }
                     if model.canRemove { Button("Remove…") { model.remove() } }
                     Spacer()
                     if status == .available || (skill.root != nil && skill.source != nil), SkillInventory.updateCommand(skill) != nil {

@@ -513,6 +513,14 @@ final class PhoneServer: ObservableObject {
         }
     }
 
+    /// The screen's text without the second set of control characters (U+0080 to U+009F).
+    /// The page's terminal reads those as the start of commands, and a link's address
+    /// printed in a terminal can carry them through.
+    static func withoutC1(_ text: String) -> String {
+        guard text.unicodeScalars.contains(where: { (0x80...0x9F).contains($0.value) }) else { return text }
+        return String(String.UnicodeScalarView(text.unicodeScalars.filter { !(0x80...0x9F).contains($0.value) }))
+    }
+
     private func pushTabs() {
         let message = tabsMessage()
         for client in clients.values where client.device != nil && !client.glasses && client.lastTabs != message {
@@ -565,7 +573,7 @@ final class PhoneServer: ObservableObject {
         }
         let text = mirror.text.map { Data(bytes: $0, count: length) } ?? Data()
         let message = Self.json([
-            "t": "screen", "id": surface.id.uuidString, "vt": String(decoding: text, as: UTF8.self),
+            "t": "screen", "id": surface.id.uuidString, "vt": Self.withoutC1(String(decoding: text, as: UTF8.self)),
             "cols": Int(mirror.cols), "rows": Int(mirror.rows),
             "x": Int(mirror.cursor_x), "y": Int(mirror.cursor_y), "cursor": mirror.cursor_visible,
             "alt": mirror.alternate,
