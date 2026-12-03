@@ -646,7 +646,7 @@ final class OrchestratorBrain: ObservableObject {
             for agent in host.orchestratorAgents(self.id) where !self.flagged.contains(agent.pane) {
                 guard let surface = agent.surface else { continue }
                 let stuck = AgentInbox.shared.waiting(for: surface).contains { Date().timeIntervalSince($0.created) > 40 }
-                guard stuck, AgentInbox.readiness(of: surface) != .working else { continue }
+                guard stuck, AgentInbox.readiness(of: surface, anyAgent: true) != .working else { continue }
                 self.flagged.insert(agent.pane)
                 self.add(.error, "\(host.paneLabel(agent.pane)) hasn't taken its message: something is waiting in its "
                          + "terminal (a prompt or sign-in). Answer it there and the message goes in.")
