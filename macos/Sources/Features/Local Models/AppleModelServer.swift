@@ -34,7 +34,7 @@ final class AppleModelServer {
     /// At launch, before either server starts: removes the files a Tellurion that crashed or
     /// was force quit left behind. Its ports are free for any program to take, and a chat
     /// started from a terminal would send its conversation there.
-    static func forgetStaleAddresses(in files: [URL] = [infoFile, VeniceAccount.proxyInfoFile],
+    static func forgetStaleAddresses(in files: [URL] = [AppleModelServer.infoFile, VeniceAccount.proxyInfoFile],
                                      own: Int32 = ProcessInfo.processInfo.processIdentifier,
                                      isRunning: (Int32) -> Bool = { kill($0, 0) == 0 }) {
         for file in files where isStale(try? Data(contentsOf: file), own: own, isRunning: isRunning) {
