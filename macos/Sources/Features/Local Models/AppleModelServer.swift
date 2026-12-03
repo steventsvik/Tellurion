@@ -10,7 +10,7 @@ import FoundationModels
 ///
 /// It answers OpenAI-style chat requests on 127.0.0.1 only, on a port chosen at start, and
 /// only with this launch's key. The port and key are in ~/.ghostty-extreme/apple-model.json,
-/// readable only by the user. It starts the first time an Apple chat is opened.
+/// readable only by the user, with the app's process id. It starts the first time an Apple chat is opened.
 final class AppleModelServer {
     static let shared = AppleModelServer()
 
@@ -29,6 +29,34 @@ final class AppleModelServer {
     /// conversation and that token to whatever takes the port next.
     static func forgetAddresses() {
         for file in [infoFile, VeniceAccount.proxyInfoFile] { try? FileManager.default.removeItem(at: file) }
+    }
+
+    /// At launch, before either server starts: removes the files a Tellurion that crashed or
+    /// was force quit left behind. Its ports are free for any program to take, and a chat
+    /// started from a terminal would send its conversation there.
+    static func forgetStaleAddresses(in files: [URL] = [infoFile, VeniceAccount.proxyInfoFile],
+                                     own: Int32 = ProcessInfo.processInfo.processIdentifier,
+                                     isRunning: (Int32) -> Bool = { kill($0, 0) == 0 }) {
+        for file in files where isStale(try? Data(contentsOf: file), own: own, isRunning: isRunning) {
+            try? FileManager.default.removeItem(at: file)
+        }
+    }
+
+    /// Whether an address file is nobody's any more: it doesn't name the Tellurion that wrote
+    /// it, or that one is gone. Only another Tellurion that's still running keeps its file (a
+    /// second copy opened beside it mustn't cut off the first one's chats).
+    static func isStale(_ contents: Data?, own: Int32, isRunning: (Int32) -> Bool) -> Bool {
+        guard let contents,
+              let info = try? JSONSerialization.jsonObject(with: contents) as? [String: Any],
+              let number = info["pid"] as? Int, number > 1, let pid = Int32(exactly: number) else { return true }
+        return pid == own || !isRunning(pid)
+    }
+
+    /// What an address file holds: the port, the token, and which Tellurion is serving there.
+    /// `tellurion` and the local chat use the file only while that one is still running.
+    static func addressFile(port: Int, token: String) throws -> Data {
+        let info: [String: Any] = ["port": port, "token": token, "pid": Int(ProcessInfo.processInfo.processIdentifier)]
+        return try JSONSerialization.data(withJSONObject: info, options: .sortedKeys)
     }
 
     private let queue = DispatchQueue(label: "com.steventsvik.ghostty-extreme.apple-model")
@@ -57,7 +85,7 @@ final class AppleModelServer {
             throw HookInstaller.Failure(message: "Couldn't start serving Apple's model.")
         }
         self.listener = listener
-        let info = try JSONSerialization.data(withJSONObject: ["port": Int(port), "token": key])
+        let info = try Self.addressFile(port: Int(port), token: key)
         let file = Self.infoFile
         try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
         FileManager.default.createFile(atPath: file.path, contents: info, attributes: [.posixPermissions: 0o600])

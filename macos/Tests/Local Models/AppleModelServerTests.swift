@@ -39,4 +39,59 @@ struct AppleModelServerTests {
         // The request line isn't a header.
         #expect(!AppleModelServer.authorized("Authorization: Bearer k1", key: "k1"))
     }
+
+    // MARK: The files saying where the local servers listen
+
+    @Test func anAddressFileNamesTheTellurionThatWroteIt() throws {
+        let data = try AppleModelServer.addressFile(port: 4242, token: "tok")
+        let info = try #require(try JSONSerialization.jsonObject(with: data) as? [String: Any])
+        #expect(info["port"] as? Int == 4242)
+        #expect(info["token"] as? String == "tok")
+        #expect(info["pid"] as? Int == Int(ProcessInfo.processInfo.processIdentifier))
+        // `tellurion` reads it with sed: no spaces, and the number right after its name.
+        let text = try #require(String(data: data, encoding: .utf8))
+        #expect(text.contains("\"pid\":\(ProcessInfo.processInfo.processIdentifier),"))
+        #expect(text.contains("\"port\":4242,"))
+        #expect(text.contains("\"token\":\"tok\""))
+    }
+
+    @Test func aFileIsStaleUnlessAnotherRunningTellurionWroteIt() {
+        let running: (Int32) -> Bool = { $0 == 700 }
+        func stale(_ text: String?) -> Bool {
+            AppleModelServer.isStale(text.map { Data($0.utf8) }, own: 500, isRunning: running)
+        }
+        // Left by a launch that crashed: its process is gone.
+        #expect(stale(#"{"pid":600,"port":4242,"token":"tok"}"#))
+        // Written before files named their process.
+        #expect(stale(#"{"port":4242,"token":"tok"}"#))
+        // This launch hasn't written anything yet, so its own number is an old one come round again.
+        #expect(stale(#"{"pid":500,"port":4242,"token":"tok"}"#))
+        #expect(stale(#"{"pid":1,"port":4242,"token":"tok"}"#))
+        #expect(stale(#"{"pid":0,"port":4242,"token":"tok"}"#))
+        #expect(stale(#"{"pid":-700,"port":4242,"token":"tok"}"#))
+        #expect(stale(#"{"pid":"700","port":4242,"token":"tok"}"#))
+        #expect(stale(#"{"pid":99999999999999,"port":4242,"token":"tok"}"#))
+        #expect(stale("not json"))
+        #expect(stale(""))
+        #expect(stale(nil))
+        // A second copy opened beside a running one leaves the first one's file alone.
+        #expect(!stale(#"{"pid":700,"port":4242,"token":"tok"}"#))
+    }
+
+    @Test func staleAddressFilesAreRemovedAtLaunch() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("addresses-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let crashed = folder.appendingPathComponent("venice-proxy.json")
+        let old = folder.appendingPathComponent("apple-model.json")
+        let live = folder.appendingPathComponent("live.json")
+        let missing = folder.appendingPathComponent("missing.json")
+        try Data(#"{"pid":600,"port":4242,"token":"tok"}"#.utf8).write(to: crashed)
+        try Data(#"{"port":4343,"token":"tok"}"#.utf8).write(to: old)
+        try Data(#"{"pid":700,"port":4444,"token":"tok"}"#.utf8).write(to: live)
+        AppleModelServer.forgetStaleAddresses(in: [crashed, old, live, missing], own: 500, isRunning: { $0 == 700 })
+        #expect(!FileManager.default.fileExists(atPath: crashed.path))
+        #expect(!FileManager.default.fileExists(atPath: old.path))
+        #expect(FileManager.default.fileExists(atPath: live.path))
+    }
 }

@@ -223,6 +223,8 @@ class AppDelegate: NSObject,
         // Store our start time
         applicationLaunchTime = ProcessInfo.processInfo.systemUptime
 
+        // Tellurion: a launch that crashed left notes of where its local model servers were; they go.
+        AppleModelServer.forgetStaleAddresses()
         // Tellurion: phone access, if the user left it on (it doesn't need a window).
         PhoneServer.shared.startIfEnabled()
         // Tellurion: agents' status in the menu bar, if it's on.

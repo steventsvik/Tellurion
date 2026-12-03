@@ -70,6 +70,22 @@ BASE = ollama_base()
 HEADERS = {"Content-Type": "application/json"}
 
 
+def tellurion_server(name):
+    """Where Tellurion serves a model (its port and token), from the file it wrote.
+
+    Only while the Tellurion that wrote it is still running. After a crash the file stays and
+    the port is free for any program to take; the chat would send that one everything typed.
+    """
+    with open(os.path.join(tellurion_home(), ".ghostty-extreme", name)) as handle:
+        server = json.load(handle)
+    pid = server["pid"]
+    if isinstance(pid, bool) or not isinstance(pid, int) or pid <= 1:
+        raise ValueError("no process id")
+    # Raises (an OSError) when it's gone, or is somebody else's program.
+    os.kill(pid, 0)
+    return server
+
+
 def configure(provider, base):
     """Points the chat at its provider (see the usage above)."""
     global PROVIDER, BASE
@@ -79,13 +95,11 @@ def configure(provider, base):
     elif provider == "openai":
         BASE = (base or "http://127.0.0.1:8080").rstrip("/")
     elif provider == "apple":
-        with open(os.path.join(tellurion_home(), ".ghostty-extreme", "apple-model.json")) as handle:
-            server = json.load(handle)
+        server = tellurion_server("apple-model.json")
         BASE = f"http://127.0.0.1:{int(server['port'])}"
         HEADERS["Authorization"] = "Bearer " + server["token"]
     elif provider == "venice":
-        with open(os.path.join(tellurion_home(), ".ghostty-extreme", "venice-proxy.json")) as handle:
-            server = json.load(handle)
+        server = tellurion_server("venice-proxy.json")
         # Its paths are /api/v1/…, and the chat's own are /v1/…
         BASE = f"http://127.0.0.1:{int(server['port'])}/api"
         HEADERS["Authorization"] = "Bearer " + server["token"]

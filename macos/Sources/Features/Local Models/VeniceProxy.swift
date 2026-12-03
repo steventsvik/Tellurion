@@ -78,7 +78,7 @@ final class VeniceProxy: @unchecked Sendable {
                 throw Failure(message: "Couldn't start the connection to Venice.")
             }
             self.listener = listener
-            let info = try JSONSerialization.data(withJSONObject: ["port": Int(port), "token": token], options: .sortedKeys)
+            let info = try AppleModelServer.addressFile(port: Int(port), token: token)
             try FileManager.default.createDirectory(at: infoFile.deletingLastPathComponent(), withIntermediateDirectories: true)
             // Made with its mode, so it's never readable by anyone else, even for a moment.
             FileManager.default.createFile(atPath: infoFile.path, contents: nil, attributes: [.posixPermissions: 0o600])
