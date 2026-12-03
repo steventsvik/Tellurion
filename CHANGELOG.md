@@ -4,7 +4,7 @@ What changed in each Tellurion (formerly GhosttyEXTREME) release. Work in progre
 **Unreleased**; at release time that heading becomes the version number, and
 `./release.sh` uses the section as the release notes.
 
-## Unreleased
+## 2.0.1
 
 - **Model lab: train a model from nothing.** Under the model you pick, the lab now asks what to do with it. **Teach it** is what the lab did before: the model keeps what it knows and your examples go on top. **Start from nothing** makes a new model with that model's design and none of its knowledge.
   - **Choose how big:** Tiny, Small, Medium, or the model's own size. Each says about how many numbers it has, what to expect of it, and whether training it fits this Mac's memory.
