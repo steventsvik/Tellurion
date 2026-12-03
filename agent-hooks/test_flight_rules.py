@@ -797,6 +797,52 @@ class AllowedReadingTests(unittest.TestCase):
         self.assertEqual(verdict(self.tool("mcp__x__Bash", command="git push"), rule("deny", ["git push"])), "deny")
 
 
+class WidePatternTests(unittest.TestCase):
+    """A pattern in a command is looked up on disk with the clock running."""
+
+    def setUp(self):
+        self.temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temporary.cleanup)
+        self.root = os.path.realpath(self.temporary.name)
+        for one in range(12):
+            for two in range(12):
+                os.makedirs(os.path.join(self.root, f"a{one}", f"b{two}", "c"))
+        os.makedirs(os.path.join(self.root, "db", "migrations"))
+        Path(self.root, "db", "migrations", "1.sql").write_text("x")
+        Path(self.root, "db", ".hidden.sql").write_text("x")
+        self.addCleanup(setattr, rules, "SECONDS", rules.SECONDS)
+        self.addCleanup(setattr, rules.Clock, "until", None)
+
+    def test_a_pattern_that_finds_nothing_runs_out_of_time(self):
+        rules.SECONDS = -1
+        rules.Clock.start()
+        with self.assertRaises(rules.TooLong):
+            for _ in range(8):
+                rules.inside(os.path.join(self.root, "*/*/*/*/zz"), self.root, False)
+
+    def test_a_stop_holds_when_the_time_is_gone(self):
+        rules.SECONDS = -1
+        wide = self.root + "/*/*/*/*/zz " * 8
+        some = [rule("deny", paths=["migrations"], text="Never touch migrations"),
+                rule("deny", ["git push"], text="Never push")]
+        payload = bash(f": '{wide}'; git push --force; rm -rf db/migrations", cwd=self.root)
+        self.assertEqual(verdict(payload, *some), "deny")
+        self.assertEqual(verdict(payload, some[0]), "deny")
+        self.assertEqual(verdict(payload, some[1]), "deny")
+        listing = {"tool_name": "Glob", "cwd": self.root, "tool_input": {"pattern": "*/*/*/*/migrations/*"}}
+        self.assertEqual(verdict(listing, rule("deny", paths=["migrations"], reads=True)), "deny")
+
+    def test_what_a_pattern_finds(self):
+        found = rules.inside("d*/migr*/?.sql", self.root, False)
+        self.assertEqual(found, [os.path.join(self.root, "db", "migrations", "1.sql")])
+        self.assertEqual(rules.inside("db/*.sql", self.root, False), [])
+        self.assertEqual(rules.inside("db/.h*", self.root, False), [os.path.join(self.root, "db", ".hidden.sql")])
+        self.assertEqual(len(rules.inside("a*/b[0-3]/c", self.root, False)), 48)
+        self.assertEqual(rules.inside("a*/nothing/c", self.root, False), [])
+        self.assertEqual(rules.inside("/nowhere-at-all/*/x", self.root, False), [])
+        self.assertIn(os.path.join(self.root, "db", "migrations", "1.sql"), rules.inside("d*", self.root, True))
+
+
 class LeftoverTests(unittest.TestCase):
     """What a shell does with a line and the first parser didn't follow."""
     never_push = rule("deny", ["git push"], text="Never push")

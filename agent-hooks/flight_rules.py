@@ -23,7 +23,6 @@ As a program: `flight_rules.py <agent>` reads a pre-tool hook payload on stdin a
 {"verdict", "rule", "reason"} when a rule applies, and nothing when none does.
 """
 import fnmatch
-import glob
 import json
 import os
 from pathlib import Path
@@ -1425,6 +1424,37 @@ def real_place(pattern):
     return "/".join([os.path.realpath("/".join(pieces[:fixed]) or "/").rstrip("/")] + pieces[fixed:])
 
 
+def globbed(full):
+    """The files a pattern matches on disk, found a folder at a time with an eye on the
+    clock: a pattern that matches little (`/*/*/*/*/x`) would otherwise search the disk."""
+    found = ["/"]
+    for piece in filter(None, full.split("/")):
+        if not re.search(r"[*?\[]", piece):
+            found = [os.path.join(base, piece) for base in found]
+            continue
+        matched = []
+        for base in found:
+            try:
+                with os.scandir(base) as entries:
+                    for entry in entries:
+                        Clock.check()
+                        # A name that starts with a dot is found only by a pattern that does.
+                        if fnmatch.fnmatchcase(entry.name, piece) and \
+                                (piece.startswith(".") or not entry.name.startswith(".")):
+                            matched.append(entry.path)
+            except OSError:
+                continue
+        found = matched
+    hits = []
+    for hit in found:
+        Clock.check()
+        if os.path.lexists(hit):
+            hits.append(hit)
+            if len(hits) > 200:
+                break
+    return hits
+
+
 def inside(path, cwd, whole):
     """What a path stands for beyond itself: the files a pattern in it matches on disk, and
     for a command that takes a whole folder, what is in the folder. Bounded: a look, not a
@@ -1433,10 +1463,7 @@ def inside(path, cwd, whole):
     found = []
     try:
         if re.search(r"[*?\[]", full):
-            for at, hit in enumerate(glob.iglob(full)):
-                found.append(hit)
-                if at >= 200:
-                    break
+            found.extend(globbed(full))
         if whole:
             seen = 0
             for folder in [full] + found[:20]:
@@ -1641,9 +1668,15 @@ def matches(rule, request):
     if not touched or not paths:
         return False
     # A pattern for files (a Glob for ".e*") stands for the files it finds.
-    for path in touched[:40]:
-        if re.search(r"[*?\[]", path):
-            touched = touched + inside(path, request.cwd, False)
+    try:
+        for path in touched[:40]:
+            if re.search(r"[*?\[]", path):
+                touched = touched + inside(path, request.cwd, False)
+    except TooLong:
+        # Too wide to look through in time: stopped if it so much as mentions the rule's files.
+        if any(pattern.strip("*/ ").lower() in path.lower()
+               for pattern in paths if pattern.strip("*/ ") for path in touched):
+            return True
     # Stopped as soon as one file is covered.
     return any(names(pattern, path, request.cwd) for pattern in paths for path in touched)
 
