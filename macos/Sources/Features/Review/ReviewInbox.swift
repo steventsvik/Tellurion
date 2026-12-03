@@ -347,18 +347,29 @@ final class ReviewInbox: ObservableObject {
         return lines.joined(separator: "\n")
     }
 
-    /// Types the feedback into the agent's prompt and submits it.
+    /// Why an item's feedback can't be sent, or nil when it can. A review outlives its agent:
+    /// once the agent has quit, its pane is a shell, and the feedback (lines of the reviewed
+    /// code, in backticks) would be run there as commands.
+    static func feedbackRefusal(paneOpen: Bool, agentRunning: Bool) -> String? {
+        guard paneOpen else { return "The agent's tab is closed, so the feedback can't be sent. Copy it from a comment instead." }
+        guard agentRunning else {
+            return "The agent isn't running in its tab any more, so nothing was typed there. Start it again, or copy the feedback from a comment."
+        }
+        return nil
+    }
+
+    func feedbackRefusal(_ item: ReviewItem) -> String? {
+        let surface = surface(for: item)
+        return Self.feedbackRefusal(paneOpen: surface != nil,
+                                    agentRunning: surface.flatMap { VerticalTabsAgents.shared.info(for: $0) } != nil)
+    }
+
+    /// Sends the feedback to the agent as its next prompt: typed in once the agent is between
+    /// turns, never into a permission prompt, and not at all once the agent has quit.
     @MainActor
     func sendFeedback(_ item: ReviewItem) -> Bool {
-        guard let surface = surface(for: item), let model = surface.surfaceModel, !item.comments.isEmpty else { return false }
-        let prompt = feedbackPrompt(for: item)
-        model.sendText(prompt)
-        // Submit after the paste has landed in the agent's input.
-        Task { @MainActor in
-            try? await Task.sleep(nanoseconds: 250_000_000)
-            model.sendKeyEvent(.init(key: .enter, action: .press, text: "\r"))
-            model.sendKeyEvent(.init(key: .enter, action: .release))
-        }
+        guard let surface = surface(for: item), feedbackRefusal(item) == nil, !item.comments.isEmpty else { return false }
+        AgentInbox.shared.deliver(feedbackPrompt(for: item), to: surface, label: "Your review", anyAgent: true)
         update(item.id) {
             $0.comments = []
             $0.stage = .feedbackSent
