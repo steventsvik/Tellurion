@@ -431,7 +431,7 @@ final class LocalhostSessions: ObservableObject {
         Self.writeState("asking", for: id)
         let alert = NSAlert()
         alert.messageText = "Let Codex start a dev server here?"
-        alert.informativeText = "Codex wants to run this in its own tab, outside its sandbox:\n\n\(BoardAssistantActions.visible(request.command))\n\nin \(request.cwd)\n\n"
+        alert.informativeText = "Codex wants to run this in its own tab, outside its sandbox:\n\n\(BoardController.visible(request.command))\n\nin \(request.cwd)\n\n"
             + "What the command runs is up to the project's own files, which Codex can change."
         alert.addButton(withTitle: "Start")
         alert.addButton(withTitle: "Always in This Project")

@@ -21,6 +21,16 @@ A second pass over the whole app, by attack surface. Nothing critical was found;
 - **Phone access:** Tellurion's Tailscale Serve entry is now there only while Tellurion is running and listening. It is removed at quit, when phone access is turned off, and when another program has the port; Serve entries you made yourself are never touched. The files that say where local models are served are cleared after a crash.
 - **Absurd numbers don't crash it.** A usage file or agent transcript holding a huge percentage, reset time or token count no longer takes Tellurion down; the number is cut down or left out.
 - The board agent's confirmation shows the whole message it is about to send to an agent, not its first 80 characters.
+- **Tellurion asks before Codex's first dev server in a project.** `npm run dev` and the like open in their own tab outside Codex's sandbox, and what they run is up to the project's files, which Codex can change. The first time in a project, Tellurion shows the command and the folder and asks: Start, Always in This Project, or Don't Start.
+- **Flight rules protect themselves.** While you have rules on, an agent is stopped to ask before it changes, moves or removes the rules file or Tellurion's hooks.
+- **A project file that would run isn't opened.** Double-clicking a file in the board's agent map or a conflict row, **Open SKILL.md** and a worktree's **Open Folder** now show a `.command`, a script marked to run or an application in the Finder instead of opening it.
+- **Skills:** removing a skill that is a link takes the link away and leaves what it points at; a SKILL.md is read only as a plain file and only its start; updating a checkout doesn't run its repository's hooks; and a listed skill whose source or name leads somewhere else (`..`, a port, a bare number) is left out.
+- **Pairing:** a code shown for glasses pairs glasses only, not a phone as well.
+- **The installer** (`install.sh`) refuses a download that isn't the version its release says, or that is older than the copy installed.
+- **Restarting after an update** only brings back what Tellurion itself wrote down before quitting, not a plan another program left in its place.
+- **Review:** a file with an unusual name is left out of a review instead of being shown under the name of the file before it, where Undo would have reverted the wrong file.
+- **Night shift:** the limit on a whole shift's spending still holds when a model has no known price, counted in tokens. "Review the plan first" for an orchestrator holds too: a first turn that gives no plan does nothing.
+- **Smaller ones:** the AI POV browser checks every page it is sent on to, not only the first; the board agent is told a web tile's site, not the page's own title; an isolated Docker session never shares a folder above your home folder or the ones holding keys; the phone's view drops control characters a printed link could carry; a tap on the glasses just after dictation isn't taken as "send"; a saved health report leaves out macOS's free-text fields; a huge Markdown file is shown as plain text instead of hanging the app; installed OpenCode and Amp plugins are kept in step with the app's own; and the release build checks that its compiler caches are yours alone.
 
 ## 2.0.1
 

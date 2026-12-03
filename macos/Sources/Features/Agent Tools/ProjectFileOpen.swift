@@ -8,9 +8,7 @@ enum ProjectFileOpen {
     /// Whether opening `path` would run it, going by the same rules as a link clicked in a
     /// terminal. Links are followed first: it's the file at the end that would open.
     static func wouldRun(_ path: String) -> Bool {
-        let url = URL(fileURLWithPath: path).resolvingSymlinksInPath()
-        guard let values = try? url.resourceValues(forKeys: [.contentTypeKey, .isDirectoryKey, .isExecutableKey]) else { return true }
-        return UntrustedURL.isUnsafeFile(url, resourceValues: values)
+        UntrustedURL.wouldRun(URL(fileURLWithPath: path).resolvingSymlinksInPath())
     }
 
     static func open(_ path: String) {
