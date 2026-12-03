@@ -141,8 +141,24 @@ keeps_to_project() {
     esac
     # An option with its path attached (`-d/etc`, `-t../..`).
     [[ "$word" =~ ^-[A-Za-z]+(/|\.\.(/|$)) ]] && return 1
+    # A name that's there in the folder it runs in has to be in the project for real: a
+    # link inside the project can lead anywhere (`home` -> your home folder, then served).
+    stays_inside "$word" "$2" "$3" && stays_inside "${word##*=}" "$2" "$3" || return 1
   done
   return 0
+}
+
+# Whether `$1`, when it names something in folder `$2`, is inside project `$3` with its
+# symlinks followed. A name for nothing that exists is judged by the nearest folder above
+# it that does: `out/new` is still outside when `out` is a link.
+stays_inside() {
+  local path="$2/${1%/}" folder
+  [ -n "$1" ] && [ -n "$3" ] || return 0
+  while [ ! -e "$path" ] && [ ! -L "$path" ] && [ "$path" != "$2" ] && [ "$path" != "${path%/*}" ]; do path="${path%/*}"; done
+  [ -L "$path" ] && return 1
+  [ -e "$path" ] || return 0
+  if [ -d "$path" ]; then folder=$(real_folder "$path"); else folder=$(real_folder "$(dirname "$path")"); fi
+  [ -n "$folder" ] && [[ "$folder" == "$3" || "$folder" == "${3%/}"/* ]]
 }
 
 # True when a shell takes `$1` as it stands: words of letters, digits and `_ . , : = @ + / -`
@@ -217,6 +233,9 @@ rewrite() {
   done
   c="$raw"
   [[ "$c" == *$'\n'* ]] && return 1
+  # The project: the folder the agent is in, before any `cd` of the command's own.
+  local root
+  root=$(real_folder "${cwd:-.}")
   if [[ "$c" =~ ^(cd[[:space:]]+[^\;\&\|\`\$\<\>]+)\&\&[[:space:]]*(.*)$ ]]; then
     prefix="$(trim "${BASH_REMATCH[1]}") && "
     c="${BASH_REMATCH[2]}"
@@ -226,6 +245,9 @@ rewrite() {
     # The `cd` stays in the command as written and the agent's shell runs it. With nobody
     # asked, a folder name that shell would still work out (a pattern, quotes) isn't taken.
     [ $strict = 1 ] && ! plain_words "$target" && return 1
+    # One folder, by name: zsh reads `cd old new` as a swap within the path it is in, and
+    # `cd -` as wherever it was last, so neither is the folder checked below.
+    if [ $strict = 1 ]; then case "$target" in *" "*|-*) return 1 ;; esac; fi
     target="${target#[\'\"]}"; target="${target%[\'\"]}"
     case "$target" in "~"*) target="$HOME${target#\~}" ;; /*) ;; *) target="${cwd:-.}/$target" ;; esac
     local project
@@ -279,7 +301,7 @@ rewrite() {
   [[ "$c" =~ [\;\|\&\`\<\>] || "$c" == *'$('* ]] && return 1
   if [ $strict = 1 ]; then
     set -f
-    keeps_to_project "$c" || { set +f; return 1; }
+    keeps_to_project "$c" "$(real_folder "${cwd:-.}")" "$root" || { set +f; return 1; }
     set +f
     [ -z "$log" ] || log_in_project "$log" "$cwd" || return 1
   fi

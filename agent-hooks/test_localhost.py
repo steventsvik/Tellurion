@@ -113,6 +113,27 @@ class RewriteTests(Folders):
                          f"cd {self.project}/web && " + START + "-- 'npm run dev'")
         self.assertIsNotNone(self.rewrite("cd 'w eb' && npm run dev"))
 
+    def test_strict_follows_what_a_command_names_through_symlinks(self):
+        # Was: `home`, a link in the project to a folder outside it, was served as it stood.
+        os.symlink(self.outside, self.project / "home")
+        (self.project / "dist").mkdir()
+        (self.project / "dist" / "out").symlink_to(self.outside)
+        for command in ("python3 -m http.server --directory home", "npx serve home", "npx serve home/",
+                        "python3 -m http.server --directory=home", "npx serve dist/out", "npx serve dist/out/deeper"):
+            self.assertIsNone(self.rewrite(command, "--strict"), command)
+        for command in ("npx serve dist", "python3 -m http.server --directory dist", "npx serve not-there-yet"):
+            self.assertIsNotNone(self.rewrite(command, "--strict"), command)
+        # With someone to ask (Claude Code shows the changed command), it is as before.
+        self.assertIsNotNone(self.rewrite("npx serve home"))
+
+    def test_strict_takes_a_cd_into_one_named_folder_only(self):
+        # Was: zsh reads `cd old new` as a swap within the path it is in, so the folder
+        # that was checked wasn't the one the shell went to. `cd -` is wherever it was last.
+        (self.project / "a b").mkdir()
+        (self.project / "-").mkdir()
+        for command in ("cd a b && npm run dev", "cd - && npm run dev", "cd -P && npm run dev"):
+            self.assertIsNone(self.rewrite(command, "--strict"), command)
+
     def test_strict_follows_a_log_through_symlinks(self):
         # Was: `dev.log`, a symlink to a file outside the project, became the session's log.
         secret = self.outside / "startup"
