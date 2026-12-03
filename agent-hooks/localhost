@@ -412,6 +412,10 @@ start() {
         echo "✗ \`$cmd\` exited (code $(status_field "$id" .code)) before it started listening. Last output:"
         logs "$id" 40
         return 1 ;;
+      refused)
+        rm -f "$dir/$id.json" "$dir/$id.status.json"
+        echo "✗ Not started: the user chose not to start \`$cmd\` when Tellurion asked. Don't try again unless they ask."
+        return 1 ;;
     esac
     if [ -z "$state" ] && [ $waited -ge 20 ]; then
       rm -f "$dir/$id.json"
@@ -427,6 +431,10 @@ start() {
     sleep 0.25
     waited=$((waited + 1))
   done
+  if [ "$(status_field "$id" .state)" = "asking" ]; then
+    echo "Tellurion is asking the user whether to start \`$cmd\`. It opens in its own tab if they agree. Do not start another copy; go on with other work."
+    return 0
+  fi
   echo "✓ Started \`$cmd\` in a Tellurion localhost session (not listening on a port yet)."
   print_session "$id"
 }
