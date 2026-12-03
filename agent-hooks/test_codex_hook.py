@@ -19,6 +19,16 @@ spec.loader.exec_module(hook)
 
 
 class CodexHookTests(unittest.TestCase):
+    def test_a_long_command_is_marked_as_cut(self):
+        # Was: cut at 48 characters with no sign of it, so Allow in a notification or on
+        # the glasses approved a command whose end nobody had seen.
+        payload = {"tool_name": "Bash", "tool_input": {"command": "npm test && " + "x" * 80}}
+        detail = hook.compact_detail(payload, "permission_request")
+        self.assertEqual(len(detail), 48)
+        self.assertTrue(detail.endswith("…"))
+        short = hook.compact_detail({"tool_name": "Bash", "tool_input": {"command": "npm test"}}, "permission_request")
+        self.assertFalse(short.endswith("…"))
+
     def setUp(self):
         self.temporary = tempfile.TemporaryDirectory()
         self.addCleanup(self.temporary.cleanup)
@@ -70,7 +80,9 @@ class CodexHookTests(unittest.TestCase):
             self.assertEqual(status["t"], token, name)
             self.assertEqual(status["session"], session, name)
             self.assertTrue(status["detail"], name)
-            self.assertTrue(prompt.startswith(status["detail"]), name)
+            self.assertTrue(prompt.startswith(status["detail"].rstrip("…")), name)
+            # Whatever it took to fit, a prompt that was cut says so.
+            self.assertTrue(status["detail"].endswith("…"), name)
 
     def test_a_long_session_name_still_leaves_a_whole_body(self):
         body = self.sent({"session_id": "s" * 100, "prompt": "🐋" * 100})

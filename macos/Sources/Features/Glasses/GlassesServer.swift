@@ -290,6 +290,9 @@ final class GlassesServer {
     private func answer(_ id: UUID, allow: Bool, prompt: String, for session: Session) {
         let found = panes().first { $0.agent.id == id && $0.agent.isAgent }
         var message = GlassesRules.answerRefusal(agent: found?.agent, prompt: prompt)
+        // The glasses show one short line of what was asked. A command that didn't fit can
+        // be denied from here, not allowed.
+        if message == nil, allow, AgentPermissions.isCut(found?.agent.detail) { message = "Too long to show: allow it on your Mac" }
         var sent = false
         if message == nil, let surface = found?.surface {
             // Messages arrive on the main queue. The prompt has to be on screen with "Yes"

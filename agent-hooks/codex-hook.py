@@ -87,7 +87,9 @@ def compact_detail(payload, event):
         detail = f"{tool}: {argument}" if argument else tool
     else:
         detail = ""
-    return " ".join(str(detail).split())[:48]
+    line = " ".join(str(detail).split())
+    # The mark says there was more: the app won't offer Allow for a command it can't show whole.
+    return line if len(line) <= 48 else line[:47] + "…"
 
 
 # Each session's events are kept for the editor's live view, and nothing else removed them.
@@ -173,7 +175,9 @@ def record_event(payload, event, home):
     result = {"agent": "codex", "event": mapped, "session": session, "detail": detail,
               "t": os.environ.get("GHOSTTY_EXTREME_EVENT_TOKEN", "")}
     while result["detail"] and len(encoded(result)) > 250:
-        result["detail"] = result["detail"][:-1]
+        # Shorter still, and marked as cut: the mark is what tells the app there was more.
+        rest = result["detail"].rstrip("…")[:-1]
+        result["detail"] = rest + "…" if rest else ""
     return result
 
 
