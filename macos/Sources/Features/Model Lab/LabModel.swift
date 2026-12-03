@@ -159,7 +159,8 @@ enum LabModelReader {
     static func read(folder: String, name: String? = nil) -> LabModel? {
         let url = URL(fileURLWithPath: folder, isDirectory: true)
         guard let config = small(url.appendingPathComponent("config.json")),
-              let json = try? JSONSerialization.jsonObject(with: config) as? [String: Any] else { return nil }
+              let json = try? JSONSerialization.jsonObject(with: config) as? [String: Any],
+              ownCode(in: url, config: json) == nil else { return nil }
         let files = ((try? FileManager.default.contentsOfDirectory(at: url, includingPropertiesForKeys: [.fileSizeKey])) ?? [])
             .filter { $0.pathExtension == "safetensors" && !$0.lastPathComponent.hasPrefix("adapter") }
             .sorted { $0.lastPathComponent < $1.lastPathComponent }
@@ -181,6 +182,36 @@ enum LabModelReader {
         }
         model.tensors = Array(model.tensors.prefix(mostTensors)).sorted { natural($0.name, $1.name) }
         return model
+    }
+
+    /// What's in a model's folder that would run Python from that folder when the model is
+    /// loaded, or nil for a model that's only settings and weights. MLX runs the file a
+    /// config.json names as its "model_file", and a tokenizer's "auto_map" names code the
+    /// same way. The runner looks for the same things before it loads anything (`only_data`
+    /// in lab_run.py); keep the two alike.
+    static func ownCode(in folder: URL, config: [String: Any]) -> String? {
+        if config["model_file"] != nil { return "it asks to run Python of its own (model_file in its config.json)" }
+        let file = folder.appendingPathComponent("tokenizer_config.json")
+        // Asked of the name itself, so a link that leads nowhere counts as being there.
+        guard (try? FileManager.default.attributesOfItem(atPath: file.path)) != nil else { return nil }
+        // Settings that can't be read here can't be called safe either.
+        guard let data = small(file, limit: 16 * 1024 * 1024),
+              let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
+            return "its tokenizer_config.json can't be read"
+        }
+        return json["auto_map"] != nil ? "it asks to run Python of its own (auto_map in its tokenizer_config.json)" : nil
+    }
+
+    /// Why the lab won't load the model in a folder, in words, or nil when it will. A folder
+    /// whose config.json can't be read is refused too: what can't be read can't be checked.
+    static func refusal(folder: String) -> String? {
+        let url = URL(fileURLWithPath: folder, isDirectory: true)
+        guard let config = small(url.appendingPathComponent("config.json")),
+              let json = try? JSONSerialization.jsonObject(with: config) as? [String: Any] else {
+            return "The lab won't load \(url.lastPathComponent): its config.json can't be read."
+        }
+        guard let why = ownCode(in: url, config: json) else { return nil }
+        return "The lab won't load \(url.lastPathComponent): \(why). It only loads models that are plain data."
     }
 
     private static func number(_ json: [String: Any], _ keys: String...) -> Int? {

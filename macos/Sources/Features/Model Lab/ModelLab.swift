@@ -229,9 +229,12 @@ final class ModelLab: ObservableObject {
     func addModel(folder: URL) {
         queue.async {
             let model = LabModelReader.read(folder: folder.path)
+            // A model that brings Python of its own is told so, not that it isn't a model.
+            let refused = model == nil && FileManager.default.fileExists(atPath: folder.appendingPathComponent("config.json").path)
+                ? LabModelReader.refusal(folder: folder.path) : nil
             DispatchQueue.main.async {
                 guard let model else {
-                    self.downloadProblem = "\(folder.lastPathComponent) isn't a model in MLX's format: it needs a config.json and .safetensors weights."
+                    self.downloadProblem = refused ?? "\(folder.lastPathComponent) isn't a model in MLX's format: it needs a config.json and .safetensors weights."
                     return
                 }
                 self.downloadProblem = nil
@@ -614,8 +617,18 @@ final class ModelLab: ObservableObject {
             + " --adapter-path \(AgentTools.shellQuote(LabStore.adapter(of: run.id).path))"
     }
 
+    /// The folder the chat loads its model from: the run's own for a model made from nothing.
+    static func chatFolder(_ run: LabRun) -> String {
+        run.scratch == nil ? run.modelFolder : LabStore.model(of: run.id).path
+    }
+
     func chat() {
         guard let run, run.hasResult else { return }
+        // The chat loads the model itself, not through the runner, so it's looked at here.
+        if let refused = LabModelReader.refusal(folder: Self.chatFolder(run)) {
+            answerProblem = refused
+            return
+        }
         SetupChecks.openTab(running: Self.chatCommand(run))
     }
 
