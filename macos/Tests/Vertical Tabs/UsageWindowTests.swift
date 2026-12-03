@@ -21,7 +21,7 @@ struct UsageWindowTests {
     /// The row's tooltip and the glasses' page turn the percentage into an Int, which stops
     /// the app for a number an Int can't hold.
     @Test func anAbsurdPercentageIsCutDown() throws {
-        for text in [#"{"used_percent":1e300}"#, #"{"used_percent":1e19}"#,#"{"used_percent":-1e300}"#] {
+        for text in [#"{"used_percent":1e300}"#, #"{"used_percent":1e19}"#, #"{"used_percent":-1e300}"#] {
             let limit = try parsed(text)
             let window = try #require(UsageWindow.read(label: "5h", used: limit["used_percent"], resetsAt: nil, now: now))
             #expect(window.usedPercent >= 0 && window.usedPercent <= 999)
