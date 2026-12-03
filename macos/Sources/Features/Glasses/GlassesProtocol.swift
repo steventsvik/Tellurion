@@ -496,7 +496,7 @@ struct GlassesTools: Equatable {
             return item
         }
         let budgets: [[String: Any]] = budgets.filter { $0.fraction >= Self.budgetFloor }.prefix(Self.most).map {
-            ["name": GlassesAgents.clip($0.name, 24), "pct": Int(($0.fraction * 100).rounded())]
+            ["name": GlassesAgents.clip($0.name, 24), "pct": FileNumber.whole(($0.fraction * 100).rounded())]
         }
         return [
             "t": "tools", "usage": usage, "servers": servers, "review": max(0, review),

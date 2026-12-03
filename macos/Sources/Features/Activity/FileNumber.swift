@@ -26,7 +26,7 @@ enum FileNumber {
     /// A Double as a whole number, for showing: zero when it isn't a number, and kept
     /// between zero and `mostTotal`.
     static func whole(_ value: Double) -> Int {
-        guard value.isFinite, value > 0 else { return 0 }
+        guard !value.isNaN, value > 0 else { return 0 }
         return value >= Double(mostTotal) ? mostTotal : Int(value)
     }
 
