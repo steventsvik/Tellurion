@@ -209,6 +209,10 @@ def localhost_context(payload, event, home):
             return None
     try:
         cwd_arg = arguments.get("workdir", payload.get("cwd"))
+        # In full: this hook doesn't run in the project folder, and `web` has to mean the
+        # project's `web` when the launcher checks where a `cd` or a log file leads.
+        if isinstance(workdir, str) and workdir:
+            cwd_arg = os.path.join(project, workdir)
         extra = ["--cwd", cwd_arg] if isinstance(cwd_arg, str) and cwd_arg else []
         rewritten = subprocess.check_output([str(launcher), "rewrite", command, "--strict", *extra],
                                             text=True, stderr=subprocess.DEVNULL, timeout=1).strip()
@@ -216,7 +220,7 @@ def localhost_context(payload, event, home):
         return None
     if not rewritten:
         return None
-    cwd = arguments.get("workdir", payload.get("cwd"))
+    cwd = cwd_arg
     if isinstance(cwd, str):
         import shlex
         rewritten = f"cd {shlex.quote(cwd)} && {rewritten}"

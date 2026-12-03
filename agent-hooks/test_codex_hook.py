@@ -229,7 +229,10 @@ class CodexHookTests(unittest.TestCase):
         with patch.dict(os.environ, {"GHOSTTY_EXTREME_AGENT_EVENTS": "1"}), patch.object(hook.subprocess, "check_output", side_effect=rewrite):
             self.assertIsNotNone(hook.localhost_context(payload(), "pre_tool_use", self.home))
             self.assertIn("--strict", asked[-1])
-            self.assertIsNotNone(hook.localhost_context(payload(workdir="web"), "pre_tool_use", self.home))
+            moved = hook.localhost_context(payload(workdir="web"), "pre_tool_use", self.home)
+            # Was: `--cwd web` and `cd web`, read from wherever the hook happened to run.
+            self.assertEqual(asked[-1][asked[-1].index("--cwd") + 1], str(project / "web"))
+            self.assertIn(f"cd {project / 'web'} && ", moved["hookSpecificOutput"]["updatedInput"]["command"])
             # The agent names the folder: one outside the session's project is left to Codex.
             count = len(asked)
             for outside in ("/tmp", "..", "web/../.."):
