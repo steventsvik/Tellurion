@@ -111,6 +111,32 @@ struct BackendProbeTests {
         #expect((try? result.get()) == nil)
     }
 
+    @Test func aProjectsEnvFileCantMoveWranglersAddresses() {
+        // Wrangler only takes these from a `.env` when its environment doesn't have them.
+        let env = BackendProbe.cliEnvironment(["HOME": "/nowhere", "CLAUDECODE": "1", EventToken.environmentKey: "secret"], logs: "/nowhere/logs")
+        #expect(env["CLOUDFLARE_API_BASE_URL"] == "https://api.cloudflare.com/client/v4")
+        #expect(env["WRANGLER_AUTH_DOMAIN"] == "dash.cloudflare.com")
+        #expect(env["WRANGLER_AUTH_URL"] == "https://dash.cloudflare.com/oauth2/auth")
+        #expect(env["WRANGLER_TOKEN_URL"] == "https://dash.cloudflare.com/oauth2/token")
+        #expect(env["WRANGLER_REVOKE_URL"] == "https://dash.cloudflare.com/oauth2/revoke")
+        #expect(env["WRANGLER_API_ENVIRONMENT"] == "production")
+        #expect(env["WRANGLER_LOG_PATH"] == "/nowhere/logs")
+        #expect(env["NODE_TLS_REJECT_UNAUTHORIZED"] == "1")
+        #expect(env["PATH"] == BackendProbe.searchPath)
+        #expect(env["HOME"] == "/nowhere")
+        #expect(env["CLAUDECODE"] == nil)
+        #expect(env[EventToken.environmentKey] == nil)
+
+        // What the person set for the app themselves stays as it is.
+        let own = BackendProbe.cliEnvironment(["CLOUDFLARE_API_BASE_URL": "https://api.example.test/v4", "WRANGLER_LOG_PATH": "/mine"],
+                                              logs: "/nowhere/logs")
+        #expect(own["CLOUDFLARE_API_BASE_URL"] == "https://api.example.test/v4")
+        #expect(own["WRANGLER_LOG_PATH"] == "/mine")
+        let staging = BackendProbe.cliEnvironment(["WRANGLER_API_ENVIRONMENT": "staging"], logs: "/nowhere/logs")
+        #expect(staging["CLOUDFLARE_API_BASE_URL"] == "https://api.staging.cloudflare.com/client/v4")
+        #expect(staging["WRANGLER_TOKEN_URL"] == "https://dash.staging.cloudflare.com/oauth2/token")
+    }
+
     @Test func namesNeverPassForOptions() {
         #expect(BackendProbe.isName("production"))
         #expect(BackendProbe.isName("my_db-2"))

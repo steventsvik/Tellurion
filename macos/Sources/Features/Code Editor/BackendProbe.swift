@@ -414,8 +414,13 @@ enum BackendProbe {
         return folder
     }
 
-    /// The environment a provider CLI gets: `base` (the app's own), without what would make
-    /// it behave as an agent's tool.
+    /// The environment a provider CLI gets: `base` (the app's own), plus the addresses
+    /// wrangler talks to and logs in at.
+    ///
+    /// Wrangler takes those from a `.env` file too, but only when the environment doesn't
+    /// have them already. Setting each one here, to the app's own value or else to
+    /// Cloudflare's, means a project's `.env` can't send the login anywhere else, wherever
+    /// wrangler looks for that file.
     static func cliEnvironment(_ base: [String: String], logs: String) -> [String: String] {
         var env = base
         env["PATH"] = searchPath
@@ -425,6 +430,22 @@ enum BackendProbe {
         env["SUPABASE_TELEMETRY_DISABLED"] = "1"
         // Run as a plain process, not as an agent inside the terminal.
         for key in env.keys where key.hasPrefix("CLAUDE") || key.hasPrefix("CODEX") { env.removeValue(forKey: key) }
+        let staging = env["WRANGLER_API_ENVIRONMENT"] == "staging"
+        let api = staging ? "api.staging.cloudflare.com" : "api.cloudflare.com"
+        let dash = env["WRANGLER_AUTH_DOMAIN"] ?? (staging ? "dash.staging.cloudflare.com" : "dash.cloudflare.com")
+        let pinned = [
+            "WRANGLER_API_ENVIRONMENT": "production",
+            "CLOUDFLARE_API_BASE_URL": "https://\(api)/client/v4",
+            "WRANGLER_AUTH_DOMAIN": dash,
+            "WRANGLER_AUTH_URL": "https://\(dash)/oauth2/auth",
+            "WRANGLER_TOKEN_URL": "https://\(dash)/oauth2/token",
+            "WRANGLER_REVOKE_URL": "https://\(dash)/oauth2/revoke",
+            // Where wrangler writes its log files.
+            "WRANGLER_LOG_PATH": logs,
+            // "0" here would let anyone on the network stand in for the provider.
+            "NODE_TLS_REJECT_UNAUTHORIZED": "1",
+        ]
+        for (key, value) in pinned where env[key] == nil { env[key] = value }
         return EventToken.scrubbed(env)
     }
 
