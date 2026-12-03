@@ -15,6 +15,19 @@ enum JJ {
         return FileManager.default.fileExists(atPath: root + "/.jj", isDirectory: &isDir) && isDir.boolValue
     }
 
+    /// Settings that win over the repository's own jj config (`.jj/repo/config.toml`), which
+    /// can name programs for jj to run: one to sign commits with, the git it calls, a file
+    /// watcher. A repository doesn't get to run something just by being open in a tab.
+    static let guardSettings = ["signing.behavior=drop", "git.executable-path=git", "fsmonitor.backend=none"]
+
+    /// `guardSettings` as arguments, or nothing for a jj too old to take `--config`
+    /// (before 0.25). Worked out once, by asking the installed jj.
+    private static let guards: [String] = {
+        guard let binary else { return [] }
+        let arguments = guardSettings.flatMap { ["--config", $0] }
+        return ToolPath.run(binary, arguments + ["--version"], in: NSTemporaryDirectory()).ok ? arguments : []
+    }()
+
     /// Runs jj synchronously. Call off the main thread.
     ///
     /// Any jj command first records the working copy's edits as an operation ("snapshot").
@@ -24,7 +37,7 @@ enum JJ {
     static func run(_ args: [String], in directory: String, snapshot: Bool = true) -> AgentTools.Result {
         guard let binary else { return AgentTools.Result(status: -1, output: "", error: "jj isn't installed") }
         // An editor would wait forever; every command here passes its message.
-        return ToolPath.run(binary, ["--repository", directory, "--no-pager", "--color=never"]
+        return ToolPath.run(binary, ["--repository", directory, "--no-pager", "--color=never"] + guards
                                 + (snapshot ? [] : ["--ignore-working-copy"]) + args,
                             in: directory, environment: ["JJ_EDITOR": "true"])
     }

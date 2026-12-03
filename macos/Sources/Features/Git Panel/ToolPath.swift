@@ -70,8 +70,8 @@ enum ToolPath {
         process.executableURL = URL(fileURLWithPath: tool)
         process.arguments = args
         process.currentDirectoryURL = URL(fileURLWithPath: directory)
-        var environment = ProcessInfo.processInfo.environment
-        environment["GIT_TERMINAL_PROMPT"] = "0"
+        // These tools run git in the repository themselves.
+        var environment = AgentTools.toolEnvironment(in: directory)
         environment.merge(extra) { $1 }
         process.environment = EventToken.scrubbed(environment)
         // These can be network operations (a push), so the limit is generous.
