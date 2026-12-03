@@ -369,9 +369,12 @@ final class ReviewInbox: ObservableObject {
     @MainActor
     func sendFeedback(_ item: ReviewItem) -> Bool {
         guard let surface = surface(for: item), feedbackRefusal(item) == nil, !item.comments.isEmpty else { return false }
+        // Typed now only when the agent is between turns; otherwise it waits its turn, and the
+        // comments stay until then: a waiting message can still be dropped, or its agent quit.
+        let typedNow = AgentInbox.readiness(of: surface, anyAgent: true) == .ready
         AgentInbox.shared.deliver(feedbackPrompt(for: item), to: surface, label: "Your review", anyAgent: true)
         update(item.id) {
-            $0.comments = []
+            if typedNow { $0.comments = [] }
             $0.stage = .feedbackSent
             $0.unseen = false
         }
