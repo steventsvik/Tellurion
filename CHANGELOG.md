@@ -4,6 +4,24 @@ What changed in each Tellurion (formerly GhosttyEXTREME) release. Work in progre
 **Unreleased**; at release time that heading becomes the version number, and
 `./release.sh` uses the section as the release notes.
 
+## Unreleased
+
+### Security
+
+A second pass over the whole app, by attack surface. Nothing critical was found; these are fixed:
+
+- **Codex's dev servers keep to the project more strictly.** A dev server Codex starts only opens in its own tab without a question when the command is plain words: one with a variable (`$HOME`), quotes, a pattern or anything else the shell would still work out is left to Codex to ask about. So is a folder or log file that leads outside the project through a link, a `cd` that names more than one folder, and an ssh tunnel that forwards your keys or loads a library.
+- **Flight rules: an Allow is narrower where it could be tricked.** A redirection hidden behind an escaped quote (`git status \' > file \'`) is no longer covered. An Allow about files goes by where a file really is, so a link out of an allowed folder isn't covered, nor is a folder of the same name outside the project you're working in (a pattern starting with `/` or `~` still names one place anywhere). "Allow reading docs" lets files be read, not changed, and an Allow only speaks for the agent's own tools, not an MCP tool with a similar name.
+- **Flight rules: a Stop can't be stalled.** A command carrying a very wide file pattern could keep the rules busy until the agent gave up waiting and ran the command unchecked. Patterns are now looked up within the rules' time limit, and a Stop still holds when the time runs out.
+- **A command too long to show can't be allowed from afar.** A notification, the sidebar's card and the glasses show one short line of what an agent asks for. When the command didn't fit, they now offer Deny only and say to allow it in its tab, where all of it can be read. Codex's long commands are marked as cut, which they weren't.
+- **Nothing is typed into a permission prompt.** Messages from an orchestrator, a board, your glasses, a review or a visual fix wait until the agent reports being between turns; typed with Return into a prompt, they would have answered it. Review feedback isn't typed into a tab whose agent has quit, where the shell would run it, and your comments stay until they've been typed.
+- **A repository can't choose what Tellurion's tools run.** jj no longer takes a signing program, a git or a file watcher from the repository's own settings; gh, Graphite and GitButler run without the repository's hooks, watcher or filters, as Tellurion's own git already did; and a branch name that reads as an option isn't handed to gh.
+- **Backend view:** the Cloudflare, Vercel and Supabase command-line tools no longer run inside the project you opened, so a project can't swap in its own copy of wrangler or use a `.env` file to send your Cloudflare login somewhere else.
+- **Model lab:** a model whose settings ask to run Python of its own (`model_file` in config.json, `auto_map` in tokenizer_config.json) is no longer listed, trained, asked or chatted with; adding such a folder says why. A weights file that claims impossibly large arrays no longer crashes Tellurion.
+- **Phone access:** Tellurion's Tailscale Serve entry is now there only while Tellurion is running and listening. It is removed at quit, when phone access is turned off, and when another program has the port; Serve entries you made yourself are never touched. The files that say where local models are served are cleared after a crash.
+- **Absurd numbers don't crash it.** A usage file or agent transcript holding a huge percentage, reset time or token count no longer takes Tellurion down; the number is cut down or left out.
+- The board agent's confirmation shows the whole message it is about to send to an agent, not its first 80 characters.
+
 ## 2.0.1
 
 - **Model lab: train a model from nothing.** Under the model you pick, the lab now asks what to do with it. **Teach it** is what the lab did before: the model keeps what it knows and your examples go on top. **Start from nothing** makes a new model with that model's design and none of its knowledge.

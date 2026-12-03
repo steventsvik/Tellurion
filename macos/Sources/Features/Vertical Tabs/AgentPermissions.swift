@@ -65,7 +65,7 @@ enum AgentPermissions {
     /// Whether what an agent asked for was cut short on its way here (the hooks keep it to
     /// one short line and mark the cut). Away from the tab itself, a command that can't be
     /// read whole can be denied but not allowed: its end could be anything.
-    static func isCut(_ detail: String?) -> Bool { detail?.hasSuffix("…") == true }
+    nonisolated static func isCut(_ detail: String?) -> Bool { detail?.hasSuffix("…") == true }
 
     /// Sends the answer if the prompt allows it. Returns whether a key was sent.
     @discardableResult
