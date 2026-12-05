@@ -4,6 +4,15 @@ What changed in each Tellurion (formerly GhosttyEXTREME) release. Work in progre
 **Unreleased**; at release time that heading becomes the version number, and
 `./release.sh` uses the section as the release notes.
 
+## Unreleased
+
+- **ARTEX Pentest: autonomous penetration tests from a window.** A new tool, off until you turn it on in Settings, runs [ARTEX](https://github.com/BaaRai/ARTEX), an open-source platform whose planner and workers test a target you're authorized to test and report findings with the requests that prove them.
+  - **Install and start it from the window.** Tellurion downloads ARTEX's source, builds it and runs it in Docker (Docker Desktop, OrbStack or Colima) on this Mac. The first start takes several minutes. Its console is only reachable from this Mac, and it keeps running, with the window closed or Tellurion quit, until you press Stop. Remove takes it off the Mac again with everything in it.
+  - **It thinks with a Venice model, without your key.** You pick a Venice model that can call tools; ARTEX reaches it through Tellurion, so the container never has your Venice key, and what it spends counts toward your daily Venice limit.
+  - **Launch a test:** name it, give the target and anything else in scope (domains, IP addresses, CIDR ranges), say what to cover and what to prove, and confirm you're authorized. ARTEX may reach what's in scope and nothing else; if it refuses part of the scope, the test isn't started.
+  - **Watch it:** an overview with each test and the number of findings, assets and recorded requests, and ARTEX's own Tasks, Findings, Assets and Traffic pages inside the window. Links to anywhere else open in your browser.
+  - ARTEX's runner controls Docker on this Mac to make a container for each test; that is how ARTEX works, and worth knowing before you install it.
+
 ## 2.0.1
 
 - **Model lab: train a model from nothing.** Under the model you pick, the lab now asks what to do with it. **Teach it** is what the lab did before: the model keeps what it knows and your examples go on top. **Start from nothing** makes a new model with that model's design and none of its knowledge.
