@@ -43,6 +43,7 @@ import IOSurface
 ///     toolspanel <n> <file>   draw tab n's Tools panel into a PNG, without opening it
 ///     lab <teach|blank> [size]  set the Model Lab up without opening it: what's on this Mac, the way to train, a blank model's size
 ///     labtext <path>          give the lab a file or folder of text to read
+///     artex <action> […]      what the ARTEX Pentest window's buttons do (see `ArtexPentestTestHooks.swift`)
 ///     labshot <page> <file>   draw one of the lab's pages (model, examples, train, result) into a PNG
 ///     snap <folder>           draw every visible window into <folder>/<title>.png
 ///     scroll <n> <points>     scroll tab n as a trackpad would, by that many points (positive
@@ -262,6 +263,8 @@ enum DemoDirector {
             let lab = ModelLab.shared
             note("labshot \(arg) \(LabSnapshot.write(page: page, to: rest) ? "written" : "failed") cannotStart=\(lab.cannotStart ?? "nothing") "
                  + "steps=\(lab.settings.steps) tokens=\(lab.dataset.readingTokens) note=\(lab.importNote ?? "")")
+        case "artex":
+            ArtexPentestModel.shared.demo(arg, String(command.dropFirst("artex \(arg)".count)).trimmingCharacters(in: .whitespaces))
         case "updateprepare":
             ResumeAfterUpdate.prepare()
             note("updateprepare \(ResumeAfterUpdate.entries().map { "\($0.kind.rawValue):\($0.value.prefix(8))" })")

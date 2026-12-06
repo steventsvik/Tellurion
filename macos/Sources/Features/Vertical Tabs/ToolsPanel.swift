@@ -132,6 +132,11 @@ private struct ToolsPanel: View {
         add(.modelLab, "flask", "Model lab", "Teach a model your examples, or train one from nothing") { ModelLabWindow.show(folder: pwd) }
         section("This Mac", ToolsTint.mac)
 
+        add(.pentest, "exclamationmark.shield", "ARTEX Pentest", "Autonomous security tests of your own targets") {
+            ArtexPentestWindow.show()
+        }
+        section("Security", ToolsTint.security)
+
         let condense = condensed
         group = [
             Tool(feature: nil, symbol: PixelIcon.layout.symbol, title: "Layout",
@@ -227,6 +232,7 @@ enum ToolsTint {
     static let project = Color(red: 0.62, green: 0.88, blue: 0.70)
     static let mac = Color(red: 0.80, green: 0.72, blue: 0.98)
     static let view = Color(red: 0.80, green: 0.82, blue: 0.86)
+    static let security = Color(red: 0.98, green: 0.66, blue: 0.62)
 }
 
 private struct ToolsPanelRow: View {
