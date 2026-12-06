@@ -4,7 +4,7 @@ What changed in each Tellurion (formerly GhosttyEXTREME) release. Work in progre
 **Unreleased**; at release time that heading becomes the version number, and
 `./release.sh` uses the section as the release notes.
 
-## Unreleased
+## 2.1.0
 
 - **ARTEX Pentest: autonomous penetration tests from a window.** A new tool, off until you turn it on in Settings, runs [ARTEX](https://github.com/BaaRai/ARTEX), an open-source platform whose planner and workers test a target you're authorized to test and report findings with the requests that prove them.
   - **Install and start it from the window.** Tellurion downloads ARTEX's source, builds it and runs it in Docker (Docker Desktop, OrbStack or Colima) on this Mac. The first start takes several minutes. Its console is only reachable from this Mac, on a port Tellurion picks that nothing else is using, and it keeps running, with the window closed or Tellurion quit, until you press Stop. Remove takes it off the Mac again with everything in it.
