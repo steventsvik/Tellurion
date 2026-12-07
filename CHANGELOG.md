@@ -12,6 +12,7 @@ What changed in each Tellurion (formerly GhosttyEXTREME) release. Work in progre
   - **Request rate:** quiet (2 requests a second to each host), balanced (5) or aggressive (20), quiet unless you choose otherwise. Tests used to run with no limit. The rate is one setting for all of ARTEX's tests, so while a test launched at a stricter rate is still under way, a new one runs at that rate too, and the overview says so.
   - **Time limit:** in hours, after which ARTEX stops the test.
   - **User-Agent:** set what a test's requests say they are, beside the model, so a target's owner can pick them out and reach you. It takes effect the next time ARTEX starts.
+- **ARTEX Pentest: accounts for testing behind a login.** Give a test up to four accounts, each with its site, username, password and a note on its role, such as "ordinary user" or "admin of another organisation". With two or more, ARTEX is told to check whether one account can read what belongs to another, which is how access-control flaws are found. A site outside the test's scope stops the launch, and a password left empty has ARTEX register the account itself. Tellurion keeps passwords in memory only and forgets them when the test is launched or the window closes; ARTEX keeps them with the test.
 
 ## 2.1.0
 
