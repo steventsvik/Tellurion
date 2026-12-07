@@ -4,6 +4,15 @@ What changed in each Tellurion (formerly GhosttyEXTREME) release. Work in progre
 **Unreleased**; at release time that heading becomes the version number, and
 `./release.sh` uses the section as the release notes.
 
+## Unreleased
+
+- **ARTEX Pentest: a test carries the program's rules.** The launch form now takes what a bug bounty program asks of you, and a rule that ARTEX doesn't take stops the launch instead of being dropped.
+  - **Out of scope:** domains, `*.domain` for a domain and everything under it, IP addresses, CIDR ranges and full URLs the test must stay off. ARTEX turns a request to one away before it is sent.
+  - **Forbidden testing:** tick denial of service and load testing, social engineering, brute forcing logins, touching other users' data beyond proving access, or destructive writes, and add rules of your own. ARTEX's planner and workers are told them every round; they guide the model, while scope and out of scope are what is enforced.
+  - **Request rate:** quiet (2 requests a second to each host), balanced (5) or aggressive (20), quiet unless you choose otherwise. Tests used to run with no limit. The rate is one setting for all of ARTEX's tests, so while a test launched at a stricter rate is still under way, a new one runs at that rate too, and the overview says so.
+  - **Time limit:** in hours, after which ARTEX stops the test.
+  - **User-Agent:** set what a test's requests say they are, beside the model, so a target's owner can pick them out and reach you. It takes effect the next time ARTEX starts.
+
 ## 2.1.0
 
 - **ARTEX Pentest: autonomous penetration tests from a window.** A new tool, off until you turn it on in Settings, runs [ARTEX](https://github.com/BaaRai/ARTEX), an open-source platform whose planner and workers test a target you're authorized to test and report findings with the requests that prove them.
