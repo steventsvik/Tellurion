@@ -144,16 +144,21 @@ jobs:
 
       - name: Unit tests
         working-directory: macos
+        # The whole run takes a few minutes. A test that never returns is stopped here, with
+        # the last test it started as the last line of the log.
+        timeout-minutes: 40
         env:
           # The test host is the app itself; this keeps its boards, prompts and hooks out of
           # the runner's home and keeps its welcome window closed.
           TEST_RUNNER_TELLURION_TEST_HOME: ${{ runner.temp }}/tellurion-home
         run: |
           mkdir -p "$TEST_RUNNER_TELLURION_TEST_HOME"
-          xcodebuild -quiet -project Ghostty.xcodeproj -scheme Ghostty \
+          set -o pipefail
+          xcodebuild -project Ghostty.xcodeproj -scheme Ghostty \
             SYMROOT="$PWD/build" ARCHS=arm64 ONLY_ACTIVE_ARCH=YES \
             CODE_SIGN_IDENTITY=- CODE_SIGNING_REQUIRED=NO \
-            -only-testing:GhosttyTests test
+            -only-testing:GhosttyTests test 2>&1 \
+            | grep --line-buffered -E '(Test|Suite) .*(started|passed|failed|skipped)|error:|Executed|\*\* TEST|Testing (started|failed)|recorded an issue'
 
 
   # The app is built for macOS 13 and later, but the jobs above only ever run it on the
