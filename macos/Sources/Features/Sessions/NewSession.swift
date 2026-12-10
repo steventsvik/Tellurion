@@ -2,7 +2,7 @@
 import AppKit
 import SwiftUI
 
-/// The kinds of session the sidebar's "New" menu can open, like Warp's new-session menu.
+/// The kinds of session the sidebar's "New" menu can open.
 enum NewSessionKind: CaseIterable, Identifiable {
     case terminal
     case claude

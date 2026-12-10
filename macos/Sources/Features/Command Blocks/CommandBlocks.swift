@@ -4,7 +4,7 @@ import Combine
 import GhosttyKit
 import SwiftUI
 
-/// One command the shell ran, with its output, like a Warp block.
+/// One command the shell ran, with its output.
 struct CommandBlock: Identifiable, Equatable {
     let id = UUID()
     let command: String
