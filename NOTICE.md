@@ -18,10 +18,15 @@ are derived from AGPL-3.0 code.
   MIT License, see [LICENSE-GHOSTTY](LICENSE-GHOSTTY). Everything outside the
   additions listed in the README is Ghostty's code.
 - **Warp** (warpdotdev/warp) — AGPL-3.0. The vertical tabs sidebar, hover card,
-  status badges, agent detection and agent logo artwork follow Warp's
+  status badges and agent detection follow Warp's
   implementation (`app/src/workspace/view/vertical_tabs.rs`,
   `app/src/terminal/cli_agent.rs`) and its Claude Code hook approach
   (warpdotdev/claude-code-warp).
+- **Agent logos** (`macos/Assets.xcassets/AgentLogos`) — each is its maker's own
+  mark, shown only to identify the agent. Claude, GitHub Copilot, Cursor, Gemini and
+  OpenCode are from Simple Icons (CC0-1.0); Goose is from block/goose (Apache-2.0), the
+  OpenAI mark from openai/openai-cookbook (MIT), Droid from Factory-AI/factory, and Amp
+  from ampcode.com. The marks remain their owners' trademarks.
 - **Monaco Editor** (microsoft/monaco-editor) — MIT License. Vendored in
   `macos/EditorWeb/vs`.
 - **Codicons** (microsoft/vscode-codicons) — CC BY 4.0 (icons), MIT (code).
