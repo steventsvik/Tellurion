@@ -1048,8 +1048,8 @@ footer.site nav a { color: var(--text); font-size: 14.5px; }
     </a>
     <nav aria-label="Site">
       <a href="#film">Watch</a>
-      <a href="#boards">Boards</a>
       <a href="#roster">Features</a>
+      <a href="#boards">Boards</a>
       <a href="#story">Tour</a>
       <a href="#compare">VS mode</a>
       <a href="#install">Start</a>
@@ -1069,8 +1069,8 @@ footer.site nav a { color: var(--text); font-size: 14.5px; }
     <h1 class="gametitle"><span class="t2">TELLURION</span></h1>
     <p class="tag in2">The macOS terminal where your coding agents are the main characters.</p>
     <p class="sub in2">Run Claude Code, Codex, Gemini, Copilot and a dozen more the way you already do,
-    <strong>watch them work, live</strong>, in tabs or on a board, and chat with models on your own Mac. A fork of Ghostty,
-    the fast native terminal.</p>
+    <strong>watch them work, live</strong>, in tabs or on a board. Put Codex on a model that runs on your Mac or an
+    abliterated one, set rules for what agents may do, and hand them the night shift. A fork of Ghostty, the fast native terminal.</p>
 
     <div class="cta-row in3" id="download">
       <a class="btn-download" id="dl-btn" href="https://github.com/steventsvik/Tellurion/releases/latest">
@@ -1079,7 +1079,7 @@ footer.site nav a { color: var(--text); font-size: 14.5px; }
         </svg>
         Download for macOS
       </a>
-      <div class="dl-meta"><span class="ver" id="dl-ver">1.8.0</span> · free<br>Apple silicon · macOS 13+</div>
+      <div class="dl-meta"><span class="ver" id="dl-ver">2.1.0</span> · free<br>Apple silicon · macOS 13+</div>
     </div>
 
     <div class="install-line in4">
@@ -1093,19 +1093,19 @@ footer.site nav a { color: var(--text); font-size: 14.5px; }
       <div class="splitbar" role="group" aria-label="Show an edition">
         <button type="button" data-to="100" aria-pressed="false">CLASSIC</button>
         <button type="button" data-to="50" aria-pressed="true">BOTH</button>
-        <button type="button" data-to="0" aria-pressed="false">BOARD<span class="new">NEW</span></button>
+        <button type="button" data-to="0" aria-pressed="false">BOARD</button>
       </div>
       <div class="splitstage" id="stage">
         <figure class="side classic">
-          <video id="filmvid" src="assets/demo.mp4" poster="assets/img/demo-poster.webp" muted loop playsinline preload="metadata"
-            aria-label="Classic edition, a 52-second tour: real Claude Code and Codex sessions in a floating window, the editor following the agent, Mission Control, the review inbox, Visual Fix, a local model chat through Ollama, an agent race, and undoing a turn"></video>
+          <video id="filmvid" src="assets/film.mp4" poster="assets/img/film-poster.webp" muted loop playsinline preload="metadata"
+            aria-label="Tellurion 2.1, a 40-second tour of real sessions: answering a Claude Code permission prompt, Codex running on a local model, the Model lab training chart, Night shift, Flight rules, shared memory and an ARTEX pentest"></video>
         </figure>
         <figure class="side board">
           <video id="boardsvid" src="assets/boards-loop.mp4" poster="assets/img/boards-loop-poster.webp" muted loop playsinline preload="metadata"
             aria-label="Board edition, a 54-second tour: twelve agent tiles in four projects, flying in to a tile and back out, answering a Claude Code permission prompt, spawning a team from a preset, wiring agents to an orchestrator card, the Mission Map, a web tile, the Agent Map and a kanban card moving to Done"></video>
         </figure>
         <span class="tag l" aria-hidden="true">CLASSIC</span>
-        <span class="tag r" aria-hidden="true">BOARD <b>· NEW IN 1.8</b></span>
+        <span class="tag r" aria-hidden="true">BOARD</span>
         <div class="divider" id="divider" role="slider" tabindex="0" aria-label="Compare Classic and Board: how much of Classic to show"
           aria-valuemin="0" aria-valuemax="100" aria-valuenow="50" aria-valuetext="Half Classic, half Board">
           <i class="spark" aria-hidden="true"></i>
@@ -1118,46 +1118,27 @@ footer.site nav a { color: var(--text); font-size: 14.5px; }
       </div>
       <p class="filmcap">Pick one when you first open Tellurion · switch any time in Settings → Edition
         <span class="pausehint"><button type="button" class="linkish" id="pausehint">pause</button></span>
-        <span class="pausehint"><a href="assets/demo.mp4">classic video</a></span>
+        <span class="pausehint"><a href="assets/film.mp4">classic video</a></span>
         <span class="pausehint"><a href="assets/boards.mp4">board video</a></span></p>
     </div>
   </div>
 </div>
 
-<!-- ======================= boards ======================= -->
-<section id="boards" class="tinted">
-  <div class="wrap">
-    <p class="eyebrow rv">NEW IN 1.8</p>
-    <h2 class="rv">Boards.</h2>
-    <p class="section-intro rv" style="--i:1">Your agents, on one board you can see, steer and hand work to.
-    Pick <strong>Board</strong> when you first open Tellurion, or any time in <strong>Settings → Edition</strong>.
-    Classic stays the default. Drag the slider above to compare.</p>
-    <ul class="bfacts rv" style="--i:2">
-      <li><strong>Every terminal is a tile</strong>A full terminal, so Vim and every agent work as in a tab. Zoom, pan, and double-click a tile to fly to it.</li>
-      <li><strong>See who needs you</strong>Tile edges breathe while agents work and pulse when they need you. Allow and Deny from the list.</li>
-      <li><strong>Spin up a team</strong>Up to 12 agents at once from the Group composer or a preset, with one first task for all of them.</li>
-      <li><strong>Orchestrator</strong>A card that runs a group for you. Tap Connect, wire in agents, give it a command. Mission Map shows who runs whom.</li>
-      <li><strong>The board's agent</strong>Ask in plain words and it sets the board up. Type @ to message one agent or a whole group.</li>
-      <li><strong>And more</strong>Web tiles, the Agent Map, kanban you hand to agents, sketches and diagrams, and Pause all to freeze every agent mid-turn.</li>
-    </ul>
-  </div>
-</section>
-
 <!-- ======================= character select ======================= -->
-<section id="roster">
+<section id="roster" class="tinted">
   <div class="wrap">
     <p class="eyebrow rv">FEATURE SELECT</p>
     <h2 class="rv">Pick a feature.</h2>
-    <p class="section-intro rv" style="--i:1; margin-bottom: 28px">Thirty-five of them, nine new on boards, each built for
+    <p class="section-intro rv" style="--i:1; margin-bottom: 28px">Forty-one of them, six new in 2.0 and 2.1, each built for
     running agents. <strong>Hover to preview. Click for the full details.</strong> Every one can
     be switched off in Settings, where it does no background work at all.</p>
     <div class="filters rv" style="--i:2" role="group" aria-label="Filter the features">
-      <button class="fbtn" data-t="all" aria-pressed="true">ALL<span class="n">35</span></button>
+      <button class="fbtn" data-t="all" aria-pressed="true">ALL<span class="n">41</span></button>
       <button class="fbtn" data-t="board" aria-pressed="false">BOARD<span class="n">9</span></button>
       <button class="fbtn" data-t="sight" aria-pressed="false">SEE<span class="n">6</span></button>
-      <button class="fbtn" data-t="command" aria-pressed="false">CONTROL<span class="n">5</span></button>
-      <button class="fbtn" data-t="alliance" aria-pressed="false">TEAMWORK<span class="n">3</span></button>
-      <button class="fbtn" data-t="keep" aria-pressed="false">OPS<span class="n">12</span></button>
+      <button class="fbtn" data-t="command" aria-pressed="false">CONTROL<span class="n">7</span></button>
+      <button class="fbtn" data-t="alliance" aria-pressed="false">TEAMWORK<span class="n">4</span></button>
+      <button class="fbtn" data-t="keep" aria-pressed="false">OPS<span class="n">15</span></button>
     </div>
     <div class="selectstage rv" style="--i:3">
       <aside class="pvpanel">
@@ -1188,6 +1169,25 @@ footer.site nav a { color: var(--text); font-size: 14.5px; }
         <span><kbd>⏎</kbd> DETAILS</span><span><kbd>R</kbd> RANDOM</span><span><kbd>ESC</kbd> CLOSE</span></p>
       </div>
     </div>
+  </div>
+</section>
+
+<!-- ======================= boards ======================= -->
+<section id="boards">
+  <div class="wrap">
+    <p class="eyebrow rv">BOARD EDITION</p>
+    <h2 class="rv">Boards.</h2>
+    <p class="section-intro rv" style="--i:1">Your agents, on one board you can see, steer and hand work to.
+    Pick <strong>Board</strong> when you first open Tellurion, or any time in <strong>Settings → Edition</strong>.
+    Classic stays the default. Drag the slider at the top to compare.</p>
+    <ul class="bfacts rv" style="--i:2">
+      <li><strong>Every terminal is a tile</strong>A full terminal, so Vim and every agent work as in a tab. Zoom, pan, and double-click a tile to fly to it.</li>
+      <li><strong>See who needs you</strong>Tile edges breathe while agents work and pulse when they need you. Allow and Deny from the list.</li>
+      <li><strong>Spin up a team</strong>Up to 12 agents at once from the Group composer or a preset, with one first task for all of them.</li>
+      <li><strong>Orchestrator</strong>A card that runs a group for you. Tap Connect, wire in agents, give it a command. Mission Map shows who runs whom.</li>
+      <li><strong>The board's agent</strong>Ask in plain words and it sets the board up. Type @ to message one agent or a whole group.</li>
+      <li><strong>And more</strong>Web tiles, the Agent Map, kanban you hand to agents, sketches and diagrams, and Pause all to freeze every agent mid-turn.</li>
+    </ul>
   </div>
 </section>
 
@@ -1669,7 +1669,7 @@ Running the tests…
         <div class="winbar"><span class="tl" aria-hidden="true"><i></i><i></i><i></i></span><span class="wt">~ — zsh — 80×14</span></div>
         <div class="body">
           <div class="pr"><b>❯</b> <span class="cmdline" id="term-type"></span><span class="tcaret" id="term-caret"></span></div>
-          <div class="out" id="out-1">downloading Tellurion 1.8.0 … <b>done</b></div>
+          <div class="out" id="out-1">downloading Tellurion 2.1.0 … <b>done</b></div>
           <div class="out" id="out-2">verifying SHA-256 checksums … <b>ok</b></div>
           <div class="out" id="out-3"><b>✓</b> Tellurion.app installed — opening the welcome window</div>
         </div>
@@ -1783,6 +1783,84 @@ Running the tests…
 </div>
 
 <!-- ======================= dossier content ======================= -->
+<template data-f="codex-local">
+  <p class="power">Codex and its tools, on a model that never leaves your Mac.</p>
+  <ul>
+    <li><strong>Open in Codex:</strong> every Ollama or LM Studio model has it. Codex runs with its usual tools, on that model.</li>
+    <li><strong>Your whole setup comes along:</strong> config, <code>AGENTS.md</code>, skills, MCP servers, hooks and sessions.</li>
+    <li><strong>Honest about the model:</strong> one that can’t call tools says so, and the pane says when its context is too small.</li>
+    <li><strong>Offline unless you say otherwise:</strong> web search is a separate switch, off by default.</li>
+  </ul>
+  <div class="media"><figure><div class="shot"><img data-src="assets/img/codex-local.webp" alt="Codex working in a Tellurion tab on a model served by Ollama, with the agent sidebar beside it" loading="lazy" decoding="async"></div>
+  <figcaption>A real session: Codex on a model served by Ollama on this Mac.</figcaption></figure></div>
+  <div class="media"><figure><div class="shot"><img data-src="assets/img/local-codex.webp" alt="The Local models list, each model with its size and an Open in Codex button" loading="lazy" decoding="async"></div>
+  <figcaption>Tools → Local models: every model has Open in Codex.</figcaption></figure></div>
+</template>
+
+<template data-f="venice">
+  <p class="power">Abliterated models, with Codex’s tools.</p>
+  <ul>
+    <li><strong>A click away:</strong> connect a Venice account and its models are read live. Filter to Uncensored or Private and see each one’s privacy tier, context, price and whether it can call tools.</li>
+    <li><strong>Open in Codex</strong> runs Codex on that model with your own setup. Its sandbox and approvals still apply, because commands run on your Mac.</li>
+    <li><strong>Your key stays in the keychain.</strong> Agents reach Venice through a small server inside the app; the key is never in a terminal, a command line or a file.</li>
+    <li><strong>Billed to Venice,</strong> not your ChatGPT plan, with a daily limit you set.</li>
+    <li><strong>Not local:</strong> your prompts and what the agent reads go to Venice’s servers. Private models are said not to store anything, which can’t be verified from here; Anonymized ones hide who you are but their provider sees what’s sent, and Tellurion warns each time you pick one.</li>
+  </ul>
+</template>
+
+<template data-f="artex">
+  <p class="power">Autonomous security tests, from a window.</p>
+  <ul>
+    <li><strong>Runs ARTEX,</strong> an open-source platform whose planner and workers test a target and report findings with the requests that prove them.</li>
+    <li><strong>Installed and run for you,</strong> in Docker on this Mac. Its console is only reachable from this Mac.</li>
+    <li><strong>Scope is enforced:</strong> name the target and what else is in scope. ARTEX may reach that and nothing else, and a scope it refuses stops the launch.</li>
+    <li><strong>It thinks with a Venice model, without your key.</strong> The container never has it.</li>
+    <li><strong>Watch it work:</strong> tests, findings, assets and recorded traffic, inside the window.</li>
+    <li><strong>Off until you turn it on</strong> in Settings, and only for targets you own or have written permission to test.</li>
+  </ul>
+  <div class="media"><figure><div class="shot"><img data-src="assets/img/artex.webp" alt="The ARTEX Pentest window: a running test with its target, scope and progress" loading="lazy" decoding="async"></div>
+  <figcaption>A test under way, in its own window.</figcaption></figure></div>
+</template>
+
+<template data-f="model-lab">
+  <p class="power">Train a model on your own Mac.</p>
+  <ul>
+    <li><strong>Teach an open model your own examples,</strong> or start a new one from nothing. Four steps, on MLX, and nothing leaves the machine.</li>
+    <li><strong>See inside a model first:</strong> embedding, layers and output, with what each part does and how big it is.</li>
+    <li><strong>Examples from anywhere:</strong> a file, pasted text, or what you asked Claude Code in this project and what it answered.</li>
+    <li><strong>Watch the error fall</strong> on a live chart, then read in plain words whether it learned, barely moved or started to memorise.</li>
+    <li><strong>Try it side by side</strong> with the original, then chat with it in a tab.</li>
+    <li><strong>What to expect:</strong> teaching adds a small adapter beside an existing model. A model made from nothing on a Mac learns the language and style of what it reads; it won’t answer like one trained on the whole internet.</li>
+  </ul>
+  <div class="media"><figure><div class="shot"><img data-src="assets/img/model-lab.webp" alt="The Model lab while training: a chart of the error falling, step by step" loading="lazy" decoding="async"></div>
+  <figcaption>Training, with the error falling on a live chart.</figcaption></figure></div>
+</template>
+
+<template data-f="flight-rules">
+  <p class="power">“Never push.” Written once, applied to every agent.</p>
+  <ul>
+    <li><strong>Your own rules, in plain words,</strong> for what an agent may do, applied to Claude Code and Codex alike.</li>
+    <li><strong>Three things a rule can do:</strong> stop the tool and tell the agent why, make the agent ask first, or allow it so the prompt never appears.</li>
+    <li><strong>A Stop is hard to slip past:</strong> found anywhere in a chain of commands, behind <code>sudo</code>, inside <code>sh -c</code>, <code>xargs</code> and <code>$(...)</code>.</li>
+    <li><strong>An Allow is narrow:</strong> <code>npm test &amp;&amp; rm -rf ~</code> still asks. Nothing in a repository can add or loosen one.</li>
+    <li><strong>A guard, not a sandbox:</strong> a command inside a script the agent writes and runs isn’t seen.</li>
+  </ul>
+  <div class="media"><figure><div class="shot"><img data-src="assets/img/flight-rules.webp" alt="The Flight rules window: a list of rules, each set to Stop, Ask or Allow" loading="lazy" decoding="async"></div>
+  <figcaption>Rules for every agent, in one list.</figcaption></figure></div>
+</template>
+
+<template data-f="night-shift">
+  <p class="power">Hand over a task list tonight. Read the report in the morning.</p>
+  <ul>
+    <li><strong>A worktree and a branch per task,</strong> up to four at once, so nothing touches your files.</li>
+    <li><strong>Done means checked:</strong> the project’s check runs in each worktree, and a failure goes back to the agent, twice at most.</li>
+    <li><strong>Under a cap:</strong> dollars per task, and a total spend or number of hours for the shift.</li>
+    <li><strong>The morning report:</strong> status, lines changed, the check, the cost, with Show Changes and Merge. Nothing is pushed or merged by itself.</li>
+  </ul>
+  <div class="media"><figure><div class="shot"><img data-src="assets/img/night-shift.webp" alt="The Night shift window: a list of tasks with a cap on spend and hours" loading="lazy" decoding="async"></div>
+  <figcaption>A shift being set up: tasks, and the cap they run under.</figcaption></figure></div>
+</template>
+
 <template data-f="board">
   <p class="power">Every terminal a tile, every agent in view.</p>
   <ul>
@@ -2072,6 +2150,7 @@ Running the tests…
 <template data-f="memory">
   <p class="power">What one agent learns, the next one knows.</p>
   <ul>
+    <li><strong>Shared both ways, since 2.0:</strong> a new Codex session starts with what Claude Code has learned about the project, and a new Claude Code session with what Codex has learned, labelled as notes that may be out of date.</li>
     <li><strong>One window for a project’s memory:</strong> Claude Code’s notes (read, edit,
     delete), Codex’s memories (read-only — Codex rewrites them itself), and the CLAUDE.md,
     CLAUDE.local.md and AGENTS.md files the agents load every session.</li>
@@ -2104,6 +2183,7 @@ Running the tests…
 <template data-f="races">
   <p class="power">Same quest, several agents. Keep the best run.</p>
   <ul>
+    <li><strong>Judged, since 2.0:</strong> the project’s check runs in each entry, and a judge that isn’t told whose is whose recommends one. You still press Keep.</li>
     <li><strong>One task, many challengers:</strong> Claude Code and Codex, or several of one,
     each in its own git worktree so they can’t touch each other’s work or yours.</li>
     <li><strong>Compare the diffs side by side</strong> and apply the one you want.</li>
@@ -2436,7 +2516,7 @@ Running the tests…
     <li><strong>Signed with this project’s key</strong> — nothing else is accepted.</li>
   </ul>
   <div class="media"><div class="stage st-upd live" aria-hidden="true">
-    <span>1.7.0 → 1.7.1 · signed · everything restored</span>
+    <span>2.0.1 → 2.1.0 · signed · everything restored</span>
     <span class="bar"><i></i></span>
   </div></div>
 </template>
@@ -2502,6 +2582,12 @@ Running the tests…
     return '<svg class="px" viewBox="0 0 ' + w + " " + rows.length + '" width="' + w * scale + '" height="' + rows.length * scale + '" shape-rendering="crispEdges" aria-hidden="true">' + out.join("") + "</svg>";
   }
   var ICONS = {
+    "codex-local": ["..g.g.g..", ".ggggggg.", "gg.....gg", ".g.ccc.g.", "gg.ccc.gg", ".g.ccc.g.", "gg.....gg", ".ggggggg.", "..g.g.g.."],
+    venice: [".ppp.....", "p...p....", "p...pgggg", "p...p.g.g", ".ppp....."],
+    artex: ["...g...", ".ggggg.", ".g...g.", "gg.r.gg", ".g...g.", ".ggggg.", "...g..."],
+    "model-lab": ["g........", "g.o......", "g..o.....", "g...oo...", "g.....cc.", "g.......c", "ggggggggg"],
+    "flight-rules": ["ggggggg", "g.....g", "g.rrr.g", "g.....g", ".g...g.", "..g.g..", "...g..."],
+    "night-shift": ["..ggg...w", ".gg......", "gg....w..", "gg.......", "gg.......", ".gg...g..", "..ggggg.."],
     sidebar: ["..gggggg..", ".g......g.", "g...cc...g", "g..cwwc..g", "g...cc...g", ".g......g.", "..gggggg.."],
     "mission-control": ["ggg.ggg", "g.g.g.g", "ggg.ggg", ".......", "ggg.ggg", "g.g.g.g", "ggg.ggg"],
     editor: ["gg...gg", "g.....g", "g..o..g", "g..o..g", "g..o..g", "g.....g", "gg...gg"],
@@ -2541,15 +2627,21 @@ Running the tests…
 
   /* ---------- the roster ---------- */
   var ROSTER = [
-    { id: "board", name: "The Board", cls: "EVERY TERMINAL, A TILE", type: "board", kbd: "⌥⌘9", line: "Every terminal a tile. Zoom out to see them all.", isNew: true },
-    { id: "orchestrator", name: "Orchestrator", cls: "ONE CARD RUNS THE TEAM", type: "board", kbd: "", line: "Wire agents to a card. Give it the job.", isNew: true },
-    { id: "mission-map", name: "Mission Map", cls: "WHO RUNS WHOM", type: "board", kbd: "", line: "Orchestrators, groups and agents, wired.", isNew: true },
-    { id: "groups", name: "Groups & Presets", cls: "A TEAM IN ONE CLICK", type: "board", kbd: "", line: "Up to 12 agents at once, in a named group.", isNew: true },
-    { id: "board-agent", name: "Board Agent", cls: "ASK, AND IT ARRANGES", type: "board", kbd: "⌘L", line: "Say what you want. It sets the board up.", isNew: true },
-    { id: "agent-map", name: "Agent Map", cls: "WHO'S IN WHICH FILE", type: "board", kbd: "⌃⌘M", line: "Every agent as a dot on the project's files.", isNew: true },
-    { id: "web-tiles", name: "Web Tiles", cls: "A BROWSER ON THE BOARD", type: "board", kbd: "W", line: "Your app beside its agents, at phone size.", isNew: true },
-    { id: "kanban", name: "Kanban & Notes", cls: "HAND A CARD TO AN AGENT", type: "board", kbd: "", line: "Cards move to Done when the agent finishes.", isNew: true },
-    { id: "sketches", name: "Sketches & Diagrams", cls: "DRAW IT, HAND IT OVER", type: "board", kbd: "", line: "Draw the backend. Send it to an agent.", isNew: true },
+    { id: "codex-local", name: "Codex, Locally", cls: "CODEX ON YOUR OWN MODEL", type: "keep", kbd: "", line: "Codex and its tools, on a model that never leaves your Mac.", isNew: true },
+    { id: "venice", name: "Venice Models", cls: "ABLITERATED, WITH TOOLS", type: "keep", kbd: "", line: "Uncensored and private models, one click into Codex.", isNew: true },
+    { id: "artex", name: "ARTEX Pentest", cls: "AUTONOMOUS TESTS, IN SCOPE", type: "command", kbd: "", line: "A planner and workers test a target you may test.", isNew: true },
+    { id: "model-lab", name: "Model Lab", cls: "TRAIN A MODEL ON YOUR MAC", type: "keep", kbd: "", line: "Teach an open model your own examples.", isNew: true },
+    { id: "flight-rules", name: "Flight Rules", cls: "WHAT AN AGENT MAY DO", type: "command", kbd: "", line: "“Never push.” Written once, applied to every agent.", isNew: true },
+    { id: "night-shift", name: "Night Shift", cls: "A TASK LIST, OVERNIGHT", type: "alliance", kbd: "", line: "Hand over tasks tonight. Read the report in the morning.", isNew: true },
+    { id: "board", name: "The Board", cls: "EVERY TERMINAL, A TILE", type: "board", kbd: "⌥⌘9", line: "Every terminal a tile. Zoom out to see them all." },
+    { id: "orchestrator", name: "Orchestrator", cls: "ONE CARD RUNS THE TEAM", type: "board", kbd: "", line: "Wire agents to a card. Give it the job." },
+    { id: "mission-map", name: "Mission Map", cls: "WHO RUNS WHOM", type: "board", kbd: "", line: "Orchestrators, groups and agents, wired." },
+    { id: "groups", name: "Groups & Presets", cls: "A TEAM IN ONE CLICK", type: "board", kbd: "", line: "Up to 12 agents at once, in a named group." },
+    { id: "board-agent", name: "Board Agent", cls: "ASK, AND IT ARRANGES", type: "board", kbd: "⌘L", line: "Say what you want. It sets the board up." },
+    { id: "agent-map", name: "Agent Map", cls: "WHO'S IN WHICH FILE", type: "board", kbd: "⌃⌘M", line: "Every agent as a dot on the project's files." },
+    { id: "web-tiles", name: "Web Tiles", cls: "A BROWSER ON THE BOARD", type: "board", kbd: "W", line: "Your app beside its agents, at phone size." },
+    { id: "kanban", name: "Kanban & Notes", cls: "HAND A CARD TO AN AGENT", type: "board", kbd: "", line: "Cards move to Done when the agent finishes." },
+    { id: "sketches", name: "Sketches & Diagrams", cls: "DRAW IT, HAND IT OVER", type: "board", kbd: "", line: "Draw the backend. Send it to an agent." },
     { id: "sidebar", name: "Agent Sidebar", cls: "LIVE AGENT STATUS", type: "sight", kbd: "⌃⌘S", line: "Live status for fourteen agents, every tab." },
     { id: "mission-control", name: "Mission Control", cls: "ALL AGENTS, ONE SCREEN", type: "sight", kbd: "⌃⌘M", line: "Every agent in every window, one screen." },
     { id: "editor", name: "Code Editor", cls: "FOLLOWS EVERY AGENT", type: "sight", kbd: "⌃⌘E", line: "Follows every agent, types their edits live." },
@@ -2559,7 +2651,7 @@ Running the tests…
     { id: "review", name: "Review Changes", cls: "EVERY TURN, ONE INBOX", type: "command", kbd: "⌃⌘I", line: "Every turn lands in an inbox, full diff." },
     { id: "undo", name: "Undo a Turn", cls: "SNAPSHOT & RESTORE", type: "command", kbd: "", line: "Rewind any turn. Undo the undo too." },
     { id: "visualfix", name: "Visual Fix", cls: "POINT AT IT, FIX IT", type: "command", kbd: "⌃⌘V", line: "Point at your app, say the change." },
-    { id: "phone", name: "Phone", cls: "YOUR TABS, ON YOUR PHONE", type: "command", kbd: "", line: "Every tab on your phone. Answer from anywhere.", isNew: true },
+    { id: "phone", name: "Phone", cls: "YOUR TABS, ON YOUR PHONE", type: "command", kbd: "", line: "Every tab on your phone. Answer from anywhere." },
     { id: "loops", name: "Review Loops", cls: "WRITER MEETS REVIEWER", type: "command", kbd: "", line: "One writes, one reviews, until approved." },
     { id: "memory", name: "Project Memory", cls: "NOTES BOTH AGENTS SHARE", type: "alliance", kbd: "⌃⌘Y", line: "What one agent learns, the next knows." },
     { id: "handoff", name: "Hand Off", cls: "PASS THE WORK ALONG", type: "alliance", kbd: "", line: "Pass the work — task, diff and notes." },
@@ -2571,10 +2663,10 @@ Running the tests…
     { id: "background", name: "Background", cls: "FINDS WHAT'S LEFT RUNNING", type: "keep", kbd: "⌃⌘K", line: "Finds the stale, reaps it on command." },
     { id: "history", name: "Command History", cls: "EVERY COMMAND, A BLOCK", type: "keep", kbd: "⌃⌘B", line: "Every command a block. Failures fight back." },
     { id: "environment", name: "Environment", cls: "FOLDER, CONTAINERS, MODELS", type: "keep", kbd: "⌃⌘N", line: "Tool versions, containers, local models." },
-    { id: "local-models", name: "Local Models", cls: "MODELS ON YOUR OWN MAC", type: "keep", kbd: "", line: "Chat with a model on your Mac. Nothing leaves it.", isNew: true },
+    { id: "local-models", name: "Local Models", cls: "MODELS ON YOUR OWN MAC", type: "keep", kbd: "", line: "Chat with a model on your Mac. Nothing leaves it." },
     { id: "skills", name: "Skills", cls: "EVERY SKILL, EVERY AGENT", type: "keep", kbd: "⌃⌘U", line: "Every skill installed, updated, discovered." },
-    { id: "layout", name: "Layout", cls: "ARRANGE THE WINDOW", type: "keep", kbd: "", line: "Drag the panels where you want them.", isNew: true },
-    { id: "design", name: "Design", cls: "YOUR COLORS, YOUR LOGO", type: "keep", kbd: "", line: "Twenty templates, or colors and a logo of your own.", isNew: true },
+    { id: "layout", name: "Layout", cls: "ARRANGE THE WINDOW", type: "keep", kbd: "", line: "Drag the panels where you want them." },
+    { id: "design", name: "Design", cls: "YOUR COLORS, YOUR LOGO", type: "keep", kbd: "", line: "Twenty templates, or colors and a logo of your own." },
     { id: "updates", name: "Signed Updates", cls: "SIGNED & SELF-RESTORING", type: "keep", kbd: "", line: "Updates itself, restores every window." }
   ];
   var TYPELABEL = { board: "BOARD", sight: "SEE", command: "CONTROL", alliance: "TEAMWORK", keep: "OPS" };
@@ -2586,6 +2678,9 @@ Running the tests…
   var frame = document.getElementById("selframe");
   var selIndex = -1;
   var PREV = {
+    "codex-local": { img: "codex-local.webp" }, artex: { img: "artex.webp" }, "model-lab": { img: "model-lab.webp" },
+    "flight-rules": { img: "flight-rules.webp" }, "night-shift": { img: "night-shift.webp" },
+    venice: { stage: '<div class="stage st-env live"><span class="chip">Uncensored · Private · <b>calls tools</b></span><span class="chip">key in the keychain · <i></i>connected</span><span class="chip mdl">Open in Codex · daily limit set</span></div>' },
     sidebar: { img: "allow.webp" }, "mission-control": { img: "mission-control.webp" },
     editor: { img: "main-window.webp" }, map: { img: "code-map.webp" },
     backend: { img: "backend.webp" }, review: { img: "review.webp" },
@@ -2610,7 +2705,7 @@ Running the tests…
     kanban: { img: "board-kanban.webp" },
     "board-agent": { stage: '<div class="stage st-bagent live"><span class="chip ask"><i></i>start three Claude agents, one per kanban card</span><span class="chip did" style="--k:0">+ 3 Claude Code tiles · <b>Ada, Otto, Cy</b></span><span class="chip did" style="--k:1">cards handed out · <b>To Do → In Progress</b></span><span class="chip did" style="--k:2">⌘Z undoes it all</span></div>' },
     sketches: { stage: '<div class="stage st-sketch live"><svg viewBox="0 0 220 110" aria-hidden="true"><rect class="ln" style="--k:0" x="4" y="38" width="54" height="30" rx="4"/><text x="18" y="57">API</text><path class="ln" style="--k:1" d="M60 53h38m-6-5 6 5-6 5"/><rect class="ln" style="--k:2" x="100" y="38" width="54" height="30" rx="4"/><text x="110" y="57">queue</text><path class="ln" style="--k:3" d="M156 53h22m-6-5 6 5-6 5"/><path class="ln" style="--k:4" d="M182 40c0-6 32-6 32 0v28c0 6-32 6-32 0zM182 40c0 6 32 6 32 0"/><text x="185" y="60">pg</text></svg><span class="chip send">Send to Agent →</span></div>' },
-    updates: { stage: '<div class="stage st-upd live"><span>1.7.0 → 1.7.1 · signed</span><span class="bar"><i></i></span></div>' }
+    updates: { stage: '<div class="stage st-upd live"><span>2.0.1 → 2.1.0 · signed</span><span class="bar"><i></i></span></div>' }
   };
   ROSTER.forEach(function (f, i) {
     var b = document.createElement("button");

@@ -227,6 +227,8 @@ class AppDelegate: NSObject,
         AppleModelServer.forgetStaleAddresses()
         // Tellurion: phone access, if the user left it on (it doesn't need a window).
         PhoneServer.shared.startIfEnabled()
+        // Tellurion: an ARTEX left running in Docker gets its way to its model back.
+        ArtexPentestModel.shared.resumeAtLaunch()
         // Tellurion: agents' status in the menu bar, if it's on.
         MenuBarStatus.shared.start()
 

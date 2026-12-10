@@ -32,6 +32,15 @@ A second pass over the whole app, by attack surface. Nothing critical was found;
 - **Night shift:** the limit on a whole shift's spending still holds when a model has no known price, counted in tokens. "Review the plan first" for an orchestrator holds too: a first turn that gives no plan does nothing.
 - **Smaller ones:** the AI POV browser checks every page it is sent on to, not only the first; the board agent is told a web tile's site, not the page's own title; an isolated Docker session never shares a folder above your home folder or the ones holding keys; the phone's view drops control characters a printed link could carry; a tap on the glasses just after dictation isn't taken as "send"; a saved health report leaves out macOS's free-text fields; a huge Markdown file is shown as plain text instead of hanging the app; installed OpenCode and Amp plugins are kept in step with the app's own; and the release build checks that its compiler caches are yours alone.
 
+## 2.1.0
+
+- **ARTEX Pentest: autonomous penetration tests from a window.** A new tool, off until you turn it on in Settings, runs [ARTEX](https://github.com/BaaRai/ARTEX), an open-source platform whose planner and workers test a target you're authorized to test and report findings with the requests that prove them.
+  - **Install and start it from the window.** Tellurion downloads ARTEX's source, builds it and runs it in Docker (Docker Desktop, OrbStack or Colima) on this Mac. The first start takes several minutes. Its console is only reachable from this Mac, on a port Tellurion picks that nothing else is using, and it keeps running, with the window closed or Tellurion quit, until you press Stop. Remove takes it off the Mac again with everything in it.
+  - **It thinks with a Venice model, without your key.** You pick a Venice model that can call tools; ARTEX reaches it through Tellurion, so the container never has your Venice key, and what it spends counts toward your daily Venice limit.
+  - **Launch a test:** name it, give the target and anything else in scope (domains, IP addresses, CIDR ranges), say what to cover and what to prove, and confirm you're authorized. The goal wants a sentence or two: ARTEX refuses a short one, and the form says so before you launch. ARTEX may reach what's in scope and nothing else; if it refuses part of the scope, the test isn't started.
+  - **Watch it:** an overview with each test and the number of findings, assets and recorded requests, and ARTEX's own Tasks, Findings, Assets and Traffic pages inside the window. Links to anywhere else open in your browser.
+  - ARTEX's runner controls Docker on this Mac to make a container for each test; that is how ARTEX works, and worth knowing before you install it.
+
 ## 2.0.1
 
 - **Model lab: train a model from nothing.** Under the model you pick, the lab now asks what to do with it. **Teach it** is what the lab did before: the model keeps what it knows and your examples go on top. **Start from nothing** makes a new model with that model's design and none of its knowledge.

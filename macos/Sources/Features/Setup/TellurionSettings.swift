@@ -43,6 +43,7 @@ enum TellurionFeature: String, CaseIterable, Identifiable {
     case glasses
     case flightRules
     case modelLab
+    case pentest
 
     var id: String { rawValue }
 
@@ -85,6 +86,7 @@ enum TellurionFeature: String, CaseIterable, Identifiable {
         case .flightRules: return "Flight rules"
         case .smallJobs: return "Small jobs on this Mac"
         case .glasses: return "Glasses"
+        case .pentest: return "ARTEX Pentest"
         }
     }
 
@@ -127,6 +129,7 @@ enum TellurionFeature: String, CaseIterable, Identifiable {
         case .budgets: return "A cap on what one agent session may cost at API prices or use in tokens, which pauses the agent when it's reached"
         case .smallJobs: return "Short texts Tellurion asks a model for, such as a commit message, are written by a model on this Mac when one can; the rest go to Claude Code or Codex as before"
         case .glasses: return "Even G2 glasses, through phone access: your projects and tabs with each tab's terminal, the orchestrator's screen, the tools, Allow or Deny for a permission prompt, a few keys for an agent's pane, and talking to an agent or the orchestrator"
+        case .pentest: return "Autonomous penetration tests of targets you're authorized to test, run by ARTEX in Docker on this Mac with a Venice model, from a window with its tasks, findings and recorded traffic"
         }
     }
 
@@ -149,7 +152,7 @@ enum TellurionFeature: String, CaseIterable, Identifiable {
         case .skills: return "U"
         case .environment: return "N"
         case .undo, .checks, .usage, .ports, .git, .sharedMemory, .phone, .localModels, .menuBar,
-             .webTiles, .ink, .documents, .diagrams, .accounts, .missionMap, .conflicts, .media, .budgets, .smallJobs, .glasses, .flightRules: return nil
+             .webTiles, .ink, .documents, .diagrams, .accounts, .missionMap, .conflicts, .media, .budgets, .smallJobs, .glasses, .flightRules, .pentest: return nil
         }
     }
 
@@ -220,8 +223,9 @@ final class TellurionSettings: ObservableObject {
 
     private init() {}
 
-    /// Off until you turn them on, whatever the preset: they change where something is done.
-    static let optIn: Set<TellurionFeature> = [.smallJobs]
+    /// Off until you turn them on, whatever the preset: they change where something is done,
+    /// or (ARTEX) do something nobody should find switched on for them.
+    static let optIn: Set<TellurionFeature> = [.smallJobs, .pentest]
 
     /// Whether `feature` is on. Safe from any thread.
     static func isOn(_ feature: TellurionFeature) -> Bool {
@@ -351,6 +355,9 @@ final class TellurionSettings: ObservableObject {
             AgentToolWindows.close(id: FlightRulesWindow.windowID)
         case .glasses:
             GlassesServer.shared.turnedOff()
+        case .pentest:
+            AgentToolWindows.close(id: ArtexPentestWindow.windowID)
+            Task { @MainActor in ArtexPentestModel.shared.turnedOff() }
         case .races, .undo, .usage, .git, .sharedMemory, .menuBar, .diagrams, .conflicts, .media, .smallJobs:
             break
         }
