@@ -445,9 +445,8 @@ struct MissionControlButton: View {
 
 // MARK: - Icon with status
 
-/// A pane's icon: the agent's logo on its brand-colored circle (or a neutral terminal
-/// circle), with a status badge cut into the bottom-right corner. Proportions follow
-/// Warp's `render_icon_with_status` (circle 76%, glyph 43%, badge 57% of the box).
+/// A pane's icon: the agent's pixel sprite in a small framed tile (a chip for a model on
+/// this Mac), with a status badge over the bottom-right corner.
 struct VerticalTabAvatar: View {
     let agent: VerticalTabAgentKind?
     var mood: AgentMood = .idle
@@ -798,7 +797,7 @@ private struct VerticalTabPaneRow: View {
         }
     }
 
-    /// Warp's floating ⋮ / × controls shown on the hovered row.
+    /// The floating ⋮ / × controls shown on the hovered row.
     private var hoverChip: some View {
         HStack(spacing: 0) {
             chipButton(.code, help: "Open this folder in the code editor") {

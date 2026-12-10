@@ -60,7 +60,7 @@ final class VerticalTabsTicker {
     }
 }
 
-/// The status badge shown on a pane's icon, following Warp's conversation statuses.
+/// The status badge shown on a pane's icon.
 enum VerticalTabBadge: Int, Comparable {
     case none
     case working
@@ -121,7 +121,7 @@ enum VerticalTabBadge: Int, Comparable {
     }
 }
 
-/// Status colors taken from the terminal theme's ANSI palette, as Warp does, so they
+/// Status colors taken from the terminal theme's ANSI palette, so they
 /// match whatever theme is in use.
 struct VerticalTabsPalette: Equatable {
     let red: Color
