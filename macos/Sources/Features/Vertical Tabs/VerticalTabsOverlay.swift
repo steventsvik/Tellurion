@@ -35,7 +35,7 @@ final class VerticalTabsOverlayState: ObservableObject {
 
     private var pendingHover: DispatchWorkItem?
 
-    /// Shows the card after a short dwell, like Warp, so passing over rows doesn't flash it.
+    /// Shows the card after a short dwell, so passing over rows doesn't flash it.
     func hoverBegan(_ hover: Hover) {
         pendingHover?.cancel()
         if self.hover != nil {

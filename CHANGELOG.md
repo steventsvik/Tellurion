@@ -4,6 +4,10 @@ What changed in each Tellurion (formerly GhosttyEXTREME) release. Work in progre
 **Unreleased**; at release time that heading becomes the version number, and
 `./release.sh` uses the section as the release notes.
 
+## Unreleased
+
+- **Agent logos come from their makers.** The logos for Claude, Copilot, Cursor, Droid, Gemini, Goose, Codex and OpenCode are now each maker's own mark. Gemini shows its four-point star and Amp a lightning bolt drawn for Tellurion; the rest look as they did.
+
 ## 2.1.0
 
 - **ARTEX Pentest: autonomous penetration tests from a window.** A new tool, off until you turn it on in Settings, runs [ARTEX](https://github.com/BaaRai/ARTEX), an open-source platform whose planner and workers test a target you're authorized to test and report findings with the requests that prove them.

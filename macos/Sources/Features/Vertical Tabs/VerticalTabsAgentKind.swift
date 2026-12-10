@@ -1,8 +1,8 @@
 #if os(macOS)
 import SwiftUI
 
-/// The coding agents the sidebar knows how to brand. Names, brand colors and logos
-/// follow Warp's `CLIAgent` definitions (warpdotdev/warp, app/src/terminal/cli_agent.rs).
+/// The coding agents the sidebar knows how to brand: each one's name, the color its
+/// maker uses for it, and its logo.
 enum VerticalTabAgentKind: String, CaseIterable {
     case claude
     case codex
