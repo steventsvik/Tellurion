@@ -6,6 +6,7 @@
     proofs-mcp.py doctor       say what's installed and what's missing, as JSON
     proofs-mcp.py mathlib      build the shared Mathlib workspace (a large download, once)
     proofs-mcp.py ledger       every proof project, its lemmas and its last verification, as JSON
+    proofs-mcp.py gate <project>   Tellurion's own check of a finished proof (see GATE below)
     proofs-mcp.py connect claude|codex|hermes      give that agent the tools, through its own CLI
     proofs-mcp.py disconnect claude|codex|hermes   take them away again
 
@@ -20,6 +21,8 @@ Everything stays on this Mac, under ~/.ghostty-extreme/proofs:
     workspaces/        one Lean project per proof, and the shared Mathlib base
 """
 import contextlib
+import fcntl
+import hashlib
 import importlib
 import json
 import os
@@ -28,6 +31,8 @@ import shutil
 import sqlite3
 import subprocess
 import sys
+import tempfile
+import time
 import types
 
 ENGINE_URL = "https://github.com/NousResearch/proof-finder.git"
@@ -272,6 +277,7 @@ def ledger() -> dict:
                 "status": project["status"], "workspace": project["workspace_path"],
                 "challenge": project["challenge_sha256"], "theorems": listed(project["theorem_names_json"]),
                 "updated": project["updated_at"], "lemmas": lemmas,
+                "gate": saved_gate(project["id"], project["workspace_path"], project["challenge_sha256"]),
                 "verification": None if check is None else {
                     "mode": check["mode"], "status": check["status"], "kernels": listed(check["kernels_json"]),
                     "started": check["started_at"], "finished": check["finished_at"]},
@@ -281,6 +287,144 @@ def ledger() -> dict:
         db.close()
 
 
+# Tellurion's own check, apart from the agent and from the engine's bookkeeping. On a Mac the
+# engine's final comparator can't run (it needs Linux's bubblewrap), and its per-lemma check
+# builds the proof and audits axioms but never compares the statement with the locked one.
+GATE = r'''import Lean
+open Lean
+
+/-- Tellurion's check of a finished proof, run apart from the agent that wrote it.
+Loads the locked challenge and the solution as two separate environments, so nothing the
+solution defines can change how the challenge reads, then requires that every target
+theorem has exactly the challenge's statement, that everything else the challenge declares
+is declared identically by the solution, and that each proof rests on permitted axioms only. -/
+unsafe def main (args : List String) : IO UInt32 := do
+  let permitted : List Name := [``propext, ``Classical.choice, ``Quot.sound]
+  let targets := args.map String.toName
+  initSearchPath (← findSysroot)
+  let challenge ← importModules #[{ module := `Challenge }] {}
+  let solution ← importModules #[{ module := `Main }] {}
+  let mut ok := true
+  let some idx := challenge.getModuleIdx? `Challenge
+    | IO.println "FAIL challenge module not loaded"; return 1
+  -- What the challenge itself declares, besides the targets, must be the same in the solution.
+  for (name, info) in challenge.constants.map₁.toList do
+    if challenge.getModuleIdxFor? name != some idx then continue
+    if targets.contains name || name.isInternalDetail then continue
+    match solution.find? name with
+    | none => IO.println s!"FAIL missing {name}: the challenge declares it, the solution doesn't"; ok := false
+    | some other =>
+      if info.type != other.type || info.value? != other.value? then
+        IO.println s!"FAIL changed {name}: the solution declares it differently from the challenge"; ok := false
+  for name in targets do
+    match challenge.find? name, solution.find? name with
+    | some stated, some proved =>
+      if stated.type != proved.type then
+        IO.println s!"FAIL statement {name}: the proved statement is not the challenge's"; ok := false
+      else
+        let (found, _) ← (collectAxioms name : CoreM _).toIO
+          { fileName := "<gate>", fileMap := default } { env := solution }
+        let axioms := found.toList
+        let extra := axioms.filter (!permitted.contains ·)
+        IO.println s!"AXIOMS {name}: {axioms}"
+        if !extra.isEmpty then
+          IO.println s!"FAIL axioms {name}: rests on {extra}"; ok := false
+        else IO.println s!"OK {name}"
+    | none, _ => IO.println s!"FAIL unknown {name}: not in the challenge"; ok := false
+    | _, none => IO.println s!"FAIL unproved {name}: not in the solution"; ok := false
+  return if ok then 0 else 1
+'''
+
+
+def sources_digest(workspace: Path) -> str:
+    """One hash over every Lean file of the solution, so a later edit shows the check is stale."""
+    digest = hashlib.sha256()
+    for file in sorted((workspace / "src").rglob("*.lean")):
+        digest.update(str(file.relative_to(workspace)).encode() + b"\0" + file.read_bytes() + b"\0")
+    return digest.hexdigest()
+
+
+def gate_file(project: str) -> Path:
+    return root() / "gates" / (project + ".json")
+
+
+def saved_gate(project: str, workspace: str, challenge: str):
+    """The last check of a project, with whether its files are still the ones checked."""
+    try:
+        saved = json.loads(gate_file(project).read_text())
+        folder = Path(workspace)
+        saved["current"] = (saved.get("sources") == sources_digest(folder)
+                            and hashlib.sha256((folder / "Challenge.lean").read_bytes()).hexdigest() == challenge)
+        return saved
+    except (OSError, ValueError):
+        return None
+
+
+def gate(project_id: str) -> dict:
+    """Builds the project and checks it against its locked challenge. Saves and returns the verdict."""
+    found = next((p for p in ledger()["projects"] if p["id"] == project_id), None)
+    if found is None:
+        raise RuntimeError("No proof project named " + project_id)
+    workspace = Path(found["workspace"])
+    verdict = {"project": project_id, "ok": False, "checked": time.time(), "theorems": [], "problems": [],
+               "sources": sources_digest(workspace)}
+    environment = dict(os.environ, PATH=str(Path.home() / ".elan" / "bin") + os.pathsep + os.environ.get("PATH", ""))
+
+    def lake(*args: str, timeout: int):
+        return subprocess.run(["lake", *args], cwd=workspace, env=environment, capture_output=True, text=True,
+                              stdin=subprocess.DEVNULL, timeout=timeout)
+
+    def finish() -> dict:
+        gate_file(project_id).parent.mkdir(parents=True, exist_ok=True)
+        gate_file(project_id).write_text(json.dumps(verdict, indent=2))
+        return verdict
+
+    try:
+        locked = hashlib.sha256((workspace / "Challenge.lean").read_bytes()).hexdigest() == found["challenge"]
+    except OSError:
+        locked = False
+    if not locked:
+        verdict["problems"].append("Challenge.lean is not the statement that was locked when the project was made.")
+        return finish()
+    if not found["theorems"]:
+        verdict["problems"].append("The project names no theorem to prove.")
+        return finish()
+    try:
+        # The engine's own lock, so this never builds while a submission is building.
+        (workspace / ".lake").mkdir(exist_ok=True)
+        with open(workspace / ".lake" / ".pf-build.lock", "w") as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX)
+            built = lake("build", "Challenge", "Main", timeout=3600)
+            if built.returncode != 0:
+                errors = [line for line in (built.stdout + built.stderr).splitlines() if "error" in line]
+                verdict["problems"].append("It doesn't build: " + (errors[0] if errors else "lake build failed"))
+                return finish()
+            with tempfile.TemporaryDirectory() as scratch:
+                program = Path(scratch) / "TellurionGate.lean"
+                program.write_text(GATE)
+                ran = lake("env", "lean", "--run", str(program), *found["theorems"], timeout=1800)
+    except subprocess.TimeoutExpired:
+        verdict["problems"].append("It took too long and was stopped.")
+        return finish()
+    theorems = {}
+    for line in ran.stdout.splitlines():
+        kind, _, rest = line.partition(" ")
+        if kind == "AXIOMS":
+            name, _, listed = rest.partition(": ")
+            theorems.setdefault(name, {"name": name, "ok": False, "axioms": []})["axioms"] = [
+                axiom.strip() for axiom in listed.strip("[]").split(",") if axiom.strip()]
+        elif kind == "OK":
+            theorems.setdefault(rest, {"name": rest, "ok": False, "axioms": []})["ok"] = True
+        elif kind == "FAIL":
+            verdict["problems"].append(rest.split(" ", 1)[1] if " " in rest else rest)
+    verdict["theorems"] = [theorems.get(name, {"name": name, "ok": False, "axioms": []}) for name in found["theorems"]]
+    if ran.returncode != 0 and not verdict["problems"]:
+        said = (ran.stderr.strip() or ran.stdout.strip()).splitlines()
+        verdict["problems"].append("The check couldn't run: " + (said[-1] if said else "no output"))
+    verdict["ok"] = ran.returncode == 0 and not verdict["problems"] and all(t["ok"] for t in verdict["theorems"])
+    return finish()
+
+
 def doctor() -> dict:
     report = {"engine": engine_present(), "commit": ENGINE_COMMIT, "folder": str(root()),
               "tools": {name: shutil.which(name) is not None for name in ("git", "elan", "lake", "lean", "rg")},
@@ -288,9 +432,12 @@ def doctor() -> dict:
     if engine_present():
         try:
             report["tool_count"] = len(tool_specs())
-            # The engine's own test, so a download that stopped halfway doesn't count.
+            # The engine's own test, and Mathlib's prebuilt library with it: the engine counts a
+            # workspace whose package list is written but whose download hasn't finished.
             runner = engine("runner")
-            report["mathlib"] = bool(runner.LeanRunner(runner.load_runner_config()).detect_mathlib_template())
+            template = runner.LeanRunner(runner.load_runner_config()).detect_mathlib_template()
+            built = ".lake/packages/mathlib/.lake/build/lib/lean/Mathlib.olean"
+            report["mathlib"] = bool(template) and (Path(template).expanduser() / built).is_file()
         except Exception as error:  # noqa: BLE001
             report["problem"] = str(error) or type(error).__name__
     return report
@@ -309,6 +456,10 @@ def main(argv: list) -> int:
         return 0
     if command == "ledger":
         print(json.dumps(ledger()))
+        return 0
+    if command == "gate" and len(argv) > 2:
+        verdict = gate(argv[2])
+        print(json.dumps(verdict))
         return 0
     if command in ("connect", "disconnect") and len(argv) > 2:
         set_connected(argv[2], command == "connect")

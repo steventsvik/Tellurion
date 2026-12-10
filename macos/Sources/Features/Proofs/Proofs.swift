@@ -47,6 +47,8 @@ enum Proofs {
         let theorems: [String]
         let lemmas: [Lemma]
         let verification: Verification?
+        /// Tellurion's own check of the finished proof, if it ran.
+        let gate: Gate?
 
         /// The lemmas top down, each with how deep it sits under a root. One that several
         /// lemmas depend on is listed under the first.
@@ -85,6 +87,15 @@ enum Proofs {
         let mode: String
         let status: String
         let kernels: [String]
+    }
+
+    /// Tellurion's own verdict: the solution builds, each target theorem has exactly the locked
+    /// statement, and each proof rests on the standard axioms only.
+    struct Gate: Decodable, Equatable {
+        let ok: Bool
+        let problems: [String]
+        /// False once the solution or the challenge changed after the check.
+        let current: Bool
     }
 
     struct Failure: Error, LocalizedError {
@@ -164,6 +175,11 @@ final class ProofsModel: ObservableObject {
 
     func setConnected(_ agent: String, _ connected: Bool) {
         perform(connected ? "Connecting…" : "Disconnecting…", [connected ? "connect" : "disconnect", agent], timeout: 150)
+    }
+
+    /// Tellurion's own check of a project. Builds it, so it can take minutes.
+    func verify(_ project: String) {
+        perform("Verifying \(project)…", ["gate", project], timeout: 2 * 3600)
     }
 
     private func perform(_ label: String, _ arguments: [String], timeout: TimeInterval) {

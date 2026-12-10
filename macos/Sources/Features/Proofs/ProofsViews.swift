@@ -49,6 +49,12 @@ private struct ProofsWindowView: View {
                         Text(failure).font(Tellurion.font(11.5)).foregroundColor(Tellurion.danger)
                             .fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
                     }
+                    if let working = model.working, model.setup?.mathlib == true {
+                        HStack(spacing: 8) {
+                            ProgressView().controlSize(.small)
+                            Text(working).font(Tellurion.font(11.5)).foregroundColor(Tellurion.muted)
+                        }
+                    }
                     if let setup = model.setup {
                         ProofsSetupCard(setup: setup, model: model)
                         ProofsAgentsCard(setup: setup, model: model)
@@ -60,7 +66,7 @@ private struct ProofsWindowView: View {
                             .frame(maxWidth: .infinity)
                     }
                     ForEach(model.projects) { project in
-                        ProofProjectCard(project: project)
+                        ProofProjectCard(project: project, model: model)
                     }
                 }
                 .padding(16)
@@ -170,6 +176,7 @@ private struct ProofsAgentsCard: View {
 
 private struct ProofProjectCard: View {
     let project: Proofs.Project
+    @ObservedObject var model: ProofsModel
 
     var body: some View {
         VStack(alignment: .leading, spacing: 9) {
@@ -179,13 +186,27 @@ private struct ProofProjectCard: View {
                 if let verification = project.verification {
                     ProofBadge(text: verificationText(verification), color: ProofColors.verification(verification.status))
                 }
+                if let gate = project.gate {
+                    ProofBadge(text: !gate.current ? "changed since verified" : gate.ok ? "verified by Tellurion" : "verification failed",
+                               color: !gate.current ? Tellurion.warn : gate.ok ? Tellurion.live : Tellurion.danger)
+                }
                 Spacer(minLength: 8)
                 Text("\(project.closed) of \(project.lemmas.count) proved")
                     .font(Tellurion.font(11)).foregroundColor(Tellurion.muted)
+                Button("Verify") { model.verify(project.id) }
+                    .buttonStyle(TellurionButtonStyle(prominent: project.gate?.current != true))
+                    .disabled(model.working != nil)
+                    .help("Tellurion builds the proof itself and checks that it proves exactly the locked statement, on the standard axioms only")
                 Button("Show in Finder") {
                     NSWorkspace.shared.selectFile(nil, inFileViewerRootedAtPath: project.workspace)
                 }
                 .buttonStyle(TellurionButtonStyle())
+            }
+            if let gate = project.gate, gate.current, !gate.ok {
+                ForEach(gate.problems, id: \.self) { problem in
+                    Text(problem).font(Tellurion.font(11.5)).foregroundColor(Tellurion.danger)
+                        .fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
+                }
             }
             ForEach(project.tree, id: \.lemma.id) { row in
                 ProofLemmaRow(lemma: row.lemma, depth: row.depth)

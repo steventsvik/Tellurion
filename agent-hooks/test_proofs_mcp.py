@@ -163,6 +163,34 @@ class Server(unittest.TestCase):
                          [("main", True, ["p:step"]), ("step", False, [])])
         self.assertEqual(project["lemmas"][1]["axioms"], ["propext"])
         self.assertEqual((project["verification"]["status"], project["verification"]["kernels"]), ("accepted", ["nanoda"]))
+        self.assertIsNone(project["gate"])
+
+    def test_gate_refuses_a_challenge_that_is_no_longer_the_locked_one(self):
+        workspace = self.home / "w"
+        (workspace / "src").mkdir(parents=True)
+        (workspace / "Challenge.lean").write_text("theorem main : 1 = 1 := by sorry\n")
+        (workspace / "src" / "Main.lean").write_text("theorem main : 1 = 1 := rfl\n")
+        self.proofs.mkdir(parents=True)
+        db = sqlite3.connect(self.proofs / "data.db")
+        db.executescript("""
+            CREATE TABLE projects (id TEXT, title TEXT, description TEXT, workspace_path TEXT, challenge_sha256 TEXT,
+                                   theorem_names_json TEXT, status TEXT, created_at REAL, updated_at REAL);
+            CREATE TABLE lemmas (id TEXT, project_id TEXT, name TEXT, module_path TEXT, statement TEXT, is_root INTEGER,
+                                 status TEXT, axioms_json TEXT, last_error TEXT, attempts_count INTEGER, created_at REAL);
+            CREATE TABLE lemma_deps (parent_lemma_id TEXT, child_lemma_id TEXT);
+            CREATE TABLE verifications (id INTEGER PRIMARY KEY, project_id TEXT, mode TEXT, status TEXT,
+                                        kernels_json TEXT, started_at REAL, finished_at REAL);
+        """)
+        db.execute("INSERT INTO projects VALUES ('p', 'P', '', ?, 'not-the-hash', '[\"main\"]', 'proved', 1, 2)",
+                   (str(workspace),))
+        db.commit()
+        db.close()
+        verdict = json.loads(self.run_script("gate", "p").stdout)
+        self.assertFalse(verdict["ok"])
+        self.assertIn("not the statement that was locked", verdict["problems"][0])
+        saved = json.loads(self.run_script("ledger").stdout)["projects"][0]["gate"]
+        self.assertEqual((saved["ok"], saved["current"]), (False, False))
+        self.assertEqual(self.run_script("gate", "missing").returncode, 1)
 
 
 if __name__ == "__main__":
