@@ -25,8 +25,8 @@ are derived from AGPL-3.0 code.
 - **Agent logos** (`macos/Assets.xcassets/AgentLogos`) — each is its maker's own
   mark, shown only to identify the agent. Claude, GitHub Copilot, Cursor, Gemini and
   OpenCode are from Simple Icons (CC0-1.0); Goose is from block/goose (Apache-2.0), the
-  OpenAI mark from openai/openai-cookbook (MIT), Droid from Factory-AI/factory, and Amp
-  from ampcode.com. The marks remain their owners' trademarks.
+  OpenAI mark from openai/openai-cookbook (MIT) and Droid from Factory-AI/factory. The
+  marks remain their owners' trademarks. Amp's lightning bolt is drawn for Tellurion.
 - **Monaco Editor** (microsoft/monaco-editor) — MIT License. Vendored in
   `macos/EditorWeb/vs`.
 - **Codicons** (microsoft/vscode-codicons) — CC BY 4.0 (icons), MIT (code).

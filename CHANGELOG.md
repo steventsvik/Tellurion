@@ -6,7 +6,7 @@ What changed in each Tellurion (formerly GhosttyEXTREME) release. Work in progre
 
 ## Unreleased
 
-- **Agent logos come from their makers.** The logos for Amp, Claude, Copilot, Cursor, Droid, Gemini, Goose, Codex and OpenCode are now each maker's own mark. Amp shows its current wordmark and Gemini its four-point star; the rest look as they did.
+- **Agent logos come from their makers.** The logos for Claude, Copilot, Cursor, Droid, Gemini, Goose, Codex and OpenCode are now each maker's own mark. Gemini shows its four-point star and Amp a lightning bolt drawn for Tellurion; the rest look as they did.
 
 ## 2.1.0
 
