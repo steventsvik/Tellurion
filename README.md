@@ -14,7 +14,7 @@
   <a href="https://github.com/steventsvik/Tellurion/releases"><img alt="Total downloads" src="https://raw.githubusercontent.com/steventsvik/Tellurion/badges/downloads.svg"></a>
   <img alt="macOS 13+" src="https://raw.githubusercontent.com/steventsvik/Tellurion/badges/macos.svg">
   <img alt="Apple silicon" src="https://raw.githubusercontent.com/steventsvik/Tellurion/badges/arm64.svg">
-  <a href="LICENSE"><img alt="License: AGPL-3.0" src="https://raw.githubusercontent.com/steventsvik/Tellurion/badges/license.svg"></a>
+  <a href="LICENSE"><img alt="License: MIT" src="https://raw.githubusercontent.com/steventsvik/Tellurion/badges/license.svg"></a>
   <a href="https://ghostty.org"><img alt="Based on Ghostty" src="https://raw.githubusercontent.com/steventsvik/Tellurion/badges/ghostty.svg"></a>
   <a href="https://github.com/steventsvik/Tellurion/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/steventsvik/Tellurion/actions/workflows/ci.yml/badge.svg?branch=dev"></a>
 </p>
@@ -70,7 +70,7 @@ There's also a [board layout](#boards) if you'd rather see every terminal on one
 curl -fsSL https://raw.githubusercontent.com/steventsvik/Tellurion/custom/install.sh | bash
 ```
 
-<sub>Apple silicon, macOS 13 or newer. Free and open source (AGPL-3.0). No account, no telemetry.</sub>
+<sub>Apple silicon, macOS 13 or newer. Free and open source (MIT). No account, no telemetry.</sub>
 
 <br>
 
@@ -1065,7 +1065,7 @@ terminal or editor with its own built-in AI, Warp or Zed may suit you better.
 | **Undo an agent's turn** | ✓ | — | — | Not documented for CLI agents | Checkpoints in its agent panel |
 | **Backend view** (Cloudflare, Supabase, Vercel) | ✓ | — | — | — | — |
 | **Point at your running app, send it to the agent** | Visual Fix | — | Browser that agents can drive | — | — |
-| **Open source** | AGPL-3.0 | MIT | Client GPL-3.0; server BSL | Client AGPL/MIT; AI and cloud proprietary | GPL-3.0 |
+| **Open source** | MIT | MIT | Client GPL-3.0; server BSL | Client AGPL/MIT; AI and cloud proprietary | GPL-3.0 |
 | **Platforms** | macOS (Apple silicon) | macOS, Linux | macOS | macOS, Linux, Windows | macOS, Linux, Windows |
 
 **Where others are ahead:** Warp and Zed run on Linux and Windows and come with their own
@@ -1237,10 +1237,10 @@ test and open as a pull request. `--check` only reports whether a new release ex
 
 ## License
 
-AGPL-3.0, see [LICENSE](LICENSE). Ghostty's own code is MIT
-([LICENSE-GHOSTTY](LICENSE-GHOSTTY)). Parts of the sidebar are derived from
-[Warp](https://github.com/warpdotdev/warp) (AGPL-3.0). Full credits and trademark notes
-are in [NOTICE.md](NOTICE.md).
+MIT, see [LICENSE](LICENSE), the same license as Ghostty
+([LICENSE-GHOSTTY](LICENSE-GHOSTTY)). Releases up to 2.1.0 were published under
+AGPL-3.0 and stay under it. Full credits and trademark notes are in
+[NOTICE.md](NOTICE.md).
 
 For Ghostty itself (configuration, themes, keybindings), see the
 [Ghostty documentation](https://ghostty.org/docs).
