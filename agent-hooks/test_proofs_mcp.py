@@ -4,6 +4,7 @@ nothing is downloaded."""
 import json
 import os
 import re
+import sqlite3
 from pathlib import Path
 import subprocess
 import sys
@@ -111,6 +112,57 @@ class Server(unittest.TestCase):
         self.assertTrue(report["engine"])
         self.assertEqual(report["tool_count"], 3)
         self.assertFalse(report["mathlib"])
+
+    def test_connect_uses_the_agents_own_cli_and_only_when_needed(self):
+        tools = self.home / "tools"
+        tools.mkdir()
+        fake = tools / "claude"
+        # A stand-in `claude` that records what it was asked and writes the config a real one would.
+        fake.write_text("#!/bin/sh\necho \"$@\" >> \"$HOME/asked\"\n"
+                        "[ \"$2\" = add ] && echo '{\"mcpServers\": {\"tellurion-proofs\": {}}}' > \"$HOME/.claude.json\"\n"
+                        "[ \"$2\" = remove ] && echo '{}' > \"$HOME/.claude.json\"\nexit 0\n")
+        fake.chmod(0o755)
+        path = str(tools) + ":/usr/bin:/bin"
+        self.assertFalse(json.loads(self.run_script("doctor", path=path).stdout)["connected"]["claude"])
+        for _ in range(2):
+            self.assertEqual(self.run_script("connect", "claude", path=path).returncode, 0)
+        self.assertTrue(json.loads(self.run_script("doctor", path=path).stdout)["connected"]["claude"])
+        self.assertEqual(self.run_script("disconnect", "claude", path=path).returncode, 0)
+        asked = (self.home / "asked").read_text().splitlines()
+        self.assertEqual(asked, ["mcp add --scope user tellurion-proofs -- " + str(SCRIPT),
+                                 "mcp remove --scope user tellurion-proofs"])
+        missing = self.run_script("connect", "codex", path=path)
+        self.assertEqual(missing.returncode, 1)
+        self.assertIn("codex isn't installed", missing.stderr)
+
+    def test_ledger_lists_projects_with_their_lemma_tree_and_last_verification(self):
+        self.assertEqual(json.loads(self.run_script("ledger").stdout), {"projects": []})
+        self.proofs.mkdir(parents=True)
+        db = sqlite3.connect(self.proofs / "data.db")
+        db.executescript("""
+            CREATE TABLE projects (id TEXT, title TEXT, description TEXT, workspace_path TEXT, challenge_sha256 TEXT,
+                                   theorem_names_json TEXT, status TEXT, created_at REAL, updated_at REAL);
+            CREATE TABLE lemmas (id TEXT, project_id TEXT, name TEXT, module_path TEXT, statement TEXT, is_root INTEGER,
+                                 status TEXT, axioms_json TEXT, last_error TEXT, attempts_count INTEGER, created_at REAL);
+            CREATE TABLE lemma_deps (parent_lemma_id TEXT, child_lemma_id TEXT);
+            CREATE TABLE verifications (id INTEGER PRIMARY KEY, project_id TEXT, mode TEXT, status TEXT,
+                                        kernels_json TEXT, started_at REAL, finished_at REAL);
+            INSERT INTO projects VALUES ('p', 'Sum', '', '/w/p', 'abc', '["main"]', 'open', 1, 2);
+            INSERT INTO lemmas VALUES ('p:main', 'p', 'main', 'src/Main.lean', 'theorem main', 1, 'open', '[]', '', 2, 1);
+            INSERT INTO lemmas VALUES ('p:step', 'p', 'step', 'src/Step.lean', 'lemma step', 0, 'proved',
+                                       '["propext"]', '', 1, 2);
+            INSERT INTO lemma_deps VALUES ('p:main', 'p:step');
+            INSERT INTO verifications VALUES (1, 'p', 'plain', 'rejected', '[]', 1, 2);
+            INSERT INTO verifications VALUES (2, 'p', 'plain', 'accepted', '["nanoda"]', 3, 4);
+        """)
+        db.commit()
+        db.close()
+        project = json.loads(self.run_script("ledger").stdout)["projects"][0]
+        self.assertEqual((project["id"], project["theorems"], project["workspace"]), ("p", ["main"], "/w/p"))
+        self.assertEqual([(l["name"], l["root"], l["children"]) for l in project["lemmas"]],
+                         [("main", True, ["p:step"]), ("step", False, [])])
+        self.assertEqual(project["lemmas"][1]["axioms"], ["propext"])
+        self.assertEqual((project["verification"]["status"], project["verification"]["kernels"]), ("accepted", ["nanoda"]))
 
 
 if __name__ == "__main__":
