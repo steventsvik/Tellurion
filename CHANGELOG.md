@@ -6,6 +6,8 @@ What changed in each Tellurion (formerly GhosttyEXTREME) release. Work in progre
 
 ## Unreleased
 
+- **Tellurion is now MIT licensed**, the same license as Ghostty. Use it, change it and build on it, in open or closed projects, as long as the license notice stays with it. Releases up to 2.1.0 stay under AGPL-3.0.
+
 - **Agent logos come from their makers.** The logos for Claude, Copilot, Cursor, Droid, Gemini, Goose, Codex and OpenCode are now each maker's own mark. Gemini shows its four-point star and Amp a lightning bolt drawn for Tellurion; the rest look as they did.
 
 ## 2.1.0

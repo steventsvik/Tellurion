@@ -510,7 +510,7 @@ SHA-256:
 
 ---
 
-Not affiliated with or endorsed by the Ghostty project. AGPL-3.0; Ghostty's code is MIT. See [NOTICE.md](https://github.com/$REPO/blob/custom/NOTICE.md) for credits.
+Not affiliated with or endorsed by the Ghostty project. MIT licensed, like Ghostty. See [NOTICE.md](https://github.com/$REPO/blob/custom/NOTICE.md) for credits.
 NOTES
 pass "$APPZIP ($(du -h $OUT/$APPZIP | cut -f1 | xargs))"
 pass "$HOOKZIP"
