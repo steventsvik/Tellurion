@@ -144,8 +144,6 @@ jobs:
 
       - name: Unit tests
         working-directory: macos
-        # The whole run takes a few minutes. A test that never returns is stopped here, with
-        # the last test it started as the last line of the log.
         timeout-minutes: 40
         env:
           # The test host is the app itself; this keeps its boards, prompts and hooks out of
@@ -153,12 +151,34 @@ jobs:
           TEST_RUNNER_TELLURION_TEST_HOME: ${{ runner.temp }}/tellurion-home
         run: |
           mkdir -p "$TEST_RUNNER_TELLURION_TEST_HOME"
-          set -o pipefail
+          # The run's output is long, so it goes to a file and only the tests' own lines are
+          # shown. If it is still going after 20 minutes, something never returned: what is
+          # running and where each test process is stuck are printed, and the run is stopped.
+          LOG="$RUNNER_TEMP/unit-tests.log"
           xcodebuild -project Ghostty.xcodeproj -scheme Ghostty \
             SYMROOT="$PWD/build" ARCHS=arm64 ONLY_ACTIVE_ARCH=YES \
             CODE_SIGN_IDENTITY=- CODE_SIGNING_REQUIRED=NO \
-            -only-testing:GhosttyTests test 2>&1 \
-            | grep --line-buffered -E '(Test|Suite) .*(started|passed|failed|skipped)|error:|Executed|\*\* TEST|Testing (started|failed)|recorded an issue'
+            -only-testing:GhosttyTests test > "$LOG" 2>&1 &
+          run=$!
+          (
+            sleep 1200
+            kill -0 "$run" 2>/dev/null || exit 0
+            echo "Still running after 20 minutes."
+            ps -axo pid,etime,command | grep -E 'build/Debug|xctest|tailscale|git |jj ' | grep -v grep || true
+            for stuck in $(pgrep -f 'build/Debug/.*/Contents/MacOS/' || true); do
+              sample "$stuck" 3 2>/dev/null | sed -n '1,220p' || true
+            done
+            kill "$run" 2>/dev/null || true
+          ) &
+          watch=$!
+          status=0
+          wait "$run" || status=$?
+          pkill -P "$watch" 2>/dev/null || true
+          kill "$watch" 2>/dev/null || true
+          grep -E '(Test|Suite) .*(started|passed|failed|skipped)|error:|Executed|\*\* TEST|recorded an issue' "$LOG" | tail -n 300 || true
+          echo "The end of the log:"
+          tail -n 40 "$LOG"
+          exit "$status"
 
 
   # The app is built for macOS 13 and later, but the jobs above only ever run it on the
