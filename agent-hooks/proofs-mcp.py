@@ -287,10 +287,10 @@ def doctor() -> dict:
               "mathlib": False, "connected": {agent: connected(agent) for agent in AGENTS}}
     if engine_present():
         try:
-            configure()
-            base = Path(os.environ["PROOF_FINDER_WORKSPACES_ROOT"]).expanduser() / "_base"
-            report["mathlib"] = (base / ".lake" / "packages" / "mathlib").is_dir()
             report["tool_count"] = len(tool_specs())
+            # The engine's own test, so a download that stopped halfway doesn't count.
+            runner = engine("runner")
+            report["mathlib"] = bool(runner.LeanRunner(runner.load_runner_config()).detect_mathlib_template())
         except Exception as error:  # noqa: BLE001
             report["problem"] = str(error) or type(error).__name__
     return report
