@@ -13,6 +13,8 @@ optionally the project folders it is limited to. The strictest matching rule win
          A command too large or too tangled to take apart in time is searched as plain text.
   allow  is matched narrowly: every command in the chain must start with an allowed
          pattern exactly as written, and nothing may be substituted, grouped or redirected.
+         For files it goes by where a file really is, links followed, inside the folder
+         the agent is working in, and only for the agent's own tools.
 
 It is a guard against an agent doing the wrong thing by habit, not a sandbox: a command
 hidden inside a script the agent writes and runs is not seen.
@@ -21,7 +23,6 @@ As a program: `flight_rules.py <agent>` reads a pre-tool hook payload on stdin a
 {"verdict", "rule", "reason"} when a rule applies, and nothing when none does.
 """
 import fnmatch
-import glob
 import json
 import os
 from pathlib import Path
@@ -119,8 +120,19 @@ def load(home=None):
     rules = saved.get("rules") if isinstance(saved, dict) else None
     if not isinstance(rules, list):
         return []
-    return [rule for rule in rules
-            if isinstance(rule, dict) and isinstance(rule.get("verdict"), str) and rule["verdict"] in STRICTNESS]
+    rules = [rule for rule in rules
+             if isinstance(rule, dict) and isinstance(rule.get("verdict"), str) and rule["verdict"] in STRICTNESS]
+    return rules + [own_rule(home)] if rules else rules
+
+
+def own_rule(home=None):
+    """A rule of Tellurion's own, on whenever yours are: the rules file and the hooks that
+    check against it aren't changed, moved or removed without you being asked. An agent
+    that could rewrite them would be under no rules at all."""
+    folder = str(Path(home) if home else home_folder()) + "/.ghostty-extreme"
+    kept = [f"{folder}/{name}" for name in ("flight-rules", "agent-hooks", "bin")]
+    return {"verdict": "ask", "id": "tellurion-own", "text": "Tellurion's rules and hooks aren't changed without you",
+            "paths": kept + [path + "/**" for path in kept]}
 
 
 class TooLong(Exception):
@@ -237,6 +249,10 @@ def split(command, nested_commands=None, fed=None):
             current = []
             complicated = True
         elif redirect := REDIRECTION.match(command, index):
+            # Seen here, where quotes and escapes are known for certain: only one that
+            # changes nothing on disk leaves the command simple.
+            if not HARMLESS_REDIRECT.match(command, index):
+                complicated = True
             current.append(redirect.group())
             index = redirect.end()
             continue
@@ -644,8 +660,9 @@ def substitution(command, index):
 
 
 def unquoted(text):
-    """The text with everything inside quotes blanked, for looking at its operators."""
-    return re.sub(r"'[^']*'|\"(?:\\.|[^\"\\])*\"", lambda found: " " * len(found.group()), text)
+    """The text with everything inside quotes blanked, for looking at its operators. A
+    quote with a backslash in front of it is a character, and opens nothing."""
+    return re.sub(r"\\[\s\S]|'[^']*'|\"(?:\\.|[^\"\\])*\"", lambda found: " " * len(found.group()), text)
 
 
 def words(part):
@@ -1394,6 +1411,61 @@ def names(pattern, path, cwd):
     return re.fullmatch(("" if anchored else "(?:.*/)?") + expression + "(?:/.*)?", full) is not None
 
 
+def holds(pattern, path, cwd, roots):
+    """Whether an allow pattern covers a file, by where the file really is: a link inside
+    an allowed folder that leads out of it takes the file out with it. A pattern that
+    starts at the root or home is that place. Any other is a place in the folders the
+    agent is working in (roots), so a folder of the same name elsewhere isn't covered."""
+    actual = os.path.realpath(absolute(path, cwd))
+    pattern = pattern.strip()
+    if pattern.startswith(("/", "~")):
+        return names(pattern, actual, "/") or names(real_place(pattern), actual, "/")
+    for root in roots:
+        root = root.rstrip("/") + "/"
+        if actual[:len(root)].lower() == root.lower() and names(pattern, "/" + actual[len(root):], "/"):
+            return True
+    return False
+
+
+def real_place(pattern):
+    """A pattern from the root or home with the links in its fixed part followed, as a
+    file's own are: `/tmp/out/*.txt` is `/private/tmp/out/*.txt`."""
+    pieces = os.path.expanduser(pattern).split("/")
+    fixed = next((at for at, piece in enumerate(pieces) if re.search(r"[*?\[]", piece)), len(pieces))
+    return "/".join([os.path.realpath("/".join(pieces[:fixed]) or "/").rstrip("/")] + pieces[fixed:])
+
+
+def globbed(full):
+    """The files a pattern matches on disk, found a folder at a time with an eye on the
+    clock: a pattern that matches little (`/*/*/*/*/x`) would otherwise search the disk."""
+    found = ["/"]
+    for piece in filter(None, full.split("/")):
+        if not re.search(r"[*?\[]", piece):
+            found = [os.path.join(base, piece) for base in found]
+            continue
+        matched = []
+        for base in found:
+            try:
+                with os.scandir(base) as entries:
+                    for entry in entries:
+                        Clock.check()
+                        # A name that starts with a dot is found only by a pattern that does.
+                        if fnmatch.fnmatchcase(entry.name, piece) and \
+                                (piece.startswith(".") or not entry.name.startswith(".")):
+                            matched.append(entry.path)
+            except OSError:
+                continue
+        found = matched
+    hits = []
+    for hit in found:
+        Clock.check()
+        if os.path.lexists(hit):
+            hits.append(hit)
+            if len(hits) > 200:
+                break
+    return hits
+
+
 def inside(path, cwd, whole):
     """What a path stands for beyond itself: the files a pattern in it matches on disk, and
     for a command that takes a whole folder, what is in the folder. Bounded: a look, not a
@@ -1402,10 +1474,7 @@ def inside(path, cwd, whole):
     found = []
     try:
         if re.search(r"[*?\[]", full):
-            for at, hit in enumerate(glob.iglob(full)):
-                found.append(hit)
-                if at >= 200:
-                    break
+            found.extend(globbed(full))
         if whole:
             seen = 0
             for folder in [full] + found[:20]:
@@ -1488,8 +1557,14 @@ class Request:
         tool = payload.get("tool_name")
         self.tool = tool if isinstance(tool, str) else ""
         short = self.tool.split(".")[-1].split("__")[-1]
+        # A tool of the agent's own. One that only ends in a known name (`mcp__x__Write`)
+        # is somebody else's: it can be stopped like the real one, never vouched for.
+        self.own = self.tool == short
         cwd = arguments.get("workdir") or arguments.get("cwd") or payload.get("cwd")
         self.cwd = cwd if isinstance(cwd, str) and cwd else os.getcwd()
+        # Where the agent is working, as the agent's program says, not the tool's arguments.
+        session = payload.get("cwd")
+        self.session = session if isinstance(session, str) and session else os.getcwd()
         self.command = None
         self.writes, self.reads = [], []
         raw = arguments.get("command", arguments.get("cmd"))
@@ -1554,6 +1629,8 @@ def matches(rule, request):
     commands = strings(rule.get("commands"))
     paths = strings(rule.get("paths"))
     reading = rule.get("reads") is True
+    if verdict == "allow" and not request.own:
+        return False
     if request.command is not None:
         if verdict == "allow":
             return bool(commands) and allowed(commands, request.command)
@@ -1588,17 +1665,31 @@ def matches(rule, request):
                     touched = touched + inside(path, here, tokens[0] in REMOVERS)
             if any(names(pattern, path, here) for pattern in paths for path in touched):
                 return True
-    touched = request.writes + (request.reads if reading or verdict == "allow" else [])
+    if verdict == "allow":
+        # An Allow about reading ("allow reading docs") lets nothing be changed; one about
+        # changing files lets them be read as well.
+        touched = request.reads + ([] if reading else request.writes)
+        if not touched or not paths:
+            return False
+        roots = [os.path.realpath(absolute(folder, "/"))
+                 for folder in [request.session] + strings(rule.get("projects"))]
+        # Allowed only when every file is covered.
+        return all(any(holds(pattern, path, request.cwd, roots) for pattern in paths) for path in touched)
+    touched = request.writes + (request.reads if reading else [])
     if not touched or not paths:
         return False
-    if verdict != "allow":
-        # A pattern for files (a Glob for ".e*") stands for the files it finds.
+    # A pattern for files (a Glob for ".e*") stands for the files it finds.
+    try:
         for path in touched[:40]:
             if re.search(r"[*?\[]", path):
                 touched = touched + inside(path, request.cwd, False)
-    covered = [any(names(pattern, path, request.cwd) for pattern in paths) for path in touched]
-    # Allowed only when every file is covered; stopped as soon as one is.
-    return all(covered) if verdict == "allow" else any(covered)
+    except TooLong:
+        # Too wide to look through in time: stopped if it so much as mentions the rule's files.
+        if any(pattern.strip("*/ ").lower() in path.lower()
+               for pattern in paths if pattern.strip("*/ ") for path in touched):
+            return True
+    # Stopped as soon as one file is covered.
+    return any(names(pattern, path, request.cwd) for pattern in paths for path in touched)
 
 
 def decide(payload, rules):

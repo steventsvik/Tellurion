@@ -304,6 +304,12 @@ private final class BrowserGuard: NSObject, WKNavigationDelegate, WKUIDelegate {
     func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction,
                  decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
         let scheme = action.request.url?.scheme?.lowercased() ?? ""
+        // Every page it goes to is checked, not only the first: a page an agent visited can
+        // send the browser on to an address on this Mac or its network.
+        if let url = action.request.url, scheme == "http" || scheme == "https", !EditorWebView.mayShow(url) {
+            decisionHandler(.cancel)
+            return
+        }
         if ["http", "https", "about", "data", "blob"].contains(scheme) || action.request.url == nil {
             decisionHandler(action.shouldPerformDownload ? .cancel : .allow)
             return

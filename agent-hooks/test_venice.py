@@ -90,6 +90,13 @@ class CatalogTests(unittest.TestCase):
         self.assertEqual(catalog.venice_entry(PLAIN, made, 1)["display_name"], "Name]2;x")
 
 
+def gone_pid():
+    """The process id of a program that has already finished."""
+    finished = subprocess.Popen(["/usr/bin/true"])
+    finished.wait()
+    return finished.pid
+
+
 class Models(http.server.BaseHTTPRequestHandler):
     seen = []
 
@@ -137,7 +144,7 @@ class TellurionVeniceTests(unittest.TestCase):
         self.write_info()
 
     def write_info(self):
-        (self.root / "venice-proxy.json").write_text(json.dumps({"port": self.server.server_address[1], "token": self.token}, separators=(",", ":")))
+        (self.root / "venice-proxy.json").write_text(json.dumps({"pid": os.getpid(), "port": self.server.server_address[1], "token": self.token}, separators=(",", ":")))
 
     def run_cli(self, *args, **env):
         environment = {"HOME": str(self.home), "PATH": f"{self.bin}:/usr/bin:/bin:/opt/homebrew/bin", "TELLURION_TEST_HOME": str(self.home),
@@ -393,6 +400,23 @@ class TellurionVeniceTests(unittest.TestCase):
         self.assertEqual(result.returncode, 1)
         self.assertFalse(Path(str(self.log) + ".argv").exists())
 
+    def test_a_file_left_by_a_tellurion_thats_gone_isnt_used(self):
+        # The test's server stands in for whatever took the port after a crash: it answers, and
+        # still gets neither the token nor Codex. Process 1 is running, but isn't the user's.
+        for pid in (gone_pid(), 1, 0, None, "1; id"):
+            info = {"port": self.server.server_address[1], "token": self.token}
+            if pid is not None:
+                info["pid"] = pid
+            (self.root / "venice-proxy.json").write_text(json.dumps(info, separators=(",", ":")))
+            Models.seen.clear()
+            result = self.run_cli(TELLURION_VENICE_MODEL="m")
+            self.assertEqual(result.returncode, 1, pid)
+            self.assertIn("isn't running", result.stderr)
+            self.assertEqual(Models.seen, [])
+            self.assertFalse(Path(str(self.log) + ".argv").exists())
+        self.write_info()
+        self.assertEqual(self.run_cli(TELLURION_VENICE_MODEL="m").returncode, 0)
+
 
 @unittest.skipUnless(Path("/bin/zsh").exists(), "needs zsh")
 class ZshWrapperTests(unittest.TestCase):
@@ -475,7 +499,7 @@ class VeniceChatTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder:
             root = Path(folder) / ".ghostty-extreme"
             root.mkdir()
-            (root / "venice-proxy.json").write_text('{"port":4242,"token":"tok"}')
+            (root / "venice-proxy.json").write_text(json.dumps({"pid": os.getpid(), "port": 4242, "token": "tok"}))
             with unittest.mock.patch.dict(os.environ, {"TELLURION_TEST_HOME": folder}):
                 chat.configure("venice", None)
         self.assertEqual(chat.BASE, "http://127.0.0.1:4242/api")
@@ -485,11 +509,32 @@ class VeniceChatTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder:
             root = Path(folder) / ".ghostty-extreme"
             root.mkdir()
-            (root / "apple-model.json").write_text('{"port":4343,"token":"apple-tok"}')
+            (root / "apple-model.json").write_text(json.dumps({"pid": os.getpid(), "port": 4343, "token": "apple-tok"}))
             with unittest.mock.patch.dict(os.environ, {"TELLURION_TEST_HOME": folder}):
                 chat.configure("apple", None)
         self.assertEqual(chat.BASE, "http://127.0.0.1:4343")
         self.assertEqual(chat.HEADERS["Authorization"], "Bearer apple-tok")
+
+    def test_a_file_left_by_a_tellurion_thats_gone_isnt_used(self):
+        # After a crash the file stays, and the port is whoever takes it. Process 1 is running,
+        # but isn't the user's.
+        for name, provider in (("venice-proxy.json", "venice"), ("apple-model.json", "apple")):
+            for pid in (gone_pid(), 1, 0, -1, True, None, "1"):
+                info = {"port": 4444, "token": "stale"}
+                if pid is not None:
+                    info["pid"] = pid
+                with tempfile.TemporaryDirectory() as folder:
+                    root = Path(folder) / ".ghostty-extreme"
+                    root.mkdir()
+                    (root / name).write_text(json.dumps(info))
+                    chat.BASE = "unset"
+                    chat.HEADERS.pop("Authorization", None)
+                    with unittest.mock.patch.dict(os.environ, {"TELLURION_TEST_HOME": folder}):
+                        # What main() takes as "Tellurion isn't serving".
+                        with self.assertRaises((OSError, ValueError, KeyError), msg=f"{name} {pid!r}"):
+                            chat.configure(provider, None)
+                self.assertEqual(chat.BASE, "unset")
+                self.assertNotIn("Authorization", chat.HEADERS)
 
     def test_a_proxy_in_the_environment_never_gets_the_token(self):
         # With http_proxy set, a plain urlopen sends the request, token included, to the proxy.

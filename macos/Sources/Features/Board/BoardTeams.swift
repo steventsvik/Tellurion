@@ -417,15 +417,11 @@ extension BoardController {
         OrchestratorPrompt.memberIntro(role: role, orchestrator: orchestrator, place: .board)
     }
 
-    /// Typed to an agent once it's ready (Claude Code and Codex), or straight into a terminal.
+    /// Typed to an agent once it's between turns (never into its permission prompt), or
+    /// straight into a terminal with no agent reporting.
     /// The camera stays where it is: an orchestrator or group message goes to many tiles.
     func deliverToAgent(_ text: String, to surface: Ghostty.SurfaceView, label: String) {
-        let kind = VerticalTabsAgents.shared.info(for: surface)?.kind
-        if kind == .claude || kind == .codex {
-            AgentInbox.shared.deliver(text, to: surface, label: label)
-        } else {
-            deliver(text, to: surface, show: false)
-        }
+        deliver(text, to: surface, show: false, label: label)
     }
 
     /// The brain behind an orchestrator card (made on first use, kept while the board is open).

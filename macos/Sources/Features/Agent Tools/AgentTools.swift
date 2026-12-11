@@ -100,6 +100,15 @@ enum AgentTools {
         }
     }
 
+    /// For a tool of someone else's that runs git itself in `directory` (gh, Graphite,
+    /// GitButler): what `gitEnvironment(in:)` gives, plus the guards that can go through the
+    /// environment, so the git it starts doesn't run the repository's hooks, file watcher or
+    /// filters either. Your credential helper stays: these tools push with it.
+    static func toolEnvironment(in directory: String) -> [String: String] {
+        withSettings([(key: "core.fsmonitor", value: "false"), (key: "core.hooksPath", value: "/dev/null"),
+                      (key: "protocol.ext.allow", value: "never")], gitEnvironment(in: directory))
+    }
+
     /// `environment` with `settings` added the way `git -c` would, after any it already has.
     static func withSettings(_ settings: [(key: String, value: String)], _ environment: [String: String]) -> [String: String] {
         guard !settings.isEmpty else { return environment }

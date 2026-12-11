@@ -238,6 +238,14 @@ enum GlassesRules {
         return nil
     }
 
+    /// What the glasses are told about text that was taken: it went in, or it waits. Text is
+    /// never typed while the agent shows a permission prompt, whatever kind of agent it is:
+    /// the words and their Enter would answer the prompt.
+    static func saidMessage(ready: Bool, waitingForPermission: Bool) -> String {
+        if waitingForPermission { return "It's asking for permission. Queued until that's answered." }
+        return ready ? "Sent" : "Queued until it's ready"
+    }
+
     /// Why a key isn't pressed, or nil when it may be. A key is typing: never into a pane
     /// with no agent (Enter there would run whatever is on the shell's line), and never
     /// while the agent shows a permission prompt, which is only answered as that prompt.
@@ -488,7 +496,7 @@ struct GlassesTools: Equatable {
             return item
         }
         let budgets: [[String: Any]] = budgets.filter { $0.fraction >= Self.budgetFloor }.prefix(Self.most).map {
-            ["name": GlassesAgents.clip($0.name, 24), "pct": Int(($0.fraction * 100).rounded())]
+            ["name": GlassesAgents.clip($0.name, 24), "pct": FileNumber.whole(($0.fraction * 100).rounded())]
         }
         return [
             "t": "tools", "usage": usage, "servers": servers, "review": max(0, review),

@@ -818,9 +818,10 @@
         }
         const firstWith = (key) => B.comps.find(c => c.kind === key);
         const d1 = firstWith('d1'), kv = firstWith('kv'), r2 = firstWith('r2');
-        if (d1) jobs.push(call('wrangler', { what: 'd1', dir: d1.dir }).then(r => { B.live.d1 = r?.error ? { error: errorOf(r) } : rowsOf(r); }));
-        if (kv) jobs.push(call('wrangler', { what: 'kv', dir: kv.dir }).then(r => { B.live.kv = r?.error ? { error: errorOf(r) } : rowsOf(r); }));
-        if (r2) jobs.push(call('wrangler', { what: 'r2', dir: r2.dir }).then(r => {
+        // Each names its config: wrangler runs outside the project, and the config says which account.
+        if (d1) jobs.push(call('wrangler', { what: 'd1', dir: d1.dir, config: d1.config }).then(r => { B.live.d1 = r?.error ? { error: errorOf(r) } : rowsOf(r); }));
+        if (kv) jobs.push(call('wrangler', { what: 'kv', dir: kv.dir, config: kv.config }).then(r => { B.live.kv = r?.error ? { error: errorOf(r) } : rowsOf(r); }));
+        if (r2) jobs.push(call('wrangler', { what: 'r2', dir: r2.dir, config: r2.config }).then(r => {
           B.live.r2 = r?.error ? { error: errorOf(r) } : (r?.text || '').split('\n').map(l => /^name:\s*(\S+)/.exec(l)?.[1]).filter(Boolean);
         }));
         // Each D1 database: its live tables, and migrations not applied yet.

@@ -9,8 +9,22 @@ enum MarkdownHTML {
     static func page(_ markdown: String, title: String? = nil) -> String {
         """
         <!doctype html><html><head><meta charset="utf-8"><title>\(escape(title ?? "Document"))</title><style>\(css)</style></head>
-        <body><article>\(body(markdown))</article></body></html>
+        <body><article>\(bounded(markdown))</article></body></html>
         """
+    }
+
+    /// The most that is laid out as a document; a file past this is shown as plain text.
+    static let mostRendered = 1_000_000
+    static let longestLine = 10_000
+
+    /// The document's body, or its text as it stands when it is too big or has a line too
+    /// long to lay out: working out emphasis and links takes longer the longer a line is,
+    /// and a file in a project can be made to take minutes.
+    static func bounded(_ markdown: String) -> String {
+        let tooBig = markdown.utf8.count > mostRendered
+            || markdown.split(separator: "\n", omittingEmptySubsequences: true).contains { $0.utf8.count > longestLine }
+        guard tooBig else { return body(markdown) }
+        return "<p><em>Too large to lay out, so it is shown as plain text.</em></p><pre>\(escape(String(markdown.prefix(mostRendered))))</pre>"
     }
 
     /// Words in a document and minutes to read it.

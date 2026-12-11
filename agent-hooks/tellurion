@@ -424,12 +424,16 @@ venice_denied_reads() {
 
 venice_codex() {
   local root="${TELLURION_TEST_HOME:-$HOME}/.ghostty-extreme"
-  local info="$root/venice-proxy.json" folder="$root/venice" here port token codex model="" chosen=0 argument
+  local info="$root/venice-proxy.json" folder="$root/venice" here port token pid codex model="" chosen=0 argument
   [ -r "$info" ] || venice_stop "Tellurion isn't connected to Venice. Connect your account in Tools → Local models."
   # What the proxy wrote, and nothing else: a number, and letters and dashes.
   port=$(sed -n 's/.*"port":\([0-9]\{1,5\}\).*/\1/p' "$info")
   token=$(sed -n 's/.*"token":"\([A-Za-z0-9-]\{1,200\}\)".*/\1/p' "$info")
   [ -n "$port" ] && [ -n "$token" ] || venice_stop "Tellurion's connection to Venice can't be read. Reconnect in Tools → Local models."
+  # The Tellurion that wrote it has to be running still. After a crash the file stays, and its port
+  # is free for any program to take: Codex would send that one the whole conversation.
+  pid=$(sed -n 's/.*"pid":\([0-9]\{1,9\}\)[,}].*/\1/p' "$info")
+  [ -n "$pid" ] && [ "$pid" -gt 1 ] && kill -0 "$pid" 2>/dev/null || venice_stop "Tellurion isn't running, so Codex can't reach Venice. Open Tellurion, then try again."
   (exec 3<>"/dev/tcp/127.0.0.1/$port") 2>/dev/null || venice_stop "Tellurion isn't running, so Codex can't reach Venice. Open Tellurion, then try again."
   codex=$(type -P codex) || venice_stop "Codex isn't installed, or isn't on your PATH."
 

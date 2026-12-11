@@ -140,7 +140,7 @@ enum SkillInventory {
                 if found[existing].group != group, !found[existing].alsoIn.contains(group) { found[existing].alsoIn.append(group) }
                 return
             }
-            guard let text = try? String(contentsOfFile: real + "/SKILL.md", encoding: .utf8) else { return }
+            guard let text = skillText(real + "/SKILL.md") else { return }
             let meta = frontmatter(text)
             let dirName = (folder as NSString).lastPathComponent
             let name = meta["name"].flatMap { $0.isEmpty ? nil : $0 } ?? dirName
@@ -274,6 +274,20 @@ enum SkillInventory {
 
     /// The `key: value` lines of a SKILL.md's frontmatter, with folded (`>`/`|`) and
     /// indented continuation lines joined.
+    /// The most of a SKILL.md that is read: far more than any real one holds.
+    static let mostSkillText = 256 * 1024
+
+    /// A skill's SKILL.md as text: a plain file only, and its start only. A project can
+    /// make it a link to something endless or huge.
+    static func skillText(_ path: String) -> String? {
+        let url = URL(fileURLWithPath: path).resolvingSymlinksInPath()
+        guard (try? url.resourceValues(forKeys: [.isRegularFileKey]))?.isRegularFile == true,
+              let handle = try? FileHandle(forReadingFrom: url) else { return nil }
+        defer { try? handle.close() }
+        guard let data = try? handle.read(upToCount: mostSkillText) else { return nil }
+        return String(bytes: data, encoding: .utf8) ?? String(decoding: data, as: UTF8.self)
+    }
+
     static func frontmatter(_ text: String) -> [String: String] {
         let lines = text.components(separatedBy: .newlines)
         guard lines.first?.trimmingCharacters(in: .whitespaces) == "---" else { return [:] }
@@ -441,7 +455,10 @@ enum SkillInventory {
                 return "cd \(AgentTools.shellQuote(root)) && npx -y skills@latest update \(AgentTools.shellQuote(skill.name)) -p -y"
             }
             return "npx -y skills@latest update \(AgentTools.shellQuote(skill.name)) -g -y"
-        case .git: return "git -C \(AgentTools.shellQuote(skill.id)) pull --ff-only"
+        // The checkout can sit in a project, whose hooks and file watcher would otherwise
+        // run with the pull. Your credential helper stays, for a private repository.
+        case .git:
+            return "git -C \(AgentTools.shellQuote(skill.id)) -c core.hooksPath=/dev/null -c core.fsmonitor=false -c protocol.ext.allow=never pull --ff-only"
         case .plugin(let id, _): return isTypable(id) ? "claude plugin update \(AgentTools.shellQuote(id))" : nil
         case .hermesHub: return isTypable(skill.name) ? "hermes skills update \(AgentTools.shellQuote(skill.name))" : nil
         case .bundled, .local: return nil

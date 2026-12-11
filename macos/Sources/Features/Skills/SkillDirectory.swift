@@ -18,7 +18,22 @@ struct ListedSkill: Identifiable, Hashable, Decodable {
     var id: String { source + "/" + skillId }
     /// Whether its source and id can go on the install line; skills.sh's lists are read
     /// from the network, so an entry that fails this is left out.
-    var isTypable: Bool { SkillInventory.isTypable(source) && SkillInventory.isTypable(skillId) }
+    var isTypable: Bool { SkillInventory.isTypable(source) && SkillInventory.isTypable(skillId) && Self.isListable(source: source, skillId: skillId) }
+
+    /// Beyond what can be typed: the source is `owner/repo` or a website's plain name, and
+    /// the id is one name. Both go into addresses that are fetched, where `..`, a port, a
+    /// login or a bare number would lead somewhere other than what the row shows.
+    static func isListable(source: String, skillId: String) -> Bool {
+        func name(_ part: Substring) -> Bool { !part.isEmpty && part != "." && part != ".." && !part.contains(":") && !part.contains("@") }
+        guard name(Substring(skillId)), !skillId.contains("/") else { return false }
+        let parts = source.split(separator: "/", omittingEmptySubsequences: false)
+        guard parts.allSatisfy(name) else { return false }
+        if parts.count == 2 { return true }
+        // A website: at least two labels, and the last one a word, so not an address in numbers.
+        guard parts.count == 1, let last = source.split(separator: ".").last, source.contains("."),
+              !source.hasPrefix("."), !source.hasSuffix("."), !source.contains("..") else { return false }
+        return last.allSatisfy(\.isLetter)
+    }
     var official: Bool { isOfficial == true }
     var owner: String { String(source.split(separator: "/").first ?? Substring(source)) }
     /// Its skills.sh page. Skills served from a website have none that works.

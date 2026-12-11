@@ -218,34 +218,46 @@ final class TailscaleMonitor: ObservableObject {
     /// HTTPS ports tried for the phone, in order (one the user already serves something on is skipped).
     private static let servePorts = [443, 8443, 10443]
 
-    /// The HTTPS port already forwarding to `localPort`, if any.
-    func servedPort(localPort: UInt16, completion: @escaping (Int?) -> Void) {
-        guard let binary = Self.binary else { completion(nil); return }
-        queue.async {
-            let port = Self.serveConfig(binary).ports[Self.target(localPort)]
-            DispatchQueue.main.async { completion(port) }
+    /// The HTTPS port of the serve entry Tellurion made for the phone server. Only that entry
+    /// is ever removed: anything else the user serves with Tailscale is theirs.
+    static let madePortKey = "PhoneServeEntryPort"
+    static var madePort: Int? {
+        get {
+            let port = UserDefaults.standard.integer(forKey: madePortKey)
+            return port > 0 ? port : nil
+        }
+        set {
+            if let newValue {
+                UserDefaults.standard.set(newValue, forKey: madePortKey)
+            } else {
+                UserDefaults.standard.removeObject(forKey: madePortKey)
+            }
         }
     }
 
-    /// Puts `tailscale serve` in front of the local phone server (HTTPS, tailnet only).
-    func serve(localPort: UInt16, completion: @escaping (ServeResult) -> Void) {
+    /// Puts `tailscale serve` in front of the local phone server (HTTPS, tailnet only), and
+    /// notes the entry as Tellurion's. Only for a caller that's listening on `localPort`: an
+    /// entry already forwarding there (an earlier version left it in place between launches)
+    /// is taken over rather than made twice. At launch `opensLinks` is false, so that a
+    /// tailnet which doesn't allow Serve yet doesn't open a page nobody asked for.
+    func serve(localPort: UInt16, opensLinks: Bool = true, completion: @escaping (ServeResult) -> Void) {
         guard let binary = Self.binary else { completion(.failure("Tailscale isn't installed.")); return }
-        busy = true
+        if opensLinks { busy = true }
         queue.async {
-            let config = Self.serveConfig(binary)
+            let config = Self.serveConfig(binary) ?? ServeConfig()
             let target = Self.target(localPort)
             var result: ServeResult
-            if let port = config.ports[target] {
+            if let port = config.port(forwardingTo: target) {
                 result = .success(port)
             } else if let port = Self.servePorts.first(where: { !config.used.contains($0) }) {
                 let run = Self.run(binary, ["serve", "--bg", "--yes", "--https=\(port)", target], timeout: 20)
                 let text = run.output + "\n" + run.error
-                if run.ok, Self.serveConfig(binary).ports[target] == port {
+                if run.ok, Self.serveConfig(binary)?.roots[port] == target {
                     result = .success(port)
                 } else if let link = text.split(whereSeparator: \.isWhitespace).first(where: { $0.hasPrefix("https://login.tailscale.com/") }),
                           let url = URL(string: String(link)) {
                     // Serve has to be allowed for the tailnet first; Tailscale gives a link.
-                    DispatchQueue.main.async { NSWorkspace.shared.open(url) }
+                    if opensLinks { DispatchQueue.main.async { NSWorkspace.shared.open(url) } }
                     result = .failure("Allow Tailscale Serve in the page that just opened, then turn phone access on again.")
                 } else {
                     result = .failure(String(text.trimmingCharacters(in: .whitespacesAndNewlines).prefix(300)))
@@ -253,38 +265,90 @@ final class TailscaleMonitor: ObservableObject {
             } else {
                 result = .failure("HTTPS ports 443, 8443 and 10443 are all in use by other Tailscale Serve entries.")
             }
+            if case .success(let port) = result { Self.madePort = port }
             DispatchQueue.main.async {
-                self.busy = false
+                if opensLinks { self.busy = false }
                 completion(result)
             }
         }
     }
 
-    /// Removes the `tailscale serve` entry for the phone server (and nothing else).
+    /// Removes the `tailscale serve` entry Tellurion made for the phone server (and nothing
+    /// else). Whenever nothing of Tellurion's listens on `localPort`: phone access was turned
+    /// off, or the port couldn't be had. The entry would otherwise forward the phone, and the
+    /// token it sends, to whichever program takes that port.
     func unserve(localPort: UInt16) {
         guard let binary = Self.binary else { return }
-        queue.async {
-            if let port = Self.serveConfig(binary).ports[Self.target(localPort)] {
-                _ = Self.run(binary, ["serve", "--https=\(port)", "off"], timeout: 15)
+        queue.async { Self.removeMadeEntry(localPort: localPort, binary: binary, timeout: 15) }
+    }
+
+    /// The same at quit, when there's no later: waits for it, but not for long.
+    func unserveAtQuit(localPort: UInt16, wait: TimeInterval = 5) {
+        guard Self.madePort != nil, let binary = Self.binary else { return }
+        let done = DispatchSemaphore(value: 0)
+        // Not on `queue`, which may be in the middle of reading the status.
+        DispatchQueue.global(qos: .userInitiated).async {
+            Self.removeMadeEntry(localPort: localPort, binary: binary, timeout: 2)
+            done.signal()
+        }
+        _ = done.wait(timeout: .now() + wait)
+    }
+
+    /// If it can't be done now (Tailscale isn't answering), the note stays and the next launch
+    /// tries again.
+    private static func removeMadeEntry(localPort: UInt16, binary: String, timeout: TimeInterval) {
+        guard let port = madePort, let config = serveConfig(binary, timeout: timeout) else { return }
+        guard let arguments = removal(of: port, localPort: localPort, in: config) else {
+            // It's gone already, or the user has put something else on that port since.
+            madePort = nil
+            return
+        }
+        if run(binary, arguments, timeout: timeout).ok { madePort = nil }
+    }
+
+    /// The `tailscale` arguments that take Tellurion's entry on `port` away, or nil when what
+    /// is on that port now isn't the phone server's.
+    static func removal(of port: Int, localPort: UInt16, in config: ServeConfig) -> [String]? {
+        guard config.roots[port] == target(localPort) else { return nil }
+        // The user has added paths of their own on the same port: only ours goes.
+        if (config.paths[port] ?? 1) > 1 { return ["serve", "--https=\(port)", "--set-path=/", "off"] }
+        return ["serve", "--https=\(port)", "off"]
+    }
+
+    static func target(_ localPort: UInt16) -> String { "http://127.0.0.1:\(localPort)" }
+
+    /// What `tailscale serve status --json` says is served.
+    struct ServeConfig: Equatable {
+        /// The ports that serve something.
+        var used: Set<Int> = []
+        /// Where each HTTPS port's "/" is forwarded.
+        var roots: [Int: String] = [:]
+        /// How many paths each HTTPS port serves.
+        var paths: [Int: Int] = [:]
+
+        init() {}
+
+        /// Nil when it isn't the status at all (Tailscale isn't running, say).
+        init?(json text: String) {
+            guard let json = try? JSONSerialization.jsonObject(with: Data(text.utf8)) as? [String: Any] else { return nil }
+            used = Set((json["TCP"] as? [String: Any] ?? [:]).keys.compactMap(Int.init))
+            for (hostPort, value) in json["Web"] as? [String: Any] ?? [:] {
+                guard let port = hostPort.split(separator: ":").last.flatMap({ Int($0) }),
+                      let handlers = (value as? [String: Any])?["Handlers"] as? [String: Any] else { continue }
+                paths[port, default: 0] += handlers.count
+                guard let proxy = (handlers["/"] as? [String: Any])?["Proxy"] as? String else { continue }
+                roots[port] = proxy.hasSuffix("/") ? String(proxy.dropLast()) : proxy
             }
+        }
+
+        /// The HTTPS port whose "/" goes to `target`, if any (the lowest, if several).
+        func port(forwardingTo target: String) -> Int? {
+            roots.filter { $0.value == target }.keys.min()
         }
     }
 
-    private static func target(_ localPort: UInt16) -> String { "http://127.0.0.1:\(localPort)" }
-
-    /// Which HTTPS ports serve something, and which of them proxy where.
-    private static func serveConfig(_ binary: String) -> (used: Set<Int>, ports: [String: Int]) {
-        let result = run(binary, ["serve", "status", "--json"], timeout: 10)
-        guard let json = try? JSONSerialization.jsonObject(with: Data(result.output.utf8)) as? [String: Any] else { return ([], [:]) }
-        let used = Set((json["TCP"] as? [String: Any] ?? [:]).keys.compactMap(Int.init))
-        var ports: [String: Int] = [:]
-        for (hostPort, value) in json["Web"] as? [String: Any] ?? [:] {
-            guard let port = hostPort.split(separator: ":").last.flatMap({ Int($0) }),
-                  let handlers = (value as? [String: Any])?["Handlers"] as? [String: Any],
-                  let proxy = (handlers["/"] as? [String: Any])?["Proxy"] as? String else { continue }
-            ports[proxy.hasSuffix("/") ? String(proxy.dropLast()) : proxy] = port
-        }
-        return (used, ports)
+    private static func serveConfig(_ binary: String, timeout: TimeInterval = 10) -> ServeConfig? {
+        ServeConfig(json: run(binary, ["serve", "status", "--json"], timeout: timeout).output)
     }
 
     /// Runs the CLI, giving up after `timeout` seconds (some commands wait for the user).
