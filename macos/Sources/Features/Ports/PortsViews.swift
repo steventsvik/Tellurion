@@ -47,13 +47,13 @@ struct PortsSidebarSection: View {
                 HStack(spacing: 6) {
                     Image(systemName: collapsed ? "chevron.right" : "chevron.down")
                         .font(.system(size: 8, weight: .bold)).foregroundColor(Tellurion.dim).frame(width: 8)
-                    Text("PORTS").font(Tellurion.font(.caption, weight: .semibold)).kerning(1.1).foregroundColor(Tellurion.muted)
+                    Text("Ports").font(Tellurion.font(.caption, weight: .semibold)).foregroundColor(Tellurion.muted)
                     Text("\(count)").font(Tellurion.font(.micro)).foregroundColor(Tellurion.dim)
                 }
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            Rectangle().fill(Tellurion.line.opacity(0.7)).frame(height: 1)
+            Spacer(minLength: 0)
             if others > 0 && !collapsed {
                 Button(showOthers ? "Hide \(others) other" : "+\(others) other") { showOthers.toggle() }
                     .buttonStyle(.plain)

@@ -284,9 +284,9 @@ struct ChromeColors: Codable, Equatable {
     /// Tellurion as shipped: near-black, bronze hairlines, gold for what matters, cyan for the AI.
     static let tellurion = ChromeColors(
         ink: DesignColor(rgb: 0x0B0A09), panel: DesignColor(rgb: 0x100E0C), raised: DesignColor(rgb: 0x17140F),
-        line: DesignColor(rgb: 0x2E271D), lineStrong: DesignColor(rgb: 0x4A3C28),
+        line: DesignColor(rgb: 0x26221C), lineStrong: DesignColor(rgb: 0x3A3329),
         bronze: DesignColor(rgb: 0x967446), gold: DesignColor(rgb: 0xDEB86E), core: DesignColor(rgb: 0x78DCEB),
-        text: DesignColor(rgb: 0xD8CFBF), muted: DesignColor(rgb: 0x8C8374), dim: DesignColor(rgb: 0x5C554A),
+        text: DesignColor(rgb: 0xE6DFD2), muted: DesignColor(rgb: 0x9A917F), dim: DesignColor(rgb: 0x5C554A),
         live: DesignColor(rgb: 0x7FC98A), warn: DesignColor(rgb: 0xD9A55B), danger: DesignColor(rgb: 0xD0695E))
 
     var isLight: Bool { ink.isLight }

@@ -164,10 +164,9 @@ private struct ToolsPanel: View {
                 ForEach(sections) { section in
                     HStack(spacing: 6) {
                         Circle().fill(section.tint).frame(width: 6, height: 6)
-                        Text(section.title.uppercased())
-                            .font(Tellurion.font(.micro, weight: .semibold))
-                            .kerning(1.1)
-                            .foregroundColor(section.tint)
+                        Text(section.title)
+                            .font(Tellurion.font(.caption, weight: .semibold))
+                            .foregroundColor(Tellurion.muted)
                     }
                     .padding(.horizontal, 8)
                     .padding(.top, section.id == sections.first?.id ? 4 : 10)

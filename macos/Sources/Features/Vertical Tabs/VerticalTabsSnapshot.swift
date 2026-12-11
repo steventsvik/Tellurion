@@ -113,9 +113,10 @@ enum VerticalTabBadge: Int, Comparable {
     func color(_ palette: VerticalTabsPalette) -> Color {
         switch self {
         case .none: return Tellurion.muted
-        case .working: return Tellurion.core
+        // Gold is for work under way and for what waits on you.
+        case .working, .input, .permission: return Tellurion.gold
         case .done: return Tellurion.live
-        case .bell, .input, .permission: return Tellurion.warn
+        case .bell: return Tellurion.warn
         case .error: return Tellurion.danger
         }
     }

@@ -1,0 +1,130 @@
+#if os(macOS)
+import AppKit
+import SwiftUI
+
+/// The sessions waiting on the user, gathered at the top of the sidebar whichever tab or
+/// project they are in: each says what it asks and can be answered or opened from here.
+struct NeedsYouSection: View {
+    let owner: TerminalController
+
+    @State private var items: [Item] = []
+
+    struct Item: Identifiable, Equatable {
+        let id: ObjectIdentifier
+        let agent: String
+        let project: String
+        let asks: String
+        let permission: Bool
+        let surface: Weak<Ghostty.SurfaceView>
+        let controller: Weak<TerminalController>
+
+        static func == (lhs: Self, rhs: Self) -> Bool {
+            lhs.id == rhs.id && lhs.agent == rhs.agent && lhs.project == rhs.project
+                && lhs.asks == rhs.asks && lhs.permission == rhs.permission
+        }
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            if !items.isEmpty {
+                TellurionSectionLabel("Needs you") {
+                    Text("\(items.count)").font(Tellurion.mono(.caption)).foregroundColor(Tellurion.gold)
+                }
+                .padding(.horizontal, 6)
+                ForEach(items) { item in
+                    NeedsYouCard(item: item)
+                        .transition(.opacity.combined(with: .move(edge: .top)))
+                }
+            }
+        }
+        .padding(.horizontal, 8)
+        .padding(.top, items.isEmpty ? 0 : 12)
+        .animation(Motion.settle, value: items)
+        .onAppear(perform: update)
+        .onReceive(VerticalTabsTicker.shared.publisher) {
+            guard owner.window?.occlusionState.contains(.visible) == true else { return }
+            update()
+        }
+        .onReceive(NotificationCenter.default.publisher(for: VerticalTabsAgents.didChange)) { _ in update() }
+    }
+
+    private func update() {
+        let next = Self.waiting()
+        if next != items { items = next }
+    }
+
+    /// Every open session whose agent waits for permission or for an answer, oldest first.
+    static func waiting() -> [Item] {
+        var found: [(Date, Item)] = []
+        for controller in VerticalTabsProjects.openControllers {
+            for surface in controller.surfaceTree {
+                guard let info = VerticalTabsAgents.shared.info(for: surface),
+                      info.activity == .needsPermission || info.activity == .needsInput else { continue }
+                let folder = surface.pwd.map { ProjectPath.displayName(LocalhostProject(folder: $0).root) } ?? "Terminal"
+                let asks = info.detail.flatMap { $0.isEmpty ? nil : $0 }
+                    ?? (info.activity == .needsPermission ? "Asking for permission" : "Asking a question")
+                found.append((info.since, Item(
+                    id: ObjectIdentifier(surface), agent: info.name, project: folder, asks: asks,
+                    permission: info.activity == .needsPermission,
+                    surface: Weak(surface), controller: Weak(controller))))
+            }
+        }
+        return found.sorted { $0.0 < $1.0 }.map(\.1)
+    }
+}
+
+private struct NeedsYouCard: View {
+    let item: NeedsYouSection.Item
+    @State private var hovering = false
+
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: Tellurion.Radius.card, style: .continuous)
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 6) {
+                Image(systemName: item.permission ? "hand.raised.circle.fill" : "questionmark.circle.fill")
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundColor(Tellurion.gold)
+                Text(item.agent)
+                    .font(Tellurion.font(.label, weight: .semibold))
+                    .foregroundColor(Tellurion.text)
+                    .lineLimit(1)
+                Text(item.project)
+                    .font(Tellurion.font(.caption))
+                    .foregroundColor(Tellurion.muted)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+                Spacer(minLength: 0)
+            }
+            Text(item.asks)
+                .font(item.permission ? Tellurion.mono(.caption) : Tellurion.font(.label))
+                .foregroundColor(Tellurion.text.opacity(0.9))
+                .lineLimit(3)
+                .fixedSize(horizontal: false, vertical: true)
+            HStack(spacing: 6) {
+                if let surface = item.surface.value, let prompt = AgentPermissions.prompt(on: surface) {
+                    AgentPermissionButtons(surface: surface, prompt: prompt, compact: true)
+                }
+                Spacer(minLength: 0)
+                Button("Open", action: open)
+                    .buttonStyle(TellurionButtonStyle())
+                    .help("Go to this session")
+            }
+        }
+        .padding(10)
+        .background(shape.fill(Tellurion.gold.opacity(hovering ? 0.09 : 0.06)))
+        .overlay(shape.strokeBorder(Tellurion.gold.opacity(0.32), lineWidth: 1))
+        .contentShape(shape)
+        .onHover { hovering = $0 }
+        .onTapGesture(perform: open)
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("\(item.agent) in \(item.project) needs you: \(item.asks)")
+    }
+
+    private func open() {
+        guard let window = item.controller.value?.window else { return }
+        window.tabGroup?.selectedWindow = window
+        window.makeKeyAndOrderFront(nil)
+        if let surface = item.surface.value { Ghostty.moveFocus(to: surface) }
+    }
+}
+#endif
