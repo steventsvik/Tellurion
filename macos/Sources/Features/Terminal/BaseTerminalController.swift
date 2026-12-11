@@ -56,6 +56,10 @@ class BaseTerminalController: NSWindowController,
     /// This can be set to show/hide the command palette.
     @Published var commandPaletteIsShowing: Bool = false
 
+    /// Tellurion: the palette is open as the jump box.
+    @Published private(set) var paletteJumps = false
+    private var jumpRequested = false
+
     /// Set if the terminal view should show the update overlay.
     @Published var updateOverlayIsVisible: Bool = false
 
@@ -1436,7 +1440,22 @@ class BaseTerminalController: NSWindowController,
         ghostty.changeFontSize(surface: surface, .reset)
     }
 
+    /// Tellurion: the jump box, the palette listing only places to go (what needs you,
+    /// sessions, tools). With the command palette open, switches it over.
+    @objc func toggleJump(_ sender: Any?) {
+        if commandPaletteIsShowing, !paletteJumps {
+            paletteJumps = true
+            return
+        }
+        jumpRequested = !commandPaletteIsShowing
+        toggleCommandPalette(nil)
+    }
+
     @IBAction func toggleCommandPalette(_ sender: Any?) {
+        if !commandPaletteIsShowing {
+            paletteJumps = jumpRequested
+            jumpRequested = false
+        }
         commandPaletteIsShowing.toggle()
         if commandPaletteIsShowing {
             // Fix the incorrect focus when toggling from InlineTitleEditor

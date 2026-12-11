@@ -192,15 +192,22 @@ final class VerticalTabsMenu: NSObject {
             keyEquivalent: "p")
         palette.keyEquivalentModifierMask = [.command]
         viewMenu.insertItem(palette, at: 2)
+        // ⌘J alone is the terminal's "scroll to selection", so the jump box joins the ⌃⌘ family.
+        let jump = NSMenuItem(
+            title: "Jump to…",
+            action: #selector(BaseTerminalController.toggleJump(_:)),
+            keyEquivalent: "j")
+        jump.keyEquivalentModifierMask = [.control, .command]
+        viewMenu.insertItem(jump, at: 3)
         let mission = NSMenuItem(title: "Mission Control", action: #selector(showMissionControl(_:)), keyEquivalent: "m")
         mission.keyEquivalentModifierMask = [.control, .command]
         mission.target = self
-        viewMenu.insertItem(mission, at: 3)
+        viewMenu.insertItem(mission, at: 4)
         featureItems.append((mission, .missionControl))
         let race = NSMenuItem(title: "Race Agents…", action: #selector(raceAgents(_:)), keyEquivalent: "r")
         race.keyEquivalentModifierMask = [.control, .command]
         race.target = self
-        viewMenu.insertItem(race, at: 4)
+        viewMenu.insertItem(race, at: 5)
         featureItems.append((race, .races))
         struct Extra { let title: String; let action: Selector; let key: String; let feature: TellurionFeature? }
         let extras: [Extra] = [
@@ -221,10 +228,10 @@ final class VerticalTabsMenu: NSObject {
             let item = NSMenuItem(title: extra.title, action: extra.action, keyEquivalent: extra.key)
             item.keyEquivalentModifierMask = [.control, .command]
             item.target = self
-            viewMenu.insertItem(item, at: 5 + offset)
+            viewMenu.insertItem(item, at: 6 + offset)
             if let feature = extra.feature { featureItems.append((item, feature)) }
         }
-        viewMenu.insertItem(.separator(), at: 5 + extras.count)
+        viewMenu.insertItem(.separator(), at: 6 + extras.count)
         if let editor = viewMenu.items.first(where: { $0.keyEquivalent == "e" && $0.keyEquivalentModifierMask == [.control, .command] }) {
             featureItems.append((editor, .editor))
         }

@@ -16,6 +16,7 @@ import IOSurface
 ///     key <n> enter|up|down   press a key in tab n
 ///     editor <n> / editorhide <n>
 ///     palette <n>             toggle the command palette in tab n
+///     jump <n>                toggle the jump box in tab n
 ///     mission | localhost | review | activity
 ///     close <window id>       close a tool window (mission-control, activity, ...)
 ///     race <n> <task>         race one Claude and one Codex in tab n's folder
@@ -152,6 +153,8 @@ enum DemoDirector {
             VisualFixPanel.shared.show(from: target, url: rest.isEmpty ? nil : URL(string: rest))
         case "editorhide":
             EditorPanel.shared.hide(returningFocusTo: target)
+        case "jump":
+            target?.toggleJump(nil)
         case "palette":
             target?.toggleCommandPalette(nil)
         case "mission":
