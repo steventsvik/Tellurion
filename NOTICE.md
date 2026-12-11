@@ -8,20 +8,24 @@ Ghostty only to credit it and to describe compatibility.
 
 ## License
 
-Tellurion as a whole is distributed under the GNU Affero General Public
-License v3.0 (see [LICENSE](LICENSE)), because parts of its design and assets
-are derived from AGPL-3.0 code.
+Tellurion is distributed under the MIT License (see [LICENSE](LICENSE)), the same
+license as Ghostty. Releases up to and including 2.1.0 were published under the GNU
+Affero General Public License v3.0 and stay under it.
 
 ## Third-party code and assets
 
 - **Ghostty** — Copyright (c) 2024 Mitchell Hashimoto, Ghostty contributors.
   MIT License, see [LICENSE-GHOSTTY](LICENSE-GHOSTTY). Everything outside the
   additions listed in the README is Ghostty's code.
-- **Warp** (warpdotdev/warp) — AGPL-3.0. The vertical tabs sidebar, hover card,
-  status badges, agent detection and agent logo artwork follow Warp's
-  implementation (`app/src/workspace/view/vertical_tabs.rs`,
-  `app/src/terminal/cli_agent.rs`) and its Claude Code hook approach
-  (warpdotdev/claude-code-warp).
+- **Warp** (warpdotdev/warp) — credit for the idea. A vertical tabs sidebar with a
+  hover card, status badges and agent detection, fed by Claude Code hooks, is how Warp
+  does it, and Tellurion's was designed after it. The code here is Tellurion's own,
+  written in Swift.
+- **Agent logos** (`macos/Assets.xcassets/AgentLogos`) — each is its maker's own
+  mark, shown only to identify the agent. Claude, GitHub Copilot, Cursor, Gemini and
+  OpenCode are from Simple Icons (CC0-1.0); Goose is from block/goose (Apache-2.0), the
+  OpenAI mark from openai/openai-cookbook (MIT) and Droid from Factory-AI/factory. The
+  marks remain their owners' trademarks. Amp's lightning bolt is drawn for Tellurion.
 - **Monaco Editor** (microsoft/monaco-editor) — MIT License. Vendored in
   `macos/EditorWeb/vs`.
 - **Codicons** (microsoft/vscode-codicons) — CC BY 4.0 (icons), MIT (code).
