@@ -224,7 +224,7 @@ private struct ReviewPaneFile: View {
 }
 
 /// A small plain icon button for a pane's header.
-private struct TellurionIconButtonLite: View {
+struct TellurionIconButtonLite: View {
     let symbol: String
     let help: String
     let action: () -> Void

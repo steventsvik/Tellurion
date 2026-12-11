@@ -44,6 +44,8 @@ enum TestHooks {
     static var veniceServer: String? { value("TELLURION_TEST_VENICE") }
     /// `TELLURION_TEST_LINEAR=<url>`: points a test copy's inbox at a local stand-in for Linear.
     static var linearServer: String? { value("TELLURION_TEST_LINEAR") }
+    /// `TELLURION_TEST_SIMCTL=<program>`: run in place of `xcrun` for the Simulator pane.
+    static var simulatorTool: String? { value("TELLURION_TEST_SIMCTL") }
     /// `TELLURION_TEST_WELCOME=1`: shows the welcome window even if it was finished before.
     static var welcome: Bool { flag("TELLURION_TEST_WELCOME") }
     /// `TELLURION_TEST_TOOL=<title>`: chooses that tool once the Tools panel is open.
@@ -92,6 +94,7 @@ enum TestHooks {
     static var updateFeed: String? { nil }
     static var veniceServer: String? { nil }
     static var linearServer: String? { nil }
+    static var simulatorTool: String? { nil }
     static var welcome: Bool { false }
     static var orchestratorTimeline: Bool { false }
     static var tool: String? { nil }

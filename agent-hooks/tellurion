@@ -23,6 +23,14 @@
 #                             four answers in the sidebar; prints the one they picked
 #   tellurion remember "text" (a standing agent's run) keep a line for its next run
 #
+# The iOS Simulator (needs Xcode), one device attached per project:
+#   tellurion sim list [--json]      the simulators on this Mac; * marks this project's
+#   tellurion sim attach <name|id>   start it if needed and make it this project's device
+#   tellurion sim shot [file]        save a picture of its screen; prints the file's path
+#   tellurion sim open <url>         open a link in it
+#   tellurion sim install <app>      install a built .app;  sim launch|stop <bundle id>
+#   tellurion sim appearance light|dark;  sim shutdown;  sim detach
+#
 # Installed to ~/.ghostty-extreme/bin/ by the app (Setup Check, or the welcome window).
 # Paste `tellurion doctor` output into GitHub issues: it contains no personal data
 # beyond your home folder's name, which it replaces with ~.
@@ -816,8 +824,109 @@ control_remember() {
   control_say "$reply"
 }
 
+# The iOS Simulator, through Xcode's simctl. One device is attached per project (the git
+# repository, or the folder), in ~/.ghostty-extreme/sim/, where the app's Simulator pane
+# finds it. These never open Simulator.app: a device runs without its window.
+sim_dir="${TELLURION_TEST_HOME:-$HOME}/.ghostty-extreme/sim"
+sim_root() { git rev-parse --show-toplevel 2>/dev/null || pwd -P; }
+sim_file() { printf '%s/%s.json' "$sim_dir" "$(sim_root | shasum -a 256 | cut -c1-16)"; }
+sim_fail() { printf '%s\n' "$*" >&2; exit 1; }
+sim_ctl() { xcrun simctl "$@"; }
+
+# Every usable simulator: [{udid, name, state, os}], the newest system last.
+sim_devices() {
+  command -v jq >/dev/null 2>&1 || sim_fail "tellurion sim needs jq (brew install jq)."
+  xcrun simctl help >/dev/null 2>&1 || sim_fail "Xcode's simulator tools weren't found. Install Xcode, open it once, then try again."
+  sim_ctl list devices available -j | jq -c '[.devices | to_entries[]
+    | (.key | sub(".*SimRuntime\\."; "") | sub("-"; " ") | gsub("-"; ".")) as $os
+    | .value[] | {udid, name, state, os: $os}] | sort_by(.os | [scan("[0-9]+") | tonumber])'
+}
+
+# sim_pick <name|udid>: prints that device's JSON; a running one wins, then the newest system.
+sim_pick() {
+  local wanted=$1 devices found
+  devices=$(sim_devices) || exit 1
+  found=$(jq -c --arg w "$wanted" '[.[] | select(.udid == $w or (.name | ascii_downcase) == ($w | ascii_downcase))]
+    | ([.[] | select(.state == "Booted")] + .) | if length == 0 then empty else (if .[0].state == "Booted" then .[0] else .[-1] end) end' <<<"$devices")
+  if [ -z "$found" ]; then
+    if [ "$(jq length <<<"$devices")" = 0 ]; then
+      sim_fail "This Mac has no simulators. In Xcode: Settings, Components, then get an iOS release."
+    fi
+    printf 'No simulator is called "%s". The ones here:\n' "$wanted" >&2
+    jq -r '[.[].name] | unique | .[] | "  " + .' <<<"$devices" >&2
+    exit 1
+  fi
+  printf '%s\n' "$found"
+}
+
+# The id of this project's device.
+sim_current() {
+  local file udid; file=$(sim_file)
+  [ -f "$file" ] || sim_fail 'No simulator is attached to this project. Run: tellurion sim attach "<name>"  (tellurion sim list shows them)'
+  udid=$(jq -r '.udid // empty' "$file" 2>/dev/null)
+  case "$udid" in *[!0-9A-Fa-f-]*|"") sim_fail "This project's simulator record is damaged. Run tellurion sim attach again." ;; esac
+  printf '%s\n' "$udid"
+}
+
+sim() {
+  local action=${1:-}; [ $# -gt 0 ] && shift
+  local devices device udid name file
+  case "$action" in
+    list)
+      devices=$(sim_devices) || exit 1
+      udid=$(jq -r '.udid // empty' "$(sim_file)" 2>/dev/null || true)
+      if [ "${1:-}" = "--json" ]; then
+        jq --arg a "$udid" '[.[] | . + {attached: (.udid == $a)}]' <<<"$devices"
+      elif [ "$(jq length <<<"$devices")" = 0 ]; then
+        echo "This Mac has no simulators. In Xcode: Settings, Components, then get an iOS release."
+      else
+        jq -r --arg a "$udid" '.[] | (if .udid == $a then "* " else "  " end) + .name + " (" + .os + ")"
+          + (if .state == "Booted" then ", running" else "" end) + "  " + .udid' <<<"$devices"
+      fi ;;
+    attach)
+      [ -n "${1:-}" ] || sim_fail 'Usage: tellurion sim attach "<name or id>"'
+      device=$(sim_pick "$1") || exit 1
+      udid=$(jq -r .udid <<<"$device"); name=$(jq -r '.name + " (" + .os + ")"' <<<"$device")
+      if [ "$(jq -r .state <<<"$device")" != "Booted" ]; then
+        sim_ctl boot "$udid" >/dev/null 2>&1 || true
+        sim_ctl bootstatus "$udid" -b >/dev/null 2>&1 || sim_fail "$name didn't start."
+      fi
+      mkdir -p "$sim_dir"; file=$(sim_file)
+      jq -n --arg root "$(sim_root)" --arg udid "$udid" --arg name "$name" '{root: $root, udid: $udid, name: $name}' > "$file.new" && mv "$file.new" "$file"
+      echo "Attached $name. Its screen shows in the Simulator pane (Tools)." ;;
+    shot)
+      udid=$(sim_current) || exit 1
+      file=${1:-"${TMPDIR:-/tmp}/tellurion-sim-$(date +%s).png"}
+      sim_ctl io "$udid" screenshot --type=png "$file" >/dev/null 2>&1 || sim_fail "The screen couldn't be read. Is the simulator running? (tellurion sim attach starts it)"
+      printf '%s\n' "$file" ;;
+    open)
+      udid=$(sim_current) || exit 1
+      case "${1:-}" in [A-Za-z]*:*) ;; *) sim_fail "Usage: tellurion sim open <url>" ;; esac
+      sim_ctl openurl "$udid" "$1" || sim_fail "The link couldn't be opened." ;;
+    install)
+      udid=$(sim_current) || exit 1
+      [ -d "${1:-}" ] || sim_fail "Usage: tellurion sim install <path to a built .app>"
+      sim_ctl install "$udid" "$1" || sim_fail "The app couldn't be installed." ;;
+    launch|stop)
+      udid=$(sim_current) || exit 1
+      case "${1:-}" in ""|*[!A-Za-z0-9.-]*) sim_fail "Usage: tellurion sim $action <bundle id>" ;; esac
+      if [ "$action" = launch ]; then sim_ctl launch "$udid" "$1"; else sim_ctl terminate "$udid" "$1"; fi ;;
+    appearance)
+      udid=$(sim_current) || exit 1
+      case "${1:-}" in light|dark) sim_ctl ui "$udid" appearance "$1" ;; *) sim_fail "Usage: tellurion sim appearance light|dark" ;; esac ;;
+    shutdown)
+      udid=$(sim_current) || exit 1
+      sim_ctl shutdown "$udid" >/dev/null 2>&1 || true; echo "Shut down." ;;
+    detach)
+      rm -f "$(sim_file)"; echo "Detached." ;;
+    *)
+      sed -n '/^# The iOS Simulator/,/^#   tellurion sim appearance/p' "$0" | sed 's/^# \{0,1\}//' >&2; exit 2 ;;
+  esac
+}
+
 case "${1:-doctor}" in
   doctor) doctor ;;
+  sim) shift; sim "$@" ;;
   task)
     case "${2:-}" in
       create) shift 2; control_start task "$@" ;;
@@ -844,7 +953,7 @@ case "${1:-doctor}" in
       *) printf 'Usage: tellurion phone [status|setup]\n' >&2; exit 2 ;;
     esac ;;
   -h|--help|help)
-    sed -n '2,26p' "$0" | sed 's/^# \{0,1\}//'
+    sed -n '2,34p' "$0" | sed 's/^# \{0,1\}//'
     ;;
   *)
     printf 'Unknown command: %s\n' "$1" >&2

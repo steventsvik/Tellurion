@@ -115,6 +115,7 @@ private struct ToolsPanel: View {
         }
         add(.review, PixelIcon.inbox.symbol, "Review changes", "Each agent's finished work", ReviewInbox.toggle)
         add(.review, "sidebar.right", "Review pane", "This turn's changes, beside the terminal") { ReviewPane.shared.toggle(owner) }
+        add(.simulator, "iphone", "Simulator pane", "The project's iOS Simulator, beside the terminal") { SimulatorPane.shared.toggle(owner) }
         add(.checks, "checkmark.seal", "Checks", "Done means the project's check passed") { ProjectChecksWindow.show(folder: pwd) }
         add(.activity, PixelIcon.chart.symbol, "Agent activity", "Time, prompts, files and tokens", ActivityDashboard.toggle)
         add(.sessionSearch, "magnifyingglass", "Search sessions", "Find a prompt, message, command or file", SessionSearch.toggle)
