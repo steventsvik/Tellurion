@@ -57,31 +57,34 @@ private struct IssueInboxView: View {
     }
 
     @ViewBuilder private var content: some View {
-        switch inbox.state {
-        case .noGH:
-            notice("GitHub's command line tool isn't installed",
-                   "The inbox reads GitHub through gh, signed in as you. Install it with brew install gh, run gh auth login, then press Refresh.")
-        case .signedOut:
-            notice("gh isn't signed in", "Run gh auth login in a terminal, then press Refresh.")
-        case .idle, .loading:
-            if inbox.items.isEmpty {
-                if inbox.state == .loading {
-                    Text("Asking GitHub…").font(Tellurion.font(.body)).foregroundColor(Tellurion.muted).padding(.top, 24)
-                } else {
-                    notice("Nothing is waiting on you",
-                           "Issues assigned to you and pull requests whose review was asked of you appear here, for the GitHub projects you have a session open in."
-                           + (inbox.skipped.isEmpty ? "" : " GitHub couldn't be read for: \(inbox.skipped.joined(separator: ", "))."))
-                }
-            } else {
-                ForEach(inbox.items) { item in
-                    InboxRow(item: item, session: inbox.session(for: item))
-                }
-                if !inbox.skipped.isEmpty {
-                    Text("GitHub couldn't be read for: \(inbox.skipped.joined(separator: ", ")).")
-                        .font(Tellurion.font(.caption)).foregroundColor(Tellurion.muted)
-                }
+        if inbox.items.isEmpty {
+            switch inbox.state {
+            case .noGH:
+                notice("GitHub's command line tool isn't installed",
+                       "The inbox reads GitHub through gh, signed in as you. Install it with brew install gh, run gh auth login, then press Refresh.")
+            case .signedOut:
+                notice("gh isn't signed in", "Run gh auth login in a terminal, then press Refresh.")
+            case .loading:
+                Text("Asking GitHub…").font(Tellurion.font(.body)).foregroundColor(Tellurion.muted).padding(.top, 24)
+            case .idle:
+                notice("Nothing is waiting on you",
+                       "Issues assigned to you and pull requests whose review was asked of you appear here, for the GitHub projects you have a session open in, along with your Linear issues once Linear is connected."
+                       + (inbox.skipped.isEmpty ? "" : " GitHub couldn't be read for: \(inbox.skipped.joined(separator: ", "))."))
+            }
+        } else {
+            ForEach(inbox.items) { item in
+                InboxRow(item: item, session: inbox.session(for: item))
+            }
+            if inbox.state == .noGH || inbox.state == .signedOut {
+                Text(inbox.state == .noGH ? "GitHub isn't listed: gh isn't installed." : "GitHub isn't listed: gh isn't signed in.")
+                    .font(Tellurion.font(.caption)).foregroundColor(Tellurion.muted)
+            }
+            if !inbox.skipped.isEmpty {
+                Text("GitHub couldn't be read for: \(inbox.skipped.joined(separator: ", ")).")
+                    .font(Tellurion.font(.caption)).foregroundColor(Tellurion.muted)
             }
         }
+        LinearConnection().padding(.top, 14)
     }
 
     private func notice(_ title: String, _ text: String) -> some View {
@@ -94,6 +97,52 @@ private struct IssueInboxView: View {
     }
 }
 
+/// Linear's part of the inbox: connect it with a key, or disconnect it.
+private struct LinearConnection: View {
+    @ObservedObject private var inbox = IssueInbox.shared
+    @State private var entering = false
+    @State private var key = ""
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            if inbox.linearConnected {
+                HStack(spacing: 8) {
+                    Text("Linear is connected.").font(Tellurion.font(.caption)).foregroundColor(Tellurion.muted)
+                    Button("Disconnect") { inbox.disconnectLinear() }.buttonStyle(.plain)
+                        .font(Tellurion.font(.caption)).foregroundColor(Tellurion.muted).underline()
+                        .help("Removes the key from your Keychain")
+                }
+            } else if entering {
+                Text("Connect Linear").font(Tellurion.font(.label, weight: .semibold)).foregroundColor(Tellurion.text)
+                Text("Paste a personal API key (Linear: Settings, Security & access, Personal API keys). It is kept in your Keychain and used only to read the issues assigned to you.")
+                    .font(Tellurion.font(.caption)).foregroundColor(Tellurion.muted).fixedSize(horizontal: false, vertical: true)
+                HStack(spacing: 8) {
+                    SecureField("Linear API key", text: $key).textFieldStyle(.roundedBorder).frame(maxWidth: 320)
+                    Button("Connect") {
+                        inbox.connectLinear(key: key)
+                        key = ""
+                        entering = !inbox.linearConnected
+                    }
+                    .buttonStyle(TellurionButtonStyle(prominent: true))
+                    .disabled(key.trimmingCharacters(in: .whitespaces).isEmpty)
+                    Button("Cancel") {
+                        key = ""
+                        entering = false
+                    }
+                    .buttonStyle(TellurionButtonStyle())
+                }
+            } else {
+                Button("Connect Linear…") { entering = true }.buttonStyle(.plain)
+                    .font(Tellurion.font(.caption)).foregroundColor(Tellurion.muted).underline()
+            }
+            if let problem = inbox.linearProblem {
+                Text(problem).font(Tellurion.font(.caption)).foregroundColor(Tellurion.warn)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
 private struct InboxRow: View {
     let item: InboxItem
     let session: Ghostty.SurfaceView?
@@ -101,11 +150,11 @@ private struct InboxRow: View {
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: Tellurion.Radius.card, style: .continuous)
         HStack(alignment: .top, spacing: 10) {
-            Image(systemName: item.kind == .issue ? "smallcircle.filled.circle" : "arrow.triangle.pull")
+            Image(systemName: item.kind == .pull ? "arrow.triangle.pull" : item.kind == .linear ? "checklist" : "smallcircle.filled.circle")
                 .font(.system(size: 12, weight: .semibold))
                 .foregroundColor(Tellurion.gold)
                 .frame(width: 16).padding(.top, 2)
-                .accessibilityLabel(item.kind == .issue ? "Issue" : "Pull request")
+                .accessibilityLabel(item.kind == .pull ? "Pull request" : item.kind == .linear ? "Linear issue" : "Issue")
             VStack(alignment: .leading, spacing: 4) {
                 Text(item.title)
                     .font(Tellurion.font(.body, weight: .semibold)).foregroundColor(Tellurion.text)
@@ -128,6 +177,19 @@ private struct InboxRow: View {
                         NotificationCenter.default.post(name: Ghostty.Notification.ghosttyPresentTerminal, object: session)
                     }
                     .buttonStyle(TellurionButtonStyle())
+                } else if item.kind == .linear {
+                    // A Linear issue belongs to no repository: say which project it's for.
+                    let projects = Array(IssueInbox.openProjects().prefix(6))
+                    Menu("Start Task") {
+                        if projects.isEmpty { Text("Open a session in its project first") }
+                        ForEach(projects, id: \.self) { root in
+                            let name = (root as NSString).lastPathComponent
+                            Button("In \(name), with Claude Code") { IssueInbox.shared.start(item, agent: "claude", in: root) }
+                            Button("In \(name), with Codex") { IssueInbox.shared.start(item, agent: "codex", in: root) }
+                        }
+                    }
+                    .fixedSize()
+                    .help("Starts an agent on the issue in a branch and worktree named for it, in the project you choose")
                 } else {
                     Menu(item.kind == .issue ? "Start Task" : "Review") {
                         Button("With Claude Code") { IssueInbox.shared.start(item, agent: "claude") }
@@ -139,7 +201,7 @@ private struct InboxRow: View {
                           : "Starts an agent that reads the pull request and tells you what it found")
                 }
                 if let url = URL(string: item.url), !item.url.isEmpty {
-                    Button("On GitHub") { NSWorkspace.shared.open(url) }.buttonStyle(.plain)
+                    Button(item.kind == .linear ? "On Linear" : "On GitHub") { NSWorkspace.shared.open(url) }.buttonStyle(.plain)
                         .font(Tellurion.font(.caption)).foregroundColor(Tellurion.muted)
                 }
             }
@@ -150,8 +212,9 @@ private struct InboxRow: View {
     }
 
     private var detail: String {
-        var parts = ["\(item.project) #\(item.number)"]
-        if !item.author.isEmpty { parts.append("by \(item.author)") }
+        var parts = ["\(item.project) \(item.reference)"]
+        // A Linear issue says where it stands; a GitHub one who opened it.
+        if !item.author.isEmpty { parts.append(item.kind == .linear ? item.author : "by \(item.author)") }
         if let updated = item.updated {
             let formatter = RelativeDateTimeFormatter()
             formatter.unitsStyle = .full
