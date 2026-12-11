@@ -175,6 +175,7 @@ enum PaletteExtras {
                 })
             }
             if let night = NightShiftWindow.paletteOption(folder: surfaceView.pwd) { options.append(night) }
+            if let scheduled = ScheduledWindow.paletteOption(folder: surfaceView.pwd) { options.append(scheduled) }
             if let lab = ModelLabWindow.paletteOption(folder: surfaceView.pwd) { options.append(lab) }
             if TellurionSettings.isOn(.checks) { options.append(ProjectChecksWindow.paletteOption(folder: surfaceView.pwd)) }
             if TellurionSettings.isOn(.skills) {

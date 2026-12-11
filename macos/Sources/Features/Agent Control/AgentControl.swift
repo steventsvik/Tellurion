@@ -242,6 +242,12 @@ final class AgentControl: ObservableObject {
         reply(request.id, ok: true, message: "Left the note in Tellurion's sidebar.")
     }
 
+    /// A note from Tellurion itself, such as a scheduled task that finished.
+    func leave(_ text: String, agent: String, project: String, surface: Ghostty.SurfaceView?) {
+        notes.append(AgentNote(agent: agent, project: project, text: text, date: Date(), surface: Weak(surface)))
+        if notes.count > 8 { notes.removeFirst(notes.count - 8) }
+    }
+
     // MARK: Starting
 
     private func start(_ request: AgentControlRequest, from caller: Ghostty.SurfaceView) {

@@ -13,6 +13,7 @@ enum TellurionLaunch {
         TellurionSettings.writeFlags()
         SetupChecks.writeSkipFlags()
         AgentBudgets.shared.start()
+        ScheduledTasks.shared.start()
         AgentRaceReferee.shared.start()
         AppHealth.shared.start()
         DispatchQueue.global(qos: .utility).async {
