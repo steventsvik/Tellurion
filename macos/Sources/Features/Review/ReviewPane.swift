@@ -44,6 +44,11 @@ final class ReviewPane: ObservableObject {
         return "\(files.count) file\(files.count == 1 ? "" : "s"), +\(added) −\(removed)"
     }
 
+    /// "Send 2 comments to Claude Code".
+    static func sendTitle(count: Int, agent: String) -> String {
+        "Send \(count) comment\(count == 1 ? "" : "s") to \(agent)"
+    }
+
     /// The lines of `file` the pane draws, and how many it leaves out.
     static func lines(of file: ReviewFile, limit: Int = lineLimit) -> (shown: [ReviewLine], hidden: Int) {
         let all = file.hunks.flatMap(\.lines)
@@ -78,6 +83,7 @@ private struct ReviewPaneView: View {
     @State private var turnTitle = ""
     @State private var loading = false
     @State private var open: Set<String> = []
+    @State private var refusal: String?
 
     private var surface: Ghostty.SurfaceView? { controller.focusedSurface }
     private var item: ReviewItem? { surface.flatMap { inbox.item(for: $0) } }
@@ -112,7 +118,7 @@ private struct ReviewPaneView: View {
                             .fixedSize(horizontal: false, vertical: true).padding(.horizontal, 12).padding(.top, 6)
                     }
                     ForEach(files) { file in
-                        ReviewPaneFile(file: file, isOpen: open.contains(file.path)) {
+                        ReviewPaneFile(file: file, item: item, isOpen: open.contains(file.path)) {
                             if open.contains(file.path) { open.remove(file.path) } else { open.insert(file.path) }
                         }
                     }
@@ -121,12 +127,38 @@ private struct ReviewPaneView: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
         }
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            if let item, !item.comments.isEmpty { sendBar(item) }
+        }
         .background(Tellurion.ink)
         .onAppear(perform: load)
         // A new turn began, or the agent finished one: what changed is different now.
         .onChange(of: surface.map { checkpoints.list(for: $0).count } ?? 0) { _ in load() }
         .onChange(of: item?.files) { _ in load() }
         .onChange(of: surface.map(ObjectIdentifier.init)) { _ in load() }
+    }
+
+    /// Your comments on this agent's changes, sent to it as one message.
+    private func sendBar(_ item: ReviewItem) -> some View {
+        let count = item.comments.count
+        return VStack(alignment: .leading, spacing: 4) {
+            Rectangle().fill(Tellurion.line).frame(height: 1)
+            HStack(spacing: 8) {
+                Button(ReviewPane.sendTitle(count: count, agent: item.agent.displayName)) {
+                    refusal = ReviewInbox.shared.sendFeedback(item) ? nil : ReviewInbox.shared.feedbackRefusal(item)
+                }
+                .buttonStyle(TellurionButtonStyle(prominent: true))
+                .help("Types your comments into the agent's prompt as one message, when it is between turns")
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, 12).padding(.top, 6)
+            if let refusal {
+                Text(refusal).font(Tellurion.font(.caption)).foregroundColor(Tellurion.warn)
+                    .fixedSize(horizontal: false, vertical: true).padding(.horizontal, 12)
+            }
+        }
+        .padding(.bottom, 8)
+        .background(Tellurion.ink)
     }
 
     private var headline: String {
@@ -172,8 +204,18 @@ private struct ReviewPaneView: View {
 
 private struct ReviewPaneFile: View {
     let file: ReviewFile
+    /// The agent's work these changes belong to, once it has finished a turn: comments go there.
+    let item: ReviewItem?
     let isOpen: Bool
     let toggle: () -> Void
+    @State private var composing: ReviewComment.Anchor?
+    @State private var draft = ""
+
+    private func add(on line: ReviewLine) {
+        if let item { ReviewInbox.shared.addComment(draft, on: line, file: file, in: item) }
+        draft = ""
+        composing = nil
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -210,6 +252,39 @@ private struct ReviewPaneFile: View {
                                 .padding(.horizontal, 12)
                                 .frame(maxWidth: .infinity, alignment: .leading)
                                 .background((color ?? .clear).opacity(color == nil ? 0 : 0.09))
+                                .contentShape(Rectangle())
+                                // Click a line to comment on it, once the agent's turn is in Review.
+                                .onTapGesture {
+                                    guard item != nil else { return }
+                                    draft = ""
+                                    composing = composing == line.anchor ? nil : line.anchor
+                                }
+                                .help(item == nil ? "" : "Click to comment on this line")
+                            if let item {
+                                ForEach(item.comments(on: file).filter { $0.anchor == line.anchor }) { comment in
+                                    HStack(alignment: .top, spacing: 6) {
+                                        Image(systemName: "text.bubble").font(.system(size: 9)).foregroundColor(Tellurion.gold).accessibilityHidden(true)
+                                        Text(comment.text).font(Tellurion.font(.caption)).foregroundColor(Tellurion.text)
+                                            .fixedSize(horizontal: false, vertical: true)
+                                        Spacer(minLength: 4)
+                                        TellurionIconButtonLite(symbol: "trash", help: "Delete this comment") {
+                                            ReviewInbox.shared.removeComment(comment, in: item)
+                                        }
+                                    }
+                                    .padding(.horizontal, 12).padding(.vertical, 3)
+                                    .background(Tellurion.gold.opacity(0.08))
+                                }
+                            }
+                            if composing == line.anchor {
+                                HStack(spacing: 6) {
+                                    TextField("Comment on line \(line.anchor.line)", text: $draft)
+                                        .textFieldStyle(.roundedBorder).font(Tellurion.font(.caption))
+                                        .onSubmit { add(on: line) }
+                                    Button("Add") { add(on: line) }.buttonStyle(TellurionButtonStyle())
+                                        .disabled(draft.trimmingCharacters(in: .whitespaces).isEmpty)
+                                }
+                                .padding(.horizontal, 12).padding(.vertical, 4)
+                            }
                         }
                         if lines.hidden > 0 {
                             Text("\(lines.hidden) more lines in the Review window.")

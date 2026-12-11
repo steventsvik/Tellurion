@@ -36,4 +36,9 @@ struct ReviewPaneTests {
         #expect(complete.last == .review)
         #expect(LayoutBox.review.feature == .review)
     }
+
+    @Test func theSendButtonCountsTheComments() {
+        #expect(ReviewPane.sendTitle(count: 1, agent: "Codex") == "Send 1 comment to Codex")
+        #expect(ReviewPane.sendTitle(count: 3, agent: "Claude Code") == "Send 3 comments to Claude Code")
+    }
 }

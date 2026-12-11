@@ -23,6 +23,7 @@ import IOSurface
 ///     agent <n> <character> <purpose>   a standing agent in tab n's project, run at once in a plain terminal
 ///     reviewpane <n>          toggle the Review pane in tab n
 ///     simpane <n>             toggle the Simulator pane in tab n
+///     panecomment <n> <text>  comment on the first added line of tab n's reviewed changes
 ///     setupallow              allow the project setup command that is waiting in the sidebar
 ///     pick <k>                answer the first waiting question with its k-th answer
 ///     agents <n>              the Agents window, on tab n's project's first agent
@@ -193,6 +194,13 @@ enum DemoDirector {
             if let target { ReviewPane.shared.toggle(target) }
         case "setupallow":
             if let ask = ProjectSetupApprovals.shared.pending.first { ProjectSetupApprovals.shared.answer(ask, allow: true) }
+        case "panecomment":
+            if let surface = target?.focusedSurface, let item = ReviewInbox.shared.item(for: surface), let file = item.files.first,
+               let line = file.hunks.flatMap(\.lines).first(where: { $0.kind == .added }) {
+                ReviewInbox.shared.addComment(rest.split(separator: " ", maxSplits: 1).dropFirst().joined(), on: line, file: file, in: item)
+            } else {
+                note("panecomment: nothing in Review for that tab")
+            }
         case "simpane":
             if let target { SimulatorPane.shared.toggle(target) }
         case "pick":
