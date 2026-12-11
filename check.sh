@@ -17,7 +17,7 @@ while [ $# -gt 0 ]; do
   case "$1" in
     --tests) tests=1 ;;
     --build) build=1 ;;
-    --base) shift; base=${1:?--base needs a ref} ;;
+    --base) shift; [ $# -gt 0 ] || { echo "--base needs a branch or commit." >&2; exit 2; }; base=$1 ;;
     -h|--help) sed -n '2,11p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
     *) printf 'Unknown option: %s\n' "$1" >&2; exit 2 ;;
   esac
@@ -28,7 +28,7 @@ fork=$(git merge-base HEAD "$base" 2>/dev/null) || { printf 'check: no such base
 changed=()
 while IFS= read -r file; do
   [ -f "$file" ] && changed+=("$file")
-done < <( { git diff --name-only "$fork"; git ls-files --others --exclude-standard; } | sort -u)
+done < <( { git -c core.quotepath=off diff --name-only "$fork"; git -c core.quotepath=off ls-files --others --exclude-standard; } | sort -u)
 
 failed=()
 step() { printf '\n== %s\n' "$1"; }
@@ -39,16 +39,17 @@ if [ ${#changed[@]} -eq 0 ]; then echo "Nothing differs from $base."; fi
 step "Ratchets"
 python3 ratchets.py; ran $? "ratchets"
 
-swift=() scripts=() hooks=0
+swift=() scripts=() hooks=0 glasses=0
 for file in ${changed[@]+"${changed[@]}"}; do
   case "$file" in
     macos/*.swift) swift+=("${file#macos/}") ;;
   esac
   case "$file" in
     agent-hooks/*) hooks=1 ;;
+    macos/PhoneWeb/glasses/*) glasses=1 ;;
   esac
   case "$file" in
-    macos/EditorWeb/*.js|agent-hooks/*|*.sh|*.py) scripts+=("$file") ;;
+    *.js|*.mjs|agent-hooks/*|*.sh|*.py) scripts+=("$file") ;;
   esac
 done
 
@@ -65,8 +66,10 @@ if [ ${#scripts[@]} -gt 0 ]; then
   step "Scripts (${#scripts[@]} files)"
   for file in "${scripts[@]}"; do
     case "$file" in
-      *.js) node --check "$file"; ran $? "$file" ;;
-      *.py) python3 -m py_compile "$file"; ran $? "$file" ;;
+      *.js|*.mjs) node --check "$file"; ran $? "$file" ;;
+      # Parsed, not compiled: compiling would leave a cache folder beside the file.
+      *.py) python3 -c 'import ast, sys; ast.parse(open(sys.argv[1], "rb").read(), sys.argv[1])' "$file" 2>&1 | tail -n 4
+            ran "${PIPESTATUS[0]}" "$file" ;;
       *) case "$(head -n 1 "$file")" in
            '#!/bin/bash'*|'#!/usr/bin/env bash'*) bash -n "$file"; ran $? "$file" ;;
            '#!/bin/zsh'*|'#!/usr/bin/env zsh'*) zsh -n "$file"; ran $? "$file" ;;
@@ -82,6 +85,10 @@ if [ "$hooks" = 1 ]; then
     printf '%s %s\n' "$([ $status -eq 0 ] && echo ok || echo FAILED)" "$test"; ran $status "$test"
   done
 fi
+if [ "$glasses" = 1 ]; then
+  step "Glasses app tests"
+  node --test macos/PhoneWeb/glasses/test/*.test.js 2>&1 | grep -E "^# (pass|fail) |^not ok " | tr '\n' ' '; ran "${PIPESTATUS[0]}" "glasses tests"; echo
+fi
 for file in ${changed[@]+"${changed[@]}"}; do
   case "$file" in ratchets.py|test_ratchets.py) step "Ratchet tests"; python3 test_ratchets.py 2>&1 | tail -1; ran "${PIPESTATUS[0]}" "test_ratchets.py"; break ;; esac
 done
@@ -91,9 +98,10 @@ done
 suites=()
 for file in ${swift[@]+"${swift[@]}"}; do
   case "$file" in
-    Tests/*) while IFS= read -r name; do suites+=("$name"); done < <(sed -n 's/^\(final class\|struct\|class\) \([A-Za-z0-9_]*Tests\)\b.*/\2/p' "macos/$file") ;;
+    Tests/*) while IFS= read -r name; do suites+=("$name"); done \
+               < <(grep -oE '(struct|class) [A-Za-z0-9_]+Tests([^A-Za-z0-9_]|$)' "macos/$file" | sed -E 's/^[a-z]+ ([A-Za-z0-9_]+).*/\1/') ;;
     Sources/*) name=$(basename "$file" .swift)Tests
-               if grep -rqsE "^(final class|struct|class) $name\b" macos/Tests; then suites+=("$name"); fi ;;
+               if grep -rqsE "(struct|class) $name([^A-Za-z0-9_]|\$)" macos/Tests; then suites+=("$name"); fi ;;
   esac
 done
 if [ ${#suites[@]} -gt 0 ]; then
