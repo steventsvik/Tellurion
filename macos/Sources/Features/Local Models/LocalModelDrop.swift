@@ -48,7 +48,7 @@ struct LocalModelDropPreview: View {
                     Rectangle().fill(Tellurion.gold.opacity(0.16))
                     Rectangle().strokeBorder(Tellurion.gold.opacity(0.7), style: StrokeStyle(lineWidth: 1.5, dash: [6, 4]))
                     Label("Open below this chat", systemImage: "rectangle.split.1x2")
-                        .font(Tellurion.font(12, weight: .semibold))
+                        .font(Tellurion.font(.label, weight: .semibold))
                         .foregroundColor(Tellurion.gold)
                 }
                 .frame(height: geometry.size.height / 2)

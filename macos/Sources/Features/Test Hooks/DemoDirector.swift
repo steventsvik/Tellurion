@@ -16,6 +16,18 @@ import IOSurface
 ///     key <n> enter|up|down   press a key in tab n
 ///     editor <n> / editorhide <n>
 ///     palette <n>             toggle the command palette in tab n
+///     jump <n>                toggle the jump box in tab n
+///     inbox <n>               the Inbox window, filled with sample items for tab n's project
+///     inboxopen               the Inbox window as it is, asking gh (and Linear's stand-in, if set)
+///     inboxstart <number>     start a task for the inbox's item with that number, in a plain terminal
+///     agent <n> <character> <purpose>   a standing agent in tab n's project, run at once in a plain terminal
+///     reviewpane <n>          toggle the Review pane in tab n
+///     pick <k>                answer the first waiting question with its k-th answer
+///     agents <n>              the Agents window, on tab n's project's first agent
+///     schedule <n> <name>     a scheduled task in tab n's project, run at once in a plain terminal
+///     scheduled <n>           the Scheduled Tasks window, for tab n's project
+///     controlallow <n>        let agents start sessions in tab n's project, as the sheet's "Always" does
+///     beside <n> <m>          bring tab m's focused session beside tab n's
 ///     mission | localhost | review | activity
 ///     close <window id>       close a tool window (mission-control, activity, ...)
 ///     race <n> <task>         race one Claude and one Codex in tab n's folder
@@ -152,6 +164,47 @@ enum DemoDirector {
             VisualFixPanel.shared.show(from: target, url: rest.isEmpty ? nil : URL(string: rest))
         case "editorhide":
             EditorPanel.shared.hide(returningFocusTo: target)
+        case "beside":
+            if let other = tab(rest, of: controller), let surface = other.focusedSurface {
+                target?.openBeside(surface)
+                note("beside: tab now has \(target?.surfaceTree.count ?? 0) sessions")
+            }
+        case "inbox":
+            if let folder = target?.focusedSurface?.pwd {
+                IssueInbox.shared.testFill(root: LocalhostProject(folder: folder).root)
+                IssueInboxWindow.show()
+            }
+        case "inboxstart":
+            if let item = IssueInbox.shared.items.first(where: { String($0.number) == arg }) {
+                IssueInbox.shared.start(item, agent: "terminal", in: IssueInbox.openProjects().first)
+            }
+        case "inboxopen":
+            IssueInboxWindow.show()
+        case "agent":
+            if let folder = target?.focusedSurface?.pwd {
+                let words = rest.split(separator: " ", maxSplits: 1).map(String.init)
+                let character = AgentCharacter(rawValue: words.first ?? "") ?? .scout
+                ScheduledTasks.shared.testRun(name: character.name, prompt: "Look at the last CI run and fix what failed.", folder: folder,
+                                              character: character.rawValue, purpose: words.count > 1 ? words[1] : "Watches CI")
+            }
+        case "reviewpane":
+            if let target { ReviewPane.shared.toggle(target) }
+        case "pick":
+            if let question = AgentControl.shared.questions.first, let index = Int(arg), question.options.indices.contains(index - 1) {
+                AgentControl.shared.answer(question, with: question.options[index - 1])
+            }
+        case "agents":
+            StandingAgentsWindow.show(folder: target?.focusedSurface?.pwd, agent: ScheduledTasks.shared.tasks.first(where: \.isAgent)?.id)
+        case "schedule":
+            if let folder = target?.focusedSurface?.pwd {
+                ScheduledTasks.shared.testRun(name: rest.isEmpty ? "Scheduled" : rest, prompt: "Check the dependencies.", folder: folder)
+            }
+        case "scheduled":
+            ScheduledWindow.show(folder: target?.focusedSurface?.pwd)
+        case "controlallow":
+            if let folder = target?.focusedSurface?.pwd { AgentControl.shared.testApprove(folder) }
+        case "jump":
+            target?.toggleJump(nil)
         case "palette":
             target?.toggleCommandPalette(nil)
         case "mission":

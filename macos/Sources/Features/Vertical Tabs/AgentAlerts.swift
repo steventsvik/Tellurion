@@ -55,11 +55,12 @@ final class AgentAlerts {
             center.getNotificationSettings { [surface] settings in
                 guard settings.authorizationStatus == .authorized else { return }
                 DispatchQueue.main.async { [weak surface] in
-                    // Permission prompts get Allow / Deny buttons (see AgentPermissions).
+                    // Permission prompts get Allow / Deny buttons (see AgentPermissions), unless what
+                    // was asked didn't fit: that one is read in its tab.
                     surface?.showUserNotification(
                         title: title, body: body,
-                        category: info.activity == .needsPermission ? AgentPermissions.notificationCategory
-                                                                    : Ghostty.userNotificationCategory,
+                        category: info.activity == .needsPermission && !AgentPermissions.isCut(info.detail)
+                            ? AgentPermissions.notificationCategory : Ghostty.userNotificationCategory,
                         prompt: AgentPermissions.identity(of: info))
                 }
             }

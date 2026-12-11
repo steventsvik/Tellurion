@@ -60,7 +60,7 @@ final class VerticalTabsTicker {
     }
 }
 
-/// The status badge shown on a pane's icon, following Warp's conversation statuses.
+/// The status badge shown on a pane's icon.
 enum VerticalTabBadge: Int, Comparable {
     case none
     case working
@@ -113,15 +113,16 @@ enum VerticalTabBadge: Int, Comparable {
     func color(_ palette: VerticalTabsPalette) -> Color {
         switch self {
         case .none: return Tellurion.muted
-        case .working: return Tellurion.core
+        // Gold is for work under way and for what waits on you.
+        case .working, .input, .permission: return Tellurion.gold
         case .done: return Tellurion.live
-        case .bell, .input, .permission: return Tellurion.warn
+        case .bell: return Tellurion.warn
         case .error: return Tellurion.danger
         }
     }
 }
 
-/// Status colors taken from the terminal theme's ANSI palette, as Warp does, so they
+/// Status colors taken from the terminal theme's ANSI palette, so they
 /// match whatever theme is in use.
 struct VerticalTabsPalette: Equatable {
     let red: Color
@@ -223,6 +224,12 @@ struct VerticalTabSnapshot: Equatable {
     /// The pane whose folder represents the tab.
     var representative: VerticalTabPaneSnapshot? {
         panes.first(where: \.isFocused) ?? panes.first
+    }
+
+    /// The pane a tab under a project is named for: the first with a task, so the name
+    /// stays put as focus moves between the tab's sessions.
+    var lead: VerticalTabPaneSnapshot? {
+        panes.first { $0.agent?.task != nil } ?? panes.first
     }
 
     /// The most urgent badge among the tab's panes.

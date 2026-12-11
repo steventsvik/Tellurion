@@ -10,6 +10,11 @@ import Foundation
 /// (`supabase`, `vercel`, `wrangler`) using their existing logins, so the app never reads or
 /// stores a token. Secrets in `.env` files never leave this file: the page only gets the
 /// names of the variables and which services they point at.
+///
+/// The CLIs never start inside the project. A CLI started in a folder takes more from it
+/// than its config: wrangler reads the folder's `.env` for its own settings, and hands over
+/// to a `node_modules/wrangler` it finds there. So they all start in `neutralFolder`, and
+/// what a request needs from the project is named with a full path.
 enum BackendProbe {
     // MARK: Entry point
 
@@ -19,7 +24,7 @@ enum BackendProbe {
         case "detect":
             return detect(root: root)
         case "supabaseProjects":
-            return cached("sbp", ttl: 120) { cli(["supabase", "projects", "list", "-o", "json"], in: root) }
+            return cached("sbp", ttl: 120) { cli(["supabase", "projects", "list", "-o", "json"]) }
         case "supabaseSchema", "supabaseMigrations", "supabaseStats":
             guard let ref = body["ref"] as? String, isRef(ref) else { return ["error": "Unknown Supabase project"] }
             let sql = action == "supabaseSchema" ? schemaSQL : action == "supabaseMigrations" ? migrationsSQL : statsSQL
@@ -27,48 +32,30 @@ enum BackendProbe {
         case "supabaseFunctions":
             guard let ref = body["ref"] as? String, isRef(ref) else { return ["error": "Unknown Supabase project"] }
             return cached("sbf:\(ref)", ttl: 60) {
-                cli(["supabase", "functions", "list", "--project-ref", ref, "-o", "json"], in: root)
+                cli(["supabase", "functions", "list", "--project-ref", ref, "-o", "json"])
             }
         case "vercelDeploys":
             guard let dir = inside(root, body["dir"]) else { return ["error": "Outside the project"] }
             // Always name the linked project: without it, `vercel list` returns the whole
-            // team's recent deployments, i.e. other projects'.
+            // team's recent deployments, i.e. other projects'. With the name, vercel needs
+            // nothing else from the folder.
             guard let project = vercelProject(dir) else { return ["error": "This folder isn't linked to a Vercel project"] }
             return cached("vd:\(dir)", ttl: 25) {
-                let result = cli(["vercel", "list", project, "--format", "json", "--yes"], in: dir)
+                let result = cli(["vercel", "list", project, "--format", "json", "--yes"])
                 if let error = (result as? [String: Any])?["error"] as? String, error.contains("not a valid project name") {
                     return ["error": "The Vercel project “\(project)” this folder is linked to no longer exists", "stale": true]
                 }
                 return result
             }
         case "wrangler":
-            guard let dir = inside(root, body["dir"]), let what = body["what"] as? String,
-                  let args = wranglerArgs[what] else { return ["error": "Unknown request"] }
-            // A specific config (wrangler.consumer.jsonc…) in that folder, by plain file name.
-            var extra: [String] = []
-            if let config = body["config"] as? String {
-                guard config.range(of: #"^wrangler(\.[\w-]+)?\.(toml|jsonc?)$"#, options: .regularExpression) != nil,
-                      FileManager.default.fileExists(atPath: "\(dir)/\(config)") else { return ["error": "Unknown config"] }
-                if ["deployments", "d1Schema", "d1Migrations"].contains(what) { extra += ["--config", config] }
-            }
-            // A named environment (env.production…) in that config.
-            if let env = body["env"] as? String, !env.isEmpty {
-                guard isName(env) else { return ["error": "Unknown environment"] }
-                extra += ["--env", env]
-            }
-            // D1 requests name the database; the SQL is fixed here, read-only.
-            var command = args
-            if what == "d1Schema" || what == "d1Migrations" {
-                guard let database = body["database"] as? String, isName(database) else { return ["error": "Unknown database"] }
-                command = what == "d1Schema"
-                    ? ["d1", "execute", database, "--remote", "--json", "--command",
-                       "SELECT name, sql FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' AND name NOT LIKE '_cf_%' AND name NOT LIKE 'd1_%'"]
-                    : ["d1", "migrations", "list", database, "--remote"]
+            guard let dir = inside(root, body["dir"]) else { return ["error": "Unknown request"] }
+            let arguments: [String]
+            switch wranglerArguments(root: root, dir: dir, body: body) {
+            case .success(let found): arguments = found
+            case .failure(let refusal): return ["error": refusal.message]
             }
             guard let wrangler = wranglerCommand() else { return ["error": "wrangler isn't installed", "missing": "wrangler"] }
-            return cached("w:\(what):\(dir):\(extra.joined(separator: ",")):\(command.joined(separator: " "))", ttl: 30) {
-                cli(wrangler + command + extra, in: dir)
-            }
+            return cached("w:\(dir):\(arguments.joined(separator: " "))", ttl: 30) { cli(wrangler + arguments) }
         case "refs":
             let strings = (body["strings"] as? [String] ?? []).filter { !$0.isEmpty && $0.count < 200 }.prefix(150)
             return refs(Array(strings), root: root)
@@ -239,8 +226,58 @@ enum BackendProbe {
         let temp = support.appendingPathComponent("supabase/.temp")
         try? FileManager.default.createDirectory(at: temp, withIntermediateDirectories: true)
         try? ref.write(to: temp.appendingPathComponent("project-ref"), atomically: true, encoding: .utf8)
-        return cli(["supabase", "db", "query", "--linked", "--agent=no", "-o", "json", "--workdir", support.path, sql],
-                   in: support.path)
+        return cli(["supabase", "db", "query", "--linked", "--agent=no", "-o", "json", "--workdir", support.path, sql])
+    }
+
+    /// Why a request wasn't run.
+    struct Refusal: Error, Equatable {
+        let message: String
+    }
+
+    /// What wrangler is asked for the page's request `body` about the project folder `dir`:
+    /// one of the fixed commands below, with the folder's config named by its full path,
+    /// since wrangler doesn't start in that folder and can't find the config itself.
+    static func wranglerArguments(root: String, dir: String, body: [String: Any]) -> Result<[String], Refusal> {
+        guard let what = body["what"] as? String, var command = wranglerArgs[what] else {
+            return .failure(Refusal(message: "Unknown request"))
+        }
+        let files = FileManager.default
+        // A specific config (wrangler.consumer.jsonc…) in that folder, by plain file name.
+        // Without one, the config wrangler would have picked there itself.
+        var config: String?
+        if let named = body["config"] as? String {
+            guard named.range(of: #"^wrangler(\.[\w-]+)?\.(toml|jsonc?)$"#, options: .regularExpression) != nil,
+                  files.fileExists(atPath: "\(dir)/\(named)") else { return .failure(Refusal(message: "Unknown config")) }
+            config = named
+        } else {
+            config = ["wrangler.json", "wrangler.jsonc", "wrangler.toml"].first { files.fileExists(atPath: "\(dir)/\($0)") }
+        }
+        var extra: [String] = []
+        // Who is logged in has nothing to do with the project.
+        if let config, what != "whoami" {
+            // A config that is a link out of the project would bring that other folder in.
+            let target = URL(fileURLWithPath: "\(dir)/\(config)").resolvingSymlinksInPath().standardizedFileURL.path
+            guard let project = inside(root, ""), target.hasPrefix(project + "/") else {
+                return .failure(Refusal(message: "\(config) is a link to a file outside the project"))
+            }
+            extra += ["--config", "\(dir)/\(config)"]
+        }
+        // A named environment (env.production…) in that config.
+        if let env = body["env"] as? String, !env.isEmpty {
+            guard isName(env) else { return .failure(Refusal(message: "Unknown environment")) }
+            extra += ["--env", env]
+        }
+        // D1 requests name the database; the SQL is fixed here, read-only.
+        if what == "d1Schema" || what == "d1Migrations" {
+            guard let database = body["database"] as? String, isName(database) else {
+                return .failure(Refusal(message: "Unknown database"))
+            }
+            command = what == "d1Schema"
+                ? ["d1", "execute", database, "--remote", "--json", "--command",
+                   "SELECT name, sql FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' AND name NOT LIKE '_cf_%' AND name NOT LIKE 'd1_%'"]
+                : ["d1", "migrations", "list", database, "--remote"]
+        }
+        return .success(command + extra)
     }
 
     private static let wranglerArgs: [String: [String]] = [
@@ -365,18 +402,27 @@ enum BackendProbe {
             .first { FileManager.default.isExecutableFile(atPath: $0) }
     }
 
-    /// Runs a provider CLI with a time limit. Returns its parsed JSON output, or its text as
-    /// `{ text }`, or `{ error }` with what it printed.
-    private static func cli(_ argv: [String], in dir: String, timeout: TimeInterval = 45) -> Any {
-        guard let first = argv.first else { return ["error": "Nothing to run"] }
-        guard let executable = first.hasPrefix("/") ? first : which(first) else {
-            return ["error": "\(first) isn't installed", "missing": first]
-        }
-        let process = Process()
-        process.executableURL = URL(fileURLWithPath: executable)
-        process.arguments = Array(argv.dropFirst())
-        process.currentDirectoryURL = URL(fileURLWithPath: dir)
-        var env = ProcessInfo.processInfo.environment
+    /// The folder every provider CLI starts in: the app's own, with nothing of a project's in
+    /// it, so there is no `.env`, no config and no `node_modules` for a CLI to pick up. Nil if it can't be
+    /// made, or if it has turned into a link to somewhere else.
+    static var neutralFolder: URL? {
+        let folder = AgentTools.supportFolder.appendingPathComponent("backend-cli", isDirectory: true)
+        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        var isFolder: ObjCBool = false
+        guard FileManager.default.fileExists(atPath: folder.path, isDirectory: &isFolder), isFolder.boolValue,
+              (try? FileManager.default.destinationOfSymbolicLink(atPath: folder.path)) == nil else { return nil }
+        return folder
+    }
+
+    /// The environment a provider CLI gets: `base` (the app's own), plus the addresses
+    /// wrangler talks to and logs in at.
+    ///
+    /// Wrangler takes those from a `.env` file too, but only when the environment doesn't
+    /// have them already. Setting each one here, to the app's own value or else to
+    /// Cloudflare's, means a project's `.env` can't send the login anywhere else, wherever
+    /// wrangler looks for that file.
+    static func cliEnvironment(_ base: [String: String], logs: String) -> [String: String] {
+        var env = base
         env["PATH"] = searchPath
         env["NO_COLOR"] = "1"
         env["FORCE_COLOR"] = "0"
@@ -384,30 +430,55 @@ enum BackendProbe {
         env["SUPABASE_TELEMETRY_DISABLED"] = "1"
         // Run as a plain process, not as an agent inside the terminal.
         for key in env.keys where key.hasPrefix("CLAUDE") || key.hasPrefix("CODEX") { env.removeValue(forKey: key) }
-        process.environment = EventToken.scrubbed(env)
-        let out = Pipe(), err = Pipe()
-        process.standardOutput = out
-        process.standardError = err
-        process.standardInput = FileHandle.nullDevice
-        do { try process.run() } catch { return ["error": "Couldn't run \(first): \(error.localizedDescription)"] }
-        let timer = DispatchWorkItem { if process.isRunning { process.terminate() } }
-        DispatchQueue.global().asyncAfter(deadline: .now() + timeout, execute: timer)
-        var outData = Data(), errData = Data()
-        let group = DispatchGroup()
-        group.enter()
-        DispatchQueue.global().async { outData = out.fileHandleForReading.readDataToEndOfFile(); group.leave() }
-        errData = err.fileHandleForReading.readDataToEndOfFile()
-        group.wait()
-        process.waitUntilExit()
-        timer.cancel()
-        let text = String(decoding: outData, as: UTF8.self)
-        let errors = String(decoding: errData, as: UTF8.self)
+        let staging = env["WRANGLER_API_ENVIRONMENT"] == "staging"
+        let api = staging ? "api.staging.cloudflare.com" : "api.cloudflare.com"
+        let dash = env["WRANGLER_AUTH_DOMAIN"] ?? (staging ? "dash.staging.cloudflare.com" : "dash.cloudflare.com")
+        let pinned = [
+            "WRANGLER_API_ENVIRONMENT": "production",
+            "CLOUDFLARE_API_BASE_URL": "https://\(api)/client/v4",
+            "WRANGLER_AUTH_DOMAIN": dash,
+            "WRANGLER_AUTH_URL": "https://\(dash)/oauth2/auth",
+            "WRANGLER_TOKEN_URL": "https://\(dash)/oauth2/token",
+            "WRANGLER_REVOKE_URL": "https://\(dash)/oauth2/revoke",
+            // Where wrangler writes its log files.
+            "WRANGLER_LOG_PATH": logs,
+            // "0" here would let anyone on the network stand in for the provider.
+            "NODE_TLS_REJECT_UNAUTHORIZED": "1",
+        ]
+        for (key, value) in pinned where env[key] == nil { env[key] = value }
+        return EventToken.scrubbed(env)
+    }
+
+    /// Runs a provider CLI in `neutralFolder` with a time limit. Returns its parsed JSON
+    /// output, or its text as `{ text }`, or `{ error }` with what it printed.
+    static func cli(_ argv: [String], timeout: TimeInterval = 45) -> Any {
+        guard let first = argv.first else { return ["error": "Nothing to run"] }
+        guard let executable = first.hasPrefix("/") ? first : which(first) else {
+            return ["error": "\(first) isn't installed", "missing": first]
+        }
+        // Better no answer than one from a CLI started somewhere a project could reach.
+        guard let folder = neutralFolder else {
+            return ["error": "Couldn't make the app's own folder to run \(URL(fileURLWithPath: first).lastPathComponent) in, so it wasn't run"]
+        }
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: executable)
+        process.arguments = Array(argv.dropFirst())
+        process.currentDirectoryURL = folder
+        process.environment = cliEnvironment(
+            ProcessInfo.processInfo.environment,
+            logs: AgentTools.supportFolder.appendingPathComponent("backend-cli-logs", isDirectory: true).path)
+        // The shared runner, so a CLI that leaves something behind holding its output (or a
+        // shell another tab started at the same moment, which inherits it) isn't waited for.
+        let run = ProcessRunner.run(process, timeout: timeout)
+        if let problem = run.launchError { return ["error": "Couldn't run \(first): \(problem)"] }
+        let text = run.text
+        let errors = run.errorText
             .split(separator: "\n").filter { !$0.contains("new version") && !$0.contains("recommend updating") }
             .joined(separator: "\n")
-        if process.terminationReason == .uncaughtSignal { return ["error": "\(first) took too long"] }
-        if process.terminationStatus != 0 {
+        if run.timedOut { return ["error": "\(first) took too long"] }
+        if run.status != 0 {
             let message = (errors.isEmpty ? text : errors).trimmingCharacters(in: .whitespacesAndNewlines)
-            return ["error": String(message.suffix(600)), "status": Int(process.terminationStatus)]
+            return ["error": String(message.suffix(600)), "status": Int(run.status)]
         }
         if let json = parseJSON(text) { return ["json": json] }
         return ["text": String(text.suffix(20000))]

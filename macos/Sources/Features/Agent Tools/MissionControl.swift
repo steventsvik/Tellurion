@@ -124,7 +124,7 @@ private struct MissionControlView: View {
             ForEach(counts.filter { $0.1 > 0 }, id: \.0) { label, count, color in
                 HStack(spacing: 4) {
                     PixelDot(color: color, size: 6)
-                    Text("\(count) \(label)").font(Tellurion.font(12)).foregroundColor(Tellurion.muted)
+                    Text("\(count) \(label)").font(Tellurion.font(.label)).foregroundColor(Tellurion.muted)
                 }
             }
         }
@@ -134,9 +134,9 @@ private struct MissionControlView: View {
         VStack(spacing: 10) {
             TellurionSigil(size: 56)
             Text(showAllPanes ? "No panes open" : "No agents running")
-                .font(Tellurion.font(15))
+                .font(Tellurion.font(.heading))
             Text("Start Claude Code or Codex in a tab (or race several at once) and they'll show up here live.")
-                .font(Tellurion.font(12)).foregroundColor(Tellurion.muted).multilineTextAlignment(.center)
+                .font(Tellurion.font(.label)).foregroundColor(Tellurion.muted).multilineTextAlignment(.center)
         }
         .frame(maxWidth: 380)
         .padding(.vertical, 90)
@@ -145,7 +145,7 @@ private struct MissionControlView: View {
 
     private var racesSection: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text("RACES").font(Tellurion.font(10.5)).kerning(0.4).foregroundColor(Tellurion.muted)
+            Text("RACES").font(Tellurion.font(.caption)).kerning(0.4).foregroundColor(Tellurion.muted)
             ForEach(races.races) { race in
                 Button {
                     AgentRaces.show(race, from: TerminalWindows.front)
@@ -156,7 +156,7 @@ private struct MissionControlView: View {
                         Spacer()
                         Text("\(race.contestants.count) agents · \(race.repoName)").foregroundColor(Tellurion.muted)
                     }
-                    .font(Tellurion.font(12))
+                    .font(Tellurion.font(.label))
                     .padding(10)
                     .background(Rectangle().fill(Tellurion.text.opacity(0.05)))
                     .contentShape(Rectangle())
@@ -217,9 +217,9 @@ private struct MissionCardView: View {
             HStack(spacing: 9) {
                 avatar
                 VStack(alignment: .leading, spacing: 1) {
-                    Text(card.agent?.name ?? "Terminal").font(Tellurion.font(13))
+                    Text(card.agent?.name ?? "Terminal").font(Tellurion.font(.body))
                     Text([card.tabTitle, card.folder].compactMap { $0 }.joined(separator: " · "))
-                        .font(Tellurion.font(11)).foregroundColor(Tellurion.muted).lineLimit(1).truncationMode(.middle)
+                        .font(Tellurion.font(.caption)).foregroundColor(Tellurion.muted).lineLimit(1).truncationMode(.middle)
                 }
                 Spacer(minLength: 6)
                 if let agent = card.agent, agent.kind != .hermes {
@@ -229,21 +229,21 @@ private struct MissionCardView: View {
                 }
             }
             if let task = card.agent?.task, !task.isEmpty {
-                Text(task).font(Tellurion.font(12.5)).lineLimit(2)
+                Text(task).font(Tellurion.font(.body)).lineLimit(2)
             }
             if let agent = card.agent, agent.kind != .hermes {
                 HStack(spacing: 5) {
                     Image(systemName: AgentAlerts.isWaiting(agent.activity) ? "hand.raised.fill" : "bolt.fill")
-                        .font(Tellurion.font(9)).foregroundColor(AgentStatusPill.color(agent.activity))
+                        .font(Tellurion.font(.micro)).foregroundColor(AgentStatusPill.color(agent.activity))
                     Text(actionLine(agent)).lineLimit(1).truncationMode(.middle)
                     Spacer(minLength: 4)
                     Text(elapsed(since: agent.since)).monospacedDigit()
                 }
-                .font(Tellurion.font(11)).foregroundColor(Tellurion.muted)
+                .font(Tellurion.font(.caption)).foregroundColor(Tellurion.muted)
             }
             if !card.preview.isEmpty {
                 Text(card.preview)
-                    .font(Tellurion.mono(9.5))
+                    .font(Tellurion.mono(.micro))
                     .foregroundColor(Tellurion.text.opacity(0.75))
                     .lineLimit(9)
                     .frame(maxWidth: .infinity, minHeight: 118, alignment: .bottomLeading)

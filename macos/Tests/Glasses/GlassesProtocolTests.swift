@@ -128,6 +128,17 @@ struct GlassesProtocolTests {
         #expect(GlassesRules.sayRefusal(hasAgent: true, text: "tab\there") != nil)
     }
 
+    @Test func textForAnAgentAskingForPermissionWaitsAndSaysSo() {
+        // Whatever kind of agent it is, and whatever its screen looks like.
+        let waiting = GlassesRules.saidMessage(ready: false, waitingForPermission: true)
+        #expect(waiting.contains("permission"))
+        #expect(GlassesRules.saidMessage(ready: true, waitingForPermission: true) == waiting)
+        #expect(GlassesRules.saidMessage(ready: true, waitingForPermission: false) == "Sent")
+        #expect(GlassesRules.saidMessage(ready: false, waitingForPermission: false) == "Queued until it's ready")
+        // An agent that isn't Claude Code or Codex is held by the status it reports.
+        #expect(AgentInbox.readiness(reported: .needsPermission) != .ready)
+    }
+
     // MARK: Messages
 
     @Test func messagesAreChecked() {

@@ -11,7 +11,7 @@ final class VerticalTabsPins: ObservableObject {
         pinned.contains(ObjectIdentifier(controller))
     }
 
-    /// Pinning moves the tab up to join the other pinned tabs, like Warp.
+    /// Pinning moves the tab up to join the other pinned tabs.
     func togglePin(_ controller: TerminalController) {
         let id = ObjectIdentifier(controller)
         if pinned.contains(id) {

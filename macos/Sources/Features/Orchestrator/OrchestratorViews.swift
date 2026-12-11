@@ -17,11 +17,11 @@ struct OrchestratorEntryRow: View {
             Image(systemName: Self.symbol(entry.kind)).font(.system(size: 9, weight: .semibold))
                 .foregroundColor(entry.kind == .error ? .red : entry.kind == .say ? accent : Tellurion.dim)
                 .frame(width: 12).padding(.top, 2)
-            Text(verbatim: entry.text).font(Tellurion.font(11)).foregroundColor(entry.kind == .say ? Tellurion.text : Tellurion.muted)
+            Text(verbatim: entry.text).font(Tellurion.font(.caption)).foregroundColor(entry.kind == .say ? Tellurion.text : Tellurion.muted)
                 .fixedSize(horizontal: false, vertical: true)
                 .textSelection(.enabled)
             if entry.images > 0 {
-                Label("\(entry.images)", systemImage: "photo").font(Tellurion.font(10)).foregroundColor(Tellurion.dim)
+                Label("\(entry.images)", systemImage: "photo").font(Tellurion.font(.micro)).foregroundColor(Tellurion.dim)
                     .padding(.top, 1)
                     .help("\(entry.images) image\(entry.images == 1 ? "" : "s") went with it")
             }
@@ -111,8 +111,8 @@ struct OrchestratorWiredRow: View {
             }
             .frame(width: 18, height: 18)
             VStack(alignment: .leading, spacing: 1) {
-                Text(row.name).font(Tellurion.font(12, weight: .semibold)).foregroundColor(Tellurion.text).lineLimit(1)
-                Text(row.detail).font(Tellurion.font(10.5)).foregroundColor(Tellurion.dim).lineLimit(1)
+                Text(row.name).font(Tellurion.font(.label, weight: .semibold)).foregroundColor(Tellurion.text).lineLimit(1)
+                Text(row.detail).font(Tellurion.font(.caption)).foregroundColor(Tellurion.dim).lineLimit(1)
             }
             Spacer(minLength: 4)
             if hovering {
@@ -127,7 +127,7 @@ struct OrchestratorWiredRow: View {
         }
         .padding(.horizontal, 8)
         .frame(height: 40)
-        .background(RoundedRectangle(cornerRadius: 7, style: .continuous).fill(hovering ? Tellurion.raised : .clear))
+        .background(RoundedRectangle(cornerRadius: Tellurion.Radius.control, style: .continuous).fill(hovering ? Tellurion.raised : .clear))
         .contentShape(Rectangle())
         .onHover { hovering = $0 }
         .onTapGesture(perform: focus)

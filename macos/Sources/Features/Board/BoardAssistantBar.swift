@@ -94,8 +94,8 @@ struct BoardAssistantBar: View {
         Button(action: focusField) {
             HStack(spacing: 8) {
                 BoardAssistantOrb(busy: assistant.busy, listening: dictation.listening).frame(width: 18, height: 18)
-                Text("Ask the board").font(Tellurion.font(12, weight: .semibold)).foregroundColor(Tellurion.text)
-                Text("⌘L").font(Tellurion.font(11)).foregroundColor(Tellurion.dim)
+                Text("Ask the board").font(Tellurion.font(.label, weight: .semibold)).foregroundColor(Tellurion.text)
+                Text("⌘L").font(Tellurion.font(.caption)).foregroundColor(Tellurion.dim)
             }
             .padding(.horizontal, 12).padding(.vertical, 7)
             .background(Capsule().fill(Tellurion.panel.opacity(0.96)))
@@ -127,7 +127,7 @@ struct BoardAssistantBar: View {
             if dictation.listening {
                 HStack(spacing: 6) {
                     Circle().fill(Color.red).frame(width: 6, height: 6)
-                    Text("listening").font(Tellurion.font(11, weight: .medium)).foregroundColor(.red)
+                    Text("listening").font(Tellurion.font(.caption, weight: .medium)).foregroundColor(.red)
                     BoardWaveform(levels: dictation.levels).frame(width: 56, height: 18)
                 }
                 .transition(.opacity)
@@ -148,8 +148,8 @@ struct BoardAssistantBar: View {
         }
         .padding(.leading, 10).padding(.trailing, 8)
         .frame(height: 50)
-        .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(Tellurion.panel.opacity(0.97)))
-        .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous)
+        .background(RoundedRectangle(cornerRadius: Tellurion.Radius.sheet, style: .continuous).fill(Tellurion.panel.opacity(0.97)))
+        .overlay(RoundedRectangle(cornerRadius: Tellurion.Radius.sheet, style: .continuous)
             .strokeBorder(dictation.listening ? Tellurion.core.opacity(0.7) : Tellurion.lineStrong, lineWidth: dictation.listening ? 1.5 : 1))
         .shadow(color: .black.opacity(0.35), radius: 14, y: 6)
     }
@@ -217,7 +217,7 @@ struct BoardAssistantBar: View {
 
     private func chip(_ title: String, _ color: Int, action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            Text(title).font(Tellurion.font(12, weight: .semibold)).foregroundColor(Tellurion.text)
+            Text(title).font(Tellurion.font(.label, weight: .semibold)).foregroundColor(Tellurion.text)
                 .padding(.horizontal, 12).padding(.vertical, 6)
                 .background(Capsule().fill(Tellurion.panel.opacity(0.95)))
                 .overlay(Capsule().strokeBorder(BoardProjects.color(color).opacity(0.75), lineWidth: 1.5))
@@ -233,7 +233,7 @@ struct BoardAssistantBar: View {
                 focusField()
             } label: {
                 (Text("Try ").foregroundColor(Tellurion.muted) + Text("“\(hint)”").foregroundColor(Tellurion.text).bold())
-                    .font(Tellurion.font(12))
+                    .font(Tellurion.font(.label))
             }
             .buttonStyle(.plain)
             .help("Use this")
@@ -269,21 +269,21 @@ struct BoardAssistantBar: View {
         }
         .padding(12)
         .frame(maxWidth: 560, alignment: .leading)
-        .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Tellurion.panel.opacity(0.97)))
-        .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(Tellurion.line))
+        .background(RoundedRectangle(cornerRadius: Tellurion.Radius.card, style: .continuous).fill(Tellurion.panel.opacity(0.97)))
+        .overlay(RoundedRectangle(cornerRadius: Tellurion.Radius.card, style: .continuous).strokeBorder(Tellurion.line))
     }
 
     @ViewBuilder
     private func messageBody(_ message: BoardAssistant.Message) -> some View {
         VStack(alignment: .leading, spacing: 5) {
             if !message.text.isEmpty {
-                Text(message.text).font(Tellurion.font(12.5, weight: message.role == .user ? .semibold : .regular))
+                Text(message.text).font(Tellurion.font(.body, weight: message.role == .user ? .semibold : .regular))
                     .foregroundColor(message.role == .error ? Tellurion.danger : Tellurion.text)
                     .textSelection(.enabled)
                     .fixedSize(horizontal: false, vertical: true)
             }
             ForEach(Array(message.done.enumerated()), id: \.offset) { _, line in
-                Label(line, systemImage: "checkmark").font(Tellurion.font(11.5)).foregroundColor(Tellurion.muted)
+                Label(line, systemImage: "checkmark").font(Tellurion.font(.label)).foregroundColor(Tellurion.muted)
             }
         }
     }
@@ -291,7 +291,7 @@ struct BoardAssistantBar: View {
     private var conversation: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 8) {
-                Text("Board agent").font(Tellurion.font(12, weight: .semibold)).foregroundColor(Tellurion.text)
+                Text("Board agent").font(Tellurion.font(.label, weight: .semibold)).foregroundColor(Tellurion.text)
                 if let engines = assistant.engines, engines.count > 1 {
                     Picker("", selection: Binding(get: { assistant.engine ?? .claude }, set: { assistant.engine = $0 })) {
                         ForEach(engines) { Text($0.title).tag($0) }
@@ -299,7 +299,7 @@ struct BoardAssistantBar: View {
                     .labelsHidden().fixedSize()
                     .help("Which agent answers")
                 } else if let engine = assistant.engine {
-                    Text(engine.title).font(Tellurion.font(11)).foregroundColor(Tellurion.dim)
+                    Text(engine.title).font(Tellurion.font(.caption)).foregroundColor(Tellurion.dim)
                 }
                 Spacer()
                 Button("New Conversation") { assistant.reset() }
@@ -313,7 +313,7 @@ struct BoardAssistantBar: View {
                     VStack(alignment: .leading, spacing: 10) {
                         if assistant.messages.isEmpty {
                             Text("Ask for agents, cards, sketches or a whole workflow, and the board sets it up. Start with @ and a tile's name to talk to its agent instead.")
-                                .font(Tellurion.font(12)).foregroundColor(Tellurion.muted)
+                                .font(Tellurion.font(.label)).foregroundColor(Tellurion.muted)
                         }
                         ForEach(assistant.messages) { message in
                             HStack(alignment: .top, spacing: 8) {
@@ -326,7 +326,7 @@ struct BoardAssistantBar: View {
                             .id(message.id)
                         }
                         if assistant.busy {
-                            Text("Working on it…").font(Tellurion.font(12)).foregroundColor(Tellurion.dim).id("busy")
+                            Text("Working on it…").font(Tellurion.font(.label)).foregroundColor(Tellurion.dim).id("busy")
                         }
                     }
                     .padding(12)
@@ -341,16 +341,16 @@ struct BoardAssistantBar: View {
         }
         .frame(maxWidth: 620)
         .fixedSize(horizontal: false, vertical: true)
-        .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Tellurion.panel.opacity(0.98)))
-        .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(Tellurion.line))
+        .background(RoundedRectangle(cornerRadius: Tellurion.Radius.card, style: .continuous).fill(Tellurion.panel.opacity(0.98)))
+        .overlay(RoundedRectangle(cornerRadius: Tellurion.Radius.card, style: .continuous).strokeBorder(Tellurion.line))
     }
 
     private func confirmation(_ pending: BoardAssistant.Pending) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             Text(pending.lines.count == 1 ? "Is this OK?" : "Are these OK?")
-                .font(Tellurion.font(12, weight: .semibold)).foregroundColor(Tellurion.text)
+                .font(Tellurion.font(.label, weight: .semibold)).foregroundColor(Tellurion.text)
             ForEach(Array(pending.lines.enumerated()), id: \.offset) { _, line in
-                Label(line, systemImage: "arrow.turn.down.right").font(Tellurion.font(12)).foregroundColor(Tellurion.muted)
+                Label(line, systemImage: "arrow.turn.down.right").font(Tellurion.font(.label)).foregroundColor(Tellurion.muted)
                     .fixedSize(horizontal: false, vertical: true)
             }
             HStack {
@@ -363,8 +363,8 @@ struct BoardAssistantBar: View {
         }
         .padding(12)
         .frame(maxWidth: 560, alignment: .leading)
-        .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Tellurion.panel.opacity(0.98)))
-        .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(Tellurion.warn.opacity(0.6)))
+        .background(RoundedRectangle(cornerRadius: Tellurion.Radius.card, style: .continuous).fill(Tellurion.panel.opacity(0.98)))
+        .overlay(RoundedRectangle(cornerRadius: Tellurion.Radius.card, style: .continuous).strokeBorder(Tellurion.warn.opacity(0.6)))
     }
 
     // MARK: Doing

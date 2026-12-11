@@ -196,7 +196,7 @@ private final class ActivityModel: ObservableObject {
         let rate: String?
 
         var id: String { agent + title }
-        var tokens: Int { fresh + cached + written + output }
+        var tokens: Int { [fresh, cached, written, output].reduce(0, FileNumber.sum) }
     }
 
     /// Every model used in the range, the one that cost most first.
@@ -212,8 +212,9 @@ private final class ActivityModel: ObservableObject {
             guard use.count == 5 else { return nil }
             let fast = name.hasSuffix(" fast")
             let rates = APIPricing.claude(model: fast ? String(name.dropLast(5)) : name, fast: fast)
-            return ModelUse(title: ClaudeUse.title(name), agent: "claude", fresh: Int(use[0]), cached: Int(use[1]),
-                            written: Int(use[2]), output: Int(use[3]), dollars: use[4] < 0 ? nil : use[4],
+            return ModelUse(title: ClaudeUse.title(name), agent: "claude", fresh: FileNumber.whole(use[0]),
+                            cached: FileNumber.whole(use[1]), written: FileNumber.whole(use[2]), output: FileNumber.whole(use[3]),
+                            dollars: use[4] < 0 ? nil : use[4],
                             rate: rates.map { "\(Self.price($0.input)) in · \(Self.price($0.output)) out" })
         }
         for (name, tokens) in codexModels where tokens.count == 3 {
@@ -238,7 +239,7 @@ private final class ActivityModel: ObservableObject {
         var totals: [String: [Int]] = [:]
         for session in sessions {
             for (day, models) in session.codexTokens where keys.contains(day) {
-                for (model, tokens) in models { totals[model] = zip(totals[model] ?? [0, 0, 0], tokens).map(+) }
+                for (model, tokens) in models { totals[model] = zip(totals[model] ?? [0, 0, 0], tokens).map(FileNumber.sum) }
             }
         }
         return totals.map { ($0.key, $0.value) }.sorted { $0.tokens[0] > $1.tokens[0] }
@@ -297,7 +298,7 @@ private final class ActivityModel: ObservableObject {
             let codex: Double = list.filter { $0.agent == "codex" }.map(measure).reduce(0, +)
             let prompts: Int = list.map(\.prompts).reduce(0, +)
             let files: Int = Set(list.flatMap(\.files)).count
-            let lines: Int = list.map { $0.linesAdded + $0.linesRemoved }.reduce(0, +)
+            let lines: Int = list.map { FileNumber.sum($0.linesAdded, $0.linesRemoved) }.reduce(0, FileNumber.sum)
             rows.append(ProjectRow(name: name, claude: claude, codex: codex, sessions: list.count,
                                    prompts: prompts, files: files, lines: lines))
         }
@@ -397,11 +398,11 @@ private struct ActivityDashboardView: View {
             } else if model.range.days > 1 {
                 Text(model.range.start.formatted(date: .abbreviated, time: .omitted) + " – "
                      + model.range.end.formatted(date: .abbreviated, time: .omitted))
-                    .font(Tellurion.font(11)).foregroundColor(Tellurion.muted)
+                    .font(Tellurion.font(.caption)).foregroundColor(Tellurion.muted)
             }
         }
         .datePickerStyle(.compact)
-        .font(Tellurion.font(11.5))
+        .font(Tellurion.font(.label))
         .padding(.horizontal, 18)
         .padding(.bottom, 10)
     }
@@ -422,7 +423,7 @@ private struct ActivityDashboardView: View {
                 .transition(.opacity.combined(with: .move(edge: .trailing)))
             }
             Toggle(isOn: $showDollars.animation(Motion.settle)) {
-                Text("API value").font(Tellurion.font(11.5, weight: .semibold))
+                Text("API value").font(Tellurion.font(.label, weight: .semibold))
                     .foregroundColor(showDollars ? Tellurion.gold : Tellurion.muted)
             }
             .toggleStyle(.switch)
@@ -455,7 +456,7 @@ private struct ActivityDashboardView: View {
     private var tiles: some View {
         let sessions = model.sessions
         let files = Set(sessions.flatMap(\.files)).count
-        let lines = sessions.map { $0.linesAdded + $0.linesRemoved }.reduce(0, +)
+        let lines = sessions.map { FileNumber.sum($0.linesAdded, $0.linesRemoved) }.reduce(0, FileNumber.sum)
         let money = model.totalDollars
         var items = [
             Tile("dollarsign.circle.fill", "API value", formatMoney(money.input + money.output),
@@ -468,19 +469,19 @@ private struct ActivityDashboardView: View {
             Tile("text.bubble.fill", "Prompts", "\(sessions.map(\.prompts).reduce(0, +))", "\(sessions.map(\.toolCalls).reduce(0, +)) tool calls"),
             Tile("doc.text.fill", "Files changed", "\(files)", "\(formatCount(lines)) lines"),
             Tile("terminal.fill", "Commands", "\(sessions.map(\.commands).reduce(0, +))", "\(sessions.map(\.tests).reduce(0, +)) test runs"),
-            Tile("arrow.down.circle.fill", "Tokens in", formatCount(sessions.map(\.tokensIn).reduce(0, +)),
+            Tile("arrow.down.circle.fill", "Tokens in", formatCount(sessions.map(\.tokensIn).reduce(0, FileNumber.sum)),
              showDollars ? "\(formatMoney(money.input)) at API prices" : "incl. cached context"),
-            Tile("arrow.up.circle.fill", "Tokens out", formatCount(sessions.map(\.tokensOut).reduce(0, +)),
+            Tile("arrow.up.circle.fill", "Tokens out", formatCount(sessions.map(\.tokensOut).reduce(0, FileNumber.sum)),
              showDollars ? "\(formatMoney(money.output)) at API prices" : "written by agents"),
         ]
         // Seven tiles with the API value; keep them on one row in a normal-size window.
         return LazyVGrid(columns: [GridItem(.adaptive(minimum: showDollars ? 138 : 160), spacing: 12)], spacing: 12) {
             ForEach(Array(items.enumerated()), id: \.offset) { index, item in
                 VStack(alignment: .leading, spacing: 6) {
-                    Text(item.title.uppercased()).font(Tellurion.font(10, weight: .semibold)).kerning(0.8).foregroundColor(Tellurion.muted)
+                    Text(item.title.uppercased()).font(Tellurion.font(.micro, weight: .semibold)).kerning(0.8).foregroundColor(Tellurion.muted)
                     Text(item.value).font(Tellurion.font(showDollars ? 23 : 26)).foregroundColor(index == 0 ? Tellurion.core : Tellurion.gold)
                         .lineLimit(1).minimumScaleFactor(0.7)
-                    Text(item.detail).font(Tellurion.font(10)).foregroundColor(showDollars && item.title.hasPrefix("Tokens") ? Tellurion.gold.opacity(0.8) : Tellurion.dim)
+                    Text(item.detail).font(Tellurion.font(.micro)).foregroundColor(showDollars && item.title.hasPrefix("Tokens") ? Tellurion.gold.opacity(0.8) : Tellurion.dim)
                         .lineLimit(2)
                         .fixedSize(horizontal: false, vertical: true)
                 }
@@ -499,7 +500,7 @@ private struct ActivityDashboardView: View {
         }
         .padding(14)
         .background(Rectangle().fill(Tellurion.panel.opacity(0.75)))
-        .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous)).overlay(RoundedRectangle(cornerRadius: 6, style: .continuous).stroke(Tellurion.text.opacity(0.08)))
+        .clipShape(RoundedRectangle(cornerRadius: Tellurion.Radius.control, style: .continuous)).overlay(RoundedRectangle(cornerRadius: Tellurion.Radius.control, style: .continuous).stroke(Tellurion.text.opacity(0.08)))
     }
 
     private var dailyChart: some View {
@@ -564,13 +565,13 @@ private struct ActivityDashboardView: View {
                     HStack(spacing: 10) {
                         AgentBadge(kind: kind, size: 28)
                         VStack(alignment: .leading, spacing: 1) {
-                            Text(kind.displayName).font(Tellurion.font(12.5))
+                            Text(kind.displayName).font(Tellurion.font(.body))
                             Text("\(list.count) sessions · \(list.map(\.prompts).reduce(0, +)) prompts")
-                                .font(Tellurion.font(10.5)).foregroundColor(Tellurion.muted)
+                                .font(Tellurion.font(.caption)).foregroundColor(Tellurion.muted)
                         }
                         Spacer()
                         Text(showDollars ? (agent == "codex" ? codexValue : formatMoney(seconds)) : formatDuration(seconds))
-                            .font(Tellurion.font(14))
+                            .font(Tellurion.font(.heading))
                             .foregroundColor(ActivityColors.agent(agent))
                     }
                 }
@@ -597,7 +598,7 @@ private struct ActivityDashboardView: View {
                 HStack {
                     ForEach([0, 6, 12, 18, 23], id: \.self) { hour in
                         Text(hour == 0 ? "12am" : hour == 12 ? "12pm" : hour < 12 ? "\(hour)am" : "\(hour - 12)pm")
-                            .font(Tellurion.font(9.5)).foregroundColor(Tellurion.muted)
+                            .font(Tellurion.font(.micro)).foregroundColor(Tellurion.muted)
                         if hour != 23 { Spacer() }
                     }
                 }
@@ -611,7 +612,7 @@ private struct ActivityDashboardView: View {
         let rows = model.modelUse
         return card("Models", "cpu.fill") {
             if rows.isEmpty {
-                Text("No model use in this period.").font(Tellurion.font(12)).foregroundColor(Tellurion.muted)
+                Text("No model use in this period.").font(Tellurion.font(.label)).foregroundColor(Tellurion.muted)
             }
             Grid(alignment: .leading, horizontalSpacing: 18, verticalSpacing: 9) {
                 if !rows.isEmpty {
@@ -624,13 +625,13 @@ private struct ActivityDashboardView: View {
                         Text("PER MILLION").gridColumnAlignment(.trailing)
                         Text("API VALUE").gridColumnAlignment(.trailing)
                     }
-                    .font(Tellurion.font(9)).kerning(1.2).foregroundColor(Tellurion.dim)
+                    .font(Tellurion.font(.micro)).kerning(1.2).foregroundColor(Tellurion.dim)
                 }
                 ForEach(rows.prefix(12)) { row in
                     GridRow {
                         HStack(spacing: 7) {
                             Rectangle().fill(row.agent == "codex" ? ActivityColors.codex : ActivityColors.claude).frame(width: 6, height: 6)
-                            Text(row.title).font(Tellurion.font(12.5)).lineLimit(1)
+                            Text(row.title).font(Tellurion.font(.body)).lineLimit(1)
                         }
                         Text(formatCount(row.fresh))
                         Text(formatCount(row.cached))
@@ -640,14 +641,14 @@ private struct ActivityDashboardView: View {
                         Text(row.dollars.map(formatMoney) ?? "not priced")
                             .foregroundColor(row.dollars == nil ? Tellurion.warn : Tellurion.gold)
                     }
-                    .font(Tellurion.font(11.5)).foregroundColor(Tellurion.text)
+                    .font(Tellurion.font(.label)).foregroundColor(Tellurion.text)
                     .accessibilityElement(children: .combine)
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             if !rows.isEmpty {
                 Text("What this use would cost through the API, at each model's list price. A subscription isn't billed this way.")
-                    .font(Tellurion.font(10)).foregroundColor(Tellurion.dim)
+                    .font(Tellurion.font(.micro)).foregroundColor(Tellurion.dim)
             }
         }
     }
@@ -656,7 +657,7 @@ private struct ActivityDashboardView: View {
         let projects = model.projects(dollars: showDollars)
         return card("Projects", "folder.fill") {
             if projects.isEmpty {
-                Text("No agent activity in this period.").font(Tellurion.font(12)).foregroundColor(Tellurion.muted)
+                Text("No agent activity in this period.").font(Tellurion.font(.label)).foregroundColor(Tellurion.muted)
             }
             let peak = max(projects.first?.total ?? 1, showDollars ? 0.01 : 1)
             VStack(spacing: 10) {
@@ -664,12 +665,12 @@ private struct ActivityDashboardView: View {
                     VStack(alignment: .leading, spacing: 4) {
                         HStack {
                             Rectangle().fill(LocalhostProject(folder: project.name).color).frame(width: 6, height: 6)
-                            Text(project.name).font(Tellurion.font(12.5)).lineLimit(1)
+                            Text(project.name).font(Tellurion.font(.body)).lineLimit(1)
                             Spacer()
                             Text("\(project.prompts) prompts · \(project.files) files · \(formatCount(project.lines)) lines")
-                                .font(Tellurion.font(10.5)).foregroundColor(Tellurion.muted)
+                                .font(Tellurion.font(.caption)).foregroundColor(Tellurion.muted)
                             Text(showDollars ? formatMoney(project.total) : formatDuration(project.total))
-                                .font(Tellurion.font(12))
+                                .font(Tellurion.font(.label))
                                 .foregroundColor(showDollars ? Tellurion.gold : Tellurion.text)
                                 .frame(width: 64, alignment: .trailing)
                         }
@@ -690,7 +691,7 @@ private struct ActivityDashboardView: View {
     private var recentSessions: some View {
         card("Recent sessions", "list.bullet.rectangle.fill") {
             if model.sessions.isEmpty {
-                Text("No sessions in this period.").font(Tellurion.font(12)).foregroundColor(Tellurion.muted)
+                Text("No sessions in this period.").font(Tellurion.font(.label)).foregroundColor(Tellurion.muted)
             }
             VStack(spacing: 6) {
                 ForEach(model.sessions.prefix(14)) { session in
@@ -710,9 +711,9 @@ private struct CodexRatesEditor: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("Codex prices").font(Tellurion.font(14, weight: .semibold)).foregroundColor(Tellurion.gold)
+            Text("Codex prices").font(Tellurion.font(.heading, weight: .semibold)).foregroundColor(Tellurion.gold)
             Text("Dollars per million tokens. Filled in from OpenAI's API pricing (Standard tier); change any of them, or price a model that isn't listed.")
-                .font(Tellurion.font(10.5)).foregroundColor(Tellurion.muted)
+                .font(Tellurion.font(.caption)).foregroundColor(Tellurion.muted)
                 .fixedSize(horizontal: false, vertical: true)
             Grid(alignment: .leading, horizontalSpacing: 10, verticalSpacing: 8) {
                 GridRow {
@@ -721,13 +722,13 @@ private struct CodexRatesEditor: View {
                     Text("CACHED")
                     Text("OUTPUT")
                 }
-                .font(Tellurion.font(9)).kerning(1.2).foregroundColor(Tellurion.dim)
+                .font(Tellurion.font(.micro)).kerning(1.2).foregroundColor(Tellurion.dim)
                 ForEach(models, id: \.model) { entry in
                     GridRow {
                         VStack(alignment: .leading, spacing: 1) {
-                            Text(entry.model).font(Tellurion.font(11.5)).foregroundColor(Tellurion.text)
+                            Text(entry.model).font(Tellurion.font(.label)).foregroundColor(Tellurion.text)
                             Text("\(formatCount(entry.tokens[0])) in · \(formatCount(entry.tokens[2])) out")
-                                .font(Tellurion.font(9.5)).foregroundColor(Tellurion.dim)
+                                .font(Tellurion.font(.micro)).foregroundColor(Tellurion.dim)
                         }
                         field(entry.model, \.input)
                         field(entry.model, \.cached)
@@ -750,11 +751,11 @@ private struct CodexRatesEditor: View {
                 if rate.input == 0 && rate.cached == 0 && rate.output == 0 { rates[model] = nil } else { rates[model] = rate }
             }), format: .number.precision(.fractionLength(0...3)))
             .textFieldStyle(.plain)
-            .font(Tellurion.font(11.5))
+            .font(Tellurion.font(.label))
             .foregroundColor(Tellurion.gold)
             .padding(.horizontal, 6).frame(width: 64, height: 24)
             .background(Tellurion.ink)
-            .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous)).overlay(RoundedRectangle(cornerRadius: 6, style: .continuous).strokeBorder(Tellurion.lineStrong, lineWidth: 1))
+            .clipShape(RoundedRectangle(cornerRadius: Tellurion.Radius.control, style: .continuous)).overlay(RoundedRectangle(cornerRadius: Tellurion.Radius.control, style: .continuous).strokeBorder(Tellurion.lineStrong, lineWidth: 1))
     }
 }
 
@@ -769,7 +770,7 @@ private struct ActivitySessionRow: View {
         HStack(spacing: 10) {
             AgentBadge(kind: session.kind, size: 24)
             VStack(alignment: .leading, spacing: 1) {
-                Text(session.label).font(Tellurion.font(12)).lineLimit(1)
+                Text(session.label).font(Tellurion.font(.label)).lineLimit(1)
                 HStack(spacing: 6) {
                     Text(session.project)
                     if let end = session.end {
@@ -777,7 +778,7 @@ private struct ActivitySessionRow: View {
                     }
                     if !session.files.isEmpty { Text("· \(session.files.count) files") }
                 }
-                .font(Tellurion.font(10.5)).foregroundColor(Tellurion.muted).lineLimit(1)
+                .font(Tellurion.font(.caption)).foregroundColor(Tellurion.muted).lineLimit(1)
             }
             Spacer(minLength: 6)
             if hovering, session.cwd != nil {
@@ -785,7 +786,7 @@ private struct ActivitySessionRow: View {
                     .controlSize(.small)
                     .help("Continue this session in a new tab")
             } else {
-                Text(dollars.map(formatMoney) ?? formatDuration(active)).font(Tellurion.font(11.5))
+                Text(dollars.map(formatMoney) ?? formatDuration(active)).font(Tellurion.font(.label))
                     .foregroundColor(dollars == nil ? ActivityColors.agent(session.agent) : Tellurion.gold)
             }
         }

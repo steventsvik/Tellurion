@@ -83,7 +83,7 @@ jobs:
           python3 "$R" downloads.svg downloads      "$DOWNLOADS"
           python3 "$R" macos.svg     macOS          "13+" --logo apple
           python3 "$R" arm64.svg     "Apple silicon" arm64
-          python3 "$R" license.svg   license        "AGPL-3.0"
+          python3 "$R" license.svg   license        "MIT"
           python3 "$R" ghostty.svg   "based on"     "Ghostty $UPSTREAM" --color 78dceb
           rm -f downloads.json
 

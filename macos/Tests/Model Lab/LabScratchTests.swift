@@ -45,6 +45,24 @@ struct LabScratchTests {
         #expect(LabSize.tiny.parameters(of: model) == model.parameters)
     }
 
+    @Test func aModelThatLiesAboutItsSizeIsStillCounted() {
+        // As many arrays as are kept, each as big as one may say it is, in a model that
+        // says it's one number wide: every sum on the way to "does it fit" has to hold.
+        var model = qwen()
+        model.width = 1
+        model.layers = 1
+        model.bits = 1
+        model.tensors = (0..<LabModelReader.mostTensors).map {
+            LabTensor(name: "model.layers.\($0).mlp.weight", shape: [LabModelReader.mostNumbers], dtype: "U32")
+        }
+        #expect(model.parameters == LabModelReader.mostTensors * LabModelReader.mostNumbers * 32)
+        for size in LabSize.allCases {
+            let count = size.parameters(of: model)
+            #expect(count > 0)
+            #expect(LabFit.of(blankParameters: count, memory: 16_000_000_000) == .tooBig)
+        }
+    }
+
     @Test func fitCountsWhatLearningKeepsBesideEachNumber() {
         let memory: UInt64 = 16_000_000_000
         #expect(LabFit.needed(blankParameters: 20_000_000) == 2_320_000_000)

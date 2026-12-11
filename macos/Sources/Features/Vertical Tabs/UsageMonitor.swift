@@ -8,6 +8,13 @@ struct UsageWindow: Equatable {
     let label: String
     let usedPercent: Double
     let resetsAt: Date?
+
+    /// A window from the numbers a usage file gives, which can be anything: nil without a
+    /// real percentage, and no reset time when the one given can't be one (see `FileNumber`).
+    static func read(label: String, used: Any?, resetsAt: Any?, now: Date = Date()) -> UsageWindow? {
+        guard let used = FileNumber.percent(used) else { return nil }
+        return UsageWindow(label: label, usedPercent: used, resetsAt: FileNumber.date(resetsAt, now: now))
+    }
 }
 
 /// A subscription's current usage.
@@ -82,9 +89,8 @@ final class UsageMonitor: ObservableObject {
                               agent: .claude, windows: [], updated: nil)
         }
         func window(_ key: String, _ label: String) -> UsageWindow? {
-            guard let w = limits[key] as? [String: Any], let used = w["used_percentage"] as? Double else { return nil }
-            return UsageWindow(label: label, usedPercent: used,
-                               resetsAt: (w["resets_at"] as? Double).map { Date(timeIntervalSince1970: $0) })
+            guard let w = limits[key] as? [String: Any] else { return nil }
+            return UsageWindow.read(label: label, used: w["used_percentage"], resetsAt: w["resets_at"])
         }
         // Claude Code leaves a window out of its report while none is running (e.g. between
         // 5-hour windows), and the status line script saves each report whole. The 5h and
@@ -102,7 +108,7 @@ final class UsageMonitor: ObservableObject {
             }
         }
         if let spend = window("spend_limit", "Spend") { windows.append(spend) }
-        let updated = (json["updated"] as? Double).map { Date(timeIntervalSince1970: $0) }
+        let updated = FileNumber.date(json["updated"])
         return UsageEntry(id: "claude", name: "Claude", detail: "Claude Code", shortDetail: "Code", agent: .claude,
                           windows: windows, updated: updated)
     }
@@ -113,15 +119,19 @@ final class UsageMonitor: ObservableObject {
         guard let (limits, updated) = latestCodexRateLimits() else { return nil }
         var windows: [UsageWindow] = []
         for key in ["primary", "secondary"] {
-            guard let w = limits[key] as? [String: Any], let used = w["used_percent"] as? Double else { continue }
-            let minutes = w["window_minutes"] as? Double ?? 0
-            let label = minutes >= 10_000 ? "Week" : minutes >= 1_440 ? "\(Int(minutes / 1_440))d" : minutes > 0 ? "\(Int(minutes / 60))h" : "Limit"
-            windows.append(UsageWindow(label: label, usedPercent: used,
-                                       resetsAt: (w["resets_at"] as? Double).map { Date(timeIntervalSince1970: $0) }))
+            guard let w = limits[key] as? [String: Any],
+                  let window = UsageWindow.read(label: codexLabel(minutes: w["window_minutes"] as? Double ?? 0),
+                                                used: w["used_percent"], resetsAt: w["resets_at"]) else { continue }
+            windows.append(window)
         }
         let plan = (limits["plan_type"] as? String).map(planName) ?? "ChatGPT"
         return UsageEntry(id: "chatgpt", name: "ChatGPT", detail: "\(plan) · Codex & Hermes", shortDetail: plan, agent: .codex,
                           windows: windows, updated: updated)
+    }
+
+    /// "5h", "3d", "Week": what a Codex window of this many minutes is called.
+    static func codexLabel(minutes: Double) -> String {
+        minutes >= 10_000 ? "Week" : minutes >= 1_440 ? "\(Int(minutes / 1_440))d" : minutes > 0 ? "\(Int(minutes / 60))h" : "Limit"
     }
 
     private static func planName(_ raw: String) -> String {
@@ -230,10 +240,10 @@ private struct UsageRow: View {
                 AgentSprite(kind: entry.agent == .codex ? .codex : entry.agent, pixel: 1.5)
                     .frame(width: 20, height: 14)
                 Text(entry.name)
-                    .font(Tellurion.font(11.5, weight: .semibold))
+                    .font(Tellurion.font(.label, weight: .semibold))
                     .foregroundColor(Tellurion.text)
                 Text(entry.windows.isEmpty ? "no usage yet" : entry.shortDetail)
-                    .font(Tellurion.font(10.5))
+                    .font(Tellurion.font(.caption))
                     .foregroundColor(Tellurion.dim)
                     .lineLimit(1)
             }
@@ -277,7 +287,7 @@ private struct UsageBar: View {
     var body: some View {
         HStack(spacing: 8) {
             Text(window.label)
-                .font(Tellurion.font(10.5))
+                .font(Tellurion.font(.caption))
                 .foregroundColor(Tellurion.muted)
                 .frame(width: 38, alignment: .leading)
             GeometryReader { geometry in
@@ -291,7 +301,7 @@ private struct UsageBar: View {
             }
             .frame(height: hovering ? 8 : 6)
             Text(hovering ? "resets \(resetText)" : showsPercent ? "\(Int(used.rounded()))%" : resetText)
-                .font(Tellurion.font(10.5, weight: .semibold))
+                .font(Tellurion.font(.caption, weight: .semibold))
                 .monospacedDigit()
                 .foregroundColor(used >= 70 ? color : hovering ? Tellurion.text : Tellurion.muted)
                 .frame(width: hovering ? 70 : 38, alignment: .trailing)

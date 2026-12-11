@@ -1,10 +1,14 @@
 #!/usr/bin/env python3
 """The Model Lab's runner, where it decides things without MLX: the design of a blank
-model, and what it reads."""
+model, what it reads, and which models it won't load."""
 import importlib.util
+import io
 import json
+import os
 from pathlib import Path
+import sys
 import tempfile
+import types
 import unittest
 
 HERE = Path(__file__).resolve().parent
@@ -112,6 +116,89 @@ class SmallSets(unittest.TestCase):
         whole = [1, 2, 3, 4]
         self.assertIs(lab.filled(whole, 4), whole)
         self.assertIs(lab.filled(whole, 2), whole)
+
+
+class OnlyData(unittest.TestCase):
+    """A model that names Python of its own is refused before anything of MLX's is touched:
+    none of these tests has MLX to load it with."""
+
+    def model(self, config=None, tokenizer=None):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        if config is not None:
+            (Path(folder.name) / "config.json").write_text(config if isinstance(config, str) else json.dumps(config), encoding="utf-8")
+        if tokenizer is not None:
+            (Path(folder.name) / "tokenizer_config.json").write_text(
+                tokenizer if isinstance(tokenizer, str) else json.dumps(tokenizer), encoding="utf-8")
+        # What the model would run, were it loaded: it leaves a mark beside itself.
+        (Path(folder.name) / "model.py").write_text(
+            "import pathlib\npathlib.Path(__file__).with_name('ran').write_text('x')\n", encoding="utf-8")
+        return folder.name
+
+    def options(self, **more):
+        return types.SimpleNamespace(**{"adapter": None, "resume": None, "kind": "lora", **more})
+
+    def test_a_model_of_settings_and_weights_is_let_through(self):
+        lab.only_data(self.model(QWEN))
+        lab.only_data(self.model(QWEN, {"tokenizer_class": "Qwen2Tokenizer"}))
+        # What the other libraries read for their own loading isn't the lab's business.
+        lab.only_data(self.model(dict(QWEN, auto_map={"AutoConfig": "configuration.Config"})))
+
+    def test_a_model_that_names_its_own_python_is_refused(self):
+        for config in (dict(QWEN, model_file="model.py"), dict(QWEN, model_file=None), dict(QWEN, model_file=""),
+                       '{"model_type": "qwen2", "model\\u005ffile": "model.py"}',
+                       '{"model_file": "model.py", "model_type": "qwen2", "model_file": null}'):
+            with self.assertRaises(ValueError) as refused:
+                lab.only_data(self.model(config))
+            self.assertIn("model_file", str(refused.exception))
+            self.assertIn("Python of its own", str(refused.exception))
+
+    def test_a_tokenizer_that_names_its_own_python_is_refused(self):
+        with self.assertRaises(ValueError) as refused:
+            lab.only_data(self.model(QWEN, {"auto_map": {"AutoTokenizer": ["tokenization.Mine", None]}}))
+        self.assertIn("auto_map", str(refused.exception))
+
+    def test_settings_that_cannot_be_read_are_refused(self):
+        for config, tokenizer in ((None, None), ("not json", None), ("[1, 2]", None), (QWEN, "not json"), (QWEN, "[]")):
+            with self.assertRaises(ValueError):
+                lab.only_data(self.model(config, tokenizer))
+
+    def test_a_name_to_download_is_refused(self):
+        # The library would fetch it with its Python files, then run them.
+        for name in ("someone/model", "", os.path.join(self.model(QWEN), "config.json")):
+            with self.assertRaises(ValueError):
+                lab.only_data(name)
+
+    def test_every_way_of_loading_refuses_before_it_loads(self):
+        bad = self.model(dict(QWEN, model_file="model.py"))
+        good = self.model(QWEN)
+        made = self.model(dict(QWEN, model_file="model.py"))
+        for load, options in (
+            (lab.train, self.options(model=bad)),
+            (lab.answer, self.options(model=bad)),
+            (lab.scratch, self.options(model=bad, kind="scratch")),
+            # Carried on, a from-scratch run reads the design back from its own folder.
+            (lab.scratch, self.options(model=good, kind="scratch", out=made, resume=os.path.join(made, "model.safetensors"))),
+        ):
+            with self.assertRaises(ValueError) as refused:
+                load(options)
+            self.assertIn("model_file", str(refused.exception))
+        self.assertFalse(os.path.exists(os.path.join(bad, "ran")))
+        self.assertFalse(os.path.exists(os.path.join(made, "ran")))
+
+    def test_the_app_is_told_why_in_words(self):
+        bad = self.model(dict(QWEN, model_file="model.py"))
+        said, out, argv, stdout = io.StringIO(), lab.OUT, sys.argv, sys.stdout
+        lab.OUT = said
+        sys.argv = ["lab_run.py", "answer", "--model", bad, "--prompt", "hello"]
+        try:
+            self.assertEqual(lab.main(), 1)
+        finally:
+            lab.OUT, sys.argv, sys.stdout = out, argv, stdout
+        events = [json.loads(line) for line in said.getvalue().splitlines()]
+        self.assertEqual(events[-1]["event"], "error")
+        self.assertIn("model_file in its config.json", events[-1]["message"])
+        self.assertFalse(os.path.exists(os.path.join(bad, "ran")))
 
 
 if __name__ == "__main__":

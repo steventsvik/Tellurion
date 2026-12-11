@@ -40,16 +40,16 @@ struct OrchestratorControlsPanel: View {
                 .labelsHidden()
                 .pickerStyle(.segmented)
             } else {
-                Text(engine.title).font(Tellurion.font(12)).foregroundColor(Tellurion.text)
+                Text(engine.title).font(Tellurion.font(.label)).foregroundColor(Tellurion.text)
             }
             HStack(spacing: 8) {
-                Text("Model").font(Tellurion.font(12)).foregroundColor(Tellurion.muted)
+                Text("Model").font(Tellurion.font(.label)).foregroundColor(Tellurion.muted)
                 Spacer(minLength: 4)
                 modelMenu(engine)
             }
         } else {
             Text(brain.engines == nil ? "Looking for Claude Code and Codex…" : "Install Claude Code or Codex")
-                .font(Tellurion.font(12)).foregroundColor(Tellurion.muted)
+                .font(Tellurion.font(.label)).foregroundColor(Tellurion.muted)
         }
     }
 
@@ -78,7 +78,7 @@ struct OrchestratorControlsPanel: View {
     private var starting: some View {
         title("May start by itself")
         if brain.engines == nil {
-            Text("Looking for agents…").font(Tellurion.font(12)).foregroundColor(Tellurion.muted)
+            Text("Looking for agents…").font(Tellurion.font(.label)).foregroundColor(Tellurion.muted)
         } else {
             let all = brain.installed.map(\.binary) + [OrchestratorControls.shell]
             VStack(alignment: .leading, spacing: 6) {
@@ -88,7 +88,7 @@ struct OrchestratorControlsPanel: View {
                 row("Plain terminal", detail: nil, name: OrchestratorControls.shell, all: all)
             }
             Text("This is what the orchestrator may open on its own. You can still start anything yourself.")
-                .font(Tellurion.font(11)).foregroundColor(Tellurion.dim)
+                .font(Tellurion.font(.caption)).foregroundColor(Tellurion.dim)
                 .fixedSize(horizontal: false, vertical: true)
         }
     }
@@ -100,11 +100,11 @@ struct OrchestratorControlsPanel: View {
         title("Before it starts")
         Toggle(isOn: Binding(get: { controls?.reviewsPlan == true },
                              set: { on in change { $0.reviewsPlan = on ? true : nil } })) {
-            Text("Show me the plan first").font(Tellurion.font(12)).foregroundColor(Tellurion.text)
+            Text("Show me the plan first").font(Tellurion.font(.label)).foregroundColor(Tellurion.text)
         }
         .toggleStyle(.checkbox)
         Text("A command's first turn only plans. You change the steps or approve them, and nothing is sent to an agent before that.")
-            .font(Tellurion.font(11)).foregroundColor(Tellurion.dim)
+            .font(Tellurion.font(.caption)).foregroundColor(Tellurion.dim)
             .fixedSize(horizontal: false, vertical: true)
     }
 
@@ -112,15 +112,15 @@ struct OrchestratorControlsPanel: View {
         Toggle(isOn: Binding(get: { controls?.mayStart(program) ?? true },
                              set: { allowed in change { $0.setMayStart(allowed, program, among: all) } })) {
             HStack(spacing: 6) {
-                Text(name).font(Tellurion.font(12)).foregroundColor(Tellurion.text)
-                if let detail { Text(detail).font(Tellurion.font(11)).foregroundColor(Tellurion.dim) }
+                Text(name).font(Tellurion.font(.label)).foregroundColor(Tellurion.text)
+                if let detail { Text(detail).font(Tellurion.font(.caption)).foregroundColor(Tellurion.dim) }
             }
         }
         .toggleStyle(.checkbox)
     }
 
     private func title(_ text: String) -> some View {
-        Text(text).font(Tellurion.font(11, weight: .semibold)).foregroundColor(Tellurion.muted)
+        Text(text).font(Tellurion.font(.caption, weight: .semibold)).foregroundColor(Tellurion.muted)
     }
 }
 

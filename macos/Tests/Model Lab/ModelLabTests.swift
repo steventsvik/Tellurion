@@ -102,6 +102,86 @@ struct ModelLabTests {
         #expect(LabModelReader.tensors(header: Data(#"{"a":{"dtype":"F16","shape":[-1,4]},"b":{"dtype":"F16","shape":"x"}}"#.utf8)).isEmpty)
     }
 
+    @Test func aShapeNoArrayCouldHaveIsLeftOut() throws {
+        // Sizes that overflow when multiplied or added, one too big for any number, and
+        // one past the most an array may say it holds; the honest ones beside them stay.
+        let header = #"""
+        {"a.weight":{"dtype":"F32","shape":[4611686018427387904]},"b.weight":{"dtype":"F32","shape":[4611686018427387904]},
+         "c.weight":{"dtype":"F32","shape":[3037000500,3037000500]},"d.weight":{"dtype":"F32","shape":[9223372036854775807]},
+         "e.weight":{"dtype":"F32","shape":[100000000001]},"f.weight":{"dtype":"F32","shape":[1000000,1000000]},
+         "g.weight":{"dtype":"F32","shape":[2,2,2,2,2,2,2,4611686018427387904]},
+         "most.weight":{"dtype":"U32","shape":[100000000000]},"none.weight":{"dtype":"F32","shape":[0,8]},"small.weight":{"dtype":"F32","shape":[4,8]}}
+        """#
+        let kept = LabModelReader.tensors(header: Data(header.utf8))
+        #expect(kept.map(\.name) == ["most.weight", "none.weight", "small.weight"])
+        #expect(LabModelReader.fits([]) && LabModelReader.fits([0, .max]) && !LabModelReader.fits([.max, 0]) && !LabModelReader.fits([-1]))
+
+        // A whole model of them is read and counted.
+        let folder = try scratch()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        try JSONSerialization.data(withJSONObject: ["model_type": "qwen2", "quantization": ["bits": 4]])
+            .write(to: folder.appendingPathComponent("config.json"))
+        var length = UInt64(header.utf8.count).littleEndian
+        try (withUnsafeBytes(of: &length) { Data($0) } + Data(header.utf8)).write(to: folder.appendingPathComponent("model.safetensors"))
+        let read = try #require(LabModelReader.read(folder: folder.path))
+        #expect(read.stored == 100_000_000_000 + 32)
+        // Each packed number is counted as the eight weights it holds.
+        #expect(read.parameters == 800_000_000_000 + 32)
+        #expect(read.blocks.map(\.total).reduce(0, +) == read.stored)
+        #expect(LabFormat.count(read.parameters) == "800B")
+    }
+
+    @Test func aModelThatBringsItsOwnPythonIsNotAModelHere() throws {
+        let cache = try scratch()
+        defer { try? FileManager.default.removeItem(at: cache) }
+        func snapshot(_ name: String) throws -> URL {
+            let url = cache.appendingPathComponent("models--mlx-community--\(name)/snapshots/abc", isDirectory: true)
+            try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
+            try model(in: url)
+            return url
+        }
+        func set(_ folder: URL, _ file: String, _ change: (inout [String: Any]) -> Void) throws {
+            let url = folder.appendingPathComponent(file)
+            var json = ((try? JSONSerialization.jsonObject(with: Data(contentsOf: url))) as? [String: Any]) ?? [:]
+            change(&json)
+            try JSONSerialization.data(withJSONObject: json).write(to: url)
+        }
+        let plain = try snapshot("Plain")
+        try set(plain, "tokenizer_config.json") { $0["tokenizer_class"] = "Qwen2Tokenizer" }
+        // What other libraries read for their own loading doesn't count against a model.
+        try set(plain, "config.json") { $0["auto_map"] = ["AutoConfig": "configuration.Config"] }
+        let namedModel = try snapshot("Named")
+        try set(namedModel, "config.json") { $0["model_file"] = "model.py" }
+        let empty = try snapshot("Empty")
+        try set(empty, "config.json") { $0["model_file"] = NSNull() }
+        let mappedModel = try snapshot("Mapped")
+        try set(mappedModel, "tokenizer_config.json") { $0["auto_map"] = ["AutoTokenizer": ["tokenization.Mine", NSNull()] as [Any]] }
+        let broken = try snapshot("Broken")
+        try Data("not json".utf8).write(to: broken.appendingPathComponent("tokenizer_config.json"))
+
+        #expect(LabModelReader.read(folder: plain.path) != nil)
+        #expect(LabModelReader.refusal(folder: plain.path) == nil)
+        let named = "Python of its own (model_file in its config.json)", mapped = "Python of its own (auto_map in its tokenizer_config.json)"
+        for (folder, why) in [(namedModel, named), (empty, named), (mappedModel, mapped), (broken, "its tokenizer_config.json can't be read")] {
+            #expect(LabModelReader.read(folder: folder.path) == nil, "\(why)")
+            let refusal = try #require(LabModelReader.refusal(folder: folder.path))
+            #expect(refusal.contains(why) && refusal.hasPrefix("The lab won't load abc: "))
+        }
+        // None of them is offered among the downloaded models.
+        #expect(LabModelReader.downloaded(in: cache).map(\.name) == ["mlx-community/Plain"])
+        // Settings that can't be read can't be checked, so the chat doesn't load them either.
+        try Data("not json".utf8).write(to: plain.appendingPathComponent("config.json"))
+        #expect(LabModelReader.refusal(folder: plain.path)?.contains("its config.json can't be read") == true)
+        #expect(LabModelReader.refusal(folder: cache.appendingPathComponent("nowhere").path) != nil)
+    }
+
+    @Test func theChatIsCheckedWhereItLoadsFrom() {
+        var taught = run()
+        taught.modelFolder = "/models/tiny"
+        #expect(ModelLab.chatFolder(taught) == "/models/tiny")
+        #expect(ModelLab.chatCommand(taught).contains("--model '\(ModelLab.chatFolder(taught))'"))
+    }
+
     @Test func downloadedModelsAreFoundInTheCache() throws {
         let cache = try scratch()
         defer { try? FileManager.default.removeItem(at: cache) }

@@ -16,8 +16,8 @@ struct SmallJobsSettingsBlock: View {
                 TellurionSectionLabel("Small jobs")
                 HStack(alignment: .center, spacing: 12) {
                     VStack(alignment: .leading, spacing: 2) {
-                        Text("Model").font(Tellurion.font(12.5, weight: .semibold)).foregroundColor(Tellurion.text)
-                        Text(detail).font(Tellurion.font(11, weight: .regular)).foregroundColor(Tellurion.muted)
+                        Text("Model").font(Tellurion.font(.body, weight: .semibold)).foregroundColor(Tellurion.text)
+                        Text(detail).font(Tellurion.font(.caption, weight: .regular)).foregroundColor(Tellurion.muted)
                             .fixedSize(horizontal: false, vertical: true)
                     }
                     Spacer(minLength: 12)
@@ -35,7 +35,7 @@ struct SmallJobsSettingsBlock: View {
                 }
                 .padding(10)
                 .tellurionPanel()
-                Text(recent).font(Tellurion.font(11)).foregroundColor(Tellurion.muted)
+                Text(recent).font(Tellurion.font(.caption)).foregroundColor(Tellurion.muted)
                     .fixedSize(horizontal: false, vertical: true)
             }
             // Asked once each time Settings shows the block; nothing is polled.

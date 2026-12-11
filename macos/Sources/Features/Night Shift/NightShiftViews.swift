@@ -98,14 +98,14 @@ private struct NightShiftCompose: View {
                 VStack(alignment: .leading, spacing: 6) {
                     TellurionSectionLabel("Tasks")
                     TextEditor(text: $text)
-                        .font(Tellurion.font(12.5))
+                        .font(Tellurion.font(.body))
                         .frame(minHeight: 200)
                         .padding(4)
                         .background(Rectangle().fill(Tellurion.text.opacity(0.05)))
-                        .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
-                        .overlay(RoundedRectangle(cornerRadius: 6, style: .continuous).stroke(Tellurion.text.opacity(0.15)))
+                        .clipShape(RoundedRectangle(cornerRadius: Tellurion.Radius.control, style: .continuous))
+                        .overlay(RoundedRectangle(cornerRadius: Tellurion.Radius.control, style: .continuous).stroke(Tellurion.text.opacity(0.15)))
                     Text("One task per line. To write a longer task over several lines, leave a blank line between tasks. \(tasks.count) task\(tasks.count == 1 ? "" : "s").")
-                        .font(Tellurion.font(11, weight: .regular)).foregroundColor(Tellurion.muted)
+                        .font(Tellurion.font(.caption, weight: .regular)).foregroundColor(Tellurion.muted)
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 VStack(alignment: .leading, spacing: 10) {
@@ -119,24 +119,24 @@ private struct NightShiftCompose: View {
                     row("At the same time") {
                         Stepper("\(settings.atOnce) task\(settings.atOnce == 1 ? "" : "s")", value: $settings.atOnce,
                                 in: NightShift.Settings.atOnceRange)
-                            .font(Tellurion.font(12)).fixedSize()
+                            .font(Tellurion.font(.label)).fixedSize()
                     }
                     cap("Stop a task at", $capTask, $taskDollars, "dollars at API prices")
                     cap("Start nothing new after", $capTotal, $totalDollars, "dollars spent in all")
                     cap("Start nothing new after", $capHours, $hours, "hours")
                     row("Permission prompts") {
                         Toggle("Don't stop to ask", isOn: $settings.unattended).toggleStyle(.checkbox)
-                            .font(Tellurion.font(12))
+                            .font(Tellurion.font(.label))
                             .help("Starts Claude Code with its permission prompts skipped, and Codex able to write only inside its worktree without asking. Flight rules still stop what they forbid.")
                     }
                     Text(settings.unattended
                          ? "Nobody is asked. Claude Code runs with its permission prompts skipped: it can run any command and reach any file and the network, not only its worktree. Codex can write only inside its worktree. Your flight rules still stop what they forbid; a saved project check runs what the agent wrote."
                          : "Agents ask before running commands unless their own settings or your flight rules allow it, and nobody is there to answer: expect tasks to be set aside as waiting for you.")
-                        .font(Tellurion.font(11, weight: .regular))
+                        .font(Tellurion.font(.caption, weight: .regular))
                         .foregroundColor(Tellurion.warn)
                         .fixedSize(horizontal: false, vertical: true)
                 }
-                Text(projectLine).font(Tellurion.font(11)).foregroundColor(root == nil && looked ? Tellurion.warn : Tellurion.muted)
+                Text(projectLine).font(Tellurion.font(.caption)).foregroundColor(root == nil && looked ? Tellurion.warn : Tellurion.muted)
                 Text("""
                 Each task gets its own agent, in its own worktree on its own branch, so nothing touches your \
                 files or another task's. When an agent finishes, the project's check runs there; a failure goes \
@@ -147,7 +147,7 @@ private struct NightShiftCompose: View {
                 An agent that stops to ask for permission waits ten minutes, then its task is set aside and the \
                 next one starts. Nothing here answers a permission prompt for you.
                 """)
-                .font(Tellurion.font(11, weight: .regular)).foregroundColor(Tellurion.muted)
+                .font(Tellurion.font(.caption, weight: .regular)).foregroundColor(Tellurion.muted)
                 .fixedSize(horizontal: false, vertical: true)
                 HStack {
                     Spacer()
@@ -172,7 +172,7 @@ private struct NightShiftCompose: View {
 
     private func row<Content: View>(_ title: String, @ViewBuilder _ content: () -> Content) -> some View {
         HStack(spacing: 10) {
-            Text(title).font(Tellurion.font(12)).foregroundColor(Tellurion.text).frame(width: 170, alignment: .leading)
+            Text(title).font(Tellurion.font(.label)).foregroundColor(Tellurion.text).frame(width: 170, alignment: .leading)
             content()
             Spacer(minLength: 0)
         }
@@ -182,7 +182,7 @@ private struct NightShiftCompose: View {
         row(title) {
             Toggle("", isOn: on).labelsHidden().toggleStyle(.checkbox)
             TextField("", text: value).textFieldStyle(.roundedBorder).frame(width: 64).disabled(!on.wrappedValue)
-            Text(unit).font(Tellurion.font(11)).foregroundColor(Tellurion.muted)
+            Text(unit).font(Tellurion.font(.caption)).foregroundColor(Tellurion.muted)
         }
     }
 
@@ -240,12 +240,12 @@ private struct NightShiftProgress: View {
             VStack(alignment: .leading, spacing: 16) {
                 HStack(alignment: .firstTextBaseline, spacing: 10) {
                     VStack(alignment: .leading, spacing: 3) {
-                        Text("\(shift.repoName) · \(stateLine)").font(Tellurion.font(13.5, weight: .semibold))
+                        Text("\(shift.repoName) · \(stateLine)").font(Tellurion.font(.body, weight: .semibold))
                             .foregroundColor(Tellurion.text)
                         Text("\(shift.headline) · \(NightShiftPlan.money((shift.spent * 100).rounded() / 100)) at API prices")
-                            .font(Tellurion.font(11.5)).foregroundColor(Tellurion.muted)
+                            .font(Tellurion.font(.label)).foregroundColor(Tellurion.muted)
                         if let held = runner.held, shift.state == .running {
-                            Text(held).font(Tellurion.font(11.5)).foregroundColor(Tellurion.warn)
+                            Text(held).font(Tellurion.font(.label)).foregroundColor(Tellurion.warn)
                         }
                     }
                     Spacer(minLength: 8)
@@ -258,7 +258,7 @@ private struct NightShiftProgress: View {
                     }
                 }
                 if let message {
-                    Text(message).font(Tellurion.font(11.5)).foregroundColor(Tellurion.warn)
+                    Text(message).font(Tellurion.font(.label)).foregroundColor(Tellurion.warn)
                         .fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
                         .padding(10).frame(maxWidth: .infinity, alignment: .leading).tellurionPanel()
                 }
@@ -306,26 +306,26 @@ private struct NightTaskRow: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(alignment: .firstTextBaseline, spacing: 10) {
-                Text("\(number)").font(Tellurion.mono(11)).foregroundColor(Tellurion.dim).frame(width: 18, alignment: .trailing)
+                Text("\(number)").font(Tellurion.mono(.caption)).foregroundColor(Tellurion.dim).frame(width: 18, alignment: .trailing)
                 VStack(alignment: .leading, spacing: 3) {
-                    Text(task.title).font(Tellurion.font(12.5, weight: .semibold)).foregroundColor(Tellurion.text)
+                    Text(task.title).font(Tellurion.font(.body, weight: .semibold)).foregroundColor(Tellurion.text)
                         .fixedSize(horizontal: false, vertical: true)
                     let facts = NightShiftReport.facts(task)
                     if !facts.isEmpty {
-                        Text(facts).font(Tellurion.font(11).monospacedDigit()).foregroundColor(Tellurion.muted)
+                        Text(facts).font(Tellurion.font(.caption).monospacedDigit()).foregroundColor(Tellurion.muted)
                     }
                     if !task.note.isEmpty {
-                        Text(task.note).font(Tellurion.font(11, weight: .regular)).foregroundColor(Tellurion.muted)
+                        Text(task.note).font(Tellurion.font(.caption, weight: .regular)).foregroundColor(Tellurion.muted)
                             .fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
                     }
                     if task.checkPassed == false, !task.checkSummary.isEmpty {
-                        Text("The check: \(task.checkSummary)").font(Tellurion.font(11, weight: .regular))
+                        Text("The check: \(task.checkSummary)").font(Tellurion.font(.caption, weight: .regular))
                             .foregroundColor(Tellurion.warn).lineLimit(2)
                     }
                 }
                 Spacer(minLength: 8)
                 Text((merged || task.merged ? "Merged" : NightShiftReport.label(task)).uppercased())
-                    .font(Tellurion.font(9.5, weight: .bold)).kerning(0.8)
+                    .font(Tellurion.font(.micro, weight: .bold)).kerning(0.8)
                     .foregroundColor(merged || task.merged ? Tellurion.live : task.state.color)
             }
             if task.worktree != nil || runner.surface(for: task) != nil {
@@ -343,7 +343,7 @@ private struct NightTaskRow: View {
                             .help("Merges \(record.branch) into the branch checked out in the project. A merge with conflicts is taken back.")
                     }
                     if let record = task.worktree {
-                        Text(record.branch).font(Tellurion.mono(10.5)).foregroundColor(Tellurion.dim)
+                        Text(record.branch).font(Tellurion.mono(.caption)).foregroundColor(Tellurion.dim)
                             .lineLimit(1).truncationMode(.middle).textSelection(.enabled)
                     }
                 }

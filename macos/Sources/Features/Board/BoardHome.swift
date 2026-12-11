@@ -107,7 +107,7 @@ struct BoardTopBar: View {
                 Divider()
                 Button("New Project…") { BoardHome.chooseProject() }
             } label: {
-                Label(project?.name ?? "No project", systemImage: "folder").font(Tellurion.font(12, weight: .medium))
+                Label(project?.name ?? "No project", systemImage: "folder").font(Tellurion.font(.label, weight: .medium))
             }
             .menuStyle(.borderlessButton).menuIndicator(.visible).fixedSize()
             .padding(.horizontal, 10).frame(height: 28)
@@ -121,13 +121,13 @@ struct BoardTopBar: View {
             live
             if let reset = soonestReset {
                 pill { if TellurionSettings.isOn(.accounts) { model.showAccounts = true } } label: {
-                    Label("resets \(Self.time(reset))", systemImage: "clock").font(Tellurion.font(11.5))
+                    Label("resets \(Self.time(reset))", systemImage: "clock").font(Tellurion.font(.label))
                 }
                 .help("When your usage limit resets next. Click for accounts.")
             }
             if BoardStore.isReadOnly(controller.workspace.id) {
                 Label("Saved by a newer Tellurion: changes here aren't kept.", systemImage: "lock")
-                    .font(Tellurion.font(11.5)).foregroundColor(Tellurion.muted)
+                    .font(Tellurion.font(.label)).foregroundColor(Tellurion.muted)
                     .padding(.horizontal, 10).frame(height: 28)
                     .background(Capsule().fill(Tellurion.panel.opacity(0.95)))
                     .overlay(Capsule().strokeBorder(Tellurion.lineStrong))
@@ -153,9 +153,9 @@ struct BoardTopBar: View {
             if !current, let ghostty = BoardHome.ghostty { Board.reopen(ghostty, board) }
         } label: {
             HStack(spacing: 5) {
-                Text(board.name).font(Tellurion.font(12, weight: current ? .semibold : .regular)).lineLimit(1)
+                Text(board.name).font(Tellurion.font(.label, weight: current ? .semibold : .regular)).lineLimit(1)
                 if waiting > 0 {
-                    Text("\(waiting)").font(Tellurion.font(10, weight: .bold)).foregroundColor(.white)
+                    Text("\(waiting)").font(Tellurion.font(.micro, weight: .bold)).foregroundColor(.white)
                         .padding(.horizontal, 5).frame(height: 15).background(Capsule().fill(Color.red))
                 }
             }
@@ -171,7 +171,7 @@ struct BoardTopBar: View {
         let count = liveCount
         return HStack(spacing: 5) {
             Circle().fill(count > 0 ? Color.green : Tellurion.dim).frame(width: 6, height: 6)
-            Text("\(count) live").font(Tellurion.font(11.5)).foregroundColor(Tellurion.muted)
+            Text("\(count) live").font(Tellurion.font(.label)).foregroundColor(Tellurion.muted)
         }
         .padding(.horizontal, 10).frame(height: 28)
         .background(Capsule().fill(Tellurion.panel.opacity(0.95)))
@@ -202,7 +202,7 @@ struct BoardTopBar: View {
 
     private func pill<Content: View>(_ action: @escaping () -> Void, @ViewBuilder label: () -> Content) -> some View {
         Button(action: action) {
-            label().font(Tellurion.font(12, weight: .medium)).foregroundColor(Tellurion.text)
+            label().font(Tellurion.font(.label, weight: .medium)).foregroundColor(Tellurion.text)
                 .padding(.horizontal, 10).frame(height: 28)
                 .background(Capsule().fill(Tellurion.panel.opacity(0.95)))
                 .overlay(Capsule().strokeBorder(Tellurion.lineStrong))
@@ -225,9 +225,9 @@ struct BoardGitChip: View {
             Button { showPanel.toggle() } label: {
                 HStack(spacing: 6) {
                     Image(systemName: "arrow.triangle.branch").font(.system(size: 10.5, weight: .semibold))
-                    Text(info.branch).font(Tellurion.mono(11.5)).lineLimit(1)
+                    Text(info.branch).font(Tellurion.mono(.label)).lineLimit(1)
                     if info.added + info.removed > 0 {
-                        Text("+\(info.added) −\(info.removed)").font(Tellurion.mono(10.5)).foregroundColor(Tellurion.core)
+                        Text("+\(info.added) −\(info.removed)").font(Tellurion.mono(.caption)).foregroundColor(Tellurion.core)
                     }
                 }
                 .foregroundColor(Tellurion.text)
@@ -257,8 +257,8 @@ struct BoardHomeView: View {
         VStack(alignment: .leading, spacing: 18) {
             HStack {
                 VStack(alignment: .leading, spacing: 3) {
-                    Text("Projects").font(Tellurion.font(22, weight: .bold)).foregroundColor(Tellurion.text)
-                    Text("Each project's boards. Open one to carry on where you left off.").font(Tellurion.font(12)).foregroundColor(Tellurion.muted)
+                    Text("Projects").font(Tellurion.font(.large, weight: .bold)).foregroundColor(Tellurion.text)
+                    Text("Each project's boards. Open one to carry on where you left off.").font(Tellurion.font(.label)).foregroundColor(Tellurion.muted)
                 }
                 Spacer()
                 Button("New Project…") { BoardHome.chooseProject() }
@@ -281,9 +281,9 @@ struct BoardHomeView: View {
             HStack(spacing: 8) {
                 Image(systemName: "folder.fill").foregroundColor(Tellurion.core)
                 VStack(alignment: .leading, spacing: 1) {
-                    Text(project.name).font(Tellurion.font(14, weight: .semibold)).foregroundColor(Tellurion.text)
+                    Text(project.name).font(Tellurion.font(.heading, weight: .semibold)).foregroundColor(Tellurion.text)
                     if let folder = project.folder {
-                        Text((folder as NSString).abbreviatingWithTildeInPath).font(Tellurion.mono(10.5)).foregroundColor(Tellurion.dim)
+                        Text((folder as NSString).abbreviatingWithTildeInPath).font(Tellurion.mono(.caption)).foregroundColor(Tellurion.dim)
                             .lineLimit(1).truncationMode(.middle)
                     }
                 }
@@ -298,21 +298,21 @@ struct BoardHomeView: View {
                     HStack(spacing: 8) {
                         Circle().fill(BoardController.all.contains { $0.workspace.id == board.id } ? Color.green : Tellurion.dim)
                             .frame(width: 6, height: 6)
-                        Text(board.name).font(Tellurion.font(12.5)).foregroundColor(Tellurion.text).lineLimit(1)
+                        Text(board.name).font(Tellurion.font(.body)).foregroundColor(Tellurion.text).lineLimit(1)
                         Spacer()
-                        Text("\(board.tiles.count) tile\(board.tiles.count == 1 ? "" : "s")").font(Tellurion.font(11)).foregroundColor(Tellurion.dim)
-                        Text(board.updated, style: .relative).font(Tellurion.font(11)).foregroundColor(Tellurion.dim)
+                        Text("\(board.tiles.count) tile\(board.tiles.count == 1 ? "" : "s")").font(Tellurion.font(.caption)).foregroundColor(Tellurion.dim)
+                        Text(board.updated, style: .relative).font(Tellurion.font(.caption)).foregroundColor(Tellurion.dim)
                     }
                     .padding(.horizontal, 10).frame(height: 30)
-                    .background(RoundedRectangle(cornerRadius: 8).fill(Tellurion.raised))
+                    .background(RoundedRectangle(cornerRadius: Tellurion.Radius.card).fill(Tellurion.raised))
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
             }
         }
         .padding(14)
-        .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Tellurion.panel))
-        .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(Tellurion.line))
+        .background(RoundedRectangle(cornerRadius: Tellurion.Radius.sheet, style: .continuous).fill(Tellurion.panel))
+        .overlay(RoundedRectangle(cornerRadius: Tellurion.Radius.sheet, style: .continuous).strokeBorder(Tellurion.line))
     }
 }
 #endif

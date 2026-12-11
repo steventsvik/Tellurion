@@ -200,6 +200,10 @@ struct NightShift: Codable, Identifiable, Equatable {
     /// What the settled and running tasks have cost so far, where that's known.
     var spent: Double { tasks.compactMap(\.dollars).reduce(0, +) }
 
+    /// What the shift's limit goes by: a task whose model has no known price counts its
+    /// tokens at a dollar a million, as a single task's cap does, so the limit still holds.
+    var spentForLimit: Double { tasks.reduce(0) { $0 + ($1.dollars ?? Double($1.tokens) / 1_000_000) } }
+
     func count(_ state: NightTask.State) -> Int { tasks.filter { $0.state == state }.count }
 
     /// "4 of 6 finished", for a notification or a heading.
@@ -269,7 +273,7 @@ enum NightShiftPlan {
 
     /// Why no new task may be started, if that's so.
     static func closed(_ shift: NightShift, now: Date) -> String? {
-        if let cap = shift.settings.totalDollars, cap > 0, shift.spent >= cap {
+        if let cap = shift.settings.totalDollars, cap > 0, shift.spentForLimit >= cap {
             return "The shift reached its limit of \(money(cap))."
         }
         if let hours = shift.settings.hours, hours > 0, let started = shift.started,

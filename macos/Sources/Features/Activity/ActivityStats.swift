@@ -163,8 +163,8 @@ final class ActivityStats {
         m.commands += b.commands
         m.tests += b.tests
         m.files.formUnion(b.files)
-        m.tokensIn += b.tokensIn
-        m.tokensOut += b.tokensOut
+        m.tokensIn = FileNumber.sum(a.tokensIn, b.tokensIn)
+        m.tokensOut = FileNumber.sum(a.tokensOut, b.tokensOut)
         // Sub-agents' spend is their own, so it adds up.
         for (day, cost) in b.claudeCostByDay {
             let mine = m.claudeCostByDay[day] ?? [0, 0]
@@ -176,7 +176,7 @@ final class ActivityStats {
         for (day, models) in b.codexTokens {
             for (model, tokens) in models {
                 let mine = m.codexTokens[day]?[model] ?? [0, 0, 0]
-                m.codexTokens[day, default: [:]][model] = zip(mine, tokens).map(+)
+                m.codexTokens[day, default: [:]][model] = zip(mine, tokens).map(FileNumber.sum)
             }
         }
         // Sub-agents run while the main agent waits, so their time overlaps; keep the larger.
@@ -253,8 +253,9 @@ final class ActivityStats {
             let type = record["type"] as? String
             if type == "ai-title", let title = record["aiTitle"] as? String { session.title = title }
             if type == "cost-state" {
-                session.linesAdded = record["totalLinesAdded"] as? Int ?? session.linesAdded
-                session.linesRemoved = record["totalLinesRemoved"] as? Int ?? session.linesRemoved
+                // Like every figure a transcript gives, these are kept in range (see `FileNumber`).
+                if record["totalLinesAdded"] is Int { session.linesAdded = FileNumber.count(record["totalLinesAdded"]) }
+                if record["totalLinesRemoved"] is Int { session.linesRemoved = FileNumber.count(record["totalLinesRemoved"]) }
             }
             guard let time = date(record["timestamp"]) else { continue }
             times.append(time)
@@ -278,10 +279,10 @@ final class ActivityStats {
             // Streamed replies repeat the same message (and usage) once per content block.
             if let messageID = message["id"] as? String, seenMessages.insert(messageID).inserted,
                let usage = message["usage"] as? [String: Any] {
-                session.tokensIn += (usage["input_tokens"] as? Int ?? 0)
-                    + (usage["cache_creation_input_tokens"] as? Int ?? 0)
-                    + (usage["cache_read_input_tokens"] as? Int ?? 0)
-                session.tokensOut += usage["output_tokens"] as? Int ?? 0
+                for key in ["input_tokens", "cache_creation_input_tokens", "cache_read_input_tokens"] {
+                    session.tokensIn = FileNumber.sum(session.tokensIn, FileNumber.count(usage[key]))
+                }
+                session.tokensOut = FileNumber.sum(session.tokensOut, FileNumber.count(usage["output_tokens"]))
                 let day = dayKey(time)
                 let cost = (message["model"] as? String).flatMap { APIPricing.claudeCost(model: $0, usage: usage) }
                 if let cost {
@@ -353,15 +354,14 @@ final class ActivityStats {
             if type == "event_msg", kind == "token_count",
                let usage = (payload["info"] as? [String: Any])?["total_token_usage"] as? [String: Any] {
                 // Cumulative for the session; keep the latest.
-                session.tokensIn = max(session.tokensIn, usage["input_tokens"] as? Int ?? 0)
-                session.tokensOut = max(session.tokensOut, usage["output_tokens"] as? Int ?? 0)
-                let total = [usage["input_tokens"] as? Int ?? 0, usage["cached_input_tokens"] as? Int ?? 0,
-                             usage["output_tokens"] as? Int ?? 0]
+                let total = ["input_tokens", "cached_input_tokens", "output_tokens"].map { FileNumber.count(usage[$0]) }
+                session.tokensIn = max(session.tokensIn, total[0])
+                session.tokensOut = max(session.tokensOut, total[2])
                 let delta = zip(total, counted).map { max(0, $0 - $1) }
                 if delta.contains(where: { $0 > 0 }), let time {
                     let day = dayKey(time)
                     let sofar = session.codexTokens[day]?[model] ?? [0, 0, 0]
-                    session.codexTokens[day, default: [:]][model] = zip(sofar, delta).map(+)
+                    session.codexTokens[day, default: [:]][model] = zip(sofar, delta).map(FileNumber.sum)
                 }
                 counted = zip(total, counted).map { max($0, $1) }
             }
@@ -422,9 +422,8 @@ enum ClaudeUse {
     }
 
     static func of(_ usage: [String: Any], dollars: Double?) -> [Double] {
-        [Double(usage["input_tokens"] as? Int ?? 0), Double(usage["cache_read_input_tokens"] as? Int ?? 0),
-         Double(usage["cache_creation_input_tokens"] as? Int ?? 0), Double(usage["output_tokens"] as? Int ?? 0),
-         dollars ?? unpriced]
+        ["input_tokens", "cache_read_input_tokens", "cache_creation_input_tokens", "output_tokens"]
+            .map { Double(FileNumber.count(usage[$0])) } + [dollars ?? unpriced]
     }
 
     static func sum(_ a: [Double]?, _ b: [Double]) -> [Double] {

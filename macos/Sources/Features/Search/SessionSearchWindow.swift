@@ -270,12 +270,12 @@ struct SessionSearchView: View {
     }
 
     private var header: some View {
-        let shape = RoundedRectangle(cornerRadius: 9, style: .continuous)
+        let shape = RoundedRectangle(cornerRadius: Tellurion.Radius.card, style: .continuous)
         return HStack(spacing: 10) {
             Image(systemName: "magnifyingglass").font(.system(size: 15, weight: .semibold)).foregroundColor(Tellurion.gold)
             TextField("Search every session", text: $model.text)
                 .textFieldStyle(.plain)
-                .font(Tellurion.font(15))
+                .font(Tellurion.font(.heading))
                 .foregroundColor(Tellurion.text)
                 .focused($focused)
             if model.searching { PixelSpinner(color: Tellurion.gold, pixel: 3.5) }
@@ -372,7 +372,7 @@ struct SessionSearchView: View {
                     .help("A transcript larger than 64 MB is searched from its end, where its latest work is.")
             }
         }
-        .font(Tellurion.font(10.5))
+        .font(Tellurion.font(.caption))
         .foregroundColor(Tellurion.muted)
         .padding(.horizontal, 18)
         .frame(height: 30)
@@ -398,10 +398,10 @@ private struct SessionSearchChip: View {
     let action: () -> Void
 
     var body: some View {
-        let shape = RoundedRectangle(cornerRadius: 6, style: .continuous)
+        let shape = RoundedRectangle(cornerRadius: Tellurion.Radius.control, style: .continuous)
         Button(action: action) {
             Text(title)
-                .font(Tellurion.font(10.5, weight: .semibold))
+                .font(Tellurion.font(.caption, weight: .semibold))
                 .foregroundColor(on ? Tellurion.gold : Tellurion.dim)
                 .lineLimit(1)
                 .fixedSize()
@@ -421,9 +421,9 @@ private struct SessionSearchHint: View {
 
     var body: some View {
         VStack(spacing: 8) {
-            Text(title).font(Tellurion.font(16)).foregroundColor(Tellurion.text)
+            Text(title).font(Tellurion.font(.title)).foregroundColor(Tellurion.text)
             ForEach(lines, id: \.self) { line in
-                Text(verbatim: line).font(Tellurion.font(11.5)).foregroundColor(Tellurion.muted)
+                Text(verbatim: line).font(Tellurion.font(.label)).foregroundColor(Tellurion.muted)
             }
         }
         .multilineTextAlignment(.center)
@@ -454,10 +454,10 @@ private struct SessionSearchRow: View {
                 AgentBadge(kind: session.kind, size: 24)
                 VStack(alignment: .leading, spacing: 1) {
                     Text(verbatim: result.meta.title ?? "Untitled session")
-                        .font(Tellurion.font(12)).foregroundColor(Tellurion.text).lineLimit(1)
+                        .font(Tellurion.font(.label)).foregroundColor(Tellurion.text).lineLimit(1)
                     Text(verbatim: [SearchSnippets.clean(session.project, limit: 60), session.kind.displayName,
                                     result.modified.formatted(date: .abbreviated, time: .shortened)].joined(separator: " · "))
-                        .font(Tellurion.font(10.5)).foregroundColor(Tellurion.muted).lineLimit(1)
+                        .font(Tellurion.font(.caption)).foregroundColor(Tellurion.muted).lineLimit(1)
                 }
                 Spacer(minLength: 6)
                 if canResume {
@@ -474,12 +474,12 @@ private struct SessionSearchRow: View {
             if result.matches > Self.brief {
                 Button(expanded ? "Show fewer" : moreLabel) { expanded.toggle() }
                     .buttonStyle(.plain)
-                    .font(Tellurion.font(10.5, weight: .semibold))
+                    .font(Tellurion.font(.caption, weight: .semibold))
                     .foregroundColor(Tellurion.gold)
                     .disabled(result.snippets.count <= Self.brief)
                 if expanded, result.matches > result.snippets.count {
                     Text(verbatim: "The first \(result.snippets.count) are shown.")
-                        .font(Tellurion.font(10.5)).foregroundColor(Tellurion.dim)
+                        .font(Tellurion.font(.caption)).foregroundColor(Tellurion.dim)
                 }
             }
         }
@@ -532,11 +532,11 @@ private struct SessionSearchSnippetRow: View {
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 8) {
             Text(snippet.kind.label.uppercased())
-                .font(Tellurion.font(9, weight: .semibold)).kerning(0.8)
+                .font(Tellurion.font(.micro, weight: .semibold)).kerning(0.8)
                 .foregroundColor(Tellurion.dim)
                 .frame(width: 48, alignment: .leading)
             text
-                .font(snippet.kind == .command || snippet.kind == .edit ? Tellurion.mono(11) : Tellurion.font(11.5, weight: .regular))
+                .font(snippet.kind == .command || snippet.kind == .edit ? Tellurion.mono(.caption) : Tellurion.font(.label, weight: .regular))
                 .foregroundColor(Tellurion.text.opacity(0.85))
                 .lineLimit(3)
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -552,7 +552,7 @@ private struct SessionSearchSnippetRow: View {
         }
         .padding(.horizontal, 6)
         .padding(.vertical, 3)
-        .background(RoundedRectangle(cornerRadius: 5, style: .continuous).fill(Tellurion.text.opacity(hovering ? 0.05 : 0)))
+        .background(RoundedRectangle(cornerRadius: Tellurion.Radius.small, style: .continuous).fill(Tellurion.text.opacity(hovering ? 0.05 : 0)))
         .onHover { hovering = $0 }
     }
 

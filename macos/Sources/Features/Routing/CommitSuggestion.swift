@@ -118,7 +118,7 @@ struct CommitSuggestButton: View {
                 .help(help(local: local, engine: engine))
                 if handle != nil { ProgressView().controlSize(.small) }
                 if let problem {
-                    Text(problem).font(Tellurion.font(10.5)).foregroundColor(.orange).lineLimit(1).truncationMode(.tail)
+                    Text(problem).font(Tellurion.font(.caption)).foregroundColor(.orange).lineLimit(1).truncationMode(.tail)
                         .help(problem)
                 }
             }

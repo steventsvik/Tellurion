@@ -147,10 +147,10 @@ struct WorktreeOptionRow: View {
             let reason = choice.reason(agents: agents)
             Toggle(isOn: Binding(get: { choice.isOn(agents: agents) }, set: { choice.wanted = $0 })) {
                 VStack(alignment: .leading, spacing: 1) {
-                    Text("Give each agent its own worktree").font(Tellurion.font(11.5, weight: .medium))
+                    Text("Give each agent its own worktree").font(Tellurion.font(.label, weight: .medium))
                         .foregroundColor(reason == nil ? Tellurion.text : Tellurion.muted)
                     Text(detail(reason))
-                        .font(Tellurion.font(10.5)).foregroundColor(choice.error == nil ? Tellurion.dim : Tellurion.danger)
+                        .font(Tellurion.font(.caption)).foregroundColor(choice.error == nil ? Tellurion.dim : Tellurion.danger)
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }
@@ -235,9 +235,9 @@ private struct AgentWorktreesView: View {
             Rectangle().fill(Tellurion.line).frame(height: 1)
             if list.records.isEmpty {
                 VStack(spacing: 6) {
-                    Text("No worktrees yet").font(Tellurion.font(13, weight: .semibold)).foregroundColor(Tellurion.text)
+                    Text("No worktrees yet").font(Tellurion.font(.body, weight: .semibold)).foregroundColor(Tellurion.text)
                     Text("Start a group on a board with “Give each agent its own worktree” on, and its agents' copies appear here.")
-                        .font(Tellurion.font(11.5, weight: .regular)).foregroundColor(Tellurion.muted)
+                        .font(Tellurion.font(.label, weight: .regular)).foregroundColor(Tellurion.muted)
                         .multilineTextAlignment(.center)
                 }
                 .padding(30)
@@ -246,7 +246,7 @@ private struct AgentWorktreesView: View {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 8) {
                         if let failure {
-                            Text(failure).font(Tellurion.font(11.5)).foregroundColor(Tellurion.danger)
+                            Text(failure).font(Tellurion.font(.label)).foregroundColor(Tellurion.danger)
                                 .fixedSize(horizontal: false, vertical: true)
                         }
                         ForEach(list.records.reversed()) { record in row(record) }
@@ -262,17 +262,17 @@ private struct AgentWorktreesView: View {
         HStack(alignment: .center, spacing: 12) {
             VStack(alignment: .leading, spacing: 3) {
                 HStack(spacing: 6) {
-                    Text(record.agent).font(Tellurion.font(12.5, weight: .semibold)).foregroundColor(Tellurion.text)
-                    Text("\(record.group) · \(record.repoName)").font(Tellurion.font(11.5, weight: .regular)).foregroundColor(Tellurion.muted)
+                    Text(record.agent).font(Tellurion.font(.body, weight: .semibold)).foregroundColor(Tellurion.text)
+                    Text("\(record.group) · \(record.repoName)").font(Tellurion.font(.label, weight: .regular)).foregroundColor(Tellurion.muted)
                         .lineLimit(1)
                 }
-                Text(record.branch).font(Tellurion.mono(11)).foregroundColor(Tellurion.bronze).lineLimit(1).truncationMode(.middle)
+                Text(record.branch).font(Tellurion.mono(.caption)).foregroundColor(Tellurion.bronze).lineLimit(1).truncationMode(.middle)
                 Text(standings[record.id]?.summary ?? "Checking…")
-                    .font(Tellurion.font(11, weight: .regular))
+                    .font(Tellurion.font(.caption, weight: .regular))
                     .foregroundColor(standings[record.id]?.hasWork == true ? Tellurion.warn : Tellurion.dim)
             }
             Spacer(minLength: 12)
-            Button("Open Folder") { NSWorkspace.shared.open(URL(fileURLWithPath: record.path, isDirectory: true)) }
+            Button("Open Folder") { ProjectFileOpen.open(record.path) }
                 .disabled(standings[record.id]?.missing == true)
             Button("Diff") { AgentWorktreesWindow.showDiff(record) }
                 .disabled(standings[record.id]?.missing == true)

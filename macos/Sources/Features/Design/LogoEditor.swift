@@ -51,8 +51,8 @@ struct LogoEditorView: View {
                         ForEach([16, 32, 64] as [CGFloat], id: \.self) { size in
                             PixelBitmap(rows: logo.rows, colors: logo.colors(in: chrome), pixel: size / CGFloat(DesignLogo.size))
                                 .padding(8)
-                                .background(RoundedRectangle(cornerRadius: 6, style: .continuous).fill(chrome.ink.color))
-                                .overlay(RoundedRectangle(cornerRadius: 6, style: .continuous).strokeBorder(chrome.line.color, lineWidth: 1))
+                                .background(RoundedRectangle(cornerRadius: Tellurion.Radius.control, style: .continuous).fill(chrome.ink.color))
+                                .overlay(RoundedRectangle(cornerRadius: Tellurion.Radius.control, style: .continuous).strokeBorder(chrome.line.color, lineWidth: 1))
                         }
                         Image(nsImage: DesignStore.dockIcon(logo: logo, chrome: chrome, size: 256))
                             .resizable().frame(width: 72, height: 72)
@@ -115,15 +115,15 @@ struct LogoEditorView: View {
                     erasing = false
                 } label: {
                     HStack(spacing: 8) {
-                        RoundedRectangle(cornerRadius: 4, style: .continuous).fill(candidate.color(in: chrome).color)
+                        RoundedRectangle(cornerRadius: Tellurion.Radius.small, style: .continuous).fill(candidate.color(in: chrome).color)
                             .frame(width: 18, height: 18)
-                            .overlay(RoundedRectangle(cornerRadius: 4, style: .continuous).strokeBorder(Tellurion.line, lineWidth: 1))
-                        Text(candidate.title).font(Tellurion.font(11.5)).foregroundColor(selected ? Tellurion.gold : Tellurion.text)
+                            .overlay(RoundedRectangle(cornerRadius: Tellurion.Radius.small, style: .continuous).strokeBorder(Tellurion.line, lineWidth: 1))
+                        Text(candidate.title).font(Tellurion.font(.label)).foregroundColor(selected ? Tellurion.gold : Tellurion.text)
                         Spacer(minLength: 0)
                     }
                     .padding(.horizontal, 8).padding(.vertical, 5)
-                    .background(RoundedRectangle(cornerRadius: 6, style: .continuous).fill(selected ? Tellurion.raised : Tellurion.panel))
-                    .overlay(RoundedRectangle(cornerRadius: 6, style: .continuous).strokeBorder(selected ? Tellurion.gold.opacity(0.6) : Tellurion.line, lineWidth: 1))
+                    .background(RoundedRectangle(cornerRadius: Tellurion.Radius.control, style: .continuous).fill(selected ? Tellurion.raised : Tellurion.panel))
+                    .overlay(RoundedRectangle(cornerRadius: Tellurion.Radius.control, style: .continuous).strokeBorder(selected ? Tellurion.gold.opacity(0.6) : Tellurion.line, lineWidth: 1))
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
@@ -133,11 +133,11 @@ struct LogoEditorView: View {
 
     private func toggleButton(_ title: String, on: Bool, icon: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            Label(title, systemImage: icon).font(Tellurion.font(11.5))
+            Label(title, systemImage: icon).font(Tellurion.font(.label))
                 .foregroundColor(on ? Tellurion.gold : Tellurion.text)
                 .padding(.horizontal, 10).padding(.vertical, 6)
-                .background(RoundedRectangle(cornerRadius: 6, style: .continuous).fill(on ? Tellurion.raised : Tellurion.panel))
-                .overlay(RoundedRectangle(cornerRadius: 6, style: .continuous).strokeBorder(on ? Tellurion.gold.opacity(0.6) : Tellurion.line, lineWidth: 1))
+                .background(RoundedRectangle(cornerRadius: Tellurion.Radius.control, style: .continuous).fill(on ? Tellurion.raised : Tellurion.panel))
+                .overlay(RoundedRectangle(cornerRadius: Tellurion.Radius.control, style: .continuous).strokeBorder(on ? Tellurion.gold.opacity(0.6) : Tellurion.line, lineWidth: 1))
         }
         .buttonStyle(.plain)
     }

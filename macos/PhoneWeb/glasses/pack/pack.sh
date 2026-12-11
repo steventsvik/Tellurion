@@ -56,7 +56,7 @@ fi
 
 [ -n "$output" ] || output="$work/Tellurion.ehpk"
 # Even's own packer. It checks the manifest and needs no account.
-npx --yes @evenrealities/evenhub-cli pack "$work/app.json" "$build" -o "$output"
+npx --yes @evenrealities/evenhub-cli@0.2.0 pack "$work/app.json" "$build" -o "$output"
 echo
 echo "Packed for $origin: $output"
 echo "Next, with your Even Hub account: evenhub login, then evenhub create (first time) or"

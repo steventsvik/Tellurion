@@ -389,7 +389,7 @@ final class AgentConflicts: ObservableObject {
             EditorPanel.shared.show(from: controller, folder: conflict.root)
             EditorPanel.shared.session(for: controller).webView.openFile(path)
         } else {
-            NSWorkspace.shared.open(URL(fileURLWithPath: path))
+            ProjectFileOpen.open(path)
         }
     }
 }

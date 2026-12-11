@@ -110,6 +110,21 @@ main() {
   spctl --assess --type execute "$app" 2>/dev/null \
     || die "macOS wouldn't open the download (it isn't notarized by Apple); not installing it."
   say "Signature verified."
+
+  # A signed copy of an older release is still an older release, with whatever has been
+  # fixed since. The download has to be the version the release says it is, and not older
+  # than the copy it replaces.
+  local got have=""
+  got=$(plutil -extract CFBundleShortVersionString raw -o - "$app/Contents/Info.plist" 2>/dev/null) || got=""
+  [ "$got" = "$version" ] || die "the download says it is version ${got:-unknown}, not $version; not installing it."
+  local current
+  for current in "$DEST" "$OLD"; do
+    [ -d "$current" ] && have=$(plutil -extract CFBundleShortVersionString raw -o - "$current/Contents/Info.plist" 2>/dev/null || true) && break
+  done
+  if [ -n "$have" ] && [ "$have" != "$got" ] && [ "$(printf '%s\n%s\n' "$have" "$got" | sort -V | tail -1)" = "$have" ] \
+     && [ "${TELLURION_INSTALL_OLDER:-}" != 1 ]; then
+    die "version $have is installed, which is newer than $got; not replacing it. (Set TELLURION_INSTALL_OLDER=1 to do it anyway.)"
+  fi
   xattr -dr com.apple.quarantine "$app" 2>/dev/null || true
 
   # Swap in the new copy. It's brought next to its place first, so the swap itself is two

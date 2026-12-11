@@ -7,12 +7,14 @@ import SwiftUI
 /// Ghostty's own "Focus:" entries; `agentBadge` adds each one's agent status.
 enum PaletteExtras {
     /// Agents waiting for permission or an answer, shown first so they're one Enter away.
-    static func waitingOptions() -> [CommandOption] {
+    /// `short` names the project in place of the tab's whole path.
+    static func waitingOptions(short: Bool = false) -> [CommandOption] {
         TerminalWindows.all.flatMap { controller in
             controller.surfaceTree.compactMap { surface -> CommandOption? in
                 guard let info = VerticalTabsAgents.shared.info(for: surface),
                       AgentAlerts.isWaiting(info.activity) else { return nil }
-                let tab = TerminalWindows.title(of: surface, in: controller) ?? surface.pwd?.abbreviatedPath
+                let tab = TerminalWindows.title(of: surface, in: controller)
+                    ?? (short ? surface.pwd.map { ProjectPath.displayName(LocalhostProject(folder: $0).root) } : surface.pwd?.abbreviatedPath)
                 return CommandOption(
                     title: "Answer \(info.name): \(info.detail ?? info.activity.label)",
                     subtitle: [tab, info.task].compactMap { $0 }.joined(separator: " · "),
@@ -24,6 +26,71 @@ enum PaletteExtras {
                     NotificationCenter.default.post(name: Ghostty.Notification.ghosttyPresentTerminal, object: surface)
                 }
             }
+        }
+    }
+
+    /// The jump box: what waits on you, then every other session (the one you're in last),
+    /// then the tools. In that order, so the likeliest place is the nearest.
+    static func jumpOptions(from current: Ghostty.SurfaceView) -> [CommandOption] {
+        var sessions: [CommandOption] = []
+        var here: [CommandOption] = []
+        var beside: [CommandOption] = []
+        let currentController = current.window?.windowController as? BaseTerminalController
+        for controller in TerminalWindows.all {
+            for surface in controller.surfaceTree {
+                let info = VerticalTabsAgents.shared.info(for: surface)
+                if let info, AgentAlerts.isWaiting(info.activity) { continue }
+                let project = surface.pwd.map { ProjectPath.displayName(LocalhostProject(folder: $0).root) }
+                let branch = VerticalTabsGit.shared.info(for: surface.pwd)?.branch
+                let title = TerminalWindows.title(of: surface, in: controller) ?? info?.task
+                    ?? (surface.title.isEmpty ? "Terminal" : surface.title)
+                let option = CommandOption(
+                    title: title,
+                    subtitle: [project, branch, surface === current ? "you are here" : nil].compactMap { $0 }.joined(separator: " · "),
+                    leadingIcon: info == nil ? "terminal" : "sparkle",
+                    leadingColor: info?.kind.brandColor,
+                    badge: agentBadge(for: surface),
+                    sortKey: ObjectIdentifier(surface)
+                ) {
+                    NotificationCenter.default.post(name: Ghostty.Notification.ghosttyPresentTerminal, object: surface)
+                }
+                if surface === current { here.append(option) } else { sessions.append(option) }
+                // A session in another tab can come here, beside this one.
+                if controller !== currentController, let currentController {
+                    beside.append(CommandOption(
+                        title: "Open beside: \(title)",
+                        subtitle: [project, branch].compactMap { $0 }.joined(separator: " · "),
+                        leadingIcon: "rectangle.split.2x1",
+                        leadingColor: info?.kind.brandColor,
+                        sortKey: ObjectIdentifier(surface)
+                    ) { [weak currentController] in
+                        currentController?.openBeside(surface)
+                    })
+                }
+            }
+        }
+        return waitingOptions(short: true) + sessions + here + toolOptions(from: current) + beside
+    }
+
+    /// The tools a jump can open, each under its own name.
+    private static func toolOptions(from current: Ghostty.SurfaceView) -> [CommandOption] {
+        struct Tool { let title: String; let icon: String; let keys: [String]?; let feature: TellurionFeature?; let open: () -> Void }
+        let owner = TerminalWindows.controller(of: current.window)
+        let tools: [Tool] = [
+            Tool(title: "Review Changes", icon: "checklist", keys: ["⌃", "⌘", "I"], feature: .review) { ReviewInbox.toggle() },
+            Tool(title: "Mission Control", icon: "square.grid.2x2", keys: ["⌃", "⌘", "M"], feature: .missionControl) { MissionControl.toggle() },
+            Tool(title: "Code Editor", icon: "chevron.left.forwardslash.chevron.right", keys: ["⌃", "⌘", "E"], feature: .editor) {
+                if let owner { EditorPanel.shared.show(from: owner, folder: current.pwd) }
+            },
+            Tool(title: "Search Sessions", icon: "magnifyingglass", keys: nil, feature: .sessionSearch) { SessionSearch.toggle() },
+            Tool(title: "Agent Activity", icon: "chart.bar", keys: ["⌃", "⌘", "A"], feature: .activity) { ActivityDashboard.toggle() },
+            Tool(title: "Localhost Manager", icon: "globe", keys: ["⌃", "⌘", "L"], feature: .localhost) { LocalhostManager.toggle() },
+            Tool(title: "Orchestrator", icon: "point.3.connected.trianglepath.dotted", keys: ["⌃", "⌘", "O"], feature: .orchestrator) {
+                ClassicOrchestrators.toggleForFrontTab()
+            },
+        ]
+        return tools.filter { $0.feature.map(TellurionSettings.isOn) ?? true }.map { tool in
+            CommandOption(title: tool.title, subtitle: "Tool", symbols: tool.keys, leadingIcon: tool.icon, action: tool.open)
         }
     }
 
@@ -108,6 +175,9 @@ enum PaletteExtras {
                 })
             }
             if let night = NightShiftWindow.paletteOption(folder: surfaceView.pwd) { options.append(night) }
+            if let scheduled = ScheduledWindow.paletteOption(folder: surfaceView.pwd) { options.append(scheduled) }
+            if let inbox = IssueInboxWindow.paletteOption() { options.append(inbox) }
+            if let agents = StandingAgentsWindow.paletteOption(folder: surfaceView.pwd) { options.append(agents) }
             if let lab = ModelLabWindow.paletteOption(folder: surfaceView.pwd) { options.append(lab) }
             if TellurionSettings.isOn(.checks) { options.append(ProjectChecksWindow.paletteOption(folder: surfaceView.pwd)) }
             if TellurionSettings.isOn(.skills) {

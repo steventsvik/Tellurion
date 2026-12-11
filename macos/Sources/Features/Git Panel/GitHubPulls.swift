@@ -122,8 +122,14 @@ final class GitHubPulls: ObservableObject {
                 DispatchQueue.main.async { self.inFlight.remove(key) }
                 return
             }
-            let result = Self.run(ghPath, ["pr", "view", branch, "--json",
-                                           "number,title,state,isDraft,url,reviewDecision,statusCheckRollup"], in: root)
+            // The name comes straight from the repository's HEAD file: one that reads as an
+            // option or an address isn't handed to gh.
+            guard AgentWorktrees.isValidBranch(branch) else {
+                DispatchQueue.main.async { self.inFlight.remove(key) }
+                return
+            }
+            let result = Self.run(ghPath, ["pr", "view", "--json",
+                                           "number,title,state,isDraft,url,reviewDecision,statusCheckRollup", "--", branch], in: root)
             let lookup: Lookup? = result.status == 0 ? Self.parse(result.output).map(Lookup.found)
                 : result.error.contains("no pull requests found") ? Lookup.none : nil
             DispatchQueue.main.async {
@@ -141,8 +147,8 @@ final class GitHubPulls: ObservableObject {
     /// `branch` names the branch when git has none checked out, as in a jj repository.
     func createPullRequest(root: String, branch: String? = nil) {
         queue.async {
-            guard let gh = SetupChecks.locate("gh") else { return }
-            _ = Self.run(gh, ["pr", "create", "--web"] + (branch.map { ["--head", $0] } ?? []), in: root)
+            guard let gh = SetupChecks.locate("gh"), branch.map(AgentWorktrees.isValidBranch) ?? true else { return }
+            _ = Self.run(gh, ["pr", "create", "--web"] + (branch.map { ["--head=" + $0] } ?? []), in: root)
         }
     }
 
@@ -205,12 +211,13 @@ final class GitHubPulls: ObservableObject {
             checks: checks)
     }
 
-    private static func run(_ path: String, _ args: [String], in directory: String) -> AgentTools.Result {
+    static func run(_ path: String, _ args: [String], in directory: String) -> AgentTools.Result {
         let process = Process()
         process.executableURL = URL(fileURLWithPath: path)
         process.arguments = args
         process.currentDirectoryURL = URL(fileURLWithPath: directory)
-        var environment = ProcessInfo.processInfo.environment
+        // gh runs git in the repository itself.
+        var environment = AgentTools.toolEnvironment(in: directory)
         environment["GH_PROMPT_DISABLED"] = "1"
         environment["NO_COLOR"] = "1"
         // gh needs git; the app's PATH is short.

@@ -98,7 +98,7 @@ struct AgentBudgetLine: View {
                     HStack(spacing: 6) {
                         BudgetMeterBar(fraction: status.fraction, state: status.state).frame(width: compact ? 42 : 72)
                         Text(BudgetFormat.progress(status))
-                            .font(Tellurion.mono(10)).foregroundColor(status.state == .ok ? Tellurion.dim : BudgetMeterBar.color(status.state))
+                            .font(Tellurion.mono(.micro)).foregroundColor(status.state == .ok ? Tellurion.dim : BudgetMeterBar.color(status.state))
                             .lineLimit(1).truncationMode(.tail)
                     }
                     .contentShape(Rectangle())
@@ -146,7 +146,7 @@ struct AgentBudgetLine: View {
             .help("Dismiss")
             .accessibilityLabel("Dismiss")
         }
-        .font(Tellurion.font(10.5))
+        .font(Tellurion.font(.caption))
         .foregroundColor(Tellurion.warn)
     }
 
@@ -185,7 +185,7 @@ struct AgentBudgetLine: View {
             .help(status.state == .paused ? "Raising the budget lets the agent carry on where it stopped"
                                           : "The agent is still running")
         }
-        .font(Tellurion.font(10.5, weight: .semibold))
+        .font(Tellurion.font(.caption, weight: .semibold))
     }
 }
 
@@ -236,21 +236,21 @@ struct BudgetFields: View {
     }
 
     private func label(_ text: String) -> some View {
-        Text(text).font(Tellurion.font(11.5, weight: .semibold)).foregroundColor(Tellurion.text)
+        Text(text).font(Tellurion.font(.label, weight: .semibold)).foregroundColor(Tellurion.text)
     }
 
     private func hint(_ text: String) -> some View {
-        Text(text).font(Tellurion.font(10.5, weight: .regular)).foregroundColor(Tellurion.muted)
+        Text(text).font(Tellurion.font(.caption, weight: .regular)).foregroundColor(Tellurion.muted)
     }
 
     private func field(_ placeholder: String, _ text: Binding<String>, valid: Bool) -> some View {
         TextField(placeholder, text: text)
             .textFieldStyle(.plain)
-            .font(Tellurion.mono(11.5))
+            .font(Tellurion.mono(.label))
             .padding(.horizontal, 7).padding(.vertical, 4)
             .frame(width: 92)
-            .background(RoundedRectangle(cornerRadius: 5, style: .continuous).fill(Tellurion.ink))
-            .overlay(RoundedRectangle(cornerRadius: 5, style: .continuous)
+            .background(RoundedRectangle(cornerRadius: Tellurion.Radius.small, style: .continuous).fill(Tellurion.ink))
+            .overlay(RoundedRectangle(cornerRadius: Tellurion.Radius.small, style: .continuous)
                 .strokeBorder(valid ? Tellurion.line : Tellurion.danger, lineWidth: 1))
     }
 }
@@ -268,12 +268,12 @@ struct AgentBudgetEditor: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             VStack(alignment: .leading, spacing: 3) {
-                Text("Budget for \(info?.name ?? "this pane")").font(Tellurion.font(14, weight: .semibold)).foregroundColor(Tellurion.gold)
-                Text(current).font(Tellurion.font(10.5)).foregroundColor(Tellurion.muted)
+                Text("Budget for \(info?.name ?? "this pane")").font(Tellurion.font(.heading, weight: .semibold)).foregroundColor(Tellurion.gold)
+                Text(current).font(Tellurion.font(.caption)).foregroundColor(Tellurion.muted)
                     .fixedSize(horizontal: false, vertical: true)
             }
             BudgetFields(draft: $draft)
-            Text(note).font(Tellurion.font(10.5, weight: .regular)).foregroundColor(Tellurion.muted)
+            Text(note).font(Tellurion.font(.caption, weight: .regular)).foregroundColor(Tellurion.muted)
                 .fixedSize(horizontal: false, vertical: true)
             HStack(spacing: 8) {
                 if budgets.budget(for: surface) != nil {
@@ -451,7 +451,7 @@ private struct BudgetsView: View {
                         TellurionSectionLabel("Projects")
                         if projects.isEmpty {
                             Text("Open a project in a tab to give it its own default.")
-                                .font(Tellurion.font(11)).foregroundColor(Tellurion.muted)
+                                .font(Tellurion.font(.caption)).foregroundColor(Tellurion.muted)
                         }
                         ForEach(projects, id: \.self) { root in
                             BudgetDefaultRow(title: (root as NSString).lastPathComponent,
@@ -466,7 +466,7 @@ private struct BudgetsView: View {
                             TellurionSectionLabel("Agents now")
                             ForEach(measured, id: \.id) { surface in
                                 VStack(alignment: .leading, spacing: 4) {
-                                    Text(title(surface)).font(Tellurion.font(12, weight: .semibold)).foregroundColor(Tellurion.text)
+                                    Text(title(surface)).font(Tellurion.font(.label, weight: .semibold)).foregroundColor(Tellurion.text)
                                         .lineLimit(1).truncationMode(.middle)
                                     AgentBudgetLine(surface: surface)
                                 }
@@ -482,7 +482,7 @@ private struct BudgetsView: View {
                     A project's default wins over the general one, and a budget set on an agent's own card wins over both. \
                     A paused agent is frozen, not stopped: raise or remove its budget and it carries on.
                     """)
-                    .font(Tellurion.font(11, weight: .regular)).foregroundColor(Tellurion.muted)
+                    .font(Tellurion.font(.caption, weight: .regular)).foregroundColor(Tellurion.muted)
                     .fixedSize(horizontal: false, vertical: true)
                 }
                 .padding(16)
@@ -523,12 +523,12 @@ private struct BudgetDefaultRow: View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(title).font(Tellurion.font(12.5, weight: .semibold)).foregroundColor(Tellurion.text)
-                    Text(detail).font(Tellurion.font(11, weight: .regular)).foregroundColor(Tellurion.muted)
+                    Text(title).font(Tellurion.font(.body, weight: .semibold)).foregroundColor(Tellurion.text)
+                    Text(detail).font(Tellurion.font(.caption, weight: .regular)).foregroundColor(Tellurion.muted)
                         .lineLimit(1).truncationMode(.middle)
                 }
                 Spacer(minLength: 8)
-                Text(budget.map(BudgetFormat.caps) ?? "Off").font(Tellurion.mono(11))
+                Text(budget.map(BudgetFormat.caps) ?? "Off").font(Tellurion.mono(.caption))
                     .foregroundColor(budget == nil ? Tellurion.dim : Tellurion.gold)
             }
             BudgetFields(draft: $draft)

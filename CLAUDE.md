@@ -57,9 +57,10 @@ The maintainer runs Tellurion all day with live agent sessions.
 - Test-only switches: `TELLURION_TEST_TABS=N`, `TELLURION_DEMO=<script>`
   (see `DemoDirector.swift`), `TELLURION_TEST_BOARD=<script>` (see `BoardTest.swift`),
   `TELLURION_TEST_LOG=<file>`, `TELLURION_TEST_VENICE=<url>` (a mock in place of Venice),
+  `TELLURION_TEST_LINEAR=<url>` (a mock in place of Linear, asked without a key),
   `TELLURION_TEST_HEALTH=critical|stall` (the health monitor sees critical memory, or one main-thread stall),
   `TELLURION_PHONE_DEV=1` (phone access on this Mac only, without Tailscale; `TELLURION_PHONE_DEV_PORT=<port>` moves it off the installed app's port),
-  `TELLURION_TEST_DRAW_HIDDEN=1` (terminals keep drawing in a window nobody can see) and
+  `TELLURION_TEST_DRAW_HIDDEN=1` (terminals keep drawing, and the sidebar keeps refreshing, in a window nobody can see) and
   `TELLURION_DEMO_BACKGROUND=1` (the demo script doesn't bring the app to the front); with
   those two and `open -g`, a script's `scroll` and `shot` lines test the terminal without
   showing anything on screen. They're read through `TestHooks.swift` and exist only
@@ -88,6 +89,16 @@ The sidebar and chrome are in every tab's window, so small costs multiply.
 
 - Agent and localhost events are terminal escape sequences signed with a per-launch
   token (`EventToken.swift`). Any new event must be verified the same way.
+- What agents ask of the app with the `tellurion` command (`AgentControl.swift`) is a fixed
+  list: start a task or session in their own project, list and read that project's sessions,
+  leave a note, ask the user to pick an answer, and (a standing agent's run only) add a line
+  to its own memory. Never add a request that answers a permission prompt, changes flight rules or
+  budgets, or reaches outside the caller's project.
+- A scheduled task's prompt is the user's own. Text from GitHub (an issue's title, a commit
+  message) is added as one flattened line marked as information, issue tasks need a label,
+  and whatever goes to `gh` is checked first (`ScheduledGitHub`). Keep all three.
+- The Linear key lives in the Keychain and is sent only to `api.linear.app`, to read the
+  issues assigned to the user. Never log it, write it to a file, or hand it to an agent.
 - The editor's web view only loads its own `ghostty-editor://` pages.
 - Board web tiles may load any http(s) site, sandboxed (`BoardWebTile.swift`): their own website
   data store, no script message handlers, downloads refused, new windows kept in the tile,

@@ -24,6 +24,9 @@ struct TerminalCommandPaletteView: View {
     /// result in the view disappearing.
     @Binding var isPresented: Bool
 
+    /// Tellurion: list places to go (the jump box) in place of commands.
+    var jumps = false
+
     /// The configuration so we can lookup keyboard shortcuts.
     @ObservedObject var ghosttyConfig: Ghostty.Config
 
@@ -46,7 +49,8 @@ struct TerminalCommandPaletteView: View {
                         CommandPaletteView(
                             isPresented: $isPresented,
                             backgroundColor: ghosttyConfig.backgroundColor,
-                            options: commandOptions
+                            options: commandOptions,
+                            placeholder: jumps ? "Jump to a session, project or tool…" : "Execute a command…"
                         )
                         .zIndex(1) // Ensure it's on top
 
@@ -72,6 +76,9 @@ struct TerminalCommandPaletteView: View {
 
     /// All commands available in the command palette, combining update and terminal options.
     private var commandOptions: [CommandOption] {
+        #if os(macOS)
+        if jumps { return PaletteExtras.jumpOptions(from: surfaceView) }
+        #endif
         var options: [CommandOption] = []
         // Updates always appear first
         options.append(contentsOf: updateOptions)

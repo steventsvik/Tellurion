@@ -267,3 +267,12 @@ private extension UntrustedURL {
         .script,
     ]
 }
+
+extension UntrustedURL {
+    /// Whether opening the file at `url` would run it: the same check a clicked link gets,
+    /// for files a project supplies.
+    static func wouldRun(_ url: URL) -> Bool {
+        guard let values = try? url.resourceValues(forKeys: [.contentTypeKey, .isDirectoryKey, .isExecutableKey]) else { return true }
+        return isUnsafeFile(url, resourceValues: values)
+    }
+}

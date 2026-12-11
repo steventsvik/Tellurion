@@ -233,6 +233,14 @@ fi
 # ── Build ───────────────────────────────────────────────────────────────
 step "Build (a few minutes)"
 mkdir -p $OUT
+# The compiler's caches sit in a folder anyone on this Mac can write to. What's built from
+# them goes into the release, so each has to be a real folder of yours that only you can change.
+for cache in /private/tmp/gx-zig-global /private/tmp/gx-zig-local; do
+  [[ -L $cache ]] && fail "$cache is a link; remove it and run this again"
+  mkdir -p $cache || fail "couldn't make $cache"
+  [[ -d $cache && -O $cache ]] || fail "$cache isn't a folder of yours; remove it and run this again"
+  chmod 700 $cache || fail "couldn't close $cache to other accounts"
+done
 ZIG_GLOBAL_CACHE_DIR=/private/tmp/gx-zig-global ZIG_LOCAL_CACHE_DIR=/private/tmp/gx-zig-local \
   $ZIG build -Doptimize=ReleaseFast -Dxcframework-target=native -Demit-macos-app=false > $OUT/zig.log 2>&1 \
   || { tail -20 $OUT/zig.log; fail "core build failed (log: $OUT/zig.log)"; }
@@ -510,7 +518,7 @@ SHA-256:
 
 ---
 
-Not affiliated with or endorsed by the Ghostty project. AGPL-3.0; Ghostty's code is MIT. See [NOTICE.md](https://github.com/$REPO/blob/custom/NOTICE.md) for credits.
+Not affiliated with or endorsed by the Ghostty project. MIT licensed, like Ghostty. See [NOTICE.md](https://github.com/$REPO/blob/custom/NOTICE.md) for credits.
 NOTES
 pass "$APPZIP ($(du -h $OUT/$APPZIP | cut -f1 | xargs))"
 pass "$HOOKZIP"

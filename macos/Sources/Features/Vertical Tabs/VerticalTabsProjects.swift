@@ -3,11 +3,12 @@ import AppKit
 import Combine
 import SwiftUI
 
-/// Groups tabs whose agents work in the same project, so the sidebar can bracket them.
+/// Gathers tabs by the project they work in, so the sidebar can list each project's tabs
+/// under its name.
 ///
 /// A tab belongs to the project of its agent's folder (the repository root, or the folder
-/// itself outside git). When two or more tabs have agents in one project, every tab in that
-/// project, agent or not, is grouped.
+/// itself outside git), or else of its focused pane. A tab in a home folder or at the top of
+/// the disk belongs to none and is listed on its own.
 final class VerticalTabsProjects: ObservableObject {
     static let shared = VerticalTabsProjects()
     static let ungroupedKey = "VerticalTabsUngroupedProjects"
@@ -100,23 +101,18 @@ final class VerticalTabsProjects: ObservableObject {
 
     private func recompute() {
         var members: [String: Set<ObjectIdentifier>] = [:]
-        var agentTabs: [String: Int] = [:]
         var agents: [String: Int] = [:]
         var roots: [String: String] = [:]
         for controller in Self.openControllers {
             guard let project = Self.project(of: controller) else { continue }
             members[project.id, default: []].insert(ObjectIdentifier(controller))
-            if project.agents > 0 { agentTabs[project.id, default: 0] += 1 }
             agents[project.id, default: 0] += project.agents
             if roots[project.id] == nil || project.agents > 0 { roots[project.id] = project.root }
         }
         let ungrouped = Set(UserDefaults.standard.verticalTabsUngroupedProjects)
         var next: [String: Group] = [:]
         // Grouping is across tabs (a tab's splits are already together).
-        // A group forms with two agent tabs, and stays while it still has two tabs and an
-        // agent, so one session finishing doesn't pull the sidebar apart.
-        for (id, tabs) in members where !ungrouped.contains(id)
-            && ((agentTabs[id] ?? 0) >= 2 || groups[id] != nil && tabs.count >= 2 && (agentTabs[id] ?? 0) >= 1) {
+        for (id, tabs) in members where !ungrouped.contains(id) {
             let root = roots[id] ?? id
             next[id] = Group(id: id, root: root, name: ProjectPath.displayName(root), members: tabs, agents: agents[id] ?? 0)
         }
@@ -170,28 +166,21 @@ struct VerticalTabsProjectGroupView<Content: View>: View {
     private var color: Color { LocalhostProject(folder: group.root).color }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            header
-            if !summary.overlaps.isEmpty { overlapWarning }
+        VStack(alignment: .leading, spacing: 2) {
+            // A hairline sets each project apart from what is above it.
+            Rectangle().fill(Tellurion.line).frame(height: 1).padding(.horizontal, 14).padding(.bottom, 6)
+            header.padding(.horizontal, 14).padding(.bottom, 2)
+            if !summary.overlaps.isEmpty { overlapWarning.padding(.horizontal, 14) }
             if !collapsed {
                 content()
                     .transition(.opacity.combined(with: .move(edge: .top)))
             }
         }
-        .padding(.leading, 14)
-        .padding(.vertical, 6)
-        .background(
-            LinearGradient(colors: [color.opacity(0.07), color.opacity(0.02)], startPoint: .leading, endPoint: .trailing)
-                .padding(.leading, 10))
-        .overlay(alignment: .leading) {
-            ProjectBracket(color: color, state: summary.state)
-                .frame(width: 10)
-                .padding(.leading, 6)
-                .allowsHitTesting(false)
-        }
+        .padding(.top, 6)
+        .padding(.bottom, 4)
         .onAppear(perform: update)
         .onReceive(VerticalTabsTicker.shared.publisher) {
-            guard owner.window?.occlusionState.contains(.visible) == true else { return }
+            guard TestHooks.drawsHidden || owner.window?.occlusionState.contains(.visible) == true else { return }
             update()
         }
         .animation(Motion.settle, value: collapsed)
@@ -201,11 +190,10 @@ struct VerticalTabsProjectGroupView<Content: View>: View {
     // MARK: Header
 
     private var header: some View {
-        VStack(alignment: .leading, spacing: 4) {
+        VStack(alignment: .leading, spacing: 3) {
             headerRow
-            statusLine.padding(.leading, 14)
+            statusLine.padding(.leading, 21)
         }
-        .padding(.trailing, 10)
         .contentShape(Rectangle())
         .onHover { inside in withAnimation(Motion.quick) { hovering = inside } }
         .onTapGesture(count: 2, perform: toggleCollapse)
@@ -222,18 +210,22 @@ struct VerticalTabsProjectGroupView<Content: View>: View {
 
     private var headerRow: some View {
         HStack(spacing: 7) {
-            Rectangle().fill(color).frame(width: 7, height: 7).shadow(color: color.opacity(0.8), radius: 3)
+            Image(systemName: "folder.fill")
+                .font(.system(size: 11, weight: .medium))
+                .foregroundColor(color)
+                .frame(width: 14)
             Text(group.name)
-                .font(Tellurion.font(12.5, weight: .semibold))
+                .font(Tellurion.font(.body, weight: .semibold))
                 .foregroundColor(Tellurion.text)
                 .lineLimit(1)
                 .truncationMode(.tail)
-            Text(group.agents == 1 ? "1 agent" : "\(group.agents) agents")
-                .font(Tellurion.font(10, weight: .semibold))
-                .foregroundColor(color)
-                .padding(.horizontal, 4).padding(.vertical, 1)
-                .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous)).overlay(RoundedRectangle(cornerRadius: 6, style: .continuous).strokeBorder(color.opacity(0.5), lineWidth: 1))
-                .fixedSize()
+            if group.agents > 0 {
+                Text("\(group.agents)")
+                    .font(Tellurion.mono(.caption))
+                    .foregroundColor(Tellurion.muted)
+                    .help(group.agents == 1 ? "1 agent" : "\(group.agents) agents")
+                    .fixedSize()
+            }
             Spacer(minLength: 2)
             if let server = projectServer, let url = server.url {
                 Button {
@@ -241,11 +233,11 @@ struct VerticalTabsProjectGroupView<Content: View>: View {
                 } label: {
                     HStack(spacing: 3) {
                         PixelDot(color: Tellurion.live, size: 4)
-                        Text(verbatim: ":\(url.port ?? 80)").font(Tellurion.font(9.5)).foregroundColor(Tellurion.gold)
-                        PixelIconView(icon: .target, color: Tellurion.gold, pixel: 0.9)
+                        Text(verbatim: ":\(url.port ?? 80)").font(Tellurion.mono(.micro)).foregroundColor(Tellurion.muted)
+                        PixelIconView(icon: .target, color: Tellurion.muted, pixel: 0.9)
                     }
                     .padding(.horizontal, 4).frame(height: 16)
-                    .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous)).overlay(RoundedRectangle(cornerRadius: 6, style: .continuous).strokeBorder(Tellurion.gold.opacity(0.45), lineWidth: 1))
+                    .clipShape(RoundedRectangle(cornerRadius: Tellurion.Radius.control, style: .continuous)).overlay(RoundedRectangle(cornerRadius: Tellurion.Radius.control, style: .continuous).strokeBorder(Tellurion.gold.opacity(0.45), lineWidth: 1))
                 }
                 .buttonStyle(.plain)
                 .help("\(group.name) is live at \(LocalhostAddress.display(url)). Click to fix it visually")
@@ -272,38 +264,39 @@ struct VerticalTabsProjectGroupView<Content: View>: View {
         HStack(spacing: 8) {
             if summary.working > 0 {
                 HStack(spacing: 4) {
-                    PixelSpinner(color: Tellurion.core, pixel: 1.5)
-                    Text("\(summary.working) working").foregroundColor(Tellurion.core)
+                    PixelSpinner(color: Tellurion.gold, pixel: 1.5)
+                    Text("\(summary.working) working")
                 }
             }
             if summary.waiting > 0 {
                 HStack(spacing: 4) {
-                    PixelDot(color: Tellurion.warn, blinking: true, size: 4, interval: 0.3)
-                    Text("\(summary.waiting) waiting").foregroundColor(Tellurion.warn)
+                    PixelDot(color: Tellurion.gold, blinking: true, size: 4, interval: 0.3)
+                    Text("\(summary.waiting) waiting on you").foregroundColor(Tellurion.gold)
                 }
             }
             if summary.done > 0 {
                 HStack(spacing: 4) {
                     PixelDot(color: Tellurion.live, size: 4)
-                    Text("\(summary.done) done").foregroundColor(Tellurion.live)
+                    Text("\(summary.done) done")
                 }
             }
             if summary.working + summary.waiting + summary.done == 0 {
-                Text((group.root as NSString).abbreviatingWithTildeInPath).foregroundColor(Tellurion.dim).lineLimit(1)
+                Text((group.root as NSString).abbreviatingWithTildeInPath).font(Tellurion.mono(.caption)).lineLimit(1).truncationMode(.head)
             }
         }
-        .font(Tellurion.font(9.5))
+        .font(Tellurion.font(.caption))
+        .foregroundColor(Tellurion.muted)
         .fixedSize(horizontal: false, vertical: true)
     }
 
     private var overlapWarning: some View {
         HStack(alignment: .top, spacing: 6) {
-            Text("!").font(Tellurion.font(10)).foregroundColor(Tellurion.ink)
+            Text("!").font(Tellurion.font(.micro)).foregroundColor(Tellurion.ink)
                 .frame(width: 13, height: 13).background(Tellurion.warn)
             Text("Both changed \(summary.overlaps.prefix(3).joined(separator: ", "))"
                  + (summary.overlaps.count > 3 ? " and \(summary.overlaps.count - 3) more" : "")
                  + ". Check they don't conflict.")
-                .font(Tellurion.font(9.5))
+                .font(Tellurion.font(.micro))
                 .foregroundColor(Tellurion.warn)
                 .fixedSize(horizontal: false, vertical: true)
         }
@@ -316,7 +309,7 @@ struct VerticalTabsProjectGroupView<Content: View>: View {
         Button(action: action) {
             PixelIconView(icon: icon, color: Tellurion.text.opacity(0.85), pixel: 1.1)
                 .frame(width: 20, height: 16)
-                .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous)).overlay(RoundedRectangle(cornerRadius: 6, style: .continuous).strokeBorder(Tellurion.lineStrong, lineWidth: 1))
+                .clipShape(RoundedRectangle(cornerRadius: Tellurion.Radius.control, style: .continuous)).overlay(RoundedRectangle(cornerRadius: Tellurion.Radius.control, style: .continuous).strokeBorder(Tellurion.lineStrong, lineWidth: 1))
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -368,18 +361,5 @@ struct ProjectGroupSummary: Equatable {
     var overlaps: [String] = []
 
     var state: State { waiting > 0 ? .waiting : working > 0 ? .working : .idle }
-}
-
-/// The group's bracket: a line down its left side with corner ticks. A light runs down it
-/// while an agent works; its corners blink when one needs you.
-private struct ProjectBracket: View {
-    let color: Color
-    let state: ProjectGroupSummary.State
-    @Environment(\.tellurionMotion) private var motion
-
-    var body: some View {
-        // Core Animation layers: the falling light and the blink cost the app nothing per frame.
-        BracketLights(color: color, state: motion ? state : (state == .working ? .idle : state))
-    }
 }
 #endif
