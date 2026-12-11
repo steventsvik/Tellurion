@@ -9,7 +9,7 @@ struct SimulatorAttachment: Equatable {
 
     /// A simulator's id as simctl prints it. It's handed to a command, so nothing else passes.
     static func isUDID(_ text: String) -> Bool {
-        text.range(of: #"^[0-9A-Fa-f]{8}(-[0-9A-Fa-f]{4}){3}-[0-9A-Fa-f]{12}$"#, options: .regularExpression) != nil
+        text.range(of: #"^[0-9A-Fa-f]{8}(-[0-9A-Fa-f]{4}){3}-[0-9A-Fa-f]{12}\z"#, options: .regularExpression) != nil
     }
 
     /// One attachment file's contents, or nil if it isn't one.
@@ -17,8 +17,15 @@ struct SimulatorAttachment: Equatable {
         guard data.count < 4096, let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
               let root = object["root"] as? String, root.hasPrefix("/"),
               let udid = object["udid"] as? String, isUDID(udid) else { return nil }
-        let name = String((object["name"] as? String ?? "Simulator").filter { !$0.isNewline }.prefix(60))
-        return SimulatorAttachment(root: root, udid: udid, name: name)
+        // The name is shown in the pane: without what doesn't show as itself, and never blank.
+        let shown = (object["name"] as? String ?? "").unicodeScalars.filter {
+            switch $0.properties.generalCategory {
+            case .control, .format, .lineSeparator, .paragraphSeparator: return false
+            default: return true
+            }
+        }
+        let name = String(String(String.UnicodeScalarView(shown)).trimmingCharacters(in: .whitespaces).prefix(60))
+        return SimulatorAttachment(root: root, udid: udid, name: name.isEmpty ? "Simulator" : name)
     }
 
     static var folder: String { AgentTools.root.path + "/sim" }
@@ -119,7 +126,7 @@ struct SimulatorPaneColumn: View {
 
 private struct SimulatorPaneView: View {
     let controller: BaseTerminalController
-    @Environment(\.tellurionMotion) private var onScreen
+    @Environment(\.tellurionOnScreen) private var onScreen
     @State private var attachment: SimulatorAttachment?
     @State private var image: NSImage?
     @State private var problem: SimulatorPane.Problem?

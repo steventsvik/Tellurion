@@ -103,7 +103,7 @@ enum BackendProbe {
                 guard !trimmed.hasPrefix("#"), let eq = trimmed.firstIndex(of: "=") else { continue }
                 var key = String(trimmed[..<eq]).trimmingCharacters(in: .whitespaces)
                 if key.hasPrefix("export ") { key.removeFirst(7) }
-                guard key.range(of: #"^[A-Za-z_][A-Za-z0-9_]*$"#, options: .regularExpression) != nil else { continue }
+                guard key.range(of: #"^[A-Za-z_][A-Za-z0-9_]*\z"#, options: .regularExpression) != nil else { continue }
                 keys.append(key)
                 var value = String(trimmed[trimmed.index(after: eq)...]).trimmingCharacters(in: .whitespaces)
                 value = value.trimmingCharacters(in: CharacterSet(charactersIn: "\"'"))
@@ -148,7 +148,7 @@ enum BackendProbe {
                 result["ref"] = String(host[match])
             }
             if provider == "supabase", let user = URL(string: value)?.user,
-               let match = user.range(of: #"[a-z]{20}$"#, options: .regularExpression) {
+               let match = user.range(of: #"[a-z]{20}\z"#, options: .regularExpression) {
                 result["ref"] = String(user[match])
             }
             return result
@@ -246,7 +246,7 @@ enum BackendProbe {
         // Without one, the config wrangler would have picked there itself.
         var config: String?
         if let named = body["config"] as? String {
-            guard named.range(of: #"^wrangler(\.[\w-]+)?\.(toml|jsonc?)$"#, options: .regularExpression) != nil,
+            guard named.range(of: #"^wrangler(\.[\w-]+)?\.(toml|jsonc?)\z"#, options: .regularExpression) != nil,
                   files.fileExists(atPath: "\(dir)/\(named)") else { return .failure(Refusal(message: "Unknown config")) }
             config = named
         } else {
@@ -340,18 +340,18 @@ enum BackendProbe {
         guard let data = FileManager.default.contents(atPath: "\(dir)/.vercel/project.json"),
               let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
               let name = json["projectName"] as? String,
-              name.range(of: #"^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$"#, options: .regularExpression) != nil else { return nil }
+              name.range(of: #"^[A-Za-z0-9][A-Za-z0-9._-]{0,99}\z"#, options: .regularExpression) != nil else { return nil }
         return name
     }
 
     /// A plain identifier: an environment or database name. Never starts with "-", so a name
     /// from the project's config can't be read as one of the CLI's options.
     static func isName(_ name: String) -> Bool {
-        name.range(of: #"^[A-Za-z0-9_][A-Za-z0-9_-]{0,63}$"#, options: .regularExpression) != nil
+        name.range(of: #"^[A-Za-z0-9_][A-Za-z0-9_-]{0,63}\z"#, options: .regularExpression) != nil
     }
 
     private static func isRef(_ ref: String) -> Bool {
-        ref.range(of: #"^[a-z]{20}$"#, options: .regularExpression) != nil
+        ref.range(of: #"^[a-z]{20}\z"#, options: .regularExpression) != nil
     }
 
     /// A provider's own page: a dashboard, or a deployment on the provider's own domain.

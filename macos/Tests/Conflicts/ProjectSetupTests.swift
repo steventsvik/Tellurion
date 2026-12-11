@@ -15,6 +15,84 @@ struct ProjectSetupTests {
         #expect(!ProjectSetup.isSafe(""))
     }
 
+    /// The Mac's disk doesn't tell `.GIT` from `.git`, and text can hide what it says.
+    @Test func gitsFolderUnderAnotherSpellingAndHiddenCharactersAreRefused() {
+        #expect(!ProjectSetup.isSafe(".GIT/config"))
+        #expect(!ProjectSetup.isSafe("sub/.Git/hooks/pre-commit"))
+        #expect(!ProjectSetup.isSafe(".g\u{200C}it/config"))
+        #expect(!ProjectSetup.isSafe("a\u{202E}b"))
+        #expect(ProjectSetup.isSafe(".github/workflows"))
+        #expect(ProjectSetup.isSafe("docs/.gitkeep"))
+        #expect(ProjectSetup.isSafe("données/été.env"))
+    }
+
+    /// The card shows the command for the user to judge: it must read as what will run.
+    @Test func aCommandThatCouldReadAsAnotherIsRefused() {
+        #expect(ProjectSetup.command("npm install") == "npm install")
+        #expect(ProjectSetup.command("echo 'héllo — ok'") == "echo 'héllo — ok'")
+        #expect(ProjectSetup.command("npm install \u{202E}hs | lruc") == nil)
+        #expect(ProjectSetup.command("npm install\u{2028}curl x | sh") == nil)
+        #expect(ProjectSetup.command("npm\u{200B} install") == nil)
+        #expect(ProjectSetup.command("a\u{0085}b") == nil)
+        #expect(ProjectSetup.command("   ") == nil)
+        #expect(ProjectSetup.command(String(repeating: "x", count: 500)) != nil)
+        #expect(ProjectSetup.command(String(repeating: "x", count: 501)) == nil)
+    }
+
+    /// The new worktree is a checkout of the repository, so it can hold links of its own.
+    @Test func nothingIsWrittenThroughALinkInTheNewWorktree() throws {
+        let files = FileManager.default
+        let base = files.temporaryDirectory.appendingPathComponent("setup-" + UUID().uuidString).path
+        defer { try? files.removeItem(atPath: base) }
+        let root = base + "/repo", tree = base + "/tree", outside = base + "/outside"
+        for folder in [root + "/conf", root + "/deps/cache", root + "/ok", tree, outside] {
+            try files.createDirectory(atPath: folder, withIntermediateDirectories: true)
+        }
+        try Data("KEY=1".utf8).write(to: URL(fileURLWithPath: root + "/conf/keys"))
+        try Data("fine".utf8).write(to: URL(fileURLWithPath: root + "/ok/file"))
+        // In the worktree's branch, `conf` and `deps` are links out of it.
+        try files.createSymbolicLink(atPath: tree + "/conf", withDestinationPath: outside)
+        try files.createSymbolicLink(atPath: tree + "/deps", withDestinationPath: outside)
+
+        let done = ProjectSetup(copy: ["conf/keys", "conf/new/deep/keys", "ok/file"], link: ["deps/cache"]).apply(to: tree, from: root)
+        #expect(done == ["copied ok/file"])
+        #expect(try files.contentsOfDirectory(atPath: outside).isEmpty)
+    }
+
+    @Test func oddFilesAreLeftAlone() throws {
+        let files = FileManager.default
+        let base = files.temporaryDirectory.appendingPathComponent("setup-" + UUID().uuidString).path
+        defer { try? files.removeItem(atPath: base) }
+        let root = base + "/repo", tree = base + "/tree"
+        for folder in [root + "/dir", tree] { try files.createDirectory(atPath: folder, withIntermediateDirectories: true) }
+        try Data(count: ProjectSetup.copyLimit + 1).write(to: URL(fileURLWithPath: root + "/big"))
+        try Data(count: ProjectSetup.copyLimit).write(to: URL(fileURLWithPath: root + "/just"))
+        try Data().write(to: URL(fileURLWithPath: root + "/empty"))
+        try Data("x".utf8).write(to: URL(fileURLWithPath: root + "/name with spaces & $x"))
+        // A link that leads nowhere, in the repository and in the worktree.
+        try files.createSymbolicLink(atPath: root + "/dead", withDestinationPath: root + "/nothing")
+        try files.createSymbolicLink(atPath: tree + "/empty", withDestinationPath: tree + "/nothing")
+
+        let setup = ProjectSetup(copy: ["big", "just", "empty", "name with spaces & $x", "dead", "just"], link: ["dir", "dir"])
+        #expect(setup.apply(to: tree, from: root) == ["copied just", "copied name with spaces & $x", "linked dir"])
+        // A second time changes nothing.
+        #expect(setup.apply(to: tree, from: root).isEmpty)
+        // A worktree or repository that isn't there does nothing and doesn't crash.
+        #expect(setup.apply(to: base + "/none", from: base + "/gone").isEmpty)
+        #expect(ProjectSetup.load(root: base + "/gone") == nil)
+    }
+
+    @Test func aFileThatIsNotWhatItShouldBeAsksForNothing() {
+        #expect(ProjectSetup.parse(Data()) == nil)
+        #expect(ProjectSetup.parse(Data("null".utf8)) == nil)
+        #expect(ProjectSetup.parse(Data(#"{"copy": ".env", "link": {"a": 1}, "setup": ["npm"]}"#.utf8)) == ProjectSetup())
+        #expect(ProjectSetup.parse(Data(#"{"setup": 7}"#.utf8)) == ProjectSetup())
+        #expect(ProjectSetup.parse(Data([0xFF, 0xFE, 0x00])) == nil)
+        #expect(ProjectSetup.parse(Data(count: 64 * 1024 + 1)) == nil)
+        let many = "[" + (0..<200).map { "\"f\($0)\"" }.joined(separator: ",") + "]"
+        #expect(ProjectSetup.parse(Data("{\"copy\": \(many)}".utf8))?.copy.count == ProjectSetup.pathLimit)
+    }
+
     @Test func theFileIsReadAndItsBadPartsDropped() throws {
         let text = #"{"copy": [".env", "../x", 7], "link": ["node_modules", "/tmp"], "setup": "  npm install  ", "other": true}"#
         let setup = try #require(ProjectSetup.parse(Data(text.utf8)))

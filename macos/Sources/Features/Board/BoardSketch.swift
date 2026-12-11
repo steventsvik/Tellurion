@@ -553,7 +553,7 @@ enum BoardSketchImages {
         if let image = cache.peek(name) { return image }
         guard !missing.contains(name) else { return nil }
         // Names are ours (a UUID and .png); anything else isn't loaded.
-        guard name.range(of: #"^[0-9A-F-]{36}\.png$"#, options: .regularExpression) != nil,
+        guard name.range(of: #"^[0-9A-F-]{36}\.png\z"#, options: .regularExpression) != nil,
               let image = NSImage(contentsOf: folder.appendingPathComponent(name)) else {
             missing.insert(name)
             return nil

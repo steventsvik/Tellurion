@@ -44,7 +44,7 @@ struct AgentControlRequest: Decodable, Equatable {
     /// A request id as `tellurion` makes them: `tc-<seconds>-<number>`. It names files here,
     /// so nothing else gets through.
     static func isID(_ id: String) -> Bool {
-        id.range(of: #"^tc-[0-9]{1,12}-[0-9]{1,6}$"#, options: .regularExpression) != nil
+        id.range(of: #"^tc-[0-9]{1,12}-[0-9]{1,6}\z"#, options: .regularExpression) != nil
     }
 
     /// Why this request can't be carried out as written, or nil.
@@ -65,9 +65,14 @@ struct AgentControlRequest: Decodable, Equatable {
         case .send:
             guard let target, !target.isEmpty else { return "Say which session to send to (see `tellurion task status`)." }
             guard let text, !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return "The message is empty." }
-            if text.count > Self.promptLimit { return "The message is too long (the most is \(Self.promptLimit) characters). Put the details in a file and point to it." }
+            // Counted as it is pasted: one letter can carry any number of marks.
+            if text.unicodeScalars.count > Self.promptLimit { return "The message is too long (the most is \(Self.promptLimit) characters). Put the details in a file and point to it." }
             // It is pasted into another agent's prompt: text only, nothing a terminal would act on.
-            if text.unicodeScalars.contains(where: { ($0.value < 32 && $0 != "\n" && $0 != "\t") || $0.value == 127 }) {
+            // Control characters come in two ranges (the higher one has its own "end of paste"),
+            // and the two line separators would break the paste like a return.
+            if text.unicodeScalars.contains(where: {
+                ($0.properties.generalCategory == .control && $0 != "\n" && $0 != "\t") || $0.value == 0x2028 || $0.value == 0x2029
+            }) {
                 return "The message has control characters in it. Send plain text."
             }
         case .note:

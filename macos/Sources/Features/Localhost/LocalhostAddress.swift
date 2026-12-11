@@ -73,7 +73,7 @@ enum LocalhostAddress {
             if !secure { host = "localhost" }
         default:
             guard host.hasSuffix(".localhost"),
-                  host.range(of: #"^[a-z0-9.-]+$"#, options: .regularExpression) != nil else { return nil }
+                  host.range(of: #"^[a-z0-9.-]+\z"#, options: .regularExpression) != nil else { return nil }
         }
         let path = parts.percentEncodedPath
         let query = parts.percentEncodedQuery.flatMap { $0.isEmpty ? nil : $0 }

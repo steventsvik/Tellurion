@@ -197,7 +197,7 @@ enum DemoDirector {
         case "panecomment":
             if let surface = target?.focusedSurface, let item = ReviewInbox.shared.item(for: surface), let file = item.files.first,
                let line = file.hunks.flatMap(\.lines).first(where: { $0.kind == .added }) {
-                ReviewInbox.shared.addComment(rest.split(separator: " ", maxSplits: 1).dropFirst().joined(), on: line, file: file, in: item)
+                ReviewInbox.shared.addComment(rest, on: line, file: file, in: item)
             } else {
                 note("panecomment: nothing in Review for that tab")
             }

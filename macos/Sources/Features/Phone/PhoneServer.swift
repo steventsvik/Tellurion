@@ -689,7 +689,7 @@ enum PhoneWebFiles {
         let relative = path == "/" ? "index.html" : String(path.drop { $0 == "/" }) + (path.hasSuffix("/") ? "index.html" : "")
         // Only plain names inside the folder.
         guard !relative.contains(".."), !relative.contains("\\"),
-              relative.range(of: "^[A-Za-z0-9._/-]+$", options: .regularExpression) != nil else {
+              relative.range(of: "^[A-Za-z0-9._/-]+\\z", options: .regularExpression) != nil else {
             return .text("Not found", status: 404)
         }
         let file = base.appendingPathComponent(relative)
