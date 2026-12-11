@@ -180,7 +180,7 @@ struct VerticalTabsProjectGroupView<Content: View>: View {
         .padding(.bottom, 4)
         .onAppear(perform: update)
         .onReceive(VerticalTabsTicker.shared.publisher) {
-            guard owner.window?.occlusionState.contains(.visible) == true else { return }
+            guard TestHooks.drawsHidden || owner.window?.occlusionState.contains(.visible) == true else { return }
             update()
         }
         .animation(Motion.settle, value: collapsed)

@@ -17,6 +17,7 @@ import IOSurface
 ///     editor <n> / editorhide <n>
 ///     palette <n>             toggle the command palette in tab n
 ///     jump <n>                toggle the jump box in tab n
+///     beside <n> <m>          bring tab m's focused session beside tab n's
 ///     mission | localhost | review | activity
 ///     close <window id>       close a tool window (mission-control, activity, ...)
 ///     race <n> <task>         race one Claude and one Codex in tab n's folder
@@ -153,6 +154,11 @@ enum DemoDirector {
             VisualFixPanel.shared.show(from: target, url: rest.isEmpty ? nil : URL(string: rest))
         case "editorhide":
             EditorPanel.shared.hide(returningFocusTo: target)
+        case "beside":
+            if let other = tab(rest, of: controller), let surface = other.focusedSurface {
+                target?.openBeside(surface)
+                note("beside: tab now has \(target?.surfaceTree.count ?? 0) sessions")
+            }
         case "jump":
             target?.toggleJump(nil)
         case "palette":

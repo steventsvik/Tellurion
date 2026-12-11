@@ -226,6 +226,12 @@ struct VerticalTabSnapshot: Equatable {
         panes.first(where: \.isFocused) ?? panes.first
     }
 
+    /// The pane a tab under a project is named for: the first with a task, so the name
+    /// stays put as focus moves between the tab's sessions.
+    var lead: VerticalTabPaneSnapshot? {
+        panes.first { $0.agent?.task != nil } ?? panes.first
+    }
+
     /// The most urgent badge among the tab's panes.
     var badge: VerticalTabBadge {
         panes.map(\.badge).max() ?? .none

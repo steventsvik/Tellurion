@@ -251,6 +251,11 @@ private struct VerticalTabsMenuPanel: View {
     @ObservedObject private var editorPanel = EditorPanel.shared
     @ObservedObject private var checkpoints = TurnCheckpoints.shared
 
+    /// The tab on screen in this window, where a session opened beside goes.
+    private var front: BaseTerminalController? {
+        (controller.window?.tabGroup?.selectedWindow ?? controller.window)?.windowController as? BaseTerminalController
+    }
+
     var body: some View {
         let position = VerticalTabsActions.index(of: controller)
         let count = position?.count ?? 1
@@ -261,6 +266,9 @@ private struct VerticalTabsMenuPanel: View {
                 pins.togglePin(controller)
             }
             separator
+            item("Open beside the current session", enabled: front != nil && front !== controller && pane.surface != nil) {
+                if let surface = pane.surface { front?.openBeside(surface) }
+            }
             item("Move tab to new window", enabled: count > 1) {
                 VerticalTabsActions.moveToNewWindow(controller)
             }

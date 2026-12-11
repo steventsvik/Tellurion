@@ -34,6 +34,8 @@ enum PaletteExtras {
     static func jumpOptions(from current: Ghostty.SurfaceView) -> [CommandOption] {
         var sessions: [CommandOption] = []
         var here: [CommandOption] = []
+        var beside: [CommandOption] = []
+        let currentController = current.window?.windowController as? BaseTerminalController
         for controller in TerminalWindows.all {
             for surface in controller.surfaceTree {
                 let info = VerticalTabsAgents.shared.info(for: surface)
@@ -53,9 +55,21 @@ enum PaletteExtras {
                     NotificationCenter.default.post(name: Ghostty.Notification.ghosttyPresentTerminal, object: surface)
                 }
                 if surface === current { here.append(option) } else { sessions.append(option) }
+                // A session in another tab can come here, beside this one.
+                if controller !== currentController, let currentController {
+                    beside.append(CommandOption(
+                        title: "Open beside: \(title)",
+                        subtitle: [project, branch].compactMap { $0 }.joined(separator: " · "),
+                        leadingIcon: "rectangle.split.2x1",
+                        leadingColor: info?.kind.brandColor,
+                        sortKey: ObjectIdentifier(surface)
+                    ) { [weak currentController] in
+                        currentController?.openBeside(surface)
+                    })
+                }
             }
         }
-        return waitingOptions(short: true) + sessions + here + toolOptions(from: current)
+        return waitingOptions(short: true) + sessions + here + toolOptions(from: current) + beside
     }
 
     /// The tools a jump can open, each under its own name.

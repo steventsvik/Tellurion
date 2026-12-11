@@ -6,6 +6,7 @@ What changed in each Tellurion (formerly GhosttyEXTREME) release. Work in progre
 
 ## Unreleased
 
+- **Two sessions side by side, from anywhere.** Bring a session from another tab beside the one you're in: drag its row from the sidebar onto a pane's edge, choose "Open beside the current session" from the row's ⋮ menu, or pick "Open beside: …" in the jump box. The tab it came from closes if that was its only session.
 - **Jump to anything (⌃⌘J).** A jump box lists what's waiting on you first, then every session with its project and branch, then the tools. Type a few letters and press Return to go there. It's also under View, as "Jump to…". The command palette (⌘P) wears the same new look.
 - **A calmer sidebar, organised by project.** Every project's tabs now sit under the project's name. Each tab is a task: its state, what it's for and its branch on top, and its sessions listed beneath, each saying what it's doing right now, which agent it is and for how long. The selected task is a quiet card instead of a gold outline, and gold is kept for work under way and for what waits on you.
 - **Needs you.** Sessions waiting for permission or for an answer are gathered at the top of the sidebar, whichever project they're in, with what they ask and the buttons to answer or go to them.
