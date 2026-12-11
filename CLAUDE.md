@@ -41,6 +41,14 @@ node --check macos/EditorWeb/*.js            # editor scripts
 
 New Swift files are picked up automatically (synchronized folders); no project edits needed.
 
+Before pushing, `./check.sh` checks only what you changed: the ratchets, SwiftLint on your
+Swift files, your scripts' syntax, and the script tests if `agent-hooks/` changed. `--tests`
+adds the unit test suites for the files you changed, `--build` the app build.
+
+`./pictures.sh [name]` draws single components to `macos/build/pictures/` in the unit-test
+host, in seconds and without a window. Use it to look at a view in a state that's slow to
+reach in the running app; add components in `Tests/Component Pictures/`.
+
 ## Testing without disturbing the maintainer
 
 The maintainer runs Tellurion all day with live agent sessions.
@@ -85,6 +93,11 @@ The sidebar and chrome are in every tab's window, so small costs multiply.
   window or tab is off screen).
 - Glows get a `shadowPath`. Hidden pages and windows do no work.
 - Measure before and after: `ps -M -p <pid>` (main thread), `/usr/bin/sample`, `footprint`.
+- `python3 ratchets.py` (in CI) holds the line on the first rule, on shadows without a path
+  and on Swift files over 800 lines: the cases that exist are listed per file in
+  `ratchets-baseline.json`, a new one fails, and a fixed one must be taken out with
+  `--update`. Don't raise a count to get past it; `--accept` is for a case you can defend
+  in the commit message.
 
 ## Security
 

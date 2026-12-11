@@ -83,6 +83,10 @@ jobs:
           python3 agent-hooks/test_agent_command.py
           python3 agent-hooks/test_sim_command.py
           python3 test_release_checks.py
+          python3 test_ratchets.py
+
+      - name: Ratchets
+        run: python3 ratchets.py
 
   build-and-test:
     name: Build and test the app
