@@ -88,6 +88,10 @@ The sidebar and chrome are in every tab's window, so small costs multiply.
 
 - Agent and localhost events are terminal escape sequences signed with a per-launch
   token (`EventToken.swift`). Any new event must be verified the same way.
+- What agents ask of the app with the `tellurion` command (`AgentControl.swift`) is a fixed
+  list: start a task or session in their own project, list and read that project's sessions,
+  leave a note. Never add a request that answers a permission prompt, changes flight rules or
+  budgets, or reaches outside the caller's project.
 - The editor's web view only loads its own `ghostty-editor://` pages.
 - Board web tiles may load any http(s) site, sandboxed (`BoardWebTile.swift`): their own website
   data store, no script message handlers, downloads refused, new windows kept in the tile,

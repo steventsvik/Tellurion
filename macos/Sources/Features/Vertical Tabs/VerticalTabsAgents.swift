@@ -143,7 +143,8 @@ final class VerticalTabsAgents {
     /// hold a token.
     private func noteIgnored(_ why: String, title: String) {
         guard let skipped = ignoredLog.take() else { return }
-        let kind = title == Self.agentTitle ? "agent" : title == LocalhostSessions.eventTitle ? "localhost" : "unknown"
+        let kind = title == Self.agentTitle ? "agent" : title == LocalhostSessions.eventTitle ? "localhost"
+            : title == AgentControl.eventTitle ? "control" : "unknown"
         Self.log.error("Ignored an event (\(kind, privacy: .public)): \(why, privacy: .public); \(skipped) more not logged before it")
     }
 
@@ -157,6 +158,11 @@ final class VerticalTabsAgents {
         }
         if title == LocalhostSessions.eventTitle {
             LocalhostSessions.shared.handle(body: body, from: surface)
+            return true
+        }
+        // What the `tellurion` command asks for an agent: a task, a session, a note.
+        if title == AgentControl.eventTitle {
+            AgentControl.shared.handle(body: body, from: surface)
             return true
         }
         guard title == Self.agentTitle,

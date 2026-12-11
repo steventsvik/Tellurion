@@ -8,6 +8,7 @@ struct NeedsYouSection: View {
     let owner: TerminalController
 
     @State private var items: [Item] = []
+    @ObservedObject private var control = AgentControl.shared
 
     struct Item: Identifiable, Equatable {
         let id: ObjectIdentifier
@@ -25,21 +26,28 @@ struct NeedsYouSection: View {
     }
 
     var body: some View {
+        let count = items.count + control.notes.count
         VStack(alignment: .leading, spacing: 6) {
-            if !items.isEmpty {
+            if count > 0 {
                 TellurionSectionLabel("Needs you") {
-                    Text("\(items.count)").font(Tellurion.mono(.caption)).foregroundColor(Tellurion.gold)
+                    Text("\(count)").font(Tellurion.mono(.caption)).foregroundColor(Tellurion.gold)
                 }
                 .padding(.horizontal, 6)
                 ForEach(items) { item in
                     NeedsYouCard(item: item)
                         .transition(.opacity.combined(with: .move(edge: .top)))
                 }
+                // What agents left for you with `tellurion note`.
+                ForEach(control.notes) { note in
+                    AgentNoteCard(note: note) { control.dismiss(note) }
+                        .transition(.opacity.combined(with: .move(edge: .top)))
+                }
             }
         }
         .padding(.horizontal, 8)
-        .padding(.top, items.isEmpty ? 0 : 12)
+        .padding(.top, count == 0 ? 0 : 12)
         .animation(Motion.settle, value: items)
+        .animation(Motion.settle, value: control.notes)
         .onAppear(perform: update)
         .onReceive(VerticalTabsTicker.shared.publisher) {
             guard TestHooks.drawsHidden || owner.window?.occlusionState.contains(.visible) == true else { return }
@@ -70,6 +78,55 @@ struct NeedsYouSection: View {
             }
         }
         return found.sorted { $0.0 < $1.0 }.map(\.1)
+    }
+}
+
+/// A note an agent left: who, where, what it says, and a way to put it away.
+private struct AgentNoteCard: View {
+    let note: AgentNote
+    let dismiss: () -> Void
+
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: Tellurion.Radius.card, style: .continuous)
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 6) {
+                Image(systemName: "note.text")
+                    .font(.system(size: 10, weight: .semibold))
+                    .foregroundColor(Tellurion.muted)
+                Text(note.agent)
+                    .font(Tellurion.font(.label, weight: .semibold))
+                    .foregroundColor(Tellurion.text)
+                    .lineLimit(1)
+                Text(note.project)
+                    .font(Tellurion.font(.caption))
+                    .foregroundColor(Tellurion.muted)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+                Spacer(minLength: 0)
+            }
+            Text(note.text)
+                .font(Tellurion.font(.label))
+                .foregroundColor(Tellurion.text.opacity(0.9))
+                .lineLimit(6)
+                .fixedSize(horizontal: false, vertical: true)
+            HStack(spacing: 6) {
+                Spacer(minLength: 0)
+                if note.surface.value != nil {
+                    Button("Open", action: open).buttonStyle(TellurionButtonStyle()).help("Go to the session that left it")
+                }
+                Button("Dismiss", action: dismiss).buttonStyle(TellurionButtonStyle())
+            }
+        }
+        .padding(10)
+        .background(shape.fill(Tellurion.raised))
+        .overlay(shape.strokeBorder(Tellurion.line, lineWidth: 1))
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("Note from \(note.agent) in \(note.project): \(note.text)")
+    }
+
+    private func open() {
+        guard let surface = note.surface.value else { return }
+        NotificationCenter.default.post(name: Ghostty.Notification.ghosttyPresentTerminal, object: surface)
     }
 }
 

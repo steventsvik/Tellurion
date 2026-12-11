@@ -17,6 +17,7 @@ import IOSurface
 ///     editor <n> / editorhide <n>
 ///     palette <n>             toggle the command palette in tab n
 ///     jump <n>                toggle the jump box in tab n
+///     controlallow <n>        let agents start sessions in tab n's project, as the sheet's "Always" does
 ///     beside <n> <m>          bring tab m's focused session beside tab n's
 ///     mission | localhost | review | activity
 ///     close <window id>       close a tool window (mission-control, activity, ...)
@@ -159,6 +160,8 @@ enum DemoDirector {
                 target?.openBeside(surface)
                 note("beside: tab now has \(target?.surfaceTree.count ?? 0) sessions")
             }
+        case "controlallow":
+            if let folder = target?.focusedSurface?.pwd { AgentControl.shared.testApprove(folder) }
         case "jump":
             target?.toggleJump(nil)
         case "palette":
