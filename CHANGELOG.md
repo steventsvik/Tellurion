@@ -10,6 +10,8 @@ What changed in each Tellurion (formerly GhosttyEXTREME) release. Work in progre
 
 - **Agent logos come from their makers.** The logos for Claude, Copilot, Cursor, Droid, Gemini, Goose, Codex and OpenCode are now each maker's own mark. Gemini shows its four-point star and Amp a lightning bolt drawn for Tellurion; the rest look as they did.
 
+- **Backend view: a provider's command-line tool can't leave it waiting forever.** If the tool exited but something else still held its output open, the view kept waiting for an answer that never came. It now takes what the tool printed and moves on.
+
 ### Security
 
 A second pass over the whole app, by attack surface. Nothing critical was found; these are fixed:

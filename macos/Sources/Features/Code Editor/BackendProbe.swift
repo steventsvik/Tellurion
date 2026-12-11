@@ -467,29 +467,18 @@ enum BackendProbe {
         process.environment = cliEnvironment(
             ProcessInfo.processInfo.environment,
             logs: AgentTools.supportFolder.appendingPathComponent("backend-cli-logs", isDirectory: true).path)
-        let out = Pipe(), err = Pipe()
-        process.standardOutput = out
-        process.standardError = err
-        process.standardInput = FileHandle.nullDevice
-        do { try process.run() } catch { return ["error": "Couldn't run \(first): \(error.localizedDescription)"] }
-        let timer = DispatchWorkItem { if process.isRunning { process.terminate() } }
-        DispatchQueue.global().asyncAfter(deadline: .now() + timeout, execute: timer)
-        var outData = Data(), errData = Data()
-        let group = DispatchGroup()
-        group.enter()
-        DispatchQueue.global().async { outData = out.fileHandleForReading.readDataToEndOfFile(); group.leave() }
-        errData = err.fileHandleForReading.readDataToEndOfFile()
-        group.wait()
-        process.waitUntilExit()
-        timer.cancel()
-        let text = String(decoding: outData, as: UTF8.self)
-        let errors = String(decoding: errData, as: UTF8.self)
+        // The shared runner, so a CLI that leaves something behind holding its output (or a
+        // shell another tab started at the same moment, which inherits it) isn't waited for.
+        let run = ProcessRunner.run(process, timeout: timeout)
+        if let problem = run.launchError { return ["error": "Couldn't run \(first): \(problem)"] }
+        let text = run.text
+        let errors = run.errorText
             .split(separator: "\n").filter { !$0.contains("new version") && !$0.contains("recommend updating") }
             .joined(separator: "\n")
-        if process.terminationReason == .uncaughtSignal { return ["error": "\(first) took too long"] }
-        if process.terminationStatus != 0 {
+        if run.timedOut { return ["error": "\(first) took too long"] }
+        if run.status != 0 {
             let message = (errors.isEmpty ? text : errors).trimmingCharacters(in: .whitespacesAndNewlines)
-            return ["error": String(message.suffix(600)), "status": Int(process.terminationStatus)]
+            return ["error": String(message.suffix(600)), "status": Int(run.status)]
         }
         if let json = parseJSON(text) { return ["json": json] }
         return ["text": String(text.suffix(20000))]
