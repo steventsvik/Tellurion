@@ -6,6 +6,7 @@ writes down every other call, so the tests check what simctl was asked without a
 """
 import json
 import os
+import plistlib
 import stat
 import subprocess
 import tempfile
@@ -21,12 +22,15 @@ XCRUN = """#!/bin/bash
 [ "$1" = simctl ] || exit 64
 shift
 if [ "$1" = help ]; then exit 0; fi
+if [ "$1" = list ] && [ "$2" = devicetypes ]; then
+  echo '{"devicetypes": [{"identifier": "phone-kind", "name": "iPhone 16", "bundlePath": "'"$SIM_KIND"'"}]}'; exit 0
+fi
 if [ "$1" = list ]; then
   if [ -n "$SIM_EMPTY" ]; then echo '{"devices": {}}'; exit 0; fi
   cat <<JSON
 {"devices": {
   "com.apple.CoreSimulator.SimRuntime.iOS-17-5": [{"udid": "%s", "name": "iPhone 16", "state": "Shutdown"}],
-  "com.apple.CoreSimulator.SimRuntime.iOS-18-2": [{"udid": "%s", "name": "iPhone 16", "state": "${SIM_STATE:-Shutdown}"},
+  "com.apple.CoreSimulator.SimRuntime.iOS-18-2": [{"udid": "%s", "name": "iPhone 16", "state": "${SIM_STATE:-Shutdown}", "deviceTypeIdentifier": "phone-kind"},
                                                   {"udid": "%s", "name": "iPad Air", "state": "Shutdown"}]}}
 JSON
   exit 0
@@ -49,10 +53,26 @@ class Sim(unittest.TestCase):
         self.project = os.path.join(self.home, "project")
         os.mkdir(self.project)
         self.log = os.path.join(self.home, "calls")
+        # The kind of device, as Xcode describes it: a 1179 x 2556 screen at 3x is 393 x 852 points.
+        self.kind = os.path.join(self.home, "iPhone 16.simdevicetype")
+        os.makedirs(os.path.join(self.kind, "Contents", "Resources"))
+        with open(os.path.join(self.kind, "Contents", "Resources", "capabilities.plist"), "wb") as out:
+            plistlib.dump({"capabilities": {"ScreenDimensionsCapability": {"main-screen-width": 1179},
+                           "DisplayPortCapability": [{"screenID": 2, "width": 720, "height": 480, "scale": 1},
+                                                     {"screenID": 1, "width": 1179, "height": 2556, "scale": 3}]}}, out)
+
+    def helper(self):
+        """Puts a stand-in `axe` on the PATH that writes down what it was asked."""
+        tool = os.path.join(self.bin, "axe")
+        with open(tool, "w") as out:
+            out.write('#!/bin/bash\nprintf \'axe %s\' "$*" >> "$SIM_LOG"\n'
+                      'if [ "$1" = type ]; then printf \' <%s>\' "$(cat)" >> "$SIM_LOG"; fi\n'
+                      'echo >> "$SIM_LOG"\n[ "$1" = describe-ui ] && echo \'{"type": "Application"}\'\nexit 0\n')
+        os.chmod(tool, os.stat(tool).st_mode | stat.S_IEXEC)
 
     def run_sim(self, *args, **extra):
         env = {"PATH": self.bin + ":/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin", "HOME": self.home,
-               "TELLURION_TEST_HOME": self.home, "SIM_LOG": self.log, "TMPDIR": self.home,
+               "TELLURION_TEST_HOME": self.home, "SIM_LOG": self.log, "TMPDIR": self.home, "SIM_KIND": self.kind,
                "GIT_CEILING_DIRECTORIES": self.home}
         env.update(extra)
         done = subprocess.run(["/bin/bash", TELLURION, "sim"] + list(args), env=env, cwd=self.project,
@@ -132,6 +152,44 @@ class Sim(unittest.TestCase):
         self.assertEqual(self.run_sim("open", "not a link")[0], 1)
         self.assertEqual(self.run_sim("appearance", "pink")[0], 1)
         self.assertEqual(self.run_sim("install", "/nowhere.app")[0], 1)
+        self.assertEqual(self.calls(), [])
+
+    def test_touch_needs_the_helper_and_says_how_to_get_it(self):
+        self.run_sim("attach", "iPhone 16", SIM_STATE="Booted")
+        status, _, err = self.run_sim("tap", "0.5", "0.5")
+        self.assertEqual(status, 1)
+        self.assertIn("brew install cameroncooke/axe/axe", err)
+
+    def test_places_become_points_on_the_devices_screen(self):
+        self.helper()
+        self.run_sim("attach", "iPhone 16", SIM_STATE="Booted")
+        self.assertEqual(self.run_sim("tap", "0.5", "0.5")[0], 0)
+        self.assertEqual(self.run_sim("tap", "1", "0")[0], 0)
+        self.assertEqual(self.run_sim("swipe", "0.5", "0.8", "0.5", ".2")[0], 0)
+        self.assertEqual(self.calls(), [
+            "axe tap -x 197 -y 426 --udid " + NEW, "axe tap -x 393 -y 0 --udid " + NEW,
+            "axe swipe --start-x 197 --start-y 682 --end-x 197 --end-y 170 --udid " + NEW])
+
+    def test_touch_by_name_typing_buttons_and_the_tree(self):
+        self.helper()
+        self.run_sim("attach", "iPhone 16", SIM_STATE="Booted")
+        self.run_sim("tap", "--label", "Sign in")
+        self.run_sim("tap", "--id", "SaveButton")
+        self.run_sim("type", "it's $HOME; `x`")
+        self.run_sim("button", "home")
+        status, out, _ = self.run_sim("ui")
+        self.assertEqual((status, json.loads(out)), (0, {"type": "Application"}))
+        self.assertEqual(self.calls(), [
+            "axe tap --label Sign in --wait-timeout 5 --udid " + NEW, "axe tap --id SaveButton --wait-timeout 5 --udid " + NEW,
+            "axe type --stdin --udid %s <it's $HOME; `x`>" % NEW, "axe button home --udid " + NEW,
+            "axe describe-ui --udid " + NEW])
+
+    def test_places_off_the_screen_and_odd_buttons_are_refused(self):
+        self.helper()
+        self.run_sim("attach", "iPhone 16", SIM_STATE="Booted")
+        for args in (["tap", "200", "400"], ["tap", "0.5"], ["tap", "-0.1", "0.5"], ["tap", "0.5", "1.5"],
+                     ["swipe", "0.5", "0.5", "0.5"], ["button", "power; rm"], ["type"], ["tap", "--label"]):
+            self.assertEqual(self.run_sim(*args)[0], 1, args)
         self.assertEqual(self.calls(), [])
 
     def test_detach_forgets_the_device(self):
