@@ -46,6 +46,7 @@ enum TellurionFeature: String, CaseIterable, Identifiable {
     case pentest
     case agentCommand
     case scheduled
+    case inbox
 
     var id: String { rawValue }
 
@@ -91,6 +92,7 @@ enum TellurionFeature: String, CaseIterable, Identifiable {
         case .pentest: return "ARTEX Pentest"
         case .agentCommand: return "Agents start sessions"
         case .scheduled: return "Scheduled tasks"
+        case .inbox: return "Inbox"
         }
     }
 
@@ -135,6 +137,7 @@ enum TellurionFeature: String, CaseIterable, Identifiable {
         case .glasses: return "Even G2 glasses, through phone access: your projects and tabs with each tab's terminal, the orchestrator's screen, the tools, Allow or Deny for a permission prompt, a few keys for an agent's pane, and talking to an agent or the orchestrator"
         case .agentCommand: return "Agents can start tasks and sessions in their own project, see what its other sessions are doing and leave you a note, with the tellurion command. You're asked the first time in each project"
         case .scheduled: return "Start an agent with a prompt you wrote by the clock, or when an issue is labeled or a run fails on GitHub, while Tellurion is open. Each run is an ordinary session, under your flight rules and budgets"
+        case .inbox: return "GitHub issues assigned to you and reviews asked of you, for the projects you have open, read through your own gh. One click starts an agent on an issue in a branch named for it"
         case .pentest: return "Autonomous penetration tests of targets you're authorized to test, run by ARTEX in Docker on this Mac with a Venice model, from a window with its tasks, findings and recorded traffic"
         }
     }
@@ -158,7 +161,7 @@ enum TellurionFeature: String, CaseIterable, Identifiable {
         case .skills: return "U"
         case .environment: return "N"
         case .undo, .checks, .usage, .ports, .git, .sharedMemory, .phone, .localModels, .menuBar,
-             .webTiles, .ink, .documents, .diagrams, .accounts, .missionMap, .conflicts, .media, .budgets, .smallJobs, .glasses, .flightRules, .pentest, .agentCommand, .scheduled: return nil
+             .webTiles, .ink, .documents, .diagrams, .accounts, .missionMap, .conflicts, .media, .budgets, .smallJobs, .glasses, .flightRules, .pentest, .agentCommand, .scheduled, .inbox: return nil
         }
     }
 
@@ -364,6 +367,8 @@ final class TellurionSettings: ObservableObject {
             GlassesServer.shared.turnedOff()
         case .scheduled:
             ScheduledTasks.shared.turnedOff()
+        case .inbox:
+            IssueInbox.shared.turnedOff()
         case .pentest:
             AgentToolWindows.close(id: ArtexPentestWindow.windowID)
             Task { @MainActor in ArtexPentestModel.shared.turnedOff() }
