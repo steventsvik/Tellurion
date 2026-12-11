@@ -175,6 +175,20 @@ class AgentCommand(unittest.TestCase):
         self.assertIn('no session "ffffffff"', lines[-1])
         self.assertEqual(run(["session", "wait", "932a9b61", "soon"])[0], 2)
 
+    def test_wait_takes_a_sensible_time_and_a_readable_answer(self):
+        rows = [{"id": "932a9b61", "you": False, "agent": "Codex", "state": "Working", "task": "", "branch": "", "folder": "/w"}]
+        # A number the shell can't compare would never be reached; nothing is asked of the app.
+        for seconds in ("99999999999999999999999", "86401", "-5", "1.5"):
+            status, _, _, seen = run(["session", "wait", "932a9b61", seconds])
+            self.assertEqual((status, "request" in seen), (2, False), seconds)
+        self.assertEqual(run(["session", "wait", "932a9b61", "5", "more"])[0], 2)
+        status, lines, _, _ = run(["session", "wait", "932a9b61", "0"], reply=lambda r: {"ok": True, "message": "", "sessions": rows})
+        self.assertEqual((status, lines), (3, ["tellurion: still working after 0 s."]))
+        self.assertEqual(run(["session", "wait", "932a9b61", "08"], reply=lambda r: {"ok": True, "message": "", "sessions": []})[0], 1)
+        for answer in ({"ok": True, "message": ""}, {"ok": True, "message": "", "sessions": "none"}):
+            status, lines, _, _ = run(["session", "wait", "932a9b61", "5"], reply=lambda r, answer=answer: answer)
+            self.assertEqual((status, lines), (1, ["tellurion: Tellurion's answer couldn't be read."]), answer)
+
     def test_ask_prints_the_answer_picked(self):
         status, lines, request, _ = run(["ask", "Rebase or merge?", "Rebase", "Merge main in"],
                                         reply=lambda r: {"ok": True, "message": "", "answer": r["options"][1]})

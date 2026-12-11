@@ -823,14 +823,19 @@ control_send() {
 # control_wait <id> [seconds]: asks every 3 s until that session's agent isn't working.
 control_wait() {
   local target=${1:-} limit=${2:-600} waited=0 reply state
-  [ -n "$target" ] || { printf 'Usage: tellurion session wait <id> [seconds]\n' >&2; return 2; }
-  case "$limit" in ""|*[!0-9]*) printf 'tellurion: seconds must be a number.\n' >&2; return 2 ;; esac
+  [ -n "$target" ] && [ $# -le 2 ] || { printf 'Usage: tellurion session wait <id> [seconds]\n' >&2; return 2; }
+  # At most a day: a longer number is a slip, and one too long for the shell to compare
+  # would never count as reached.
+  case "$limit" in ""|*[!0-9]*|??????*) printf 'tellurion: seconds must be a number, 86400 (a day) at most.\n' >&2; return 2 ;; esac
+  limit=$((10#$limit))
+  [ "$limit" -le 86400 ] || { printf 'tellurion: seconds must be a number, 86400 (a day) at most.\n' >&2; return 2; }
   target=$(printf '%s' "$target" | tr '[:upper:]' '[:lower:]')
   while :; do
     reply=$(control sessions) || return $?
     control_say "$reply" || return 1
-    state=$(jq -r --arg t "$target" '[.sessions[] | select(.id == $t)][0] | if . == null then "gone" else (if .state == "" then "No agent" else .state end) end' <<<"$reply")
+    state=$(jq -r --arg t "$target" '[.sessions[] | select(.id == $t)][0] | if . == null then "gone" else (if .state == "" then "No agent" else .state end) end' <<<"$reply" 2>/dev/null) || state=
     case "$state" in
+      "") printf "tellurion: Tellurion's answer couldn't be read.\n" >&2; return 1 ;;
       gone) printf 'tellurion: no session "%s" in this project.\n' "$target" >&2; return 1 ;;
       Working) ;;
       *) printf '%s\n' "$state"; return 0 ;;
@@ -911,6 +916,7 @@ sim_current() {
 sim_points() {
   local udid=$1 kind bundle size
   kind=$(sim_ctl list devices -j | jq -r --arg u "$udid" '[.devices[][] | select(.udid == $u)][0].deviceTypeIdentifier // empty')
+  [ -n "$kind" ] || sim_fail 'This project'"'"'s simulator is gone. Run: tellurion sim attach "<name>"  (tellurion sim list shows them)'
   bundle=$(sim_ctl list devicetypes -j | jq -r --arg k "$kind" '[.devicetypes[] | select(.identifier == $k)][0].bundlePath // empty')
   [ -n "$bundle" ] || sim_fail "This simulator's screen size couldn't be found."
   size=$(plutil -convert json -o - "$bundle/Contents/Resources/capabilities.plist" 2>/dev/null \
@@ -920,11 +926,16 @@ sim_points() {
   printf '%s\n' "$size"
 }
 
-# sim_place <x> <y> <wide> <high>: a place given as 0 to 1, in whole points.
+# sim_place <x> <y> <wide> <high>: a place given as 0 to 1, in whole points. The far edges
+# (1) are the last point on the screen, not one past it.
 sim_place() {
-  awk -v x="$1" -v y="$2" -v w="$3" -v h="$4" 'BEGIN {
+  case "$1$2" in *[!0-9.]*) return 1 ;; esac
+  X="$1" Y="$2" awk -v w="$3" -v h="$4" 'BEGIN {
+    x = ENVIRON["X"]; y = ENVIRON["Y"]
     if (x !~ /^(0(\.[0-9]+)?|1(\.0+)?|\.[0-9]+)$/ || y !~ /^(0(\.[0-9]+)?|1(\.0+)?|\.[0-9]+)$/) exit 1
-    printf "%d %d\n", x * w + 0.5, y * h + 0.5 }'
+    px = int(x * w + 0.5); py = int(y * h + 0.5)
+    if (px > w - 1) px = w - 1; if (py > h - 1) py = h - 1
+    printf "%d %d\n", px, py }'
 }
 
 sim_axe() {
@@ -938,14 +949,18 @@ sim_touch() {
   case "$action" in
     tap)
       case "${1:-}" in
-        --label|--id) [ -n "${2:-}" ] || sim_fail "Usage: tellurion sim tap $1 <name>"
+        --label|--id) [ $# -eq 2 ] && [ -n "$2" ] || sim_fail "Usage: tellurion sim tap $1 <name>"
+                      # A name that starts with a dash would be read by the helper as one of its options.
+                      case "$2" in -*) sim_fail "A name to tap can't start with a dash." ;; esac
                       sim_axe tap "$1" "$2" --wait-timeout 5 --udid "$udid" ;;
-        *) size=$(sim_points "$udid") || exit 1
+        *) [ $# -eq 2 ] || sim_fail "Usage: tellurion sim tap <x> <y>, each from 0 to 1 (0.5 0.5 is the middle)"
+           size=$(sim_points "$udid") || exit 1
            # shellcheck disable=SC2086
            to=$(sim_place "${1:-}" "${2:-}" $size) || sim_fail "Usage: tellurion sim tap <x> <y>, each from 0 to 1 (0.5 0.5 is the middle)"
            sim_axe tap -x "${to% *}" -y "${to#* }" --udid "$udid" ;;
       esac ;;
     swipe)
+      [ $# -eq 4 ] || sim_fail "Usage: tellurion sim swipe <x1> <y1> <x2> <y2>, each from 0 to 1"
       size=$(sim_points "$udid") || exit 1
       # shellcheck disable=SC2086
       { from=$(sim_place "${1:-}" "${2:-}" $size) && to=$(sim_place "${3:-}" "${4:-}" $size); } \
@@ -955,9 +970,10 @@ sim_touch() {
       [ $# -gt 0 ] && [ -n "$*" ] || sim_fail 'Usage: tellurion sim type "text"'
       printf '%s' "$*" | sim_axe type --stdin --udid "$udid" ;;
     button)
-      case "${1:-}" in home|lock|side-button|siri) sim_axe button "$1" --udid "$udid" ;;
+      case "$#:${1:-}" in 1:home|1:lock|1:side-button|1:siri) sim_axe button "$1" --udid "$udid" ;;
         *) sim_fail "Usage: tellurion sim button home|lock|side-button|siri" ;; esac ;;
-    ui) sim_axe describe-ui --udid "$udid" ;;
+    ui) [ $# -eq 0 ] || sim_fail "Usage: tellurion sim ui"
+        sim_axe describe-ui --udid "$udid" ;;
   esac
 }
 
