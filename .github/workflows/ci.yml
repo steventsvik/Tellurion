@@ -166,7 +166,9 @@ jobs:
             echo "Still running after 20 minutes."
             ps -axo pid,etime,command | grep -E 'build/Debug|xctest|tailscale|git |jj ' | grep -v grep || true
             for stuck in $(pgrep -f 'build/Debug/.*/Contents/MacOS/' || true); do
-              sample "$stuck" 3 2>/dev/null | sed -n '1,220p' || true
+              sample "$stuck" 2 -file "$RUNNER_TEMP/stuck.txt" > /dev/null 2>&1 || true
+              grep -E 'Thread_|ghostty\.debug\.dylib|GhosttyTests|semaphore|waitUntilExit|__ulock|psynch' "$RUNNER_TEMP/stuck.txt" \
+                | sed -E 's/^[ +!:|]*//' | cut -c1-240 | sed -n '1,900p' || true
             done
             kill "$run" 2>/dev/null || true
           ) &
