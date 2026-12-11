@@ -34,6 +34,13 @@
 #   tellurion sim open <url>         open a link in it
 #   tellurion sim install <app>      install a built .app;  sim launch|stop <bundle id>
 #   tellurion sim appearance light|dark;  sim shutdown;  sim detach
+# Touch, with the AXe helper (brew install cameroncooke/axe/axe). Places are 0 to 1 across
+# and down the screen as it stands upright: 0.5 0.5 is the middle.
+#   tellurion sim tap <x> <y>        or: sim tap --label "Done"   sim tap --id SaveButton
+#   tellurion sim swipe <x1> <y1> <x2> <y2>
+#   tellurion sim type "text"        into whatever has the keyboard
+#   tellurion sim button home|lock|side-button|siri
+#   tellurion sim ui                 what's on screen, as the accessibility tree (JSON)
 #
 # Installed to ~/.ghostty-extreme/bin/ by the app (Setup Check, or the welcome window).
 # Paste `tellurion doctor` output into GitHub issues: it contains no personal data
@@ -900,6 +907,60 @@ sim_current() {
   printf '%s\n' "$udid"
 }
 
+# The attached device's screen in points, "wide high", from Xcode's description of its kind.
+sim_points() {
+  local udid=$1 kind bundle size
+  kind=$(sim_ctl list devices -j | jq -r --arg u "$udid" '[.devices[][] | select(.udid == $u)][0].deviceTypeIdentifier // empty')
+  bundle=$(sim_ctl list devicetypes -j | jq -r --arg k "$kind" '[.devicetypes[] | select(.identifier == $k)][0].bundlePath // empty')
+  [ -n "$bundle" ] || sim_fail "This simulator's screen size couldn't be found."
+  size=$(plutil -convert json -o - "$bundle/Contents/Resources/capabilities.plist" 2>/dev/null \
+    | jq -r '[.. | objects | select(has("width") and has("height") and has("scale"))]
+             | (map(select(.screenID == 1))[0] // .[0]) | "\(.width / .scale) \(.height / .scale)"' 2>/dev/null)
+  case "$size" in ""|*null*) sim_fail "This simulator's screen size couldn't be found." ;; esac
+  printf '%s\n' "$size"
+}
+
+# sim_place <x> <y> <wide> <high>: a place given as 0 to 1, in whole points.
+sim_place() {
+  awk -v x="$1" -v y="$2" -v w="$3" -v h="$4" 'BEGIN {
+    if (x !~ /^(0(\.[0-9]+)?|1(\.0+)?|\.[0-9]+)$/ || y !~ /^(0(\.[0-9]+)?|1(\.0+)?|\.[0-9]+)$/) exit 1
+    printf "%d %d\n", x * w + 0.5, y * h + 0.5 }'
+}
+
+sim_axe() {
+  command -v axe >/dev/null 2>&1 || sim_fail "Touch needs the AXe helper. Install it with: brew install cameroncooke/axe/axe"
+  axe "$@"
+}
+
+# The touch commands. $1 is the action, $2 the device's id, the rest its arguments.
+sim_touch() {
+  local action=$1 udid=$2 size from to; shift 2
+  case "$action" in
+    tap)
+      case "${1:-}" in
+        --label|--id) [ -n "${2:-}" ] || sim_fail "Usage: tellurion sim tap $1 <name>"
+                      sim_axe tap "$1" "$2" --wait-timeout 5 --udid "$udid" ;;
+        *) size=$(sim_points "$udid") || exit 1
+           # shellcheck disable=SC2086
+           to=$(sim_place "${1:-}" "${2:-}" $size) || sim_fail "Usage: tellurion sim tap <x> <y>, each from 0 to 1 (0.5 0.5 is the middle)"
+           sim_axe tap -x "${to% *}" -y "${to#* }" --udid "$udid" ;;
+      esac ;;
+    swipe)
+      size=$(sim_points "$udid") || exit 1
+      # shellcheck disable=SC2086
+      { from=$(sim_place "${1:-}" "${2:-}" $size) && to=$(sim_place "${3:-}" "${4:-}" $size); } \
+        || sim_fail "Usage: tellurion sim swipe <x1> <y1> <x2> <y2>, each from 0 to 1"
+      sim_axe swipe --start-x "${from% *}" --start-y "${from#* }" --end-x "${to% *}" --end-y "${to#* }" --udid "$udid" ;;
+    type)
+      [ $# -gt 0 ] && [ -n "$*" ] || sim_fail 'Usage: tellurion sim type "text"'
+      printf '%s' "$*" | sim_axe type --stdin --udid "$udid" ;;
+    button)
+      case "${1:-}" in home|lock|side-button|siri) sim_axe button "$1" --udid "$udid" ;;
+        *) sim_fail "Usage: tellurion sim button home|lock|side-button|siri" ;; esac ;;
+    ui) sim_axe describe-ui --udid "$udid" ;;
+  esac
+}
+
 sim() {
   local action=${1:-}; [ $# -gt 0 ] && shift
   local devices device udid name file
@@ -951,8 +1012,11 @@ sim() {
       sim_ctl shutdown "$udid" >/dev/null 2>&1 || true; echo "Shut down." ;;
     detach)
       rm -f "$(sim_file)"; echo "Detached." ;;
+    tap|swipe|type|button|ui)
+      udid=$(sim_current) || exit 1
+      sim_touch "$action" "$udid" "$@" || sim_fail "The simulator didn't take that. Is it running? (tellurion sim attach starts it)" ;;
     *)
-      sed -n '/^# The iOS Simulator/,/^#   tellurion sim appearance/p' "$0" | sed 's/^# \{0,1\}//' >&2; exit 2 ;;
+      sed -n '/^# The iOS Simulator/,/^#   tellurion sim ui/p' "$0" | sed 's/^# \{0,1\}//' >&2; exit 2 ;;
   esac
 }
 
@@ -987,7 +1051,7 @@ case "${1:-doctor}" in
       *) printf 'Usage: tellurion phone [status|setup]\n' >&2; exit 2 ;;
     esac ;;
   -h|--help|help)
-    sed -n '2,38p' "$0" | sed 's/^# \{0,1\}//'
+    sed -n '2,46p' "$0" | sed 's/^# \{0,1\}//'
     ;;
   *)
     printf 'Unknown command: %s\n' "$1" >&2
