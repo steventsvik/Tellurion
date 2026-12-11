@@ -58,6 +58,7 @@ The maintainer runs Tellurion all day with live agent sessions.
   (see `DemoDirector.swift`), `TELLURION_TEST_BOARD=<script>` (see `BoardTest.swift`),
   `TELLURION_TEST_LOG=<file>`, `TELLURION_TEST_VENICE=<url>` (a mock in place of Venice),
   `TELLURION_TEST_LINEAR=<url>` (a mock in place of Linear, asked without a key),
+  `TELLURION_TEST_SIMCTL=<program>` (run in place of `xcrun` by the Simulator pane),
   `TELLURION_TEST_HEALTH=critical|stall` (the health monitor sees critical memory, or one main-thread stall),
   `TELLURION_PHONE_DEV=1` (phone access on this Mac only, without Tailscale; `TELLURION_PHONE_DEV_PORT=<port>` moves it off the installed app's port),
   `TELLURION_TEST_DRAW_HIDDEN=1` (terminals keep drawing, and the sidebar keeps refreshing, in a window nobody can see) and

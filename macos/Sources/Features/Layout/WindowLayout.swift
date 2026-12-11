@@ -4,7 +4,7 @@ import SwiftUI
 
 /// A part of the terminal window that the Layout window arranges.
 enum LayoutBox: String, CaseIterable, Identifiable {
-    case tabs, terminal, editor, visualFix, history, review
+    case tabs, terminal, editor, visualFix, history, review, simulator
 
     var id: String { rawValue }
 
@@ -16,6 +16,7 @@ enum LayoutBox: String, CaseIterable, Identifiable {
         case .visualFix: return "Visual Fix"
         case .history: return "Command history"
         case .review: return "Review"
+        case .simulator: return "Simulator"
         }
     }
 
@@ -27,6 +28,7 @@ enum LayoutBox: String, CaseIterable, Identifiable {
         case .visualFix: return "Opens with ⌃⌘V"
         case .history: return "Opens with ⌃⌘B"
         case .review: return "This turn's changes, from Tools"
+        case .simulator: return "The attached iOS Simulator, from Tools"
         }
     }
 
@@ -38,6 +40,7 @@ enum LayoutBox: String, CaseIterable, Identifiable {
         case .visualFix: return PixelIcon.target.symbol
         case .history: return "list.bullet.rectangle"
         case .review: return PixelIcon.inbox.symbol
+        case .simulator: return "iphone"
         }
     }
 
@@ -49,6 +52,7 @@ enum LayoutBox: String, CaseIterable, Identifiable {
         case .visualFix: return Tellurion.live
         case .history: return Tellurion.muted
         case .review: return Tellurion.gold
+        case .simulator: return Tellurion.bronze
         }
     }
 
@@ -60,6 +64,7 @@ enum LayoutBox: String, CaseIterable, Identifiable {
         case .visualFix: return .visualFix
         case .history: return .commandHistory
         case .review: return .review
+        case .simulator: return .simulator
         }
     }
 
@@ -72,6 +77,7 @@ enum LayoutBox: String, CaseIterable, Identifiable {
         case .visualFix: return 2.3
         case .history: return 1.6
         case .review: return 1.8
+        case .simulator: return 1.4
         }
     }
 }
@@ -80,7 +86,7 @@ enum LayoutBox: String, CaseIterable, Identifiable {
 final class WindowLayout: ObservableObject {
     static let shared = WindowLayout()
     static let key = "WindowLayoutOrder"
-    static let standard: [LayoutBox] = [.tabs, .terminal, .review, .editor, .visualFix, .history]
+    static let standard: [LayoutBox] = [.tabs, .terminal, .simulator, .review, .editor, .visualFix, .history]
 
     struct Template: Identifiable {
         let name: String
@@ -92,11 +98,11 @@ final class WindowLayout: ObservableObject {
     static let templates: [Template] = [
         Template(name: "Classic", detail: "Tabs, the terminal, then the editor", order: standard),
         Template(name: "Editor first", detail: "The editor beside the tabs, the terminal on the right",
-                 order: [.tabs, .editor, .visualFix, .terminal, .review, .history]),
+                 order: [.tabs, .editor, .visualFix, .terminal, .simulator, .review, .history]),
         Template(name: "Tabs on the right", detail: "The terminal first, the tabs at the far right",
-                 order: [.terminal, .review, .editor, .visualFix, .history, .tabs]),
+                 order: [.terminal, .simulator, .review, .editor, .visualFix, .history, .tabs]),
         Template(name: "Mirrored", detail: "Classic, flipped: the editor left, the tabs right",
-                 order: [.history, .visualFix, .editor, .review, .terminal, .tabs]),
+                 order: [.history, .visualFix, .editor, .review, .simulator, .terminal, .tabs]),
     ]
 
     @Published private(set) var order: [LayoutBox]
