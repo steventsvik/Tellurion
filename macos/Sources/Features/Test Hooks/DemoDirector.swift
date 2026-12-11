@@ -17,6 +17,8 @@ import IOSurface
 ///     editor <n> / editorhide <n>
 ///     palette <n>             toggle the command palette in tab n
 ///     jump <n>                toggle the jump box in tab n
+///     inbox <n>               the Inbox window, filled with sample items for tab n's project
+///     inboxstart <number>     start a task for the inbox's item with that number, in a plain terminal
 ///     schedule <n> <name>     a scheduled task in tab n's project, run at once in a plain terminal
 ///     scheduled <n>           the Scheduled Tasks window, for tab n's project
 ///     controlallow <n>        let agents start sessions in tab n's project, as the sheet's "Always" does
@@ -161,6 +163,15 @@ enum DemoDirector {
             if let other = tab(rest, of: controller), let surface = other.focusedSurface {
                 target?.openBeside(surface)
                 note("beside: tab now has \(target?.surfaceTree.count ?? 0) sessions")
+            }
+        case "inbox":
+            if let folder = target?.focusedSurface?.pwd {
+                IssueInbox.shared.testFill(root: LocalhostProject(folder: folder).root)
+                IssueInboxWindow.show()
+            }
+        case "inboxstart":
+            if let item = IssueInbox.shared.items.first(where: { String($0.number) == arg }) {
+                IssueInbox.shared.start(item, agent: "terminal")
             }
         case "schedule":
             if let folder = target?.focusedSurface?.pwd {

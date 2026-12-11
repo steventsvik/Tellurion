@@ -221,61 +221,19 @@ final class ScheduledTasks: ObservableObject {
             record(task, why: why, state: .notStarted, note: refusal)
             return
         }
-        guard FileManager.default.fileExists(atPath: task.folder) else {
-            record(task, why: why, state: .notStarted, note: "The project's folder is gone.")
-            return
-        }
-        let prompt = task.prompt(for: item)
-        guard task.worktree else {
-            open(task, why: why, prompt: prompt, folder: task.folder, branch: nil)
-            return
-        }
-        let name = AgentWorktrees.slug(String(task.name.prefix(40)), fallback: "scheduled")
-        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
-            let made = AgentWorktrees.create(group: name, agents: [task.agent], folder: task.folder)
-            DispatchQueue.main.async {
-                guard let self else { return }
-                switch made {
-                case .failure(let failure):
-                    self.record(task, why: why, state: .notStarted, note: failure.message)
-                case .success(let records):
-                    guard let record = records.first else { return }
-                    AgentWorktreeList.shared.add(records)
-                    self.open(task, why: why, prompt: prompt, folder: record.start ?? record.path, branch: record.branch)
-                }
+        AgentLauncher.start(name: task.name, agent: task.agent, prompt: task.prompt(for: item), folder: task.folder,
+                            worktree: task.worktree, dollars: task.dollars) { [weak self] result in
+            guard let self else { return }
+            switch result {
+            case .failure(let refusal):
+                self.record(task, why: why, state: .notStarted, note: refusal.message)
+            case .success(let started):
+                if let index = self.tasks.firstIndex(where: { $0.id == task.id }) { self.tasks[index].lastRun = Date() }
+                let run = self.record(task, why: why, state: .started, branch: started.branch, folder: started.folder)
+                self.surfaces[run.id] = Weak(started.surface)
+                Self.log.notice("Started a scheduled task (\(task.agent, privacy: .public))")
             }
         }
-    }
-
-    private func open(_ task: ScheduledTask, why: String, prompt: String, folder: String, branch: String?) {
-        guard let ghostty = (NSApp.delegate as? AppDelegate)?.ghostty else {
-            record(task, why: why, state: .notStarted, note: "Tellurion couldn't open a tab.")
-            return
-        }
-        var config = Ghostty.SurfaceConfiguration()
-        config.workingDirectory = folder
-        config.initialInput = AgentControl.line(agent: task.agent, prompt: prompt)
-        // Whatever you were doing stays in front; the sidebar shows the new session.
-        let key = NSApp.keyWindow
-        let owner = TerminalWindows.all.first { $0.window === key } ?? TerminalWindows.all.first
-        let shown = owner?.window?.tabGroup?.selectedWindow ?? owner?.window
-        guard let surface = TerminalWindows.newTerminal(ghostty, from: owner, config: config, title: task.name) else {
-            record(task, why: why, state: .notStarted, note: "Tellurion couldn't open a tab.")
-            return
-        }
-        // The tab you were looking at stays the one shown, and the keyboard stays where it was.
-        if let shown, shown !== surface.window, let group = shown.tabGroup, group.selectedWindow !== shown {
-            group.selectedWindow = shown
-        }
-        if let key, key !== surface.window, NSApp.keyWindow !== key { key.makeKeyAndOrderFront(nil) }
-        if let dollars = task.dollars, dollars > 0, TellurionSettings.isOn(.budgets) {
-            AgentBudgets.shared.setBudget(AgentBudget(dollars: dollars, tokens: nil, action: .pause, since: Date()), for: surface)
-        }
-        if let index = tasks.firstIndex(where: { $0.id == task.id }) { tasks[index].lastRun = Date() }
-        let run = record(task, why: why, state: .started, branch: branch, folder: folder)
-        surfaces[run.id] = Weak(surface)
-        VerticalTabs.setNeedsRefresh()
-        Self.log.notice("Started a scheduled task (\(task.agent, privacy: .public))")
     }
 
     @discardableResult
