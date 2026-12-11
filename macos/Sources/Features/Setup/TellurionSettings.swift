@@ -329,6 +329,7 @@ final class TellurionSettings: ObservableObject {
             AgentToolWindows.close(id: LocalhostSessions.windowID)
         case .review:
             AgentToolWindows.close(id: ReviewInbox.windowID)
+            ReviewPane.shared.closeAll()
         case .checks:
             AgentToolWindows.close(id: ProjectChecks.windowID)
             AgentToolWindows.close(id: ProjectCheckLog.windowID)

@@ -14,6 +14,8 @@ struct VerticalTabsLayout<Content: View>: View {
     @ObservedObject private var hermes = HermesSessions.shared
     @ObservedObject private var commandBlocks = CommandBlocksPanel.shared
     @ObservedObject private var visualFix = VisualFixPanel.shared
+    @ObservedObject private var reviewPane = ReviewPane.shared
+    @AppStorage(ReviewPane.widthKey) private var reviewWidth: Double = ReviewPane.defaultWidth
     /// Pauses the chrome's animations while this window (tab) isn't on screen.
     @StateObject private var motion = WindowMotion()
     @ObservedObject private var settings = TellurionSettings.shared
@@ -57,7 +59,8 @@ struct VerticalTabsLayout<Content: View>: View {
     private func panelLimits(in total: CGFloat) -> (editor: CGFloat, visualFix: CGFloat) {
         let sidebar = visible && ghostty.readiness == .ready ? CGFloat(width) + 1 : 0
         let history: CGFloat = commandBlocks.isVisible(controller) ? 400 : 0
-        let available = max(0, total - sidebar - history - minTerminalWidth - 2)
+        let review: CGFloat = reviewPane.isVisible(controller) ? CGFloat(reviewWidth) + 1 : 0
+        let available = max(0, total - sidebar - history - review - minTerminalWidth - 2)
         let editor = editorPanel.isVisible(controller) ? CGFloat(editorWidth) : 0
         let fix = visualFix.isVisible(controller) ? CGFloat(visualFixWidth) : 0
         guard editor + fix > available, editor + fix > 0 else { return (max(240, available), max(360, available)) }
@@ -150,6 +153,11 @@ struct VerticalTabsLayout<Content: View>: View {
         case .history:
             if commandBlocks.isVisible(controller) {
                 CommandBlocksColumn(controller: controller)
+            }
+        case .review:
+            // What the tab's agent changed, beside it.
+            if reviewPane.isVisible(controller) {
+                ReviewPaneColumn(controller: controller)
             }
         }
     }
