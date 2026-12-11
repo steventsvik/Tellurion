@@ -117,7 +117,7 @@ final class ShortcutSheet {
     /// Ghostty's own shortcuts worth knowing, looked up in the menus by title so they show
     /// whatever key the user bound.
     private static let essentials = [
-        "New Window", "New Tab", "Split Right", "Split Down", "Close", "Go to Tab or Command…",
+        "New Window", "New Tab", "Split Right", "Split Down", "Close", "Go to Tab or Command…", "Jump to…",
         "Command Palette", "Find…", "Toggle Full Screen", "Enter Full Screen", "Reload Configuration",
     ]
 

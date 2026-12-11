@@ -32,6 +32,8 @@ protocol TerminalViewModel: ObservableObject {
 
     /// The command palette state.
     var commandPaletteIsShowing: Bool { get set }
+    /// The palette is open as the jump box: places to go, not commands.
+    var paletteJumps: Bool { get }
 
     /// The update overlay should be visible.
     var updateOverlayIsVisible: Bool { get }
@@ -111,6 +113,7 @@ struct TerminalView<ViewModel: TerminalViewModel>: View {
                     TerminalCommandPaletteView(
                         surfaceView: surfaceView,
                         isPresented: $viewModel.commandPaletteIsShowing,
+                        jumps: viewModel.paletteJumps,
                         ghosttyConfig: ghostty.config,
                         updateViewModel: (NSApp.delegate as? AppDelegate)?.updateViewModel) { action in
                         self.delegate?.performAction(action, on: surfaceView)
