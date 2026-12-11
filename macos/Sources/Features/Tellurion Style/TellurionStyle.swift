@@ -401,12 +401,11 @@ struct TellurionSectionLabel<Trailing: View>: View {
 
     var body: some View {
         HStack(spacing: 8) {
-            Text(title.uppercased())
+            Text(title)
                 .font(Tellurion.font(.caption, weight: .semibold))
-                .kerning(1.1)
                 .foregroundColor(Tellurion.muted)
                 .fixedSize()
-            Rectangle().fill(Tellurion.line.opacity(0.7)).frame(height: 1)
+            Spacer(minLength: 0)
             trailing()
         }
     }

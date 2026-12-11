@@ -138,7 +138,7 @@ struct LocalhostSidebarSection: View {
                             .font(.system(size: 8, weight: .bold)).foregroundColor(Tellurion.dim).frame(width: 8)
                         Image(systemName: "globe").font(.system(size: 10, weight: .bold))
                             .foregroundStyle(LinearGradient(colors: [.cyan, .purple], startPoint: .topLeading, endPoint: .bottomTrailing))
-                        Text("LOCALHOST").font(.system(size: 10.5, weight: .semibold)).kerning(0.4)
+                        Text("Localhost").font(Tellurion.font(.caption, weight: .semibold))
                         if collapsed {
                             Text("\(entries.count)").font(Tellurion.font(.micro)).foregroundColor(Tellurion.dim)
                         }

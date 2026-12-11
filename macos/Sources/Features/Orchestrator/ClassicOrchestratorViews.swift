@@ -61,7 +61,7 @@ struct OrchestratorSidebarSection: View {
                 HStack(spacing: 6) {
                     Image(systemName: collapsed ? "chevron.right" : "chevron.down")
                         .font(.system(size: 8, weight: .bold)).foregroundColor(Tellurion.dim).frame(width: 8)
-                    Text("ORCHESTRATOR").font(Tellurion.font(.caption, weight: .semibold)).kerning(1.1).foregroundColor(Tellurion.muted)
+                    Text("Orchestrator").font(Tellurion.font(.caption, weight: .semibold)).foregroundColor(Tellurion.muted)
                         .fixedSize()
                     // Which project this tab's commands go to.
                     Text(verbatim: glance.project).font(Tellurion.font(.micro)).foregroundColor(Tellurion.dim).lineLimit(1)
@@ -70,7 +70,7 @@ struct OrchestratorSidebarSection: View {
             }
             .buttonStyle(.plain)
             .accessibilityLabel(collapsed ? "Show the orchestrator" : "Hide the orchestrator")
-            Rectangle().fill(Tellurion.line.opacity(0.7)).frame(height: 1)
+            Spacer(minLength: 0)
             Button(action: openWindow) {
                 Image(systemName: "arrow.up.right.square").font(.system(size: 10)).foregroundColor(Tellurion.dim)
             }

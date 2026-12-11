@@ -6,6 +6,9 @@ What changed in each Tellurion (formerly GhosttyEXTREME) release. Work in progre
 
 ## Unreleased
 
+- **A calmer sidebar, organised by project.** Every project's tabs now sit under the project's name. Each tab is a task: its state, what it's for and its branch on top, and its sessions listed beneath, each saying what it's doing right now, which agent it is and for how long. The selected task is a quiet card instead of a gold outline, and gold is kept for work under way and for what waits on you.
+- **Needs you.** Sessions waiting for permission or for an answer are gathered at the top of the sidebar, whichever project they're in, with what they ask and the buttons to answer or go to them.
+- **Quieter labels and lines.** Section labels are plain words instead of spaced capitals, dividers are fainter, and text is a little brighter against the background.
 - **One set of text sizes and corner shapes everywhere.** Every window now draws its text at the same few sizes and its buttons, rows and cards with the same corners, where before nearly every window had sizes of its own, half a point apart.
 
 ## 2.1.1
