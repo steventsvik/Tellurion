@@ -14,7 +14,7 @@ import Foundation
 /// rules or budgets, or act outside the project it runs in. Sessions it starts are ordinary
 /// ones: the user's flight rules, budgets and checks apply to them as to any other.
 struct AgentControlRequest: Decodable, Equatable {
-    enum Action: String, Decodable { case task, session, sessions, read, note }
+    enum Action: String, Decodable { case task, session, sessions, read, note, ask, remember }
 
     let id: String
     let action: Action
@@ -30,12 +30,16 @@ struct AgentControlRequest: Decodable, Equatable {
     var target: String?
     /// How many lines to read.
     var lines: Int?
-    /// The note's text.
+    /// The note's text, the question, or the line to remember.
     var text: String?
+    /// The answers a question offers.
+    var options: [String]?
 
     static let promptLimit = 4000
     static let noteLimit = 500
     static let agents = ["claude", "codex", "terminal"]
+    static let optionsRange = 2...4
+    static let optionLimit = 80
 
     /// A request id as `tellurion` makes them: `tc-<seconds>-<number>`. It names files here,
     /// so nothing else gets through.
@@ -61,6 +65,18 @@ struct AgentControlRequest: Decodable, Equatable {
         case .note:
             guard let text, !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return "The note is empty." }
             if text.count > Self.noteLimit { return "The note is too long (the most is \(Self.noteLimit) characters)." }
+        case .ask:
+            guard let text, !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return "The question is empty." }
+            if text.count > Self.noteLimit { return "The question is too long (the most is \(Self.noteLimit) characters)." }
+            let options = (options ?? []).map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+            guard Self.optionsRange.contains(options.count), !options.contains(where: \.isEmpty) else {
+                return "Give two to four answers to pick from."
+            }
+            if options.contains(where: { $0.count > Self.optionLimit }) { return "An answer is too long (the most is \(Self.optionLimit) characters)." }
+            if Set(options).count != options.count { return "Two answers are the same." }
+        case .remember:
+            guard let text, !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return "There is nothing to remember." }
+            if text.count > Self.noteLimit { return "That is too long to remember (the most is \(Self.noteLimit) characters)." }
         case .sessions:
             break
         }
@@ -89,6 +105,19 @@ struct AgentSpawnLimit: Equatable {
         times.append(now)
         return nil
     }
+}
+
+/// A question an agent asked with `tellurion ask`, waiting in the sidebar for one of its answers.
+struct AgentQuestion: Identifiable, Equatable {
+    /// The request's id: the reply goes back under it.
+    let id: String
+    let agent: String
+    let project: String
+    let text: String
+    let options: [String]
+    let surface: Weak<Ghostty.SurfaceView>
+
+    static func == (lhs: Self, rhs: Self) -> Bool { lhs.id == rhs.id }
 }
 
 /// A note an agent left for the user, shown in the sidebar until dismissed.
@@ -128,6 +157,8 @@ final class AgentControl: ObservableObject {
 
     /// Notes agents left, newest last.
     @Published private(set) var notes: [AgentNote] = []
+    /// Questions asked with `tellurion ask`, oldest first.
+    @Published private(set) var questions: [AgentQuestion] = []
 
     private var limit = AgentSpawnLimit()
     /// Sessions agents started, to count the ones still open.
@@ -174,6 +205,8 @@ final class AgentControl: ObservableObject {
         case .sessions: reply(request.id, ok: true, message: "", extra: ["sessions": sessions(around: surface)])
         case .read: read(request, from: surface)
         case .note: note(request, from: surface)
+        case .ask: ask(request, from: surface)
+        case .remember: remember(request, from: surface)
         case .task, .session: start(request, from: surface)
         }
     }
@@ -240,6 +273,48 @@ final class AgentControl: ObservableObject {
         // The newest few are enough; an agent in a loop shouldn't fill the sidebar.
         if notes.count > 8 { notes.removeFirst(notes.count - 8) }
         reply(request.id, ok: true, message: "Left the note in Tellurion's sidebar.")
+    }
+
+    // MARK: Questions and memory
+
+    /// How many questions may wait at once: an agent in a loop shouldn't fill the sidebar.
+    static let questionLimit = 4
+
+    private func ask(_ request: AgentControlRequest, from caller: Ghostty.SurfaceView) {
+        guard questions.count < Self.questionLimit else {
+            reply(request.id, ok: false, message: "\(Self.questionLimit) questions are already waiting on the user.")
+            return
+        }
+        let info = VerticalTabsAgents.shared.info(for: caller)
+        let standing = ScheduledTasks.shared.task(in: caller).flatMap { $0.isAgent ? $0.name : nil }
+        let folder = caller.pwd.map { ProjectPath.displayName(LocalhostProject(folder: $0).root) } ?? "Terminal"
+        questions.append(AgentQuestion(
+            id: request.id, agent: standing ?? info?.name ?? "Terminal", project: folder,
+            text: ScheduledGitHub.line(request.text ?? "", limit: AgentControlRequest.noteLimit),
+            options: (request.options ?? []).map { ScheduledGitHub.line($0, limit: AgentControlRequest.optionLimit) },
+            surface: Weak(caller)))
+    }
+
+    /// The user picked `option`: the command prints it and the agent carries on.
+    func answer(_ question: AgentQuestion, with option: String) {
+        guard let index = questions.firstIndex(of: question), question.options.contains(option) else { return }
+        questions.remove(at: index)
+        reply(question.id, ok: true, message: "", extra: ["answer": option])
+    }
+
+    func dismiss(_ question: AgentQuestion) {
+        guard let index = questions.firstIndex(of: question) else { return }
+        questions.remove(at: index)
+        reply(question.id, ok: false, message: "The user dismissed the question without answering.")
+    }
+
+    private func remember(_ request: AgentControlRequest, from caller: Ghostty.SurfaceView) {
+        guard let task = ScheduledTasks.shared.task(in: caller), task.isAgent else {
+            reply(request.id, ok: false, message: "Only a standing agent's run has a memory. Use `tellurion note` to tell the user something.")
+            return
+        }
+        let saved = StandingAgents.remember(request.text ?? "", for: task)
+        reply(request.id, ok: saved, message: saved ? "Remembered for \(task.name)'s next run." : "Tellurion couldn't write the memory file.")
     }
 
     /// A note from Tellurion itself, such as a scheduled task that finished.

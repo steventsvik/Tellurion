@@ -147,6 +147,13 @@ struct ScheduledTask: Codable, Identifiable, Equatable {
     var seen: [String] = []
     /// Whether GitHub has been looked at once. The first look only notes what's there.
     var primed = false
+    /// Set for a standing agent: the character it wears (see `StandingAgents`).
+    var character: String?
+    /// A standing agent's purpose, in a sentence or two.
+    var purpose = ""
+
+    var isAgent: Bool { character != nil }
+    var look: AgentCharacter { character.flatMap(AgentCharacter.init(rawValue:)) ?? .scout }
 
     init(name: String, folder: String, prompt: String) {
         self.name = name
@@ -155,7 +162,8 @@ struct ScheduledTask: Codable, Identifiable, Equatable {
     }
 
     private enum CodingKeys: String, CodingKey {
-        case id, name, folder, prompt, agent, worktree, dollars, enabled, trigger, anchor, lastRun, seen, primed
+        case id, name, folder, prompt, agent, worktree, dollars, enabled, trigger, anchor, lastRun, seen, primed,
+             character, purpose
     }
 
     /// Everything but the name, folder and prompt is optional on disk, so a file from another
@@ -176,6 +184,8 @@ struct ScheduledTask: Codable, Identifiable, Equatable {
         lastRun = try container.decodeIfPresent(Date.self, forKey: .lastRun)
         seen = try container.decodeIfPresent([String].self, forKey: .seen) ?? []
         primed = try container.decodeIfPresent(Bool.self, forKey: .primed) ?? false
+        character = try container.decodeIfPresent(String.self, forKey: .character)
+        purpose = try container.decodeIfPresent(String.self, forKey: .purpose) ?? ""
     }
 
     var project: String { (folder as NSString).lastPathComponent }
@@ -187,6 +197,8 @@ struct ScheduledTask: Codable, Identifiable, Equatable {
         if prompt.isEmpty { return "Write what the agent should do." }
         if prompt.count > Self.promptLimit { return "The prompt is longer than \(Self.promptLimit) characters." }
         if !folder.hasPrefix("/") { return "Choose the project's folder." }
+        if isAgent, purpose.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { return "Say what the agent is for." }
+        if purpose.count > StandingAgents.purposeLimit { return "The purpose is longer than \(StandingAgents.purposeLimit) characters." }
         if !Self.runnable.contains(agent) { return "Choose Claude Code or Codex." }
         if trigger.kind == .issue, !ScheduledGitHub.isLabel(trigger.label) {
             return "Name the label an issue must carry. Without one, anybody who can open an issue could start your agent."

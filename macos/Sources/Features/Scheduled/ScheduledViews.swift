@@ -66,19 +66,22 @@ private struct ScheduledView: View {
         ScheduledTask(name: "", folder: folder.map { LocalhostProject(folder: $0).root } ?? "", prompt: "")
     }
 
+    /// Standing agents have a window of their own.
+    private var plain: [ScheduledTask] { model.tasks.filter { !$0.isAgent } }
+
     private var list: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
-                if model.tasks.isEmpty {
+                if plain.isEmpty {
                     empty
                 } else {
                     VStack(alignment: .leading, spacing: 8) {
-                        if !hasGH, model.tasks.contains(where: { $0.trigger.kind.isGitHub }) {
+                        if !hasGH, plain.contains(where: { $0.trigger.kind.isGitHub }) {
                             Text("The GitHub tasks are waiting: gh isn't installed. Install it with brew install gh, then run gh auth login.")
                                 .font(Tellurion.font(.label)).foregroundColor(Tellurion.warn)
                                 .fixedSize(horizontal: false, vertical: true)
                         }
-                        ForEach(model.tasks) { task in
+                        ForEach(plain) { task in
                             ScheduledTaskRow(task: task, edit: { editing = task })
                         }
                     }
@@ -164,7 +167,7 @@ private struct ScheduledTaskRow: View {
     }
 }
 
-private struct ScheduledRunRow: View {
+struct ScheduledRunRow: View {
     let run: ScheduledRun
     let surface: Ghostty.SurfaceView?
 
@@ -213,7 +216,7 @@ private struct ScheduledRunRow: View {
     }
 }
 
-private struct ScheduledEditor: View {
+struct ScheduledEditor: View {
     @State var task: ScheduledTask
     let isNew: Bool
     let cancel: () -> Void
@@ -226,8 +229,39 @@ private struct ScheduledEditor: View {
         VStack(spacing: 0) {
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
+                    if task.isAgent {
+                        field("Character") {
+                            HStack(spacing: 8) {
+                                ForEach(AgentCharacter.allCases) { character in
+                                    let on = task.character == character.rawValue
+                                    Button {
+                                        // A name left at a character's own follows the character.
+                                        if task.name.isEmpty || AgentCharacter.allCases.contains(where: { $0.name == task.name }) {
+                                            task.name = character.name
+                                        }
+                                        task.character = character.rawValue
+                                    } label: {
+                                        AgentCharacterView(character: character, pixel: 3)
+                                            .padding(8)
+                                            .background(RoundedRectangle(cornerRadius: Tellurion.Radius.card).fill(Tellurion.raised))
+                                            .overlay(RoundedRectangle(cornerRadius: Tellurion.Radius.card)
+                                                .strokeBorder(on ? Tellurion.gold : Tellurion.line, lineWidth: on ? 2 : 1))
+                                    }
+                                    .buttonStyle(.plain)
+                                    .accessibilityLabel(character.name)
+                                    .accessibilityAddTraits(on ? .isSelected : [])
+                                }
+                            }
+                        }
+                    }
                     field("Name") {
-                        TextField("Morning dependency check", text: $task.name).textFieldStyle(.roundedBorder)
+                        TextField(task.isAgent ? "Scout" : "Morning dependency check", text: $task.name).textFieldStyle(.roundedBorder)
+                    }
+                    if task.isAgent {
+                        field("What it's for") {
+                            TextField("Watches CI on this project and fixes what breaks", text: $task.purpose)
+                                .textFieldStyle(.roundedBorder)
+                        }
                     }
                     field("Project") {
                         HStack(spacing: 8) {
@@ -237,7 +271,7 @@ private struct ScheduledEditor: View {
                             Button("Choose…", action: choose).buttonStyle(TellurionButtonStyle())
                         }
                     }
-                    field("What the agent should do") {
+                    field(task.isAgent ? "What it does on each run" : "What the agent should do") {
                         TextEditor(text: $task.prompt)
                             .font(Tellurion.font(.body))
                             .frame(minHeight: 120)
@@ -286,7 +320,7 @@ private struct ScheduledEditor: View {
                 }
                 Spacer()
                 Button("Cancel", action: cancel).buttonStyle(TellurionButtonStyle()).keyboardShortcut(.cancelAction)
-                Button(isNew ? "Add Task" : "Save") {
+                Button(isNew ? (task.isAgent ? "Add Agent" : "Add Task") : "Save") {
                     tried = true
                     let task = prepared
                     if task.problem == nil { save(task) }

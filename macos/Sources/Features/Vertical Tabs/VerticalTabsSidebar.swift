@@ -199,6 +199,7 @@ struct VerticalTabsSidebar: View {
                 VStack(alignment: .leading, spacing: 2) {
                     // What waits on you comes first, whichever project it is in.
                     NeedsYouSection(owner: owner)
+                    StandingAgentsSection(folder: owner.focusedSurface?.pwd)
                     TellurionSectionLabel("Projects") {
                         Text("\(model.tabs.count - localhostTabs.count)")
                             .font(Tellurion.mono(.caption)).foregroundColor(Tellurion.muted)

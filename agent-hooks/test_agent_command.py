@@ -155,5 +155,28 @@ class AgentCommand(unittest.TestCase):
         self.assertEqual((request["action"], request["text"]), ("note", "Tests pass."))
 
 
+    def test_ask_prints_the_answer_picked(self):
+        status, lines, request, _ = run(["ask", "Rebase or merge?", "Rebase", "Merge main in"],
+                                        reply=lambda r: {"ok": True, "message": "", "answer": r["options"][1]})
+        self.assertEqual((status, lines), (0, ["Merge main in"]))
+        self.assertEqual((request["action"], request["text"], request["options"]),
+                         ("ask", "Rebase or merge?", ["Rebase", "Merge main in"]))
+        # One answer isn't a choice, and five are too many.
+        for args in (["ask", "Sure?", "Yes"], ["ask", "Pick", "1", "2", "3", "4", "5"], ["ask"]):
+            status, _, request, _ = run(args)
+            self.assertEqual(status, 2, args)
+            self.assertIsNone(request, args)
+        status, lines, _, _ = run(["ask", "Rebase or merge?", "Rebase", "Merge"],
+                                  reply=lambda r: {"ok": False, "message": "The user dismissed the question without answering."})
+        self.assertEqual(status, 1)
+        self.assertEqual(lines, ["tellurion: The user dismissed the question without answering."])
+
+    def test_remember(self):
+        status, lines, request, _ = run(["remember", "CI", "needs", "Node 22."],
+                                        reply=lambda r: {"ok": True, "message": "Remembered for Scout's next run."})
+        self.assertEqual((status, lines), (0, ["Remembered for Scout's next run."]))
+        self.assertEqual((request["action"], request["text"]), ("remember", "CI needs Node 22."))
+
+
 if __name__ == "__main__":
     unittest.main()
