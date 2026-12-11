@@ -28,7 +28,7 @@ final class ReviewSelection: ObservableObject {
     @Published var filePath: String?
 }
 
-private enum ReviewColors {
+enum ReviewColors {
     static let added = Tellurion.live
     static let removed = Tellurion.danger
     static let accent = Tellurion.gold

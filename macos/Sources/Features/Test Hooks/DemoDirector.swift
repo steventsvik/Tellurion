@@ -20,6 +20,7 @@ import IOSurface
 ///     inbox <n>               the Inbox window, filled with sample items for tab n's project
 ///     inboxstart <number>     start a task for the inbox's item with that number, in a plain terminal
 ///     agent <n> <character> <purpose>   a standing agent in tab n's project, run at once in a plain terminal
+///     reviewpane <n>          toggle the Review pane in tab n
 ///     pick <k>                answer the first waiting question with its k-th answer
 ///     agents <n>              the Agents window, on tab n's project's first agent
 ///     schedule <n> <name>     a scheduled task in tab n's project, run at once in a plain terminal
@@ -183,6 +184,8 @@ enum DemoDirector {
                 ScheduledTasks.shared.testRun(name: character.name, prompt: "Look at the last CI run and fix what failed.", folder: folder,
                                               character: character.rawValue, purpose: words.count > 1 ? words[1] : "Watches CI")
             }
+        case "reviewpane":
+            if let target { ReviewPane.shared.toggle(target) }
         case "pick":
             if let question = AgentControl.shared.questions.first, let index = Int(arg), question.options.indices.contains(index - 1) {
                 AgentControl.shared.answer(question, with: question.options[index - 1])

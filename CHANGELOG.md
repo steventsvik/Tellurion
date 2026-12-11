@@ -6,6 +6,7 @@ What changed in each Tellurion (formerly GhosttyEXTREME) release. Work in progre
 
 ## Unreleased
 
+- **Review as a pane.** "Review pane" in Tools opens Review beside the terminal instead of in its own window: **This turn** shows the files the session's agent has changed since its last turn began, with the diff, and **All changes** shows everything since it started. It follows the session you're on, resizes like the editor, and has a place in the Layout window. "Open in Review" takes you to the full window for comments, accepting, undoing and committing.
 - **Standing agents.** Give a recurring job a name and a face: Scout, Otto, Ada or Moss, each a small pixel character. An agent has a purpose in your words, a schedule (the same triggers as scheduled tasks), and a memory of its earlier runs. Each run starts knowing its purpose and its latest notes, and can add a line for the next run with `tellurion remember "…"`. The sidebar's new **Agents** section shows each one with what it's for and whether a run is open; its card shows its memory and its runs. Purpose and memory are plain files in `~/.ghostty-extreme/agents/`, yours to read and edit. Open the window from Tools or the jump box.
 - **Agents can ask you a question with answers to pick.** `tellurion ask "question" "answer" "answer"` puts the question under Needs you with a button for each of two to four answers, and the agent carries on with the one you pick. Any agent session can use it.
 - The sidebar has one line for your scheduled tasks: how many are on and when the next one runs.
