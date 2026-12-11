@@ -33,7 +33,7 @@ struct AgentRaceTrackRecord: View {
         let models = AgentRaceScores.standings(scores.records, root: scope, category: category, byModel: true)
         VStack(alignment: .leading, spacing: 7) {
             HStack(spacing: 8) {
-                Text("Track record").font(Tellurion.font(12))
+                Text("Track record").font(Tellurion.font(.label))
                 Spacer()
                 if choosesScope, root != nil {
                     Picker("", selection: $everywhere) {
@@ -56,7 +56,7 @@ struct AgentRaceTrackRecord: View {
             .controlSize(.small)
             if agents.isEmpty {
                 Text(emptyText)
-                    .font(Tellurion.font(11)).foregroundColor(Tellurion.muted)
+                    .font(Tellurion.font(.caption)).foregroundColor(Tellurion.muted)
                     .fixedSize(horizontal: false, vertical: true)
             } else {
                 ForEach(agents) { agent in
@@ -79,12 +79,12 @@ struct AgentRaceTrackRecord: View {
     private func row(_ standing: AgentRaceScores.Standing) -> some View {
         HStack(spacing: 8) {
             if let model = standing.model {
-                Text(model).font(Tellurion.font(11)).foregroundColor(Tellurion.muted)
+                Text(model).font(Tellurion.font(.caption)).foregroundColor(Tellurion.muted)
                     .lineLimit(1).truncationMode(.middle)
                     .padding(.leading, 26)
             } else {
                 AgentBadge(kind: standing.kind, size: 18)
-                Text(standing.kind.displayName).font(Tellurion.font(12))
+                Text(standing.kind.displayName).font(Tellurion.font(.label))
             }
             Spacer(minLength: 8)
             Text("won \(standing.wins) of \(standing.races)")
@@ -95,7 +95,7 @@ struct AgentRaceTrackRecord: View {
                 .foregroundColor(Tellurion.muted)
                 .frame(width: 96, alignment: .trailing)
         }
-        .font(Tellurion.font(11).monospacedDigit())
+        .font(Tellurion.font(.caption).monospacedDigit())
     }
 }
 
@@ -106,8 +106,8 @@ struct AgentRaceAdviceLine: View {
 
     var body: some View {
         HStack(spacing: 8) {
-            Image(systemName: "chart.bar").font(Tellurion.font(11)).foregroundColor(Tellurion.muted)
-            Text(advice.text).font(Tellurion.font(11)).foregroundColor(Tellurion.muted)
+            Image(systemName: "chart.bar").font(Tellurion.font(.caption)).foregroundColor(Tellurion.muted)
+            Text(advice.text).font(Tellurion.font(.caption)).foregroundColor(Tellurion.muted)
                 .fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 4)
             Button("Use", action: use).controlSize(.small)
@@ -144,7 +144,7 @@ struct AgentRaceScoreboardView: View {
             Divider()
             if shown.isEmpty {
                 Text("No decided races yet. Keep one agent's work in a race, or clean up a race where every agent finished, and it's listed here.")
-                    .font(Tellurion.font(12)).foregroundColor(Tellurion.muted)
+                    .font(Tellurion.font(.label)).foregroundColor(Tellurion.muted)
                     .padding(16)
                 Spacer(minLength: 0)
             } else {
@@ -163,11 +163,11 @@ struct AgentRaceScoreboardView: View {
 
     private var header: some View {
         HStack(alignment: .top, spacing: 12) {
-            Image(systemName: "flag.checkered.2.crossed").font(Tellurion.font(20)).foregroundColor(.purple)
+            Image(systemName: "flag.checkered.2.crossed").font(Tellurion.font(.large)).foregroundColor(.purple)
             VStack(alignment: .leading, spacing: 3) {
-                Text("Scoreboard").font(Tellurion.font(15))
+                Text("Scoreboard").font(Tellurion.font(.heading))
                 Text("Whose work you kept, by project and kind of task. Kept on this Mac only, without the prompts or the changes.")
-                    .font(Tellurion.font(11)).foregroundColor(Tellurion.muted)
+                    .font(Tellurion.font(.caption)).foregroundColor(Tellurion.muted)
                     .fixedSize(horizontal: false, vertical: true)
             }
             Spacer()
@@ -195,14 +195,14 @@ struct AgentRaceScoreboardView: View {
     private func row(_ record: AgentRaceRecord) -> some View {
         VStack(alignment: .leading, spacing: 5) {
             HStack(spacing: 8) {
-                Text(record.title.isEmpty ? "Untitled task" : record.title).font(Tellurion.font(12)).lineLimit(1)
+                Text(record.title.isEmpty ? "Untitled task" : record.title).font(Tellurion.font(.label)).lineLimit(1)
                 Text(record.category.label)
-                    .font(Tellurion.font(10))
+                    .font(Tellurion.font(.micro))
                     .padding(.horizontal, 6).padding(.vertical, 1)
                     .background(Rectangle().fill(Tellurion.text.opacity(0.08)))
                 Spacer()
                 Text("\(record.project) · \(record.date.formatted(date: .abbreviated, time: .shortened))")
-                    .font(Tellurion.font(11)).foregroundColor(Tellurion.muted)
+                    .font(Tellurion.font(.caption)).foregroundColor(Tellurion.muted)
             }
             HStack(spacing: 14) {
                 ForEach(record.entries) { entry in
@@ -219,7 +219,7 @@ struct AgentRaceScoreboardView: View {
                     Text("No winner").foregroundColor(Tellurion.muted)
                 }
             }
-            .font(Tellurion.font(11).monospacedDigit())
+            .font(Tellurion.font(.caption).monospacedDigit())
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 9)

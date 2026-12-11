@@ -199,7 +199,7 @@ struct VerticalTabsSidebar: View {
                 VStack(alignment: .leading, spacing: 6) {
                     TellurionSectionLabel("Sessions") {
                         Text("\(model.tabs.count - localhostTabs.count)")
-                            .font(Tellurion.font(10)).foregroundColor(Tellurion.dim)
+                            .font(Tellurion.font(.micro)).foregroundColor(Tellurion.dim)
                     }
                     .padding(.horizontal, 12)
                     .padding(.top, 10)
@@ -339,14 +339,14 @@ struct VerticalTabsSidebar: View {
                 VStack(alignment: .leading, spacing: 1) {
                     HStack(spacing: 5) {
                         Text("TELLURION")
-                            .font(Tellurion.font(11.5))
+                            .font(Tellurion.font(.label))
                             .kerning(3.6)
                             .foregroundColor(Tellurion.gold)
                             .tellurionGlint()
                         ReleaseTag()
                     }
                     Text("Α Ι · ΣΥΣΤΗΜΑ")
-                        .font(Tellurion.font(9))
+                        .font(Tellurion.font(.micro))
                         .kerning(2.4)
                         .foregroundColor(Tellurion.dim)
                 }
@@ -398,7 +398,7 @@ private struct ChipIcon: View {
     var body: some View {
         PixelIconView(icon: icon, color: hovering ? Tellurion.gold : Tellurion.muted, pixel: 1.1)
             .frame(width: 24, height: 20)
-            .background(RoundedRectangle(cornerRadius: 5, style: .continuous).fill(hovering ? Tellurion.raised : .clear))
+            .background(RoundedRectangle(cornerRadius: Tellurion.Radius.small, style: .continuous).fill(hovering ? Tellurion.raised : .clear))
             .contentShape(Rectangle())
             .onHover { hovering = $0 }
     }
@@ -469,7 +469,7 @@ struct VerticalTabAvatar: View {
             }
                 .frame(width: size, height: size)
                 .background(Tellurion.ink.opacity(0.6))
-                .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous)).overlay(RoundedRectangle(cornerRadius: 6, style: .continuous).strokeBorder(Tellurion.line, lineWidth: 1))
+                .clipShape(RoundedRectangle(cornerRadius: Tellurion.Radius.control, style: .continuous)).overlay(RoundedRectangle(cornerRadius: Tellurion.Radius.control, style: .continuous).strokeBorder(Tellurion.line, lineWidth: 1))
             switch badge {
             case .none:
                 EmptyView()
@@ -477,7 +477,7 @@ struct VerticalTabAvatar: View {
                 PixelSpinner(color: Tellurion.core, pixel: size >= 22 ? 3 : 2.5)
                     .padding(2)
                     .background(Tellurion.ink)
-                    .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous)).overlay(RoundedRectangle(cornerRadius: 6, style: .continuous).strokeBorder(Tellurion.core.opacity(0.4), lineWidth: 1))
+                    .clipShape(RoundedRectangle(cornerRadius: Tellurion.Radius.control, style: .continuous)).overlay(RoundedRectangle(cornerRadius: Tellurion.Radius.control, style: .continuous).strokeBorder(Tellurion.core.opacity(0.4), lineWidth: 1))
                     .offset(x: 6, y: 6)
             default:
                 // Waiting on you blinks fast; finished or failed stays lit.
@@ -526,7 +526,7 @@ private struct VerticalTabKindLabel: View {
                 Text("Terminal")
             }
         }
-        .font(Tellurion.font(10.5))
+        .font(Tellurion.font(.caption))
         .foregroundColor(Tellurion.muted)
         .lineLimit(1)
     }
@@ -590,7 +590,7 @@ private struct VerticalTabGroup: View {
                 PixelIconView(icon: .pin, color: Tellurion.bronze, pixel: 1)
             }
             Text(displayTitle)
-                .font(Tellurion.font(12, weight: .semibold))
+                .font(Tellurion.font(.label, weight: .semibold))
                 .foregroundColor(isSelected ? Tellurion.gold : Tellurion.text.opacity(0.75))
                 .lineLimit(1)
                 .truncationMode(.tail)
@@ -602,13 +602,13 @@ private struct VerticalTabGroup: View {
             Spacer(minLength: 4)
             if snapshot.panes.count > 1 {
                 Text("\(snapshot.panes.count) panes")
-                    .font(Tellurion.font(10))
+                    .font(Tellurion.font(.micro))
                     .foregroundColor(Tellurion.dim)
                     .fixedSize()
             }
             if index <= 9 {
                 Text("⌘\(index)")
-                    .font(Tellurion.font(10, weight: .semibold))
+                    .font(Tellurion.font(.micro, weight: .semibold))
                     .foregroundColor(Tellurion.dim)
                     .padding(.horizontal, 5).padding(.vertical, 1)
                     .background(Capsule().fill(Tellurion.raised))
@@ -726,10 +726,10 @@ private struct VerticalTabPaneRow: View {
         .padding(.horizontal, 9)
         .padding(.vertical, condensed ? 5 : 8)
         .background(
-            RoundedRectangle(cornerRadius: 8, style: .continuous)
+            RoundedRectangle(cornerRadius: Tellurion.Radius.card, style: .continuous)
                 .fill(isSelected ? Tellurion.raised : (hovering ? Tellurion.raised.opacity(0.6) : Color.clear)))
         .overlay(
-            RoundedRectangle(cornerRadius: 8, style: .continuous)
+            RoundedRectangle(cornerRadius: Tellurion.Radius.card, style: .continuous)
                 .strokeBorder(isSelected ? Tellurion.gold.opacity(0.35) : Color.clear, lineWidth: 1))
         .overlay(alignment: .leading) {
             if isSelected {
@@ -822,8 +822,8 @@ private struct VerticalTabPaneRow: View {
             }
         }
         .padding(2)
-        .background(RoundedRectangle(cornerRadius: 7, style: .continuous).fill(Tellurion.ink))
-        .overlay(RoundedRectangle(cornerRadius: 7, style: .continuous).strokeBorder(Tellurion.lineStrong, lineWidth: 1))
+        .background(RoundedRectangle(cornerRadius: Tellurion.Radius.control, style: .continuous).fill(Tellurion.ink))
+        .overlay(RoundedRectangle(cornerRadius: Tellurion.Radius.control, style: .continuous).strokeBorder(Tellurion.lineStrong, lineWidth: 1))
         .shadow(color: .black.opacity(0.4), radius: 4, y: 2)
         .transition(.opacity.combined(with: .scale(scale: 0.9, anchor: .topTrailing)))
     }
@@ -896,12 +896,12 @@ private struct VerticalTabPaneRow: View {
             if let action = agent.lastAction, !action.isEmpty {
                 Text("·")
                 Text(action)
-                    .font(Tellurion.mono(10))
+                    .font(Tellurion.mono(.micro))
                     .lineLimit(1)
                     .truncationMode(.middle)
             }
         }
-        .font(Tellurion.font(10))
+        .font(Tellurion.font(.micro))
         .foregroundColor(Tellurion.dim)
         .lineLimit(1)
     }
@@ -945,7 +945,7 @@ private struct VerticalTabPaneRow: View {
                 }
             }
         }
-        .font(Tellurion.font(11.5))
+        .font(Tellurion.font(.label))
         .foregroundColor(Tellurion.text)
     }
 
@@ -975,13 +975,13 @@ private struct VerticalTabPaneRow: View {
     private var primaryLine: some View {
         if let agent = pane.agent {
             Text(Self.doing(agent, title: pane.title))
-                .font(Tellurion.font(11))
+                .font(Tellurion.font(.caption))
                 .foregroundColor(Tellurion.muted)
                 .lineLimit(1)
                 .truncationMode(.tail)
         } else {
             Text(pane.title.isEmpty ? "Terminal" : pane.title)
-                .font(Tellurion.font(11))
+                .font(Tellurion.font(.caption))
                 .foregroundColor(Tellurion.muted)
                 .lineLimit(1)
                 .truncationMode(.tail)
@@ -995,7 +995,7 @@ private struct VerticalTabPaneRow: View {
                 if gitInfo.added > 0 { Text("+\(gitInfo.added)").foregroundColor(Tellurion.live) }
                 if gitInfo.removed > 0 { Text("-\(gitInfo.removed)").foregroundColor(Tellurion.danger) }
             }
-            .font(Tellurion.mono(10.5))
+            .font(Tellurion.mono(.caption))
             .padding(.horizontal, 6)
             .padding(.vertical, 1.5)
             .background(Capsule().fill(Tellurion.ink))

@@ -250,7 +250,7 @@ struct StudioDiagramsPanel: View {
                     Button { diagrams.engine = engine } label: {
                         HStack(spacing: 5) {
                             VerticalTabAgentLogo(kind: engine.kind, tint: Tellurion.text).frame(width: 12, height: 12)
-                            Text(engine.title).font(Tellurion.font(11.5, weight: .medium)).foregroundColor(Tellurion.text)
+                            Text(engine.title).font(Tellurion.font(.label, weight: .medium)).foregroundColor(Tellurion.text)
                         }
                         .padding(.horizontal, 9).frame(height: 26)
                         .background(Capsule().strokeBorder(diagrams.engine == engine ? Tellurion.core : Tellurion.line))
@@ -271,18 +271,18 @@ struct StudioDiagramsPanel: View {
                         diagrams.generate(preset.ask, title: preset.title)
                         close()
                     } label: {
-                        Text(preset.title).font(Tellurion.font(11.5, weight: .medium)).foregroundColor(Tellurion.text)
+                        Text(preset.title).font(Tellurion.font(.label, weight: .medium)).foregroundColor(Tellurion.text)
                             .frame(maxWidth: .infinity).frame(height: 28)
-                            .background(RoundedRectangle(cornerRadius: 7).fill(Tellurion.raised))
+                            .background(RoundedRectangle(cornerRadius: Tellurion.Radius.control).fill(Tellurion.raised))
                     }
                     .buttonStyle(.plain)
                     .disabled(diagrams.drawing != nil)
                 }
             }
             HStack(spacing: 6) {
-                TextField("Describe a diagram…", text: $diagrams.describe).textFieldStyle(.plain).font(Tellurion.font(12))
+                TextField("Describe a diagram…", text: $diagrams.describe).textFieldStyle(.plain).font(Tellurion.font(.label))
                     .padding(.horizontal, 8).frame(height: 28)
-                    .background(RoundedRectangle(cornerRadius: 7).fill(Tellurion.raised))
+                    .background(RoundedRectangle(cornerRadius: Tellurion.Radius.control).fill(Tellurion.raised))
                 Button("Generate") {
                     let ask = diagrams.describe.trimmingCharacters(in: .whitespacesAndNewlines)
                     guard !ask.isEmpty else { return }
@@ -292,7 +292,7 @@ struct StudioDiagramsPanel: View {
                 .buttonStyle(TellurionButtonStyle(prominent: true))
                 .disabled(diagrams.describe.trimmingCharacters(in: .whitespaces).isEmpty || diagrams.drawing != nil)
             }
-            if let error = diagrams.error { Text(error).font(Tellurion.font(11)).foregroundColor(.red) }
+            if let error = diagrams.error { Text(error).font(Tellurion.font(.caption)).foregroundColor(.red) }
             label("Starter shapes")
             HStack(spacing: 6) {
                 ForEach(["Flow", "Steps", "Decision branch", "Mind map"], id: \.self) { name in
@@ -300,9 +300,9 @@ struct StudioDiagramsPanel: View {
                         diagrams.starter(name)
                         close()
                     } label: {
-                        Text(name).font(Tellurion.font(11)).foregroundColor(Tellurion.text)
+                        Text(name).font(Tellurion.font(.caption)).foregroundColor(Tellurion.text)
                             .padding(.horizontal, 8).frame(height: 26)
-                            .background(RoundedRectangle(cornerRadius: 7).fill(Tellurion.raised))
+                            .background(RoundedRectangle(cornerRadius: Tellurion.Radius.control).fill(Tellurion.raised))
                     }
                     .buttonStyle(.plain)
                 }
@@ -313,7 +313,7 @@ struct StudioDiagramsPanel: View {
     }
 
     private func label(_ text: String) -> some View {
-        Text(text.uppercased()).font(Tellurion.font(9.5, weight: .bold)).foregroundColor(Tellurion.dim).tracking(0.6)
+        Text(text.uppercased()).font(Tellurion.font(.micro, weight: .bold)).foregroundColor(Tellurion.dim).tracking(0.6)
     }
 }
 
@@ -325,7 +325,7 @@ struct StudioDrawingPill: View {
         if diagrams.drawing != nil {
             HStack(spacing: 8) {
                 Circle().fill(Tellurion.core).frame(width: 7, height: 7)
-                Text("\(diagrams.engine == .claude ? "Claude" : "Codex") is drawing").font(Tellurion.font(12, weight: .semibold)).foregroundColor(Tellurion.text)
+                Text("\(diagrams.engine == .claude ? "Claude" : "Codex") is drawing").font(Tellurion.font(.label, weight: .semibold)).foregroundColor(Tellurion.text)
                 Button { diagrams.cancel() } label: {
                     Image(systemName: "xmark").font(.system(size: 9, weight: .bold)).foregroundColor(Tellurion.muted)
                 }

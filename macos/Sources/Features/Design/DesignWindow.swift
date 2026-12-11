@@ -81,7 +81,7 @@ private struct DesignGallery: View {
                     }
                 }
                 Text("A template sets the terminal's colors, the chrome around it, the window and the cursor. Your Ghostty config keeps everything else; the design is written to tellurion-design.ghostty beside it.")
-                    .font(Tellurion.font(11, weight: .regular)).foregroundColor(Tellurion.dim)
+                    .font(Tellurion.font(.caption, weight: .regular)).foregroundColor(Tellurion.dim)
                     .fixedSize(horizontal: false, vertical: true)
             }
             .padding(20)
@@ -105,15 +105,15 @@ private struct DesignCard: View {
                 HStack(alignment: .top, spacing: 8) {
                     VStack(alignment: .leading, spacing: 3) {
                         HStack(spacing: 8) {
-                            Text(design.name).font(Tellurion.font(13, weight: .semibold)).foregroundColor(inUse ? Tellurion.gold : Tellurion.text)
+                            Text(design.name).font(Tellurion.font(.body, weight: .semibold)).foregroundColor(inUse ? Tellurion.gold : Tellurion.text)
                             if inUse {
-                                Text("IN USE").font(Tellurion.font(9, weight: .bold)).kerning(1).foregroundColor(Tellurion.ink)
+                                Text("IN USE").font(Tellurion.font(.micro, weight: .bold)).kerning(1).foregroundColor(Tellurion.ink)
                                     .padding(.horizontal, 6).padding(.vertical, 2)
                                     .background(Capsule().fill(Tellurion.gold))
                             }
                         }
                         Text(design.tagline.isEmpty ? "Your design" : design.tagline)
-                            .font(Tellurion.font(11, weight: .regular)).foregroundColor(Tellurion.muted)
+                            .font(Tellurion.font(.caption, weight: .regular)).foregroundColor(Tellurion.muted)
                             .lineLimit(2, reservesSpace: true)
                             .multilineTextAlignment(.leading)
                     }
@@ -167,16 +167,16 @@ private struct DesignEditor: View {
                 HStack(spacing: 12) {
                     PixelBitmap(rows: draft.logo.rows, colors: draft.logo.colors(in: chrome), pixel: 2)
                         .padding(10)
-                        .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(chrome.ink.color))
-                        .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(chrome.line.color, lineWidth: 1))
+                        .background(RoundedRectangle(cornerRadius: Tellurion.Radius.card, style: .continuous).fill(chrome.ink.color))
+                        .overlay(RoundedRectangle(cornerRadius: Tellurion.Radius.card, style: .continuous).strokeBorder(chrome.line.color, lineWidth: 1))
                     VStack(alignment: .leading, spacing: 6) {
-                        Text("Logo").font(Tellurion.font(12.5, weight: .semibold)).foregroundColor(Tellurion.text)
+                        Text("Logo").font(Tellurion.font(.body, weight: .semibold)).foregroundColor(Tellurion.text)
                         Text("Drawn in pixels with the design's colors: the new-tab splash, the tool windows and, if you like, the Dock.")
-                            .font(Tellurion.font(11, weight: .regular)).foregroundColor(Tellurion.muted)
+                            .font(Tellurion.font(.caption, weight: .regular)).foregroundColor(Tellurion.muted)
                             .fixedSize(horizontal: false, vertical: true)
                         HStack(spacing: 10) {
                             Button("Draw…") { drawing = true }
-                            Toggle("Dock icon", isOn: $draft.logo.dockIcon).toggleStyle(.switch).font(Tellurion.font(11.5))
+                            Toggle("Dock icon", isOn: $draft.logo.dockIcon).toggleStyle(.switch).font(Tellurion.font(.label))
                                 .foregroundColor(Tellurion.text)
                         }
                     }
@@ -223,7 +223,7 @@ private struct DesignEditor: View {
                 .help("Keeps this design under Templates → Yours")
             if notSaved {
                 Text("Couldn't save it: it's in use, but not kept under Yours.")
-                    .font(Tellurion.font(11)).foregroundColor(Tellurion.warn)
+                    .font(Tellurion.font(.caption)).foregroundColor(Tellurion.warn)
                     .fixedSize(horizontal: false, vertical: true)
             }
             Spacer()
@@ -287,8 +287,8 @@ private struct DesignEditor: View {
                         }
                     }
                     .frame(height: 200)
-                    .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Tellurion.panel))
-                    .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(Tellurion.line, lineWidth: 1))
+                    .background(RoundedRectangle(cornerRadius: Tellurion.Radius.card, style: .continuous).fill(Tellurion.panel))
+                    .overlay(RoundedRectangle(cornerRadius: Tellurion.Radius.card, style: .continuous).strokeBorder(Tellurion.line, lineWidth: 1))
                     .onAppear { if let themeName { proxy.scrollTo(themeName, anchor: .center) } }
                 }
             case .custom:
@@ -312,12 +312,12 @@ private struct DesignEditor: View {
                     .background(colors.background.color)
                     .clipShape(RoundedRectangle(cornerRadius: 3))
                 }
-                Text(name).font(Tellurion.font(11.5)).foregroundColor(selected ? Tellurion.gold : Tellurion.text).lineLimit(1)
+                Text(name).font(Tellurion.font(.label)).foregroundColor(selected ? Tellurion.gold : Tellurion.text).lineLimit(1)
                 Spacer(minLength: 0)
                 if selected { Image(systemName: "checkmark").font(.system(size: 10, weight: .bold)).foregroundColor(Tellurion.gold) }
             }
             .padding(.horizontal, 8).padding(.vertical, 4)
-            .background(RoundedRectangle(cornerRadius: 5).fill(selected ? Tellurion.raised : .clear))
+            .background(RoundedRectangle(cornerRadius: Tellurion.Radius.small).fill(selected ? Tellurion.raised : .clear))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -333,7 +333,7 @@ private struct DesignEditor: View {
                 colorWell("Cursor", colors.cursor ?? colors.foreground) { c in setCustom { $0.cursor = c } }
                 colorWell("Selection", colors.selectionBackground ?? colors.ansi(8)) { c in setCustom { $0.selectionBackground = c } }
             }
-            Text("ANSI colors").font(Tellurion.font(11, weight: .regular)).foregroundColor(Tellurion.muted)
+            Text("ANSI colors").font(Tellurion.font(.caption, weight: .regular)).foregroundColor(Tellurion.muted)
             ForEach([0, 8], id: \.self) { base in
                 HStack(spacing: 6) {
                     ForEach(0..<8, id: \.self) { i in
@@ -389,9 +389,9 @@ private struct DesignEditor: View {
             Toggle(isOn: Binding(get: { if case .auto = draft.chrome { return true } else { return false } },
                                  set: { on in draft.chrome = on ? .auto(accent: chrome.gold, ai: chrome.core) : .fixed(chrome) })) {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("Follow the terminal's colors").font(Tellurion.font(12.5, weight: .semibold)).foregroundColor(Tellurion.text)
+                    Text("Follow the terminal's colors").font(Tellurion.font(.body, weight: .semibold)).foregroundColor(Tellurion.text)
                     Text("The sidebar, panels and tool windows take their ink, text and hairlines from the terminal")
-                        .font(Tellurion.font(11, weight: .regular)).foregroundColor(Tellurion.muted).fixedSize(horizontal: false, vertical: true)
+                        .font(Tellurion.font(.caption, weight: .regular)).foregroundColor(Tellurion.muted).fixedSize(horizontal: false, vertical: true)
                 }
             }
             .toggleStyle(.switch)
@@ -446,7 +446,7 @@ private struct DesignEditor: View {
                 }
                 .frame(width: 110)
             }
-            .font(Tellurion.font(11.5))
+            .font(Tellurion.font(.label))
         }
     }
 
@@ -457,9 +457,9 @@ private struct DesignEditor: View {
             TellurionSectionLabel("Window")
             Toggle(isOn: Binding(get: { draft.window != nil }, set: { draft.window = $0 ? WindowLook() : nil })) {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("Set the window").font(Tellurion.font(12.5, weight: .semibold)).foregroundColor(Tellurion.text)
+                    Text("Set the window").font(Tellurion.font(.body, weight: .semibold)).foregroundColor(Tellurion.text)
                     Text("Opacity, blur, padding and the cursor. Off leaves them to your config.")
-                        .font(Tellurion.font(11, weight: .regular)).foregroundColor(Tellurion.muted)
+                        .font(Tellurion.font(.caption, weight: .regular)).foregroundColor(Tellurion.muted)
                 }
             }
             .toggleStyle(.switch)
@@ -472,12 +472,12 @@ private struct DesignEditor: View {
                 slider("Padding", value: Binding(get: { Double(window.padding) }, set: { binding.wrappedValue.padding = Int($0) }), in: 0...40, step: 1,
                        label: "\(window.padding) pt")
                 HStack(spacing: 12) {
-                    Text("Cursor").font(Tellurion.font(11.5)).foregroundColor(Tellurion.text).frame(width: 60, alignment: .leading)
+                    Text("Cursor").font(Tellurion.font(.label)).foregroundColor(Tellurion.text).frame(width: 60, alignment: .leading)
                     Picker("", selection: binding.cursor) {
                         ForEach(DesignCursorStyle.allCases) { Text($0.title).tag($0) }
                     }
                     .pickerStyle(.segmented).labelsHidden().frame(width: 200)
-                    Toggle("Blink", isOn: binding.cursorBlink).toggleStyle(.checkbox).font(Tellurion.font(11.5)).foregroundColor(Tellurion.text)
+                    Toggle("Blink", isOn: binding.cursorBlink).toggleStyle(.checkbox).font(Tellurion.font(.label)).foregroundColor(Tellurion.text)
                 }
             }
         }
@@ -489,21 +489,21 @@ private struct DesignEditor: View {
         VStack(spacing: 4) {
             ColorPicker("", selection: Binding(get: { color.color }, set: { set(DesignColor($0)) }), supportsOpacity: false)
                 .labelsHidden().frame(width: 44)
-            Text(title).font(Tellurion.font(10, weight: .regular)).foregroundColor(Tellurion.muted)
+            Text(title).font(Tellurion.font(.micro, weight: .regular)).foregroundColor(Tellurion.muted)
         }
         .accessibilityLabel(title)
     }
 
     private func slider(_ title: String, value: Binding<Double>, in range: ClosedRange<Double>, step: Double, label: String) -> some View {
         HStack(spacing: 12) {
-            Text(title).font(Tellurion.font(11.5)).foregroundColor(Tellurion.text).frame(width: 60, alignment: .leading)
+            Text(title).font(Tellurion.font(.label)).foregroundColor(Tellurion.text).frame(width: 60, alignment: .leading)
             Slider(value: value, in: range, step: step).accessibilityLabel(title)
-            Text(label).font(Tellurion.mono(10.5)).foregroundColor(Tellurion.muted).frame(width: 44, alignment: .trailing)
+            Text(label).font(Tellurion.mono(.caption)).foregroundColor(Tellurion.muted).frame(width: 44, alignment: .trailing)
         }
     }
 
     private func note(_ text: String) -> some View {
-        Text(text).font(Tellurion.font(11, weight: .regular)).foregroundColor(Tellurion.muted).fixedSize(horizontal: false, vertical: true)
+        Text(text).font(Tellurion.font(.caption, weight: .regular)).foregroundColor(Tellurion.muted).fixedSize(horizontal: false, vertical: true)
     }
 }
 #endif

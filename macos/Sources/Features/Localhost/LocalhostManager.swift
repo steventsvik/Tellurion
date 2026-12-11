@@ -70,7 +70,7 @@ private struct LocalhostManagerView: View {
     private var header: some View {
         HStack(spacing: 12) {
             ZStack {
-                RoundedRectangle(cornerRadius: 9)
+                RoundedRectangle(cornerRadius: Tellurion.Radius.card)
                     .fill(LinearGradient(colors: [.cyan, .purple], startPoint: .topLeading, endPoint: .bottomTrailing))
                 Image(systemName: "globe").font(.system(size: 17, weight: .bold)).foregroundColor(.white)
             }
@@ -258,12 +258,12 @@ private struct LocalhostManagerCard: View {
         .padding(14)
         .background(
             ZStack {
-                RoundedRectangle(cornerRadius: 12).fill(Color(nsColor: .controlBackgroundColor).opacity(0.7))
-                RoundedRectangle(cornerRadius: 12)
+                RoundedRectangle(cornerRadius: Tellurion.Radius.card).fill(Color(nsColor: .controlBackgroundColor).opacity(0.7))
+                RoundedRectangle(cornerRadius: Tellurion.Radius.card)
                     .fill(LinearGradient(colors: [accent.opacity(hovering ? 0.2 : 0.12), .clear], startPoint: .topLeading, endPoint: .bottomTrailing))
             })
         .overlay(
-            RoundedRectangle(cornerRadius: 12)
+            RoundedRectangle(cornerRadius: Tellurion.Radius.card)
                 .stroke(LinearGradient(colors: [accent.opacity(0.8), Color.cyan.opacity(0.35)], startPoint: .topLeading, endPoint: .bottomTrailing),
                         lineWidth: 1))
         .shadow(color: session.state == .live ? accent.opacity(0.25) : .clear, radius: 8)
@@ -308,8 +308,8 @@ private struct LocalhostOtherRow: View {
         }
         .controlSize(.small)
         .padding(10)
-        .background(RoundedRectangle(cornerRadius: 10).fill(Color.primary.opacity(0.045)))
-        .overlay(RoundedRectangle(cornerRadius: 10).stroke(Color.primary.opacity(0.08)))
+        .background(RoundedRectangle(cornerRadius: Tellurion.Radius.card).fill(Color.primary.opacity(0.045)))
+        .overlay(RoundedRectangle(cornerRadius: Tellurion.Radius.card).stroke(Color.primary.opacity(0.08)))
     }
 
     private func confirm(_ title: String, _ detail: String, button: String, action: () -> Void) {
@@ -350,7 +350,7 @@ private struct LocalhostNewServerView: View {
                 Button("Choose…") { chooseFolder() }.controlSize(.small)
             }
             .padding(8)
-            .background(RoundedRectangle(cornerRadius: 6).fill(Color.primary.opacity(0.05)))
+            .background(RoundedRectangle(cornerRadius: Tellurion.Radius.control).fill(Color.primary.opacity(0.05)))
 
             if !scripts.isEmpty {
                 Text("From package.json").font(.system(size: 12, weight: .semibold))
@@ -366,8 +366,8 @@ private struct LocalhostNewServerView: View {
                             }
                             .frame(maxWidth: .infinity, alignment: .leading)
                             .padding(8)
-                            .background(RoundedRectangle(cornerRadius: 8).fill(command == run ? Color.cyan.opacity(0.2) : Color.primary.opacity(0.05)))
-                            .overlay(RoundedRectangle(cornerRadius: 8).stroke(command == run ? Color.cyan : Color.primary.opacity(0.1)))
+                            .background(RoundedRectangle(cornerRadius: Tellurion.Radius.card).fill(command == run ? Color.cyan.opacity(0.2) : Color.primary.opacity(0.05)))
+                            .overlay(RoundedRectangle(cornerRadius: Tellurion.Radius.card).stroke(command == run ? Color.cyan : Color.primary.opacity(0.1)))
                             .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)

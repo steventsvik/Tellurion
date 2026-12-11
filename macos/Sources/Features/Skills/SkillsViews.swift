@@ -399,10 +399,10 @@ private struct InstalledPane: View {
             HStack(spacing: 8) {
                 TextField("Search installed skills", text: $model.search)
                     .textFieldStyle(.roundedBorder)
-                    .font(Tellurion.font(12))
+                    .font(Tellurion.font(.label))
                 Toggle("Updates", isOn: $model.onlyUpdates)
                     .toggleStyle(.button)
-                    .font(Tellurion.font(11))
+                    .font(Tellurion.font(.caption))
                     .help("Only skills with an update")
             }
             .padding(10)
@@ -415,7 +415,7 @@ private struct InstalledPane: View {
                     }
                     if model.scanned, SkillGroup.allCases.allSatisfy({ model.skills(in: $0).isEmpty }) {
                         Text(model.onlyUpdates ? "Everything's up to date." : "No skills match.")
-                            .font(Tellurion.font(11)).foregroundColor(Tellurion.dim)
+                            .font(Tellurion.font(.caption)).foregroundColor(Tellurion.dim)
                             .padding(.horizontal, 6)
                     }
                 }
@@ -442,9 +442,9 @@ private struct InstalledPane: View {
                 TellurionSectionLabel(group.title) {
                     HStack(spacing: 6) {
                         if updates > 0 {
-                            Text("\(updates) new").font(Tellurion.font(10, weight: .semibold)).foregroundColor(Tellurion.gold)
+                            Text("\(updates) new").font(Tellurion.font(.micro, weight: .semibold)).foregroundColor(Tellurion.gold)
                         }
-                        Text("\(skills.count)").font(Tellurion.font(10)).foregroundColor(Tellurion.dim)
+                        Text("\(skills.count)").font(Tellurion.font(.micro)).foregroundColor(Tellurion.dim)
                         Image(systemName: folded ? "chevron.right" : "chevron.down")
                             .font(.system(size: 8, weight: .bold)).foregroundColor(Tellurion.dim)
                     }
@@ -475,7 +475,7 @@ private struct InstalledPane: View {
                 Image(systemName: open ? "chevron.down" : "chevron.right").font(.system(size: 8, weight: .bold))
                 Text(open ? "Hide the \(builtIn.count) that come with \(owner)" : "\(builtIn.count) more come with \(owner)")
             }
-            .font(Tellurion.font(10.5))
+            .font(Tellurion.font(.caption))
             .foregroundColor(Tellurion.dim)
             .padding(.horizontal, 8).padding(.vertical, 4)
             .contentShape(Rectangle())
@@ -488,10 +488,10 @@ private struct InstalledPane: View {
         return Button { model.select(skill) } label: {
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 6) {
-                    Text(skill.name).font(Tellurion.font(12, weight: .semibold))
+                    Text(skill.name).font(Tellurion.font(.label, weight: .semibold))
                         .foregroundColor(selected ? Tellurion.gold : Tellurion.text).lineLimit(1)
                     if skill.project {
-                        Text("project").font(Tellurion.font(9.5)).foregroundColor(Tellurion.muted)
+                        Text("project").font(Tellurion.font(.micro)).foregroundColor(Tellurion.muted)
                             .padding(.horizontal, 5).padding(.vertical, 1)
                             .background(Capsule().fill(Tellurion.raised))
                     }
@@ -499,12 +499,12 @@ private struct InstalledPane: View {
                     StatusMark(status: model.statuses[skill.id] ?? .unknown)
                 }
                 if !skill.summary.isEmpty {
-                    Text(skill.summary).font(Tellurion.font(10.5)).foregroundColor(Tellurion.muted).lineLimit(2)
+                    Text(skill.summary).font(Tellurion.font(.caption)).foregroundColor(Tellurion.muted).lineLimit(2)
                 }
             }
             .padding(.horizontal, 8).padding(.vertical, 6)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(RoundedRectangle(cornerRadius: 6, style: .continuous).fill(selected ? Tellurion.raised : .clear))
+            .background(RoundedRectangle(cornerRadius: Tellurion.Radius.control, style: .continuous).fill(selected ? Tellurion.raised : .clear))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -518,9 +518,9 @@ private struct InstalledPane: View {
             let status = model.statuses[skill.id] ?? .unknown
             VStack(alignment: .leading, spacing: 12) {
                 VStack(alignment: .leading, spacing: 4) {
-                    Text(skill.name).font(Tellurion.font(17, weight: .semibold)).foregroundColor(Tellurion.text)
+                    Text(skill.name).font(Tellurion.font(.title, weight: .semibold)).foregroundColor(Tellurion.text)
                     if !skill.summary.isEmpty {
-                        Text(skill.summary).font(Tellurion.font(11.5)).foregroundColor(Tellurion.muted)
+                        Text(skill.summary).font(Tellurion.font(.label)).foregroundColor(Tellurion.muted)
                             .fixedSize(horizontal: false, vertical: true)
                             .lineLimit(4)
                     }
@@ -531,21 +531,21 @@ private struct InstalledPane: View {
                 statusLine(skill, status)
                 VStack(alignment: .leading, spacing: 3) {
                     Text((skill.folder as NSString).abbreviatingWithTildeInPath)
-                        .font(Tellurion.mono(10.5)).foregroundColor(Tellurion.dim)
+                        .font(Tellurion.mono(.caption)).foregroundColor(Tellurion.dim)
                         .lineLimit(1).truncationMode(.middle).textSelection(.enabled)
                     Text("Read by " + ([skill.group] + skill.alsoIn).map(\.readBy).joined(separator: "; "))
-                        .font(Tellurion.font(10.5)).foregroundColor(Tellurion.dim).lineLimit(2)
+                        .font(Tellurion.font(.caption)).foregroundColor(Tellurion.dim).lineLimit(2)
                 }
                 ScrollView {
                     Text(model.preview.isEmpty ? "This SKILL.md has no instructions." : model.preview)
-                        .font(Tellurion.mono(11.5))
+                        .font(Tellurion.mono(.label))
                         .foregroundColor(Tellurion.text.opacity(0.9))
                         .textSelection(.enabled)
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .padding(10)
                 }
-                .background(RoundedRectangle(cornerRadius: 7, style: .continuous).fill(Tellurion.panel))
-                .overlay(RoundedRectangle(cornerRadius: 7, style: .continuous).strokeBorder(Tellurion.line, lineWidth: 1))
+                .background(RoundedRectangle(cornerRadius: Tellurion.Radius.control, style: .continuous).fill(Tellurion.panel))
+                .overlay(RoundedRectangle(cornerRadius: Tellurion.Radius.control, style: .continuous).strokeBorder(Tellurion.line, lineWidth: 1))
                 HStack(spacing: 8) {
                     Button("Show in Finder") {
                         NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: skill.skillFile)])
@@ -569,7 +569,7 @@ private struct InstalledPane: View {
             .padding(16)
         } else {
             Text(model.scanned ? "No skills installed yet. Find some in Discover." : "Looking…")
-                .font(Tellurion.font(12)).foregroundColor(Tellurion.muted)
+                .font(Tellurion.font(.label)).foregroundColor(Tellurion.muted)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
     }
@@ -599,7 +599,7 @@ private struct InstalledPane: View {
 
     private func chip(_ text: String) -> some View {
         Text(text)
-            .font(Tellurion.font(10.5))
+            .font(Tellurion.font(.caption))
             .foregroundColor(Tellurion.text.opacity(0.85))
             .lineLimit(1)
             .padding(.horizontal, 8).padding(.vertical, 3)
@@ -611,11 +611,11 @@ private struct InstalledPane: View {
     private func statusLine(_ skill: InstalledSkill, _ status: SkillUpdateStatus) -> some View {
         HStack(spacing: 6) {
             StatusMark(status: status)
-            Text(Self.describe(status)).font(Tellurion.font(11.5)).foregroundColor(Tellurion.muted)
+            Text(Self.describe(status)).font(Tellurion.font(.label)).foregroundColor(Tellurion.muted)
             if status == .untracked {
                 Button("Find on skills.sh") { model.findSource(skill) }
                     .buttonStyle(.link)
-                    .font(Tellurion.font(11.5))
+                    .font(Tellurion.font(.label))
                     .help("Reinstalling it from skills.sh lets the app check it for updates")
             }
         }
@@ -648,7 +648,7 @@ private struct InstalledPane: View {
                     .help(SkillInventory.updateAllCommand)
             }
         }
-        .font(Tellurion.font(10.5))
+        .font(Tellurion.font(.caption))
         .foregroundColor(Tellurion.muted)
     }
 }
@@ -661,7 +661,7 @@ private struct StatusMark: View {
         switch status {
         case .checking: PixelSpinner(pixel: 3)
         case .available:
-            Text("UPDATE").font(Tellurion.font(9, weight: .bold)).kerning(0.6).foregroundColor(Tellurion.ink)
+            Text("UPDATE").font(Tellurion.font(.micro, weight: .bold)).kerning(0.6).foregroundColor(Tellurion.ink)
                 .padding(.horizontal, 5).padding(.vertical, 1.5)
                 .background(Capsule().fill(Tellurion.gold))
         case .current: Image(systemName: "checkmark").font(.system(size: 9, weight: .bold)).foregroundColor(Tellurion.live)
@@ -690,7 +690,7 @@ private struct DiscoverPane: View {
                 Spacer()
                 Link("skills.sh ↗", destination: URL(string: "https://skills.sh")!)
             }
-            .font(Tellurion.font(10.5)).foregroundColor(Tellurion.muted)
+            .font(Tellurion.font(.caption)).foregroundColor(Tellurion.muted)
             .padding(.horizontal, 16).padding(.vertical, 9)
         }
     }
@@ -701,7 +701,7 @@ private struct DiscoverPane: View {
         VStack(alignment: .leading, spacing: 8) {
             TextField("Search skills.sh", text: $model.query)
                 .textFieldStyle(.roundedBorder)
-                .font(Tellurion.font(12))
+                .font(Tellurion.font(.label))
                 .onChange(of: model.query) { _ in model.queryChanged() }
                 .onSubmit { model.runSearch() }
             HStack(spacing: 8) {
@@ -713,19 +713,19 @@ private struct DiscoverPane: View {
                 .disabled(searchingText)
                 Toggle("Official", isOn: $model.showOfficial)
                     .toggleStyle(.checkbox)
-                    .font(Tellurion.font(11))
+                    .font(Tellurion.font(.caption))
                     .help("Also show skills from the companies behind the tools (Anthropic, Vercel, Cloudflare…)")
             }
             Text(searchingText ? "Results for “\(model.query.trimmingCharacters(in: .whitespaces))”" : model.board.detail)
-                .font(Tellurion.font(10.5)).foregroundColor(Tellurion.dim)
+                .font(Tellurion.font(.caption)).foregroundColor(Tellurion.dim)
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 2) {
                     if model.loadingList || model.searching {
                         HStack(spacing: 8) { PixelSpinner(pixel: 3); Text("Loading…") }
-                            .font(Tellurion.font(11)).foregroundColor(Tellurion.muted).padding(8)
+                            .font(Tellurion.font(.caption)).foregroundColor(Tellurion.muted).padding(8)
                     } else if let error = model.listError {
                         VStack(alignment: .leading, spacing: 8) {
-                            Text(error).font(Tellurion.font(11)).foregroundColor(Tellurion.muted)
+                            Text(error).font(Tellurion.font(.caption)).foregroundColor(Tellurion.muted)
                                 .fixedSize(horizontal: false, vertical: true)
                             if !searchingText { Button("Try Again") { model.loadBoard(force: true) } }
                         }
@@ -736,7 +736,7 @@ private struct DiscoverPane: View {
                         }
                         if model.hiddenOfficial > 0 {
                             Text("\(model.hiddenOfficial) official \(model.hiddenOfficial == 1 ? "skill" : "skills") hidden")
-                                .font(Tellurion.font(10.5)).foregroundColor(Tellurion.dim).padding(8)
+                                .font(Tellurion.font(.caption)).foregroundColor(Tellurion.dim).padding(8)
                         }
                     }
                 }
@@ -751,30 +751,30 @@ private struct DiscoverPane: View {
         return Button { model.picked = skill } label: {
             HStack(spacing: 8) {
                 if let rank {
-                    Text("\(rank)").font(Tellurion.mono(10.5)).foregroundColor(Tellurion.dim).frame(width: 26, alignment: .trailing)
+                    Text("\(rank)").font(Tellurion.mono(.caption)).foregroundColor(Tellurion.dim).frame(width: 26, alignment: .trailing)
                 }
                 VStack(alignment: .leading, spacing: 1) {
                     HStack(spacing: 5) {
-                        Text(skill.name).font(Tellurion.font(12, weight: .semibold))
+                        Text(skill.name).font(Tellurion.font(.label, weight: .semibold))
                             .foregroundColor(selected ? Tellurion.gold : Tellurion.text).lineLimit(1)
                         if model.installedCopy(of: skill) != nil {
                             Image(systemName: "checkmark.circle.fill").font(.system(size: 9.5)).foregroundColor(Tellurion.live)
                                 .help("Installed")
                         }
                     }
-                    Text(skill.source).font(Tellurion.font(10.5)).foregroundColor(Tellurion.muted).lineLimit(1)
+                    Text(skill.source).font(Tellurion.font(.caption)).foregroundColor(Tellurion.muted).lineLimit(1)
                 }
                 Spacer(minLength: 4)
                 VStack(alignment: .trailing, spacing: 1) {
                     if let change = skill.change, !searchingText, model.board == .hot {
-                        Text("+\(Self.count(change))").font(Tellurion.mono(11)).foregroundColor(Tellurion.live)
+                        Text("+\(Self.count(change))").font(Tellurion.mono(.caption)).foregroundColor(Tellurion.live)
                     }
-                    Text(Self.count(skill.installs)).font(Tellurion.mono(11)).foregroundColor(Tellurion.text.opacity(0.75))
+                    Text(Self.count(skill.installs)).font(Tellurion.mono(.caption)).foregroundColor(Tellurion.text.opacity(0.75))
                 }
             }
             .padding(.horizontal, 6).padding(.vertical, 5)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(RoundedRectangle(cornerRadius: 6, style: .continuous).fill(selected ? Tellurion.raised : .clear))
+            .background(RoundedRectangle(cornerRadius: Tellurion.Radius.control, style: .continuous).fill(selected ? Tellurion.raised : .clear))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -798,19 +798,19 @@ private struct DiscoverPane: View {
                 VStack(alignment: .leading, spacing: 14) {
                     VStack(alignment: .leading, spacing: 4) {
                         HStack(spacing: 8) {
-                            Text(skill.name).font(Tellurion.font(18, weight: .semibold)).foregroundColor(Tellurion.text)
+                            Text(skill.name).font(Tellurion.font(.title, weight: .semibold)).foregroundColor(Tellurion.text)
                             if skill.official || model.installedCopy(of: skill) != nil {
                                 Text(model.installedCopy(of: skill) != nil ? "INSTALLED" : "OFFICIAL")
-                                    .font(Tellurion.font(9, weight: .bold)).kerning(0.6)
+                                    .font(Tellurion.font(.micro, weight: .bold)).kerning(0.6)
                                     .foregroundColor(model.installedCopy(of: skill) != nil ? Tellurion.live : Tellurion.muted)
                                     .padding(.horizontal, 6).padding(.vertical, 2)
                                     .overlay(Capsule().strokeBorder(Tellurion.line, lineWidth: 1))
                             }
                         }
                         HStack(spacing: 10) {
-                            Text(skill.source).font(Tellurion.font(11.5)).foregroundColor(Tellurion.muted)
-                            if let repo = skill.repo { Link(SkillInventory.isGitHub(skill.source) ? "GitHub ↗" : "Website ↗", destination: repo).font(Tellurion.font(11.5)) }
-                            if let page = skill.page { Link("skills.sh ↗", destination: page).font(Tellurion.font(11.5)) }
+                            Text(skill.source).font(Tellurion.font(.label)).foregroundColor(Tellurion.muted)
+                            if let repo = skill.repo { Link(SkillInventory.isGitHub(skill.source) ? "GitHub ↗" : "Website ↗", destination: repo).font(Tellurion.font(.label)) }
+                            if let page = skill.page { Link("skills.sh ↗", destination: page).font(Tellurion.font(.label)) }
                         }
                     }
                     Group {
@@ -821,11 +821,11 @@ private struct DiscoverPane: View {
                                 .foregroundColor(Tellurion.dim)
                         }
                     }
-                    .font(Tellurion.font(12.5))
+                    .font(Tellurion.font(.body))
                     .fixedSize(horizontal: false, vertical: true)
                     if let other = model.sameName(as: skill) {
                         Text("You have a skill called “\(other.name)” with no recorded source (\((other.folder as NSString).abbreviatingWithTildeInPath)). Installing this one makes it trackable.")
-                            .font(Tellurion.font(11.5)).foregroundColor(Tellurion.muted)
+                            .font(Tellurion.font(.label)).foregroundColor(Tellurion.muted)
                             .fixedSize(horizontal: false, vertical: true)
                     }
                     stats(skill)
@@ -837,7 +837,7 @@ private struct DiscoverPane: View {
             }
         } else {
             Text(model.loadingList ? "Loading…" : "Pick a skill to see what it does.")
-                .font(Tellurion.font(12)).foregroundColor(Tellurion.muted)
+                .font(Tellurion.font(.label)).foregroundColor(Tellurion.muted)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
     }
@@ -851,7 +851,7 @@ private struct DiscoverPane: View {
             if let weeks = skill.weeklyInstalls, weeks.count > 1 {
                 VStack(alignment: .leading, spacing: 3) {
                     Sparkline(values: weeks).frame(width: 120, height: 26)
-                    Text("last 8 weeks").font(Tellurion.font(10)).foregroundColor(Tellurion.dim)
+                    Text("last 8 weeks").font(Tellurion.font(.micro)).foregroundColor(Tellurion.dim)
                 }
             }
         }
@@ -859,8 +859,8 @@ private struct DiscoverPane: View {
 
     private func stat(_ value: String, _ label: String) -> some View {
         VStack(alignment: .leading, spacing: 1) {
-            Text(value).font(Tellurion.mono(18)).foregroundColor(Tellurion.text)
-            Text(label).font(Tellurion.font(10)).foregroundColor(Tellurion.dim)
+            Text(value).font(Tellurion.mono(.title)).foregroundColor(Tellurion.text)
+            Text(label).font(Tellurion.font(.micro)).foregroundColor(Tellurion.dim)
         }
     }
 
@@ -870,20 +870,20 @@ private struct DiscoverPane: View {
             TellurionSectionLabel("Security reviews")
             if let audits = model.audits {
                 if audits.isEmpty {
-                    Text("Nobody has reviewed this skill yet.").font(Tellurion.font(11.5)).foregroundColor(Tellurion.muted)
+                    Text("Nobody has reviewed this skill yet.").font(Tellurion.font(.label)).foregroundColor(Tellurion.muted)
                 }
                 ForEach(audits) { audit in
                     HStack(alignment: .top, spacing: 8) {
                         Text(audit.status.uppercased())
-                            .font(Tellurion.font(9, weight: .bold)).kerning(0.6)
+                            .font(Tellurion.font(.micro, weight: .bold)).kerning(0.6)
                             .foregroundColor(Self.color(audit.status))
                             .frame(width: 40, alignment: .leading)
                             .padding(.top, 1)
                         VStack(alignment: .leading, spacing: 2) {
                             Text(audit.provider + (audit.risk.map { " · \($0.lowercased()) risk" } ?? ""))
-                                .font(Tellurion.font(11.5, weight: .semibold)).foregroundColor(Tellurion.text)
+                                .font(Tellurion.font(.label, weight: .semibold)).foregroundColor(Tellurion.text)
                             if !audit.summary.isEmpty {
-                                Text(audit.summary).font(Tellurion.font(11)).foregroundColor(Tellurion.muted)
+                                Text(audit.summary).font(Tellurion.font(.caption)).foregroundColor(Tellurion.muted)
                                     .lineLimit(4).fixedSize(horizontal: false, vertical: true)
                             }
                         }
@@ -891,7 +891,7 @@ private struct DiscoverPane: View {
                 }
             } else {
                 HStack(spacing: 8) { PixelSpinner(pixel: 3); Text("Loading…") }
-                    .font(Tellurion.font(11)).foregroundColor(Tellurion.muted)
+                    .font(Tellurion.font(.caption)).foregroundColor(Tellurion.muted)
             }
         }
     }
@@ -909,17 +909,17 @@ private struct DiscoverPane: View {
         return VStack(alignment: .leading, spacing: 10) {
             TellurionSectionLabel("Install")
             HStack(spacing: 14) {
-                Text("For").font(Tellurion.font(11.5)).foregroundColor(Tellurion.muted)
+                Text("For").font(Tellurion.font(.label)).foregroundColor(Tellurion.muted)
                 ForEach(SkillAgent.allCases) { agent in
                     Toggle(agent.title, isOn: Binding(
                         get: { model.agents.contains(agent) },
                         set: { on in if on { model.agents.insert(agent) } else { model.agents.remove(agent) } }))
                         .toggleStyle(.checkbox)
-                        .font(Tellurion.font(11.5))
+                        .font(Tellurion.font(.label))
                 }
             }
             HStack(spacing: 10) {
-                Text("In").font(Tellurion.font(11.5)).foregroundColor(Tellurion.muted)
+                Text("In").font(Tellurion.font(.label)).foregroundColor(Tellurion.muted)
                 Picker("", selection: $model.inProject) {
                     Text("All projects").tag(false)
                     if let project = model.project {
@@ -930,19 +930,19 @@ private struct DiscoverPane: View {
                 .fixedSize()
             }
             Text(model.installCommand(skill))
-                .font(Tellurion.mono(11))
+                .font(Tellurion.mono(.caption))
                 .foregroundColor(Tellurion.text.opacity(0.85))
                 .textSelection(.enabled)
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(8)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .background(RoundedRectangle(cornerRadius: 6, style: .continuous).fill(Tellurion.panel))
-                .overlay(RoundedRectangle(cornerRadius: 6, style: .continuous).strokeBorder(Tellurion.line, lineWidth: 1))
+                .background(RoundedRectangle(cornerRadius: Tellurion.Radius.control, style: .continuous).fill(Tellurion.panel))
+                .overlay(RoundedRectangle(cornerRadius: Tellurion.Radius.control, style: .continuous).strokeBorder(Tellurion.line, lineWidth: 1))
             HStack(spacing: 8) {
                 if warned {
                     Image(systemName: "exclamationmark.triangle").foregroundColor(Tellurion.warn)
                     Text("A review flagged this skill. Read it before installing.")
-                        .font(Tellurion.font(11)).foregroundColor(Tellurion.warn)
+                        .font(Tellurion.font(.caption)).foregroundColor(Tellurion.warn)
                 }
                 Spacer()
                 Button(model.installedCopy(of: skill) != nil ? "Install Again" : "Install") { model.install(skill) }

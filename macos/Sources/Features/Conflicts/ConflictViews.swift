@@ -22,7 +22,7 @@ struct AgentConflictLine: View {
                         .lineLimit(1).truncationMode(.tail)
                     Spacer(minLength: 0)
                 }
-                .font(Tellurion.font(compact ? 10 : 11))
+                .font(Tellurion.font(compact ? .micro : .caption))
                 .foregroundColor(Tellurion.warn)
                 .contentShape(Rectangle())
             }
@@ -48,7 +48,7 @@ struct AgentConflictMark: View {
         let conflicts = settings.isOn(.conflicts) ? radar.conflicts(for: surface) : []
         if !conflicts.isEmpty {
             Label("\(conflicts.count)", systemImage: "exclamationmark.triangle.fill")
-                .font(Tellurion.font(9.5, weight: .bold))
+                .font(Tellurion.font(.micro, weight: .bold))
                 .foregroundColor(Tellurion.warn)
                 .padding(.horizontal, 6).padding(.vertical, 2)
                 .background(Capsule().fill(Tellurion.warn.opacity(0.14)))
@@ -79,19 +79,19 @@ struct AgentConflictList: View {
         let conflicts = radar.conflicts(for: surface)
         VStack(alignment: .leading, spacing: 10) {
             VStack(alignment: .leading, spacing: 2) {
-                Text("Edited by more than one agent").font(Tellurion.font(13, weight: .semibold)).foregroundColor(Tellurion.text)
-                Text(subtitle(conflicts)).font(Tellurion.font(11, weight: .regular)).foregroundColor(Tellurion.muted)
+                Text("Edited by more than one agent").font(Tellurion.font(.body, weight: .semibold)).foregroundColor(Tellurion.text)
+                Text(subtitle(conflicts)).font(Tellurion.font(.caption, weight: .regular)).foregroundColor(Tellurion.muted)
                     .fixedSize(horizontal: false, vertical: true)
             }
             if conflicts.isEmpty {
-                Text("Nothing shared any more.").font(Tellurion.font(11.5)).foregroundColor(Tellurion.dim)
+                Text("Nothing shared any more.").font(Tellurion.font(.label)).foregroundColor(Tellurion.dim)
             } else {
                 VStack(alignment: .leading, spacing: 0) {
                     ForEach(conflicts.prefix(Self.shown)) { conflict in row(conflict) }
                 }
                 .tellurionPanel()
                 if conflicts.count > Self.shown {
-                    Text("and \(conflicts.count - Self.shown) more").font(Tellurion.font(11)).foregroundColor(Tellurion.dim)
+                    Text("and \(conflicts.count - Self.shown) more").font(Tellurion.font(.caption)).foregroundColor(Tellurion.dim)
                 }
                 footer(conflicts)
             }
@@ -109,10 +109,10 @@ struct AgentConflictList: View {
     private func row(_ conflict: AgentConflicts.Conflict) -> some View {
         Button { AgentConflicts.open(conflict, from: surface) } label: {
             HStack(spacing: 8) {
-                Text(conflict.path).font(Tellurion.mono(11)).foregroundColor(Tellurion.text)
+                Text(conflict.path).font(Tellurion.mono(.caption)).foregroundColor(Tellurion.text)
                     .lineLimit(1).truncationMode(.head)
                 Spacer(minLength: 8)
-                Text(ConflictText.names(conflict.others)).font(Tellurion.font(11)).foregroundColor(Tellurion.warn)
+                Text(ConflictText.names(conflict.others)).font(Tellurion.font(.caption)).foregroundColor(Tellurion.warn)
                     .lineLimit(1).layoutPriority(1)
             }
             .padding(.horizontal, 9).padding(.vertical, 6)
@@ -141,7 +141,7 @@ struct AgentConflictList: View {
             ForEach(Array(others.prefix(2).enumerated()), id: \.offset) { _, other in
                 Button("Go to \(AgentConflicts.name(of: other) ?? "Agent")") { TerminalWindows.show(other) }
                     .buttonStyle(.plain)
-                    .font(Tellurion.font(11))
+                    .font(Tellurion.font(.caption))
                     .foregroundColor(Tellurion.muted)
             }
         }

@@ -143,7 +143,7 @@ private struct MemoryWindowView: View {
         VStack(spacing: 0) {
             TextField("Search", text: $model.search)
                 .textFieldStyle(.roundedBorder)
-                .font(Tellurion.font(12))
+                .font(Tellurion.font(.label))
                 .padding(10)
             ScrollView {
                 VStack(alignment: .leading, spacing: 14) {
@@ -162,11 +162,11 @@ private struct MemoryWindowView: View {
         let notes = model.notes(from: source)
         VStack(alignment: .leading, spacing: 4) {
             TellurionSectionLabel(source.title) {
-                Text("\(notes.count)").font(Tellurion.font(10)).foregroundColor(Tellurion.dim)
+                Text("\(notes.count)").font(Tellurion.font(.micro)).foregroundColor(Tellurion.dim)
             }
             if notes.isEmpty {
                 Text(emptyText(source))
-                    .font(Tellurion.font(11)).foregroundColor(Tellurion.dim)
+                    .font(Tellurion.font(.caption)).foregroundColor(Tellurion.dim)
                     .fixedSize(horizontal: false, vertical: true)
                     .padding(.horizontal, 6).padding(.vertical, 2)
             }
@@ -191,23 +191,23 @@ private struct MemoryWindowView: View {
         } label: {
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 6) {
-                    Text(note.title).font(Tellurion.font(12, weight: .semibold))
+                    Text(note.title).font(Tellurion.font(.label, weight: .semibold))
                         .foregroundColor(selected ? Tellurion.gold : Tellurion.text).lineLimit(1)
                     Spacer(minLength: 4)
                     if note.source == .claude {
-                        Text(note.kind).font(Tellurion.font(9.5)).foregroundColor(Tellurion.muted)
+                        Text(note.kind).font(Tellurion.font(.micro)).foregroundColor(Tellurion.muted)
                             .padding(.horizontal, 5).padding(.vertical, 1)
                             .background(Capsule().fill(Tellurion.raised))
                     }
                 }
-                Text(note.summary).font(Tellurion.font(10.5)).foregroundColor(Tellurion.muted).lineLimit(2)
+                Text(note.summary).font(Tellurion.font(.caption)).foregroundColor(Tellurion.muted).lineLimit(2)
                 if let modified = note.modified, note.source != .codex {
-                    Text(Self.age(modified)).font(Tellurion.font(9.5)).foregroundColor(Tellurion.dim)
+                    Text(Self.age(modified)).font(Tellurion.font(.micro)).foregroundColor(Tellurion.dim)
                 }
             }
             .padding(.horizontal, 8).padding(.vertical, 6)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(RoundedRectangle(cornerRadius: 6, style: .continuous).fill(selected ? Tellurion.raised : .clear))
+            .background(RoundedRectangle(cornerRadius: Tellurion.Radius.control, style: .continuous).fill(selected ? Tellurion.raised : .clear))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -230,15 +230,15 @@ private struct MemoryWindowView: View {
         if let note = model.selected {
             VStack(alignment: .leading, spacing: 10) {
                 VStack(alignment: .leading, spacing: 3) {
-                    Text(note.title).font(Tellurion.font(15, weight: .semibold)).foregroundColor(Tellurion.text)
+                    Text(note.title).font(Tellurion.font(.heading, weight: .semibold)).foregroundColor(Tellurion.text)
                         .lineLimit(2)
-                    Text(location(note)).font(Tellurion.font(10.5)).foregroundColor(Tellurion.dim)
+                    Text(location(note)).font(Tellurion.font(.caption)).foregroundColor(Tellurion.dim)
                         .lineLimit(1).truncationMode(.middle)
                         .textSelection(.enabled)
                 }
                 if note.source == .codex {
                     Text("Codex keeps this in its own memory file and rewrites it after sessions, so it's read-only here. To change it, tell Codex.")
-                        .font(Tellurion.font(11)).foregroundColor(Tellurion.muted)
+                        .font(Tellurion.font(.caption)).foregroundColor(Tellurion.muted)
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 Group {
@@ -257,10 +257,10 @@ private struct MemoryWindowView: View {
                 .font(.system(size: 12, design: .monospaced))
                 .foregroundColor(Tellurion.text)
                 .padding(6)
-                .background(RoundedRectangle(cornerRadius: 7, style: .continuous).fill(Tellurion.panel))
-                .overlay(RoundedRectangle(cornerRadius: 7, style: .continuous).strokeBorder(Tellurion.line, lineWidth: 1))
+                .background(RoundedRectangle(cornerRadius: Tellurion.Radius.control, style: .continuous).fill(Tellurion.panel))
+                .overlay(RoundedRectangle(cornerRadius: Tellurion.Radius.control, style: .continuous).strokeBorder(Tellurion.line, lineWidth: 1))
                 if let error = model.error {
-                    Text(error).font(Tellurion.font(11)).foregroundColor(Tellurion.danger)
+                    Text(error).font(Tellurion.font(.caption)).foregroundColor(Tellurion.danger)
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 HStack(spacing: 8) {
@@ -286,7 +286,7 @@ private struct MemoryWindowView: View {
         } else {
             VStack(spacing: 8) {
                 Text(model.project == nil ? "Reading…" : "Nothing remembered for this project yet.")
-                    .font(Tellurion.font(12)).foregroundColor(Tellurion.muted)
+                    .font(Tellurion.font(.label)).foregroundColor(Tellurion.muted)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
@@ -318,7 +318,7 @@ private struct MemoryWindowView: View {
                 settings.set(.sharedMemory, on: !settings.isOn(.sharedMemory))
             }
         }
-        .font(Tellurion.font(10.5))
+        .font(Tellurion.font(.caption))
         .foregroundColor(Tellurion.muted)
     }
 }

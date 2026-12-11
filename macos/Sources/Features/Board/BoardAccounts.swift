@@ -281,7 +281,7 @@ struct BoardAccountsView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             HStack {
-                Text("Accounts").font(Tellurion.font(16, weight: .semibold)).foregroundColor(Tellurion.text)
+                Text("Accounts").font(Tellurion.font(.title, weight: .semibold)).foregroundColor(Tellurion.text)
                 Spacer()
                 Picker("", selection: $provider) {
                     ForEach(BoardAccount.Provider.allCases) { Text($0.title).tag($0) }
@@ -292,10 +292,10 @@ struct BoardAccountsView: View {
                 HStack(alignment: .top, spacing: 8) {
                     Image(systemName: "key.fill").foregroundColor(.yellow)
                     Text("Claude Code may keep its sign-in in your Mac's keychain, which profiles can't fully separate. After switching, check the account with /status in the tile.")
-                        .font(Tellurion.font(11.5)).foregroundColor(Tellurion.muted).fixedSize(horizontal: false, vertical: true)
+                        .font(Tellurion.font(.label)).foregroundColor(Tellurion.muted).fixedSize(horizontal: false, vertical: true)
                 }
                 .padding(10)
-                .background(RoundedRectangle(cornerRadius: 9).fill(Color.yellow.opacity(0.08)))
+                .background(RoundedRectangle(cornerRadius: Tellurion.Radius.card).fill(Color.yellow.opacity(0.08)))
             }
             VStack(spacing: 6) {
                 row(nil, title: "Your sign-in", detail: "The usual \(provider.title) sign-in")
@@ -316,7 +316,7 @@ struct BoardAccountsView: View {
                 .buttonStyle(TellurionButtonStyle(prominent: true))
             }
             Text("Opens a \(provider.title) tile where its own sign-in runs. New \(provider.title) tiles use the account marked Active.")
-                .font(Tellurion.font(11)).foregroundColor(Tellurion.dim)
+                .font(Tellurion.font(.caption)).foregroundColor(Tellurion.dim)
             HStack {
                 Spacer()
                 Button("Done") { isPresented = false }.keyboardShortcut(.defaultAction)
@@ -350,16 +350,16 @@ struct BoardAccountsView: View {
     private func row(_ account: BoardAccount?, title: String, detail: String) -> some View {
         let active = store.active[provider] == account?.id
         return HStack(spacing: 10) {
-            Text(account?.initials ?? "ME").font(Tellurion.font(11, weight: .bold)).foregroundColor(Tellurion.ink)
+            Text(account?.initials ?? "ME").font(Tellurion.font(.caption, weight: .bold)).foregroundColor(Tellurion.ink)
                 .frame(width: 30, height: 30)
-                .background(RoundedRectangle(cornerRadius: 8).fill(account == nil ? Tellurion.muted : Tellurion.core))
+                .background(RoundedRectangle(cornerRadius: Tellurion.Radius.card).fill(account == nil ? Tellurion.muted : Tellurion.core))
             VStack(alignment: .leading, spacing: 1) {
-                Text(title).font(Tellurion.font(12.5, weight: .semibold)).foregroundColor(Tellurion.text)
-                Text(detail).font(Tellurion.font(11)).foregroundColor(Tellurion.dim)
+                Text(title).font(Tellurion.font(.body, weight: .semibold)).foregroundColor(Tellurion.text)
+                Text(detail).font(Tellurion.font(.caption)).foregroundColor(Tellurion.dim)
             }
             Spacer()
             if active {
-                Text("● ACTIVE").font(Tellurion.font(10, weight: .bold)).foregroundColor(Tellurion.core)
+                Text("● ACTIVE").font(Tellurion.font(.micro, weight: .bold)).foregroundColor(Tellurion.core)
             } else {
                 Button("Use") {
                     if let account, account.isVenice, !controller.prepareVenice(account) { return }
@@ -380,8 +380,8 @@ struct BoardAccountsView: View {
         }
         .foregroundColor(Tellurion.muted)
         .padding(10)
-        .background(RoundedRectangle(cornerRadius: 10).fill(Tellurion.raised))
-        .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(active ? Tellurion.core.opacity(0.6) : .clear))
+        .background(RoundedRectangle(cornerRadius: Tellurion.Radius.card).fill(Tellurion.raised))
+        .overlay(RoundedRectangle(cornerRadius: Tellurion.Radius.card).strokeBorder(active ? Tellurion.core.opacity(0.6) : .clear))
     }
 }
 #endif

@@ -224,15 +224,15 @@ struct VerticalTabsProjectGroupView<Content: View>: View {
         HStack(spacing: 7) {
             Rectangle().fill(color).frame(width: 7, height: 7).shadow(color: color.opacity(0.8), radius: 3)
             Text(group.name)
-                .font(Tellurion.font(12.5, weight: .semibold))
+                .font(Tellurion.font(.body, weight: .semibold))
                 .foregroundColor(Tellurion.text)
                 .lineLimit(1)
                 .truncationMode(.tail)
             Text(group.agents == 1 ? "1 agent" : "\(group.agents) agents")
-                .font(Tellurion.font(10, weight: .semibold))
+                .font(Tellurion.font(.micro, weight: .semibold))
                 .foregroundColor(color)
                 .padding(.horizontal, 4).padding(.vertical, 1)
-                .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous)).overlay(RoundedRectangle(cornerRadius: 6, style: .continuous).strokeBorder(color.opacity(0.5), lineWidth: 1))
+                .clipShape(RoundedRectangle(cornerRadius: Tellurion.Radius.control, style: .continuous)).overlay(RoundedRectangle(cornerRadius: Tellurion.Radius.control, style: .continuous).strokeBorder(color.opacity(0.5), lineWidth: 1))
                 .fixedSize()
             Spacer(minLength: 2)
             if let server = projectServer, let url = server.url {
@@ -241,11 +241,11 @@ struct VerticalTabsProjectGroupView<Content: View>: View {
                 } label: {
                     HStack(spacing: 3) {
                         PixelDot(color: Tellurion.live, size: 4)
-                        Text(verbatim: ":\(url.port ?? 80)").font(Tellurion.font(9.5)).foregroundColor(Tellurion.gold)
+                        Text(verbatim: ":\(url.port ?? 80)").font(Tellurion.font(.micro)).foregroundColor(Tellurion.gold)
                         PixelIconView(icon: .target, color: Tellurion.gold, pixel: 0.9)
                     }
                     .padding(.horizontal, 4).frame(height: 16)
-                    .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous)).overlay(RoundedRectangle(cornerRadius: 6, style: .continuous).strokeBorder(Tellurion.gold.opacity(0.45), lineWidth: 1))
+                    .clipShape(RoundedRectangle(cornerRadius: Tellurion.Radius.control, style: .continuous)).overlay(RoundedRectangle(cornerRadius: Tellurion.Radius.control, style: .continuous).strokeBorder(Tellurion.gold.opacity(0.45), lineWidth: 1))
                 }
                 .buttonStyle(.plain)
                 .help("\(group.name) is live at \(LocalhostAddress.display(url)). Click to fix it visually")
@@ -292,18 +292,18 @@ struct VerticalTabsProjectGroupView<Content: View>: View {
                 Text((group.root as NSString).abbreviatingWithTildeInPath).foregroundColor(Tellurion.dim).lineLimit(1)
             }
         }
-        .font(Tellurion.font(9.5))
+        .font(Tellurion.font(.micro))
         .fixedSize(horizontal: false, vertical: true)
     }
 
     private var overlapWarning: some View {
         HStack(alignment: .top, spacing: 6) {
-            Text("!").font(Tellurion.font(10)).foregroundColor(Tellurion.ink)
+            Text("!").font(Tellurion.font(.micro)).foregroundColor(Tellurion.ink)
                 .frame(width: 13, height: 13).background(Tellurion.warn)
             Text("Both changed \(summary.overlaps.prefix(3).joined(separator: ", "))"
                  + (summary.overlaps.count > 3 ? " and \(summary.overlaps.count - 3) more" : "")
                  + ". Check they don't conflict.")
-                .font(Tellurion.font(9.5))
+                .font(Tellurion.font(.micro))
                 .foregroundColor(Tellurion.warn)
                 .fixedSize(horizontal: false, vertical: true)
         }
@@ -316,7 +316,7 @@ struct VerticalTabsProjectGroupView<Content: View>: View {
         Button(action: action) {
             PixelIconView(icon: icon, color: Tellurion.text.opacity(0.85), pixel: 1.1)
                 .frame(width: 20, height: 16)
-                .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous)).overlay(RoundedRectangle(cornerRadius: 6, style: .continuous).strokeBorder(Tellurion.lineStrong, lineWidth: 1))
+                .clipShape(RoundedRectangle(cornerRadius: Tellurion.Radius.control, style: .continuous)).overlay(RoundedRectangle(cornerRadius: Tellurion.Radius.control, style: .continuous).strokeBorder(Tellurion.lineStrong, lineWidth: 1))
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)

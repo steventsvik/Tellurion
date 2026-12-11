@@ -38,7 +38,7 @@ struct BoardGroupComposer: View {
                 slotGrid(installed)
                 fillAll(installed)
             } else {
-                Text("Looking for agents…").font(Tellurion.font(11.5)).foregroundColor(Tellurion.dim).frame(height: 120)
+                Text("Looking for agents…").font(Tellurion.font(.label)).foregroundColor(Tellurion.dim).frame(height: 120)
             }
             Divider().overlay(Tellurion.line)
             options
@@ -57,11 +57,11 @@ struct BoardGroupComposer: View {
             Circle().fill(color).frame(width: 8, height: 8)
             TextField("Group name", text: $name)
                 .textFieldStyle(.plain)
-                .font(Tellurion.font(14, weight: .semibold))
+                .font(Tellurion.font(.heading, weight: .semibold))
                 .foregroundColor(Tellurion.text)
         }
         .padding(.horizontal, 10).frame(height: 32)
-        .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Tellurion.raised))
+        .background(RoundedRectangle(cornerRadius: Tellurion.Radius.card, style: .continuous).fill(Tellurion.raised))
     }
 
     private var roleChips: some View {
@@ -80,7 +80,7 @@ struct BoardGroupComposer: View {
                         } label: {
                             HStack(spacing: 5) {
                                 Circle().fill(Color(nsColor: option.nsColor)).frame(width: 6, height: 6)
-                                Text(option.title).font(Tellurion.font(11, weight: on ? .semibold : .regular))
+                                Text(option.title).font(Tellurion.font(.caption, weight: on ? .semibold : .regular))
                             }
                             .foregroundColor(on ? Tellurion.text : Tellurion.muted)
                             .padding(.horizontal, 8).padding(.vertical, 4)
@@ -113,12 +113,12 @@ struct BoardGroupComposer: View {
                             }
                         }
                         .frame(width: 18, height: 18)
-                        Text(agent?.kind.displayName ?? "Shell").font(Tellurion.font(10.5)).foregroundColor(Tellurion.muted).lineLimit(1)
+                        Text(agent?.kind.displayName ?? "Shell").font(Tellurion.font(.caption)).foregroundColor(Tellurion.muted).lineLimit(1)
                     }
                     .frame(maxWidth: .infinity).frame(height: 56)
-                    .background(RoundedRectangle(cornerRadius: 9, style: .continuous)
+                    .background(RoundedRectangle(cornerRadius: Tellurion.Radius.card, style: .continuous)
                         .fill((agent?.kind.brandColor ?? .gray).opacity(0.14)))
-                    .overlay(RoundedRectangle(cornerRadius: 9, style: .continuous)
+                    .overlay(RoundedRectangle(cornerRadius: Tellurion.Radius.card, style: .continuous)
                         .strokeBorder((agent?.kind.brandColor ?? .gray).opacity(0.5), lineWidth: 1))
                 }
                 .buttonStyle(.plain)
@@ -136,7 +136,7 @@ struct BoardGroupComposer: View {
     private func fillAll(_ installed: [BoardAgent]) -> some View {
         // Wraps: with many agents installed, one row would be wider than the composer.
         HStack(alignment: .top, spacing: 6) {
-            Text("Fill all").font(Tellurion.font(10.5)).foregroundColor(Tellurion.dim).frame(height: 24)
+            Text("Fill all").font(Tellurion.font(.caption)).foregroundColor(Tellurion.dim).frame(height: 24)
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 24, maximum: 24), spacing: 6)], alignment: .leading, spacing: 6) {
                 fillButtons(installed)
             }
@@ -169,22 +169,22 @@ struct BoardGroupComposer: View {
             HStack(spacing: 6) {
                 Image(systemName: "folder").font(.system(size: 10.5)).foregroundColor(Tellurion.dim)
                 Text(folder.isEmpty ? "Board's folder" : (folder as NSString).abbreviatingWithTildeInPath)
-                    .font(Tellurion.mono(11)).foregroundColor(Tellurion.muted).lineLimit(1).truncationMode(.middle)
+                    .font(Tellurion.mono(.caption)).foregroundColor(Tellurion.muted).lineLimit(1).truncationMode(.middle)
                 Spacer()
                 Button("Choose…", action: chooseFolder).controlSize(.small)
             }
             TextField("First task for every agent (optional)", text: $task, axis: .vertical)
                 .textFieldStyle(.plain)
-                .font(Tellurion.font(12))
+                .font(Tellurion.font(.label))
                 .lineLimit(1...3)
                 .padding(8)
-                .background(RoundedRectangle(cornerRadius: 7, style: .continuous).fill(Tellurion.raised))
+                .background(RoundedRectangle(cornerRadius: Tellurion.Radius.control, style: .continuous).fill(Tellurion.raised))
             Toggle(isOn: $skip) {
                 VStack(alignment: .leading, spacing: 1) {
-                    Text("Skip permission prompts").font(Tellurion.font(11.5, weight: .medium)).foregroundColor(skip ? .red : Tellurion.text)
+                    Text("Skip permission prompts").font(Tellurion.font(.label, weight: .medium)).foregroundColor(skip ? .red : Tellurion.text)
                     if skip {
                         Text("Agents will run commands and change files without asking. Only in folders you trust.")
-                            .font(Tellurion.font(10.5)).foregroundColor(.red.opacity(0.85))
+                            .font(Tellurion.font(.caption)).foregroundColor(.red.opacity(0.85))
                             .fixedSize(horizontal: false, vertical: true)
                     }
                 }
@@ -200,19 +200,19 @@ struct BoardGroupComposer: View {
         HStack(spacing: 8) {
             HStack(spacing: 0) {
                 stepperButton("minus", enabled: slots.count > 1) { slots.removeLast() }
-                Text("\(slots.count)").font(Tellurion.mono(12)).foregroundColor(Tellurion.text).frame(width: 26)
+                Text("\(slots.count)").font(Tellurion.mono(.label)).foregroundColor(Tellurion.text).frame(width: 26)
                 stepperButton("plus", enabled: slots.count < Self.limit) {
                     slots.append(Slot(agent: slots.last?.agent ?? "claude"))
                 }
             }
             .background(Capsule().fill(Tellurion.raised))
             Button("Save as Preset…", action: savePreset).buttonStyle(.plain)
-                .font(Tellurion.font(11)).foregroundColor(Tellurion.muted)
+                .font(Tellurion.font(.caption)).foregroundColor(Tellurion.muted)
             Spacer()
             Button("Cancel", action: done).keyboardShortcut(.cancelAction).buttonStyle(.plain)
-                .font(Tellurion.font(11.5)).foregroundColor(Tellurion.muted)
+                .font(Tellurion.font(.label)).foregroundColor(Tellurion.muted)
             Button(action: spawn) {
-                Text("Spawn \(slots.count)").font(Tellurion.font(12, weight: .semibold)).foregroundColor(Tellurion.ink)
+                Text("Spawn \(slots.count)").font(Tellurion.font(.label, weight: .semibold)).foregroundColor(Tellurion.ink)
                     .padding(.horizontal, 14).padding(.vertical, 6)
                     .background(Capsule().fill(color))
             }

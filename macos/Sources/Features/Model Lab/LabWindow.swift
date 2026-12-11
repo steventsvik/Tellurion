@@ -62,8 +62,8 @@ struct LabPanel<Content: View>: View {
         VStack(alignment: .leading, spacing: 12, content: content)
             .padding(padding)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Tellurion.panel.opacity(0.75)))
-            .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(Tellurion.text.opacity(0.07), lineWidth: 1))
+            .background(RoundedRectangle(cornerRadius: Tellurion.Radius.card, style: .continuous).fill(Tellurion.panel.opacity(0.75)))
+            .overlay(RoundedRectangle(cornerRadius: Tellurion.Radius.card, style: .continuous).strokeBorder(Tellurion.text.opacity(0.07), lineWidth: 1))
     }
 }
 
@@ -75,8 +75,8 @@ struct LabFigure: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 3) {
-            Text(value).font(Tellurion.font(17, weight: .semibold)).foregroundColor(color).lineLimit(1).minimumScaleFactor(0.7)
-            Text(name.uppercased()).font(Tellurion.font(9)).kerning(1.1).foregroundColor(Tellurion.dim)
+            Text(value).font(Tellurion.font(.title, weight: .semibold)).foregroundColor(color).lineLimit(1).minimumScaleFactor(0.7)
+            Text(name.uppercased()).font(Tellurion.font(.micro)).kerning(1.1).foregroundColor(Tellurion.dim)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .accessibilityElement(children: .combine)
@@ -127,12 +127,12 @@ private struct ModelLabView: View {
         switch lab.environment {
         case .ready(_, let mlx, _):
             Label("MLX \(mlx)", systemImage: "checkmark.circle.fill")
-                .font(Tellurion.font(11)).foregroundColor(Tellurion.muted)
+                .font(Tellurion.font(.caption)).foregroundColor(Tellurion.muted)
                 .help("The lab's own Python is set up, in \(LabStore.environment.path)")
         case .settingUp(let line):
             HStack(spacing: 6) {
                 ProgressView().controlSize(.small)
-                Text(line).font(Tellurion.font(11)).foregroundColor(Tellurion.muted)
+                Text(line).font(Tellurion.font(.caption)).foregroundColor(Tellurion.muted)
             }
         default: EmptyView()
         }
@@ -167,19 +167,19 @@ private struct ModelLabView: View {
         } label: {
             HStack(spacing: 10) {
                 Text("\(number)")
-                    .font(Tellurion.font(11, weight: .semibold))
+                    .font(Tellurion.font(.caption, weight: .semibold))
                     .foregroundColor(selected ? Tellurion.ink : Tellurion.muted)
                     .frame(width: 22, height: 22)
                     .background(Circle().fill(selected ? Tellurion.gold : Tellurion.raised))
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(title(of: page)).font(Tellurion.font(12.5, weight: .semibold)).foregroundColor(selected ? Tellurion.text : Tellurion.muted)
-                    Text(summary(of: page)).font(Tellurion.font(10)).foregroundColor(Tellurion.dim).lineLimit(1)
+                    Text(title(of: page)).font(Tellurion.font(.body, weight: .semibold)).foregroundColor(selected ? Tellurion.text : Tellurion.muted)
+                    Text(summary(of: page)).font(Tellurion.font(.micro)).foregroundColor(Tellurion.dim).lineLimit(1)
                 }
                 Spacer(minLength: 0)
             }
             .padding(.horizontal, 10)
             .padding(.vertical, 8)
-            .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(selected ? Tellurion.raised : .clear))
+            .background(RoundedRectangle(cornerRadius: Tellurion.Radius.card, style: .continuous).fill(selected ? Tellurion.raised : .clear))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -223,14 +223,14 @@ private struct ModelLabView: View {
             HStack(spacing: 8) {
                 Circle().fill(Self.color(of: run.state)).frame(width: 6, height: 6)
                 VStack(alignment: .leading, spacing: 1) {
-                    Text(run.name).font(Tellurion.font(11.5)).foregroundColor(selected ? Tellurion.text : Tellurion.muted).lineLimit(1)
-                    Text(Self.line(of: run)).font(Tellurion.font(9.5)).foregroundColor(Tellurion.dim).lineLimit(1)
+                    Text(run.name).font(Tellurion.font(.label)).foregroundColor(selected ? Tellurion.text : Tellurion.muted).lineLimit(1)
+                    Text(Self.line(of: run)).font(Tellurion.font(.micro)).foregroundColor(Tellurion.dim).lineLimit(1)
                 }
                 Spacer(minLength: 0)
             }
             .padding(.horizontal, 10)
             .padding(.vertical, 6)
-            .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(selected ? Tellurion.raised : .clear))
+            .background(RoundedRectangle(cornerRadius: Tellurion.Radius.card, style: .continuous).fill(selected ? Tellurion.raised : .clear))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -290,7 +290,7 @@ struct LabModelPage: View {
                 }
                 if lab.models.isEmpty, !lab.lookingForModels {
                     Text("No MLX models here yet. Download one below; the smallest takes under a minute.")
-                        .font(Tellurion.font(12)).foregroundColor(Tellurion.muted)
+                        .font(Tellurion.font(.label)).foregroundColor(Tellurion.muted)
                 }
                 ForEach(lab.models) { model in modelRow(model) }
             }
@@ -300,10 +300,10 @@ struct LabModelPage: View {
                 TellurionSectionLabel("Good ones to start with")
                 ForEach(LabStarter.all) { starter in starterRow(starter) }
                 if let problem = lab.downloadProblem {
-                    Text(problem).font(Tellurion.font(11)).foregroundColor(Tellurion.warn).fixedSize(horizontal: false, vertical: true)
+                    Text(problem).font(Tellurion.font(.caption)).foregroundColor(Tellurion.warn).fixedSize(horizontal: false, vertical: true)
                 }
                 Text("Downloaded from Hugging Face into its usual cache, where your other MLX tools find them too.")
-                    .font(Tellurion.font(10)).foregroundColor(Tellurion.dim)
+                    .font(Tellurion.font(.micro)).foregroundColor(Tellurion.dim)
             }
             if let model = lab.model { structure(of: model) }
             HStack {
@@ -323,24 +323,24 @@ struct LabModelPage: View {
             case .unknown:
                 HStack(spacing: 8) {
                     ProgressView().controlSize(.small)
-                    Text("Looking for the lab's Python").font(Tellurion.font(12)).foregroundColor(Tellurion.muted)
+                    Text("Looking for the lab's Python").font(Tellurion.font(.label)).foregroundColor(Tellurion.muted)
                 }
             case .settingUp(let line):
-                Text("Setting the lab up").font(Tellurion.font(14, weight: .semibold))
+                Text("Setting the lab up").font(Tellurion.font(.heading, weight: .semibold))
                 HStack(spacing: 8) {
                     ProgressView().controlSize(.small)
-                    Text(line).font(Tellurion.font(12)).foregroundColor(Tellurion.muted)
+                    Text(line).font(Tellurion.font(.label)).foregroundColor(Tellurion.muted)
                 }
             case .failed(let message):
-                Text("The lab isn't set up").font(Tellurion.font(14, weight: .semibold))
-                Text(message).font(Tellurion.font(12)).foregroundColor(Tellurion.warn).fixedSize(horizontal: false, vertical: true)
+                Text("The lab isn't set up").font(Tellurion.font(.heading, weight: .semibold))
+                Text(message).font(Tellurion.font(.label)).foregroundColor(Tellurion.warn).fixedSize(horizontal: false, vertical: true)
                 if LabEnvironment.isSupported {
                     Button("Try Again") { lab.setUp() }.buttonStyle(TellurionButtonStyle(prominent: true))
                 }
             default:
-                Text("Set the lab up").font(Tellurion.font(14, weight: .semibold))
+                Text("Set the lab up").font(Tellurion.font(.heading, weight: .semibold))
                 Text("Training runs on MLX, Apple's machine-learning library. The lab installs it into a Python of its own, about 400 MB in Tellurion's folder, so it can't disturb any Python you already use and is removed by deleting one folder. It takes a minute or two.")
-                    .font(Tellurion.font(12)).foregroundColor(Tellurion.muted).fixedSize(horizontal: false, vertical: true)
+                    .font(Tellurion.font(.label)).foregroundColor(Tellurion.muted).fixedSize(horizontal: false, vertical: true)
                 Button("Set Up") { lab.setUp() }.buttonStyle(TellurionButtonStyle(prominent: true))
             }
         }
@@ -358,17 +358,17 @@ struct LabModelPage: View {
                 Image(systemName: selected ? "largecircle.fill.circle" : "circle")
                     .foregroundColor(selected ? Tellurion.gold : Tellurion.dim)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(model.name).font(Tellurion.font(12.5, weight: .semibold)).foregroundColor(Tellurion.text).lineLimit(1)
-                    Text(Self.facts(of: model)).font(Tellurion.font(10.5)).foregroundColor(Tellurion.muted).lineLimit(1)
+                    Text(model.name).font(Tellurion.font(.body, weight: .semibold)).foregroundColor(Tellurion.text).lineLimit(1)
+                    Text(Self.facts(of: model)).font(Tellurion.font(.caption)).foregroundColor(Tellurion.muted).lineLimit(1)
                 }
                 Spacer(minLength: 8)
-                Text(fit.line).font(Tellurion.font(10.5))
+                Text(fit.line).font(Tellurion.font(.caption))
                     .foregroundColor(fit == .comfortable ? Tellurion.muted : (fit == .tight ? Tellurion.warn : Tellurion.danger))
             }
             .padding(.horizontal, 12)
             .padding(.vertical, 9)
-            .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(selected ? Tellurion.raised : Tellurion.ink.opacity(0.35)))
-            .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(selected ? Tellurion.gold.opacity(0.55) : .clear, lineWidth: 1))
+            .background(RoundedRectangle(cornerRadius: Tellurion.Radius.card, style: .continuous).fill(selected ? Tellurion.raised : Tellurion.ink.opacity(0.35)))
+            .overlay(RoundedRectangle(cornerRadius: Tellurion.Radius.card, style: .continuous).strokeBorder(selected ? Tellurion.gold.opacity(0.55) : .clear, lineWidth: 1))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -388,8 +388,8 @@ struct LabModelPage: View {
         let fit = LabFit.of(modelBytes: starter.bytes)
         return HStack(spacing: 12) {
             VStack(alignment: .leading, spacing: 2) {
-                Text(starter.title).font(Tellurion.font(12.5, weight: .semibold))
-                Text(starter.note).font(Tellurion.font(10.5)).foregroundColor(Tellurion.muted).lineLimit(1)
+                Text(starter.title).font(Tellurion.font(.body, weight: .semibold))
+                Text(starter.note).font(Tellurion.font(.caption)).foregroundColor(Tellurion.muted).lineLimit(1)
             }
             Spacer(minLength: 8)
             if lab.downloading == starter.repo {
@@ -397,10 +397,10 @@ struct LabModelPage: View {
                     .accessibilityLabel("Downloading \(starter.title)")
                 Button("Cancel") { lab.cancelDownload() }
             } else if here {
-                Label("Downloaded", systemImage: "checkmark").font(Tellurion.font(10.5)).foregroundColor(Tellurion.muted)
+                Label("Downloaded", systemImage: "checkmark").font(Tellurion.font(.caption)).foregroundColor(Tellurion.muted)
             } else {
                 Text(fit == .tooBig ? "Too big for this Mac" : LabFormat.size(starter.bytes))
-                    .font(Tellurion.font(10.5)).foregroundColor(fit == .tooBig ? Tellurion.warn : Tellurion.muted)
+                    .font(Tellurion.font(.caption)).foregroundColor(fit == .tooBig ? Tellurion.warn : Tellurion.muted)
                 Button("Download") { lab.download(starter) }
                     .disabled(lab.downloading != nil || !lab.environment.isReady || fit == .tooBig)
                     .help(lab.environment.isReady ? "Download \(starter.repo)" : "Set the lab up first")
@@ -447,28 +447,28 @@ struct LabModelPage: View {
             }
             if !resizable {
                 Text("This model's files don't say enough about its design to make it at another size.")
-                    .font(Tellurion.font(10.5)).foregroundColor(Tellurion.dim).fixedSize(horizontal: false, vertical: true)
+                    .font(Tellurion.font(.caption)).foregroundColor(Tellurion.dim).fixedSize(horizontal: false, vertical: true)
             }
-            Text(size.note).font(Tellurion.font(11.5)).foregroundColor(Tellurion.muted).fixedSize(horizontal: false, vertical: true)
-            Text(fit.line + ".").font(Tellurion.font(11))
+            Text(size.note).font(Tellurion.font(.label)).foregroundColor(Tellurion.muted).fixedSize(horizontal: false, vertical: true)
+            Text(fit.line + ".").font(Tellurion.font(.caption))
                 .foregroundColor(fit == .comfortable ? Tellurion.muted : (fit == .tight ? Tellurion.warn : Tellurion.danger))
             Text("It takes \((model.name as NSString).lastPathComponent)'s design and its way of splitting text into tokens, and nothing it learned. A model trained from nothing on a Mac learns the language and style of what it reads; it won't answer like one trained on the whole internet. To get a model that's useful for a task, Teach it is the way.")
-                .font(Tellurion.font(10.5)).foregroundColor(Tellurion.dim).fixedSize(horizontal: false, vertical: true)
+                .font(Tellurion.font(.caption)).foregroundColor(Tellurion.dim).fixedSize(horizontal: false, vertical: true)
         }
     }
 
     private func choice(_ title: String, _ note: String, selected: Bool, pick: @escaping () -> Void) -> some View {
         Button(action: pick) {
             VStack(alignment: .leading, spacing: 4) {
-                Text(title).font(Tellurion.font(12.5, weight: .semibold)).foregroundColor(selected ? Tellurion.text : Tellurion.muted)
-                Text(note).font(Tellurion.font(10.5)).foregroundColor(Tellurion.dim).multilineTextAlignment(.leading)
+                Text(title).font(Tellurion.font(.body, weight: .semibold)).foregroundColor(selected ? Tellurion.text : Tellurion.muted)
+                Text(note).font(Tellurion.font(.caption)).foregroundColor(Tellurion.dim).multilineTextAlignment(.leading)
                     .fixedSize(horizontal: false, vertical: true)
             }
             .padding(.horizontal, 12)
             .padding(.vertical, 10)
             .frame(maxWidth: .infinity, alignment: .topLeading)
-            .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(selected ? Tellurion.raised : Tellurion.ink.opacity(0.35)))
-            .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(selected ? Tellurion.gold.opacity(0.55) : .clear, lineWidth: 1))
+            .background(RoundedRectangle(cornerRadius: Tellurion.Radius.card, style: .continuous).fill(selected ? Tellurion.raised : Tellurion.ink.opacity(0.35)))
+            .overlay(RoundedRectangle(cornerRadius: Tellurion.Radius.card, style: .continuous).strokeBorder(selected ? Tellurion.gold.opacity(0.55) : .clear, lineWidth: 1))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -491,7 +491,7 @@ struct LabModelPage: View {
                 LabFigure(value: model.bits.map { "\($0)-bit" } ?? "Full", name: "Weights")
             }
             Text("Read from the model's own files; its weights were never loaded. Text goes in at the top and comes out at the bottom.")
-                .font(Tellurion.font(10.5)).foregroundColor(Tellurion.dim).fixedSize(horizontal: false, vertical: true)
+                .font(Tellurion.font(.caption)).foregroundColor(Tellurion.dim).fixedSize(horizontal: false, vertical: true)
             VStack(spacing: 6) {
                 ForEach(blocks) { block in blockRow(block, largest: largest) }
             }
@@ -508,14 +508,14 @@ struct LabModelPage: View {
                     HStack(spacing: 8) {
                         Image(systemName: "chevron.right").font(.system(size: 9, weight: .bold)).foregroundColor(Tellurion.dim)
                             .rotationEffect(.degrees(isOpen ? 90 : 0))
-                        Text(block.title).font(Tellurion.font(12.5, weight: .semibold)).foregroundColor(Tellurion.text)
+                        Text(block.title).font(Tellurion.font(.body, weight: .semibold)).foregroundColor(Tellurion.text)
                         if block.times > 1 {
-                            Text("× \(block.times)").font(Tellurion.font(10.5)).foregroundColor(Tellurion.gold)
+                            Text("× \(block.times)").font(Tellurion.font(.caption)).foregroundColor(Tellurion.gold)
                         }
                         Spacer(minLength: 8)
-                        Text(LabFormat.count(block.total)).font(Tellurion.font(11.5)).foregroundColor(Tellurion.muted)
+                        Text(LabFormat.count(block.total)).font(Tellurion.font(.label)).foregroundColor(Tellurion.muted)
                     }
-                    Text(block.note).font(Tellurion.font(10.5)).foregroundColor(Tellurion.dim).lineLimit(2)
+                    Text(block.note).font(Tellurion.font(.caption)).foregroundColor(Tellurion.dim).lineLimit(2)
                         .multilineTextAlignment(.leading)
                     // How much of the model this part is.
                     GeometryReader { geometry in
@@ -537,15 +537,15 @@ struct LabModelPage: View {
                 VStack(spacing: 4) {
                     ForEach(block.parts.prefix(60)) { part in
                         HStack(spacing: 10) {
-                            Text(part.name).font(Tellurion.font(10.5)).foregroundColor(Tellurion.muted).lineLimit(1).truncationMode(.middle)
+                            Text(part.name).font(Tellurion.font(.caption)).foregroundColor(Tellurion.muted).lineLimit(1).truncationMode(.middle)
                             Spacer(minLength: 8)
-                            Text(LabFormat.shape(part.shape)).font(Tellurion.font(10.5)).foregroundColor(Tellurion.dim)
-                            Text(LabFormat.count(part.count)).font(Tellurion.font(10.5)).foregroundColor(Tellurion.muted)
+                            Text(LabFormat.shape(part.shape)).font(Tellurion.font(.caption)).foregroundColor(Tellurion.dim)
+                            Text(LabFormat.count(part.count)).font(Tellurion.font(.caption)).foregroundColor(Tellurion.muted)
                                 .frame(width: 52, alignment: .trailing)
                         }
                     }
                     if block.parts.count > 60 {
-                        Text("and \(block.parts.count - 60) more").font(Tellurion.font(10)).foregroundColor(Tellurion.dim)
+                        Text("and \(block.parts.count - 60) more").font(Tellurion.font(.micro)).foregroundColor(Tellurion.dim)
                             .frame(maxWidth: .infinity, alignment: .leading)
                     }
                 }
@@ -553,7 +553,7 @@ struct LabModelPage: View {
                 .padding(.bottom, 12)
             }
         }
-        .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Tellurion.ink.opacity(0.35)))
+        .background(RoundedRectangle(cornerRadius: Tellurion.Radius.card, style: .continuous).fill(Tellurion.ink.opacity(0.35)))
     }
 }
 #endif

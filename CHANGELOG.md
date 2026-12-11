@@ -4,6 +4,10 @@ What changed in each Tellurion (formerly GhosttyEXTREME) release. Work in progre
 **Unreleased**; at release time that heading becomes the version number, and
 `./release.sh` uses the section as the release notes.
 
+## Unreleased
+
+- **One set of text sizes and corner shapes everywhere.** Every window now draws its text at the same few sizes and its buttons, rows and cards with the same corners, where before nearly every window had sizes of its own, half a point apart.
+
 ## 2.1.1
 
 - **Tellurion is now MIT licensed**, the same license as Ghostty. Use it, change it and build on it, in open or closed projects, as long as the license notice stays with it. Releases up to 2.1.0 stay under AGPL-3.0.

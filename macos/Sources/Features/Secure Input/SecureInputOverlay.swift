@@ -45,9 +45,9 @@ struct SecureInputOverlay: View {
                                     .opacity(gradientOpacity)
                              )
                     )
-                    .mask(RoundedRectangle(cornerRadius: 12))
+                    .mask(RoundedRectangle(cornerRadius: Tellurion.Radius.card))
                     .overlay(
-                        RoundedRectangle(cornerRadius: 12)
+                        RoundedRectangle(cornerRadius: Tellurion.Radius.card)
                             .stroke(Color.gray, lineWidth: 1)
                     )
                     .onTapGesture {

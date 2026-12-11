@@ -155,7 +155,7 @@ struct AgentPermissionButtons: View {
             }
             if prompt.canAllow, AgentPermissions.isCut(VerticalTabsAgents.shared.info(for: surface)?.detail) {
                 Text("Too long to show here. Allow it in its tab.")
-                    .font(Tellurion.font(10.5)).foregroundColor(Tellurion.muted).fixedSize(horizontal: false, vertical: true)
+                    .font(Tellurion.font(.caption)).foregroundColor(Tellurion.muted).fixedSize(horizontal: false, vertical: true)
             }
         }
         .controlSize(compact ? .small : .regular)

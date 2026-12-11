@@ -192,11 +192,11 @@ private struct ShortcutSheetView: View {
                         ForEach(group.shortcuts, id: \.self) { shortcut in
                             HStack(spacing: 10) {
                                 Text(shortcut.keys)
-                                    .font(Tellurion.font(12, weight: .semibold))
+                                    .font(Tellurion.font(.label, weight: .semibold))
                                     .foregroundColor(Tellurion.gold)
                                     .frame(width: 58, alignment: .trailing)
                                 Text(shortcut.title)
-                                    .font(Tellurion.font(12, weight: .regular))
+                                    .font(Tellurion.font(.label, weight: .regular))
                                     .foregroundColor(Tellurion.text)
                                     .lineLimit(1)
                             }
@@ -205,13 +205,13 @@ private struct ShortcutSheetView: View {
                 }
             }
             Text(sticky ? "Escape or click to close" : "Let go of ⌃⌘ to close · ⌃⌘/ keeps it open")
-                .font(Tellurion.font(10.5, weight: .regular))
+                .font(Tellurion.font(.caption, weight: .regular))
                 .foregroundColor(Tellurion.dim)
         }
         .padding(20)
         .frame(width: 560)
-        .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Tellurion.ink.opacity(0.97)))
-        .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(Tellurion.lineStrong, lineWidth: 1))
+        .background(RoundedRectangle(cornerRadius: Tellurion.Radius.sheet, style: .continuous).fill(Tellurion.ink.opacity(0.97)))
+        .overlay(RoundedRectangle(cornerRadius: Tellurion.Radius.sheet, style: .continuous).strokeBorder(Tellurion.lineStrong, lineWidth: 1))
         .environment(\.colorScheme, .dark)
         .onAppear { Tellurion.registerFonts() }
     }

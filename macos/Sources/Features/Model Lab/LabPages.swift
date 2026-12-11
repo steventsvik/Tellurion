@@ -24,7 +24,7 @@ struct LabExamplesPage: View {
                 TellurionSectionLabel(blank ? "Examples, if it should answer questions" : "What should it learn?")
                 Text(blank ? "Optional. With examples among its reading it learns the form of a question and an answer, and can be asked things afterwards. Without them it carries on whatever text you start."
                      : "Each example is something a person might ask, and the answer you'd want. The model picks up what your answers have in common: a tone, a format, a way of doing a task.")
-                    .font(Tellurion.font(12)).foregroundColor(Tellurion.muted).fixedSize(horizontal: false, vertical: true)
+                    .font(Tellurion.font(.label)).foregroundColor(Tellurion.muted).fixedSize(horizontal: false, vertical: true)
                 HStack(spacing: 8) {
                     Button("Add a File…") { pickFile() }
                         .help("JSON lines with conversations or prompt and completion pairs, or a CSV whose first two columns are the prompt and the answer")
@@ -40,7 +40,7 @@ struct LabExamplesPage: View {
                     }
                 }
                 if let note = lab.importNote, !blank {
-                    Text(note).font(Tellurion.font(11)).foregroundColor(Tellurion.muted).fixedSize(horizontal: false, vertical: true)
+                    Text(note).font(Tellurion.font(.caption)).foregroundColor(Tellurion.muted).fixedSize(horizontal: false, vertical: true)
                 }
             }
             if !dataset.examples.isEmpty, !blank {
@@ -52,19 +52,19 @@ struct LabExamplesPage: View {
                         LabFigure(value: LabFormat.count(dataset.longestTokens), name: "Longest")
                     }
                     if let problem = dataset.problem {
-                        Text(problem).font(Tellurion.font(11.5)).foregroundColor(Tellurion.warn).fixedSize(horizontal: false, vertical: true)
+                        Text(problem).font(Tellurion.font(.label)).foregroundColor(Tellurion.warn).fixedSize(horizontal: false, vertical: true)
                     }
                     ForEach(dataset.notes, id: \.self) { note in
-                        Text(note).font(Tellurion.font(11)).foregroundColor(Tellurion.muted).fixedSize(horizontal: false, vertical: true)
+                        Text(note).font(Tellurion.font(.caption)).foregroundColor(Tellurion.muted).fixedSize(horizontal: false, vertical: true)
                     }
                 }
             }
             LabPanel {
                 TellurionSectionLabel("Add one by hand")
                 TextField("What someone asks", text: $prompt, axis: .vertical).lineLimit(1...4).textFieldStyle(.roundedBorder)
-                    .font(Tellurion.font(12))
+                    .font(Tellurion.font(.label))
                 TextField("The answer you'd want", text: $answer, axis: .vertical).lineLimit(2...8).textFieldStyle(.roundedBorder)
-                    .font(Tellurion.font(12))
+                    .font(Tellurion.font(.label))
                 HStack {
                     Spacer()
                     Button("Add") {
@@ -93,7 +93,7 @@ struct LabExamplesPage: View {
         LabPanel {
             TellurionSectionLabel("What should it read?")
             Text("A blank model learns by reading: point it at text files or a whole folder (notes, books, documents, code). The more the better; it has nothing else to go on. Everything stays on this Mac.")
-                .font(Tellurion.font(12)).foregroundColor(Tellurion.muted).fixedSize(horizontal: false, vertical: true)
+                .font(Tellurion.font(.label)).foregroundColor(Tellurion.muted).fixedSize(horizontal: false, vertical: true)
             HStack(spacing: 8) {
                 Button("Add Text or a Folder…") { pickText() }
                     .buttonStyle(TellurionButtonStyle(prominent: dataset.texts.isEmpty))
@@ -102,18 +102,18 @@ struct LabExamplesPage: View {
                 Spacer()
             }
             if let note = lab.importNote {
-                Text(note).font(Tellurion.font(11)).foregroundColor(Tellurion.muted).fixedSize(horizontal: false, vertical: true)
+                Text(note).font(Tellurion.font(.caption)).foregroundColor(Tellurion.muted).fixedSize(horizontal: false, vertical: true)
             }
             ForEach(dataset.texts) { source in
                 HStack(spacing: 10) {
                     Image(systemName: source.files == 1 ? "doc.text" : "folder").foregroundColor(Tellurion.muted).frame(width: 16)
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(source.name).font(Tellurion.font(12, weight: .semibold)).foregroundColor(Tellurion.text).lineLimit(1)
-                        Text(source.path).font(Tellurion.font(10)).foregroundColor(Tellurion.dim).lineLimit(1).truncationMode(.middle)
+                        Text(source.name).font(Tellurion.font(.label, weight: .semibold)).foregroundColor(Tellurion.text).lineLimit(1)
+                        Text(source.path).font(Tellurion.font(.micro)).foregroundColor(Tellurion.dim).lineLimit(1).truncationMode(.middle)
                     }
                     Spacer(minLength: 8)
                     Text("\(LabFormat.size(Int64(source.bytes))) · \(source.files) file\(source.files == 1 ? "" : "s")")
-                        .font(Tellurion.font(10.5)).foregroundColor(Tellurion.muted)
+                        .font(Tellurion.font(.caption)).foregroundColor(Tellurion.muted)
                     Button {
                         lab.remove(source)
                     } label: {
@@ -124,7 +124,7 @@ struct LabExamplesPage: View {
                     .accessibilityLabel("Leave \(source.name) out")
                 }
                 .padding(10)
-                .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Tellurion.ink.opacity(0.35)))
+                .background(RoundedRectangle(cornerRadius: Tellurion.Radius.card, style: .continuous).fill(Tellurion.ink.opacity(0.35)))
             }
             if !dataset.texts.isEmpty || !dataset.examples.isEmpty {
                 HStack(spacing: 12) {
@@ -134,14 +134,14 @@ struct LabExamplesPage: View {
                     LabFigure(value: LabFormat.count(dataset.readingTokens), name: "Tokens, about")
                 }
                 if let problem = dataset.readingProblem {
-                    Text(problem).font(Tellurion.font(11.5)).foregroundColor(Tellurion.warn).fixedSize(horizontal: false, vertical: true)
+                    Text(problem).font(Tellurion.font(.label)).foregroundColor(Tellurion.warn).fixedSize(horizontal: false, vertical: true)
                 }
                 ForEach(dataset.readingNotes, id: \.self) { note in
-                    Text(note).font(Tellurion.font(11)).foregroundColor(Tellurion.muted).fixedSize(horizontal: false, vertical: true)
+                    Text(note).font(Tellurion.font(.caption)).foregroundColor(Tellurion.muted).fixedSize(horizontal: false, vertical: true)
                 }
                 if dataset.textBytes > LabTextReader.most {
                     Text("A run reads the first \(LabFormat.size(Int64(LabTextReader.most))) of it.")
-                        .font(Tellurion.font(11)).foregroundColor(Tellurion.muted)
+                        .font(Tellurion.font(.caption)).foregroundColor(Tellurion.muted)
                 }
             }
         }
@@ -164,8 +164,8 @@ struct LabExamplesPage: View {
                 ForEach(dataset.examples.prefix(100)) { example in
                     HStack(alignment: .top, spacing: 10) {
                         VStack(alignment: .leading, spacing: 3) {
-                            Text(example.prompt).font(Tellurion.font(11.5)).foregroundColor(Tellurion.text).lineLimit(2)
-                            Text(example.answer).font(Tellurion.font(11)).foregroundColor(Tellurion.muted).lineLimit(3)
+                            Text(example.prompt).font(Tellurion.font(.label)).foregroundColor(Tellurion.text).lineLimit(2)
+                            Text(example.answer).font(Tellurion.font(.caption)).foregroundColor(Tellurion.muted).lineLimit(3)
                         }
                         Spacer(minLength: 8)
                         Button {
@@ -178,7 +178,7 @@ struct LabExamplesPage: View {
                         .accessibilityLabel("Remove this example")
                     }
                     .padding(10)
-                    .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Tellurion.ink.opacity(0.35)))
+                    .background(RoundedRectangle(cornerRadius: Tellurion.Radius.card, style: .continuous).fill(Tellurion.ink.opacity(0.35)))
                 }
             }
         }
@@ -186,13 +186,13 @@ struct LabExamplesPage: View {
 
     private var pasteSheet: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("Paste examples").font(Tellurion.font(14, weight: .semibold))
+            Text("Paste examples").font(Tellurion.font(.heading, weight: .semibold))
             Text("Put a blank line between examples: the first line is what's asked, the rest is the answer. Or one per line, as “asked => answer”. JSON lines work too.")
-                .font(Tellurion.font(11)).foregroundColor(Tellurion.muted).fixedSize(horizontal: false, vertical: true)
+                .font(Tellurion.font(.caption)).foregroundColor(Tellurion.muted).fixedSize(horizontal: false, vertical: true)
             TextEditor(text: $pasted)
-                .font(Tellurion.font(12))
+                .font(Tellurion.font(.label))
                 .frame(minHeight: 260)
-                .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(Tellurion.line, lineWidth: 1))
+                .overlay(RoundedRectangle(cornerRadius: Tellurion.Radius.card, style: .continuous).strokeBorder(Tellurion.line, lineWidth: 1))
             HStack {
                 Spacer()
                 Button("Cancel") { pasting = false }.keyboardShortcut(.cancelAction)
@@ -254,19 +254,19 @@ struct LabTrainPage: View {
                 HStack(spacing: 8) {
                     ForEach(LabPreset.allCases) { preset in presetCard(preset) }
                 }
-                Text(lab.way == .scratch ? lab.preset.scratchNote : lab.preset.note).font(Tellurion.font(11.5)).foregroundColor(Tellurion.muted)
+                Text(lab.way == .scratch ? lab.preset.scratchNote : lab.preset.note).font(Tellurion.font(.label)).foregroundColor(Tellurion.muted)
                 if lab.preset == .custom { custom } else { summary(settings) }
             }
             LabPanel {
                 HStack(alignment: .center, spacing: 14) {
                     VStack(alignment: .leading, spacing: 3) {
-                        Text(lab.cannotStart ?? "Ready to train").font(Tellurion.font(13, weight: .semibold))
+                        Text(lab.cannotStart ?? "Ready to train").font(Tellurion.font(.body, weight: .semibold))
                             .foregroundColor(lab.cannotStart == nil ? Tellurion.text : Tellurion.warn)
                         if let model = lab.model, lab.cannotStart == nil {
                             Text(lab.way == .scratch
                                  ? "A blank \(lab.blankSize.title.lowercased()) model of \((model.name as NSString).lastPathComponent)'s design, about \(LabFormat.count(lab.blankSize.parameters(of: model))) numbers, reading about \(LabFormat.count(lab.dataset.readingTokens)) tokens for \(settings.steps) steps. \(lab.fit(of: model).line). Everything stays on this Mac."
                                  : "\((model.name as NSString).lastPathComponent) on \(lab.dataset.examples.count) examples, \(settings.steps) steps. \(LabFit.of(modelBytes: model.bytes).line). Everything stays on this Mac.")
-                                .font(Tellurion.font(11)).foregroundColor(Tellurion.muted).fixedSize(horizontal: false, vertical: true)
+                                .font(Tellurion.font(.caption)).foregroundColor(Tellurion.muted).fixedSize(horizontal: false, vertical: true)
                         }
                     }
                     Spacer(minLength: 8)
@@ -287,12 +287,12 @@ struct LabTrainPage: View {
             lab.preset = preset
         } label: {
             Text(preset.title)
-                .font(Tellurion.font(12, weight: .semibold))
+                .font(Tellurion.font(.label, weight: .semibold))
                 .foregroundColor(selected ? Tellurion.text : Tellurion.muted)
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 10)
-                .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(selected ? Tellurion.raised : Tellurion.ink.opacity(0.35)))
-                .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(selected ? Tellurion.gold.opacity(0.55) : .clear, lineWidth: 1))
+                .background(RoundedRectangle(cornerRadius: Tellurion.Radius.card, style: .continuous).fill(selected ? Tellurion.raised : Tellurion.ink.opacity(0.35)))
+                .overlay(RoundedRectangle(cornerRadius: Tellurion.Radius.card, style: .continuous).strokeBorder(selected ? Tellurion.gold.opacity(0.55) : .clear, lineWidth: 1))
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -357,14 +357,14 @@ struct LabTrainPage: View {
                 }
             }
         }
-        .font(Tellurion.font(12))
+        .font(Tellurion.font(.label))
     }
 
     private func row<Control: View>(_ name: String, _ note: String, @ViewBuilder control: () -> Control) -> some View {
         GridRow {
             VStack(alignment: .leading, spacing: 2) {
-                Text(name).font(Tellurion.font(12, weight: .semibold))
-                Text(note).font(Tellurion.font(10.5)).foregroundColor(Tellurion.dim).fixedSize(horizontal: false, vertical: true)
+                Text(name).font(Tellurion.font(.label, weight: .semibold))
+                Text(note).font(Tellurion.font(.caption)).foregroundColor(Tellurion.dim).fixedSize(horizontal: false, vertical: true)
             }
             control().gridColumnAlignment(.trailing)
         }
@@ -388,8 +388,8 @@ struct LabTrainPage: View {
         VStack(alignment: .leading, spacing: 18) {
             LabPanel {
                 HStack(alignment: .firstTextBaseline, spacing: 10) {
-                    Text(run.name).font(Tellurion.font(15, weight: .semibold)).lineLimit(1)
-                    Text(Self.status(of: run)).font(Tellurion.font(11.5)).foregroundColor(ModelLabViewColors.color(of: run.state))
+                    Text(run.name).font(Tellurion.font(.heading, weight: .semibold)).lineLimit(1)
+                    Text(Self.status(of: run)).font(Tellurion.font(.label)).foregroundColor(ModelLabViewColors.color(of: run.state))
                     Spacer(minLength: 8)
                     controls(run)
                 }
@@ -406,14 +406,14 @@ struct LabTrainPage: View {
                     LabFigure(value: run.memory > 0 ? String(format: "%.1f GB", run.memory) : "–", name: "Memory, at most")
                 }
                 if let problem = run.problem {
-                    Text(problem).font(Tellurion.font(11.5)).foregroundColor(Tellurion.warn).fixedSize(horizontal: false, vertical: true)
+                    Text(problem).font(Tellurion.font(.label)).foregroundColor(Tellurion.warn).fixedSize(horizontal: false, vertical: true)
                         .textSelection(.enabled)
                 }
             }
             LabPanel {
                 TellurionSectionLabel("How wrong it is, step by step")
                 if run.points.isEmpty {
-                    Text(run.phase ?? "Waiting for the first steps").font(Tellurion.font(12)).foregroundColor(Tellurion.muted)
+                    Text(run.phase ?? "Waiting for the first steps").font(Tellurion.font(.label)).foregroundColor(Tellurion.muted)
                         .frame(maxWidth: .infinity, minHeight: 220)
                 } else {
                     LabChart(run: run).frame(height: 240)
@@ -424,16 +424,16 @@ struct LabTrainPage: View {
                     }
                 }
                 if let verdict = run.verdict, !run.isActive || run.isMemorising {
-                    Text(verdict).font(Tellurion.font(12)).foregroundColor(run.isMemorising ? Tellurion.warn : Tellurion.text)
+                    Text(verdict).font(Tellurion.font(.label)).foregroundColor(run.isMemorising ? Tellurion.warn : Tellurion.text)
                         .fixedSize(horizontal: false, vertical: true)
                 } else if run.isActive, !run.points.isEmpty {
                     Text("Lower is better. The line should fall and then level off; the dots are checks against examples it never trains on.")
-                        .font(Tellurion.font(10.5)).foregroundColor(Tellurion.dim)
+                        .font(Tellurion.font(.caption)).foregroundColor(Tellurion.dim)
                 }
                 if run.trainable > 0, run.parameters > 0 {
                     Text(run.scratch == nil ? "Learning \(LabFormat.count(run.trainable)) new numbers beside the model's own; the model itself isn't changed."
                          : "A new model of \(LabFormat.count(run.parameters)) numbers, every one of them learned from nothing. It starts near \(String(format: "%.0f", run.checks.first?.loss ?? 12)): pure guessing.")
-                        .font(Tellurion.font(10.5)).foregroundColor(Tellurion.dim)
+                        .font(Tellurion.font(.caption)).foregroundColor(Tellurion.dim)
                 }
             }
         }
@@ -442,7 +442,7 @@ struct LabTrainPage: View {
     private func legend(_ color: Color, _ text: String) -> some View {
         HStack(spacing: 6) {
             Circle().fill(color).frame(width: 7, height: 7)
-            Text(text).font(Tellurion.font(10.5)).foregroundColor(Tellurion.muted)
+            Text(text).font(Tellurion.font(.caption)).foregroundColor(Tellurion.muted)
         }
     }
 
@@ -519,13 +519,13 @@ struct LabChart: View {
         .chartXAxis {
             AxisMarks(values: .automatic(desiredCount: 6)) { _ in
                 AxisGridLine().foregroundStyle(Tellurion.text.opacity(0.06))
-                AxisValueLabel().font(Tellurion.font(9.5)).foregroundStyle(Tellurion.dim)
+                AxisValueLabel().font(Tellurion.font(.micro)).foregroundStyle(Tellurion.dim)
             }
         }
         .chartYAxis {
             AxisMarks(position: .leading, values: .automatic(desiredCount: 4)) { _ in
                 AxisGridLine().foregroundStyle(Tellurion.text.opacity(0.06))
-                AxisValueLabel().font(Tellurion.font(9.5)).foregroundStyle(Tellurion.dim)
+                AxisValueLabel().font(Tellurion.font(.micro)).foregroundStyle(Tellurion.dim)
             }
         }
         .accessibilityLabel("Error over training steps")
@@ -558,7 +558,7 @@ struct LabResultPage: View {
             if let run = lab.run, run.hasResult {
                 LabPanel {
                     HStack(alignment: .firstTextBaseline) {
-                        Text(run.name).font(Tellurion.font(15, weight: .semibold)).lineLimit(1)
+                        Text(run.name).font(Tellurion.font(.heading, weight: .semibold)).lineLimit(1)
                         Spacer(minLength: 8)
                         if run.scratch?.raw != true {
                             Button("Chat in a Tab") { lab.chat() }
@@ -569,19 +569,19 @@ struct LabResultPage: View {
                                   : "The model it made: a whole model in MLX's format, to use in any MLX tool")
                     }
                     if let verdict = run.verdict {
-                        Text(verdict).font(Tellurion.font(12)).foregroundColor(Tellurion.muted).fixedSize(horizontal: false, vertical: true)
+                        Text(verdict).font(Tellurion.font(.label)).foregroundColor(Tellurion.muted).fixedSize(horizontal: false, vertical: true)
                     }
                 }
                 if run.scratch != nil {
                     Text("It's in the Model step's list too, as “Yours · \(run.name)”: choose it there to teach it examples, or to have it read more.")
-                        .font(Tellurion.font(11)).foregroundColor(Tellurion.dim).fixedSize(horizontal: false, vertical: true)
+                        .font(Tellurion.font(.caption)).foregroundColor(Tellurion.dim).fixedSize(horizontal: false, vertical: true)
                 }
                 LabPanel {
                     TellurionSectionLabel(run.scratch == nil ? "Ask both the same thing" : (run.scratch?.raw == true ? "Start it off" : "Ask it"))
                     HStack(spacing: 8) {
                         TextField(run.scratch == nil ? "Something like your examples, but not one of them"
                                   : (run.scratch?.raw == true ? "The first few words; it carries on from there" : "Something like your examples"), text: $lab.question)
-                            .textFieldStyle(.roundedBorder).font(Tellurion.font(12))
+                            .textFieldStyle(.roundedBorder).font(Tellurion.font(.label))
                             .onSubmit { lab.ask() }
                         if lab.answering != nil {
                             Button("Stop") { lab.stopAnswering() }
@@ -593,10 +593,10 @@ struct LabResultPage: View {
                     }
                     if lab.isTraining {
                         Text("A run is training; asking waits until it's done so the two don't fight over memory.")
-                            .font(Tellurion.font(10.5)).foregroundColor(Tellurion.dim)
+                            .font(Tellurion.font(.caption)).foregroundColor(Tellurion.dim)
                     }
                     if let problem = lab.answerProblem {
-                        Text(problem).font(Tellurion.font(11.5)).foregroundColor(Tellurion.warn).fixedSize(horizontal: false, vertical: true)
+                        Text(problem).font(Tellurion.font(.label)).foregroundColor(Tellurion.warn).fixedSize(horizontal: false, vertical: true)
                     }
                     if run.scratch != nil {
                         answer("Yours", "Made from nothing, from what you gave it", lab.after, writing: lab.answering == "after", waiting: false)
@@ -611,9 +611,9 @@ struct LabResultPage: View {
                 }
             } else {
                 LabPanel {
-                    Text("Nothing to try yet").font(Tellurion.font(14, weight: .semibold))
+                    Text("Nothing to try yet").font(Tellurion.font(.heading, weight: .semibold))
                     Text("When a run finishes, you ask the original model and the trained one the same question here and see the difference side by side.")
-                        .font(Tellurion.font(12)).foregroundColor(Tellurion.muted).fixedSize(horizontal: false, vertical: true)
+                        .font(Tellurion.font(.label)).foregroundColor(Tellurion.muted).fixedSize(horizontal: false, vertical: true)
                     Button("Go to Train") { lab.page = .train }
                 }
             }
@@ -623,15 +623,15 @@ struct LabResultPage: View {
     private func answer(_ title: String, _ note: String, _ text: String, writing: Bool, waiting: Bool) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 8) {
-                Text(title.uppercased()).font(Tellurion.font(10, weight: .semibold)).kerning(1.1)
+                Text(title.uppercased()).font(Tellurion.font(.micro, weight: .semibold)).kerning(1.1)
                     .foregroundColor(title == "Before" ? Tellurion.muted : Tellurion.gold)
-                Text(note).font(Tellurion.font(10)).foregroundColor(Tellurion.dim).lineLimit(1)
+                Text(note).font(Tellurion.font(.micro)).foregroundColor(Tellurion.dim).lineLimit(1)
                 Spacer(minLength: 0)
                 if writing { ProgressView().controlSize(.small) }
             }
             ScrollView {
                 Text(text.isEmpty ? (writing ? "Loading the model…" : (waiting ? "Next" : " ")) : text)
-                    .font(Tellurion.font(12))
+                    .font(Tellurion.font(.label))
                     .foregroundColor(text.isEmpty ? Tellurion.dim : Tellurion.text)
                     .frame(maxWidth: .infinity, alignment: .topLeading)
                     .textSelection(.enabled)
@@ -640,7 +640,7 @@ struct LabResultPage: View {
         }
         .padding(12)
         .frame(maxWidth: .infinity, alignment: .topLeading)
-        .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Tellurion.ink.opacity(0.35)))
+        .background(RoundedRectangle(cornerRadius: Tellurion.Radius.card, style: .continuous).fill(Tellurion.ink.opacity(0.35)))
         .accessibilityElement(children: .combine)
         .accessibilityLabel("\(title): \(text.isEmpty ? "no answer yet" : text)")
     }

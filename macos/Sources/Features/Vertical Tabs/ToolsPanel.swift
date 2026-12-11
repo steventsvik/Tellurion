@@ -10,11 +10,11 @@ struct ToolsButton: View {
     @State private var hovering = false
 
     var body: some View {
-        let shape = RoundedRectangle(cornerRadius: 7, style: .continuous)
+        let shape = RoundedRectangle(cornerRadius: Tellurion.Radius.control, style: .continuous)
         let lit = open || hovering
         Button { open.toggle() } label: {
             HStack(spacing: 3) {
-                Text("Tools").font(Tellurion.font(11.5, weight: .semibold))
+                Text("Tools").font(Tellurion.font(.label, weight: .semibold))
                 Image(systemName: "chevron.down").font(.system(size: 7, weight: .bold))
                     .rotationEffect(.degrees(open ? 180 : 0))
             }
@@ -165,7 +165,7 @@ private struct ToolsPanel: View {
                     HStack(spacing: 6) {
                         Circle().fill(section.tint).frame(width: 6, height: 6)
                         Text(section.title.uppercased())
-                            .font(Tellurion.font(9.5, weight: .semibold))
+                            .font(Tellurion.font(.micro, weight: .semibold))
                             .kerning(1.1)
                             .foregroundColor(section.tint)
                     }
@@ -251,23 +251,23 @@ private struct ToolsPanelRow: View {
                     .font(.system(size: 12, weight: .semibold))
                     .foregroundColor(tint)
                     .frame(width: 26, height: 26)
-                    .background(RoundedRectangle(cornerRadius: 6, style: .continuous).fill(tint.opacity(hovering ? 0.26 : 0.14)))
-                    .overlay(RoundedRectangle(cornerRadius: 6, style: .continuous)
+                    .background(RoundedRectangle(cornerRadius: Tellurion.Radius.control, style: .continuous).fill(tint.opacity(hovering ? 0.26 : 0.14)))
+                    .overlay(RoundedRectangle(cornerRadius: Tellurion.Radius.control, style: .continuous)
                         .strokeBorder(tint.opacity(hovering ? 0.7 : 0.28), lineWidth: 1))
                 VStack(alignment: .leading, spacing: 1) {
-                    Text(title).font(Tellurion.font(11.5, weight: .semibold))
+                    Text(title).font(Tellurion.font(.label, weight: .semibold))
                         .foregroundColor(hovering ? tint : Tellurion.text)
-                    Text(detail).font(Tellurion.font(10)).foregroundColor(Tellurion.muted)
+                    Text(detail).font(Tellurion.font(.micro)).foregroundColor(Tellurion.muted)
                         .lineLimit(1)
                 }
                 Spacer(minLength: 6)
                 if let shortcut {
-                    Text(shortcut).font(Tellurion.mono(10)).foregroundColor(Tellurion.dim)
+                    Text(shortcut).font(Tellurion.mono(.micro)).foregroundColor(Tellurion.dim)
                 }
             }
             .padding(.horizontal, 6)
             .padding(.vertical, 3)
-            .background(RoundedRectangle(cornerRadius: 7, style: .continuous).fill(hovering ? Tellurion.raised : .clear))
+            .background(RoundedRectangle(cornerRadius: Tellurion.Radius.control, style: .continuous).fill(hovering ? Tellurion.raised : .clear))
             .contentShape(Rectangle())
         }
         .buttonStyle(PressFeedbackStyle())

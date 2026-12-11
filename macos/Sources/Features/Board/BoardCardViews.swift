@@ -301,9 +301,9 @@ private struct BoardCardHeader: View {
         HStack(spacing: 8) {
             Image(systemName: state.kind.symbol).font(.system(size: 11, weight: .medium))
                 .foregroundColor(state.tint.map { Color(nsColor: $0) } ?? Tellurion.muted)
-            Text(state.title).font(Tellurion.font(12, weight: .semibold)).foregroundColor(Tellurion.text).lineLimit(1)
+            Text(state.title).font(Tellurion.font(.label, weight: .semibold)).foregroundColor(Tellurion.text).lineLimit(1)
             if let summary = state.summary {
-                Text(summary).font(Tellurion.font(11)).foregroundColor(Tellurion.dim).lineLimit(1)
+                Text(summary).font(Tellurion.font(.caption)).foregroundColor(Tellurion.dim).lineLimit(1)
             }
             Spacer(minLength: 4)
             ForEach(["ellipsis", "arrow.up.left.and.arrow.down.right", "xmark"], id: \.self) { symbol in
@@ -327,14 +327,14 @@ private struct BoardCardOverview: View {
             VStack(spacing: 6) {
                 Image(systemName: state.kind.symbol).font(.system(size: 20, weight: .medium))
                     .foregroundColor(state.tint.map { Color(nsColor: $0) } ?? Tellurion.text)
-                Text(state.title).font(Tellurion.font(13, weight: .semibold)).foregroundColor(Tellurion.text).lineLimit(1)
+                Text(state.title).font(Tellurion.font(.body, weight: .semibold)).foregroundColor(Tellurion.text).lineLimit(1)
                 if let summary = state.summary {
-                    Text(summary).font(Tellurion.font(11)).foregroundColor(Tellurion.muted)
+                    Text(summary).font(Tellurion.font(.caption)).foregroundColor(Tellurion.muted)
                 }
             }
             .padding(.horizontal, 12).padding(.vertical, 8)
             .frame(maxWidth: 200)
-            .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Tellurion.panel.opacity(0.92)))
+            .background(RoundedRectangle(cornerRadius: Tellurion.Radius.card, style: .continuous).fill(Tellurion.panel.opacity(0.92)))
             .scaleEffect(min(1 / max(state.zoom, 0.08), geo.size.width / 220))
             .frame(width: geo.size.width, height: geo.size.height)
         }

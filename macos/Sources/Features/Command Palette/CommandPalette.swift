@@ -162,9 +162,9 @@ struct CommandPaletteView: View {
             }
                 .compositingGroup()
         )
-        .clipShape(RoundedRectangle(cornerRadius: 10))
+        .clipShape(RoundedRectangle(cornerRadius: Tellurion.Radius.card))
         .overlay(
-            RoundedRectangle(cornerRadius: 10)
+            RoundedRectangle(cornerRadius: Tellurion.Radius.card)
                 .stroke(Color(nsColor: .tertiaryLabelColor).opacity(0.75))
         )
         .shadow(radius: 32, x: 0, y: 12)
@@ -400,7 +400,7 @@ private struct CommandRow: View {
                        : Color.clear)
             )
             .overlay(
-                RoundedRectangle(cornerRadius: 5)
+                RoundedRectangle(cornerRadius: Tellurion.Radius.small)
                     .strokeBorder(Color.accentColor.opacity(option.emphasis && !isSelected ? 0.3 : 0), lineWidth: 1.5)
             )
             .cornerRadius(5)

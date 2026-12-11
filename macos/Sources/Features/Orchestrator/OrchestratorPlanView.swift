@@ -28,9 +28,9 @@ struct OrchestratorPlanSheet: View {
     var body: some View {
         VStack(spacing: 0) {
             VStack(alignment: .leading, spacing: 3) {
-                Text("The plan").font(Tellurion.font(14, weight: .semibold)).foregroundColor(Tellurion.text)
+                Text("The plan").font(Tellurion.font(.heading, weight: .semibold)).foregroundColor(Tellurion.text)
                 if let goal {
-                    Text(verbatim: BoardTeams.clip(goal, 160)).font(Tellurion.font(11.5)).foregroundColor(Tellurion.muted).lineLimit(2)
+                    Text(verbatim: BoardTeams.clip(goal, 160)).font(Tellurion.font(.label)).foregroundColor(Tellurion.muted).lineLimit(2)
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -56,7 +56,7 @@ struct OrchestratorPlanSheet: View {
             Rectangle().fill(Tellurion.line).frame(height: 1)
             HStack(spacing: 10) {
                 Text("Nothing is sent until you choose Run. The lead agent works to this plan from then on.")
-                    .font(Tellurion.font(11)).foregroundColor(Tellurion.dim).fixedSize(horizontal: false, vertical: true)
+                    .font(Tellurion.font(.caption)).foregroundColor(Tellurion.dim).fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 8)
                 Button("Not Now", action: close).keyboardShortcut(.cancelAction)
                     .buttonStyle(TellurionButtonStyle())
@@ -75,12 +75,12 @@ struct OrchestratorPlanSheet: View {
 
     private func row(_ index: Int, _ step: OrchestratorPlan.Step) -> some View {
         HStack(alignment: .top, spacing: 8) {
-            Text(verbatim: "\(index + 1)").font(Tellurion.font(11.5, weight: .semibold)).foregroundColor(Tellurion.muted)
+            Text(verbatim: "\(index + 1)").font(Tellurion.font(.label, weight: .semibold)).foregroundColor(Tellurion.muted)
                 .frame(width: 18, alignment: .trailing).padding(.top, 5)
             VStack(alignment: .leading, spacing: 5) {
                 HStack(spacing: 4) {
                     TextField("Who", text: binding(step.id, \.who))
-                        .textFieldStyle(.plain).font(Tellurion.font(12, weight: .medium)).foregroundColor(Tellurion.text)
+                        .textFieldStyle(.plain).font(Tellurion.font(.label, weight: .medium)).foregroundColor(Tellurion.text)
                         .accessibilityLabel("Who does step \(index + 1)")
                     if !people.isEmpty {
                         Menu {
@@ -96,11 +96,11 @@ struct OrchestratorPlanSheet: View {
                     }
                 }
                 TextField("What they do", text: binding(step.id, \.task), axis: .vertical)
-                    .textFieldStyle(.plain).font(Tellurion.font(12)).foregroundColor(Tellurion.text).lineLimit(1...8)
+                    .textFieldStyle(.plain).font(Tellurion.font(.label)).foregroundColor(Tellurion.text).lineLimit(1...8)
                     .accessibilityLabel("What step \(index + 1) is")
             }
             .padding(.horizontal, 10).padding(.vertical, 7)
-            .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Tellurion.raised))
+            .background(RoundedRectangle(cornerRadius: Tellurion.Radius.card, style: .continuous).fill(Tellurion.raised))
             HStack(spacing: 2) {
                 icon("chevron.up", "Move step \(index + 1) up", off: index == 0) { move(index, by: -1) }
                 icon("chevron.down", "Move step \(index + 1) down", off: index == steps.count - 1) { move(index, by: 1) }
@@ -146,9 +146,9 @@ struct OrchestratorPlanStrip: View {
             Image(systemName: "list.bullet.clipboard").foregroundColor(Tellurion.gold)
             VStack(alignment: .leading, spacing: 2) {
                 Text(verbatim: "It has a plan of \(OrchestratorPlan.count(steps))")
-                    .font(Tellurion.font(12, weight: .semibold)).foregroundColor(Tellurion.text)
+                    .font(Tellurion.font(.label, weight: .semibold)).foregroundColor(Tellurion.text)
                 Text("Nothing is sent to an agent until you've looked it over.")
-                    .font(Tellurion.font(11)).foregroundColor(Tellurion.muted).fixedSize(horizontal: false, vertical: true)
+                    .font(Tellurion.font(.caption)).foregroundColor(Tellurion.muted).fixedSize(horizontal: false, vertical: true)
             }
             Spacer(minLength: 8)
             Button("Set Aside", action: dismiss)
@@ -159,7 +159,7 @@ struct OrchestratorPlanStrip: View {
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 9)
-        .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Tellurion.raised))
+        .background(RoundedRectangle(cornerRadius: Tellurion.Radius.card, style: .continuous).fill(Tellurion.raised))
         .padding(.horizontal, 12)
         .padding(.top, 8)
         .accessibilityElement(children: .contain)
