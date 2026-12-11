@@ -606,7 +606,7 @@ final class AgentMapContent: CardContent {
             focus = node.path
             relayout()
         } else {
-            NSWorkspace.shared.open(URL(fileURLWithPath: (root as NSString).appendingPathComponent(node.path)))
+            ProjectFileOpen.open((root as NSString).appendingPathComponent(node.path))
         }
     }
 

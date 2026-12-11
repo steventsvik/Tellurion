@@ -62,6 +62,11 @@ enum AgentPermissions {
                       canDeny: true)
     }
 
+    /// Whether what an agent asked for was cut short on its way here (the hooks keep it to
+    /// one short line and mark the cut). Away from the tab itself, a command that can't be
+    /// read whole can be denied but not allowed: its end could be anything.
+    nonisolated static func isCut(_ detail: String?) -> Bool { detail?.hasSuffix("…") == true }
+
     /// Sends the answer if the prompt allows it. Returns whether a key was sent.
     @discardableResult
     static func answer(_ answer: Answer, on surface: Ghostty.SurfaceView) -> Bool {
@@ -108,7 +113,8 @@ enum AgentPermissions {
 
     private static func answerFromNotification(allow: Bool, surfaceID: UUID?, prompt: String?) {
         guard let surfaceID, let surface = (NSApp.delegate as? AppDelegate)?.findSurface(forUUID: surfaceID) else { return }
-        let current = isCurrent(prompt, for: VerticalTabsAgents.shared.info(for: surface))
+        let info = VerticalTabsAgents.shared.info(for: surface)
+        let current = isCurrent(prompt, for: info) && !(allow && isCut(info?.detail))
         if !current || !answer(allow ? .allow : .deny, on: surface) {
             // The prompt changed or is gone: show the pane instead of guessing.
             if let window = surface.window {
@@ -133,7 +139,7 @@ struct AgentPermissionButtons: View {
 
     var body: some View {
         HStack(spacing: 6) {
-            if prompt.canAllow {
+            if prompt.canAllow, !AgentPermissions.isCut(VerticalTabsAgents.shared.info(for: surface)?.detail) {
                 Button { AgentPermissions.answer(.allow, on: surface) } label: {
                     Label("Allow", systemImage: "checkmark").labelStyle(.titleAndIcon)
                 }
@@ -146,6 +152,10 @@ struct AgentPermissionButtons: View {
                 }
                 .buttonStyle(TellurionButtonStyle())
                 .help("Choose \"No, and tell it what to do differently\" (Esc)")
+            }
+            if prompt.canAllow, AgentPermissions.isCut(VerticalTabsAgents.shared.info(for: surface)?.detail) {
+                Text("Too long to show here. Allow it in its tab.")
+                    .font(Tellurion.font(10.5)).foregroundColor(Tellurion.muted).fixedSize(horizontal: false, vertical: true)
             }
         }
         .controlSize(compact ? .small : .regular)

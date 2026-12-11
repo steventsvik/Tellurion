@@ -214,7 +214,10 @@ extension BoardController {
             case .document:
                 lines.append("- \(handle) document \"\(card.title)\"")
             case .web:
-                lines.append("- \(handle) web tile \"\(card.title)\": " + (card.tabs ?? []).filter { !$0.isEmpty }.joined(separator: ", "))
+                // A page names itself and its address: only where it is goes to the agent, as
+                // a site's name, so a page can't write itself into the agent's instructions.
+                let sites = (card.tabs ?? []).compactMap { URL(string: $0)?.host }.filter { !$0.isEmpty }.prefix(6)
+                lines.append("- \(handle) web tile: " + sites.map { Self.clip($0, 80) }.joined(separator: ", "))
             case .orchestrator:
                 lines.append("- \(handle) orchestrator \"\(card.title)\"" + orchestratorSummary(card.id))
             case .map:
@@ -397,12 +400,11 @@ extension BoardController {
             return model.sketches.first { $0.id == id }.map { "Close \($0.title)" }
         case "message_agent":
             guard let surface = surface(action.tile, handles), let text = action.text, !text.isEmpty else { return nil }
-            // A shell runs what it's sent: show all of it.
-            let shown = VerticalTabsAgents.shared.info(for: surface) == nil ? Self.visible(text) : Self.clip(text, 80)
-            return "Send \(tileName(surface)): “\(shown)”"
+            // Shown whole: a shell runs what it's sent, and an agent acts on all of it too.
+            return "Send \(tileName(surface)): “\(Self.visible(text))”"
         case "hand_item":
             guard let surface = surface(action.tile, handles), let item = item(action, handles) else { return nil }
-            return "Give \(tileLabel(surface)): “\(Self.clip(item.item.text, 80))”"
+            return "Give \(tileLabel(surface)): “\(Self.visible(item.item.text))”"
         case "message_group":
             guard let id = handles.id(action.target), let group = namedGroup(id) else { return nil }
             return "Send to \(group.name)'s \(group.tiles.count) tiles: “\(Self.visible(action.text ?? ""))”"

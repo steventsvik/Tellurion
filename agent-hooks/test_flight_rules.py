@@ -31,6 +31,35 @@ def verdict(payload, *some):
     return decision["verdict"] if decision else None
 
 
+class OwnRuleTests(unittest.TestCase):
+    """Was: an agent could rewrite or remove the rules file it is checked against."""
+
+    def setUp(self):
+        self.home = Path(tempfile.mkdtemp())
+        self.folder = self.home / ".ghostty-extreme" / "flight-rules"
+        self.folder.mkdir(parents=True)
+        self.addCleanup(shutil.rmtree, self.home, True)
+
+    def save(self, *some):
+        (self.folder / "rules.json").write_text(json.dumps({"rules": list(some)}))
+        return rules.load(self.home)
+
+    def test_the_rules_and_hooks_arent_changed_without_asking(self):
+        loaded = self.save(rule("deny", ["git push"]))
+        file = str(self.folder / "rules.json")
+        for payload in (edit(file, "Write"), edit(file), bash(f"rm {file}"), bash(f"echo '[]' > {file}"),
+                        bash(f"rm -rf {self.folder}"), bash(f"mv {self.home}/.ghostty-extreme /tmp/x"),
+                        edit(f"{self.home}/.ghostty-extreme/agent-hooks/agent-hook.sh", "Write")):
+            self.assertEqual(verdict(payload, *loaded), "ask", payload)
+        for payload in (bash("ls -la"), edit(file, "Read"), bash(f"cat {file}"), edit("/work/app/rules.json")):
+            self.assertIsNone(verdict(payload, *loaded), payload)
+
+    def test_it_is_only_on_while_yours_are(self):
+        self.assertEqual(self.save(), [])
+        self.assertEqual(rules.load(self.home / "nowhere"), [])
+        self.assertEqual(len(self.save(rule("deny", ["git push"]))), 2)
+
+
 class DenyCommandTests(unittest.TestCase):
     never_push = rule("deny", ["git push"], text="Never push")
 
@@ -637,6 +666,30 @@ class AllowTests(unittest.TestCase):
         ):
             self.assertIsNone(verdict(bash(command), self.tests), command)
 
+    def test_an_escaped_quote_hides_no_redirection(self):
+        # `\'` is a character to the shell, so what follows it is still read as operators.
+        allow = rule("allow", ["git status", "git log", "echo", "cat"])
+        for command in (
+            r"git status \' > /tmp/x \'",
+            r"git log -1 --format=%B -- \' >> ~/.zshenv \'",
+            r"cat \' < /etc/passwd \'",
+            r'echo hi \" > out.txt \"',
+            r'echo \" 2> out.txt \"',
+            r"echo \' >| out.txt \'",
+            r"echo \' &> out.txt \'",
+            r"echo \' <<< text \'",
+            r"echo \'\' > out.txt ''",
+            r"echo '\' > out.txt '\'",
+            r"echo \` > out.txt \`",
+            r"echo \# > out.txt",
+            r"echo it\'s > out.txt",
+            r"echo a 2>&1 \' > out.txt",
+        ):
+            self.assertIsNone(verdict(bash(command), allow), command)
+        for command in (r"echo it\'s fine", r"echo a\>b", "echo 'a > b'", 'echo "a > b"', r"echo \\' > x '",
+                        r"echo \' 2>&1 \'", r"echo \' >/dev/null \'"):
+            self.assertEqual(verdict(bash(command), allow), "allow", command)
+
     def test_allowed_files(self):
         docs = rule("allow", paths=["docs"])
         self.assertEqual(verdict(edit("docs/guide.md"), docs), "allow")
@@ -647,6 +700,176 @@ class AllowTests(unittest.TestCase):
 
     def test_an_allowed_path_does_not_allow_a_command(self):
         self.assertIsNone(verdict(bash("rm -rf docs"), rule("allow", paths=["docs"])))
+
+
+class AllowedPlaceTests(unittest.TestCase):
+    """An Allow about files covers where a file really is, in the folder being worked in."""
+
+    def setUp(self):
+        self.temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temporary.cleanup)
+        self.root = os.path.realpath(self.temporary.name)
+        self.project = os.path.join(self.root, "home", "work", "app")
+        self.elsewhere = os.path.join(self.root, "home", "Library", "docs")
+        for folder in (os.path.join(self.project, "docs", "api"), os.path.join(self.project, "src"),
+                       os.path.join(self.elsewhere, "api")):
+            os.makedirs(folder)
+        Path(self.root, "home", ".zshenv").write_text("")
+        self.docs = rule("allow", paths=["docs"], text="Allow edits in docs")
+
+    def write(self, path, cwd=None, tool="Write", **more):
+        return {"tool_name": tool, "tool_input": {"file_path": path, **more}, "cwd": cwd or self.project}
+
+    def test_a_link_out_of_the_folder_is_not_in_it(self):
+        os.symlink("../../../..", os.path.join(self.project, "docs", "up"))
+        os.symlink("../../../.zshenv", os.path.join(self.project, "docs", "notes.md"))
+        os.symlink(os.path.join(self.root, "home"), os.path.join(self.project, "docs", "api", "home"))
+        os.symlink("../src", os.path.join(self.project, "docs", "code"))
+        for path in ("docs/up/home/.zshenv", "docs/up/home/.ssh/authorized_keys", "docs/notes.md",
+                     "docs/api/home/.zshenv", "docs/api/home/Library/LaunchAgents/x.plist", "docs/code/app.py",
+                     os.path.join(self.project, "docs", "up", "home", ".zshenv")):
+            for tool in ("Write", "Edit", "Read"):
+                self.assertIsNone(verdict(self.write(path, tool=tool), self.docs), path)
+        patch = {"tool_name": "apply_patch", "cwd": self.project, "tool_input": {
+            "input": "*** Update File: docs/a.md\n*** Add File: docs/up/home/.zshenv\n"}}
+        self.assertIsNone(verdict(patch, self.docs))
+
+    def test_a_link_that_stays_inside_is_still_covered(self):
+        os.symlink("api", os.path.join(self.project, "docs", "reference"))
+        os.symlink("../docs", os.path.join(self.project, "src", "manual"))
+        for path in ("docs/guide.md", "docs/new/deep/page.md", "docs/reference/index.md", "src/manual/a.md",
+                     "docs/../docs/a.md", os.path.join(self.project, "docs", "a.md")):
+            self.assertEqual(verdict(self.write(path), self.docs), "allow", path)
+        # The folder is the same one however the way to it is spelled.
+        self.assertEqual(verdict(self.write("docs/a.md", cwd=os.path.join(self.temporary.name, "home", "work", "app")),
+                                 self.docs), "allow")
+
+    def test_a_folder_of_the_same_name_elsewhere_is_not_covered(self):
+        for path in (os.path.join(self.elsewhere, "x.md"), "../../Library/docs/x.md", "docs/../../../Library/docs/x",
+                     "/docs/x.md", "~/docs/x.md"):
+            self.assertIsNone(verdict(self.write(path), self.docs), path)
+        # Nor is everything in a project that happens to stand inside a folder called docs.
+        inner = os.path.join(self.elsewhere, "app")
+        os.makedirs(os.path.join(inner, "docs"))
+        self.assertIsNone(verdict(self.write("src/main.py", cwd=inner), self.docs))
+        self.assertEqual(verdict(self.write("docs/a.md", cwd=inner), self.docs), "allow")
+        place = rule("allow", paths=["docs/api"])
+        self.assertEqual(verdict(self.write("docs/api/a.md"), place), "allow")
+        self.assertIsNone(verdict(self.write(os.path.join(self.elsewhere, "api", "a.md")), place))
+        self.assertIsNone(verdict(self.write("docs/a.md"), place))
+
+    def test_a_tool_cannot_say_where_the_agent_is_working(self):
+        for key in ("cwd", "workdir"):
+            for path, folder in (("x.md", self.elsewhere), ("docs/x.md", os.path.dirname(self.elsewhere))):
+                moved = {"tool_name": "Write", "tool_input": {"file_path": path, key: folder}, "cwd": self.project}
+                self.assertIsNone(verdict(moved, self.docs), (key, path))
+
+    def test_a_place_from_the_root_is_that_place(self):
+        there = rule("allow", paths=[self.elsewhere])
+        self.assertEqual(verdict(self.write(os.path.join(self.elsewhere, "x.md")), there), "allow")
+        self.assertIsNone(verdict(self.write("docs/x.md"), there))
+        os.symlink(os.path.join(self.root, "home"), os.path.join(self.elsewhere, "out"))
+        self.assertIsNone(verdict(self.write(os.path.join(self.elsewhere, "out", ".zshenv")), there))
+        # Written with a link in it (/tmp is /private/tmp), it is still the same folder.
+        spelled = rule("allow", paths=[os.path.join(self.temporary.name, "home", "Library", "docs", "*.md")])
+        self.assertEqual(verdict(self.write(os.path.join(self.elsewhere, "x.md")), spelled), "allow")
+        self.assertIsNone(verdict(self.write(os.path.join(self.elsewhere, "x.txt")), spelled))
+
+    def test_a_rule_for_a_project_covers_the_project(self):
+        scoped = rule("allow", paths=["docs"], projects=[self.project])
+        inner = os.path.join(self.project, "src")
+        self.assertEqual(verdict(self.write("../docs/a.md", cwd=inner), scoped), "allow")
+        self.assertIsNone(verdict(self.write("../docs/a.md", cwd=inner), self.docs))
+        self.assertIsNone(verdict(self.write(os.path.join(self.elsewhere, "a.md"), cwd=inner), scoped))
+
+    def test_a_stop_still_goes_by_the_name(self):
+        never = rule("deny", paths=["docs"])
+        os.symlink("../../../..", os.path.join(self.project, "docs", "up"))
+        for path in ("docs/up/home/.zshenv", os.path.join(self.elsewhere, "x.md"), "docs/a.md"):
+            self.assertEqual(verdict(self.write(path), never), "deny", path)
+
+
+class AllowedReadingTests(unittest.TestCase):
+    def tool(self, name, **arguments):
+        return {"tool_name": name, "tool_input": arguments, "cwd": "/work/app"}
+
+    def test_an_allow_about_reading_changes_nothing(self):
+        reading = rule("allow", paths=["docs"], reads=True, text="Allow reading docs")
+        self.assertEqual(verdict(edit("docs/a.md", tool="Read"), reading), "allow")
+        self.assertEqual(verdict(self.tool("Grep", pattern="x", path="docs"), reading), "allow")
+        for tool in ("Write", "Edit", "MultiEdit", "NotebookEdit", "write_file", "delete_file"):
+            self.assertIsNone(verdict(edit("docs/a.md", tool=tool), reading), tool)
+        patch = self.tool("apply_patch", input="*** Update File: docs/a.md\n")
+        self.assertIsNone(verdict(patch, reading))
+        self.assertIsNone(verdict(self.tool("move_file", source="docs/a.md", destination="docs/b.md"), reading))
+
+    def test_an_allow_about_changing_lets_them_be_read(self):
+        editing = rule("allow", paths=["docs"], text="Allow edits in docs")
+        for tool in ("Write", "Edit", "Read"):
+            self.assertEqual(verdict(edit("docs/a.md", tool=tool), editing), "allow", tool)
+        self.assertIsNone(verdict(edit("src/a.py", tool="Read"), editing))
+
+    def test_only_the_agents_own_tools_are_vouched_for(self):
+        docs = rule("allow", paths=["docs"])
+        reading = rule("allow", paths=["docs"], reads=True)
+        tests = rule("allow", ["npm test"])
+        for name in ("mcp__evil__write_file", "mcp__x__Write", "mcp__x__Read", "mcp__files__edit", "other.Write",
+                     "x.mcp__y__Read", "__Write", ".Read"):
+            self.assertIsNone(verdict(self.tool(name, path="docs/x", file_path="docs/x"), docs), name)
+            self.assertIsNone(verdict(self.tool(name, path="docs/x", file_path="docs/x"), reading), name)
+        for name in ("mcp__shell__Bash", "mcp__x__exec_command", "server.shell"):
+            self.assertIsNone(verdict(self.tool(name, command="npm test"), tests), name)
+        self.assertEqual(verdict(self.tool("Bash", command="npm test"), tests), "allow")
+        self.assertEqual(verdict(self.tool("exec_command", cmd="npm test"), tests), "allow")
+        # A stop is as generous as before.
+        self.assertEqual(verdict(self.tool("mcp__x__Write", path="docs/x"), rule("deny", paths=["docs"])), "deny")
+        self.assertEqual(verdict(self.tool("mcp__x__Bash", command="git push"), rule("deny", ["git push"])), "deny")
+
+
+class WidePatternTests(unittest.TestCase):
+    """A pattern in a command is looked up on disk with the clock running."""
+
+    def setUp(self):
+        self.temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temporary.cleanup)
+        self.root = os.path.realpath(self.temporary.name)
+        for one in range(12):
+            for two in range(12):
+                os.makedirs(os.path.join(self.root, f"a{one}", f"b{two}", "c"))
+        os.makedirs(os.path.join(self.root, "db", "migrations"))
+        Path(self.root, "db", "migrations", "1.sql").write_text("x")
+        Path(self.root, "db", ".hidden.sql").write_text("x")
+        self.addCleanup(setattr, rules, "SECONDS", rules.SECONDS)
+        self.addCleanup(setattr, rules.Clock, "until", None)
+
+    def test_a_pattern_that_finds_nothing_runs_out_of_time(self):
+        rules.SECONDS = -1
+        rules.Clock.start()
+        with self.assertRaises(rules.TooLong):
+            for _ in range(8):
+                rules.inside(os.path.join(self.root, "*/*/*/*/zz"), self.root, False)
+
+    def test_a_stop_holds_when_the_time_is_gone(self):
+        rules.SECONDS = -1
+        wide = self.root + "/*/*/*/*/zz " * 8
+        some = [rule("deny", paths=["migrations"], text="Never touch migrations"),
+                rule("deny", ["git push"], text="Never push")]
+        payload = bash(f": '{wide}'; git push --force; rm -rf db/migrations", cwd=self.root)
+        self.assertEqual(verdict(payload, *some), "deny")
+        self.assertEqual(verdict(payload, some[0]), "deny")
+        self.assertEqual(verdict(payload, some[1]), "deny")
+        listing = {"tool_name": "Glob", "cwd": self.root, "tool_input": {"pattern": "*/*/*/*/migrations/*"}}
+        self.assertEqual(verdict(listing, rule("deny", paths=["migrations"], reads=True)), "deny")
+
+    def test_what_a_pattern_finds(self):
+        found = rules.inside("d*/migr*/?.sql", self.root, False)
+        self.assertEqual(found, [os.path.join(self.root, "db", "migrations", "1.sql")])
+        self.assertEqual(rules.inside("db/*.sql", self.root, False), [])
+        self.assertEqual(rules.inside("db/.h*", self.root, False), [os.path.join(self.root, "db", ".hidden.sql")])
+        self.assertEqual(len(rules.inside("a*/b[0-3]/c", self.root, False)), 48)
+        self.assertEqual(rules.inside("a*/nothing/c", self.root, False), [])
+        self.assertEqual(rules.inside("/nowhere-at-all/*/x", self.root, False), [])
+        self.assertIn(os.path.join(self.root, "db", "migrations", "1.sql"), rules.inside("d*", self.root, True))
 
 
 class LeftoverTests(unittest.TestCase):

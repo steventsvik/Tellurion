@@ -95,7 +95,9 @@ def translate(agent, event, p):
 def clip(detail):
     # One line of printable text: control characters would show up in the sidebar.
     text = "".join(c if c.isprintable() else " " for c in str(detail))
-    return " ".join(text.split())[:48]
+    line = " ".join(text.split())
+    # The mark says there was more: the app won't offer Allow for a command it can't show whole.
+    return line if len(line) <= 48 else line[:47] + "…"
 
 
 def tty_path():
@@ -262,7 +264,9 @@ def main():
                   "t": os.environ.get("GHOSTTY_EXTREME_EVENT_TOKEN", "")}
         # The terminal caps notification bodies at 255 bytes.
         while len(json.dumps(status, ensure_ascii=True, separators=(",", ":")).encode()) > 250 and status["detail"]:
-            status["detail"] = status["detail"][:-1]
+            # Shorter still, and marked as cut: the mark is what tells the app there was more.
+            rest = status["detail"].rstrip("…")[:-1]
+            status["detail"] = rest + "…" if rest else ""
         sequence = "\x1b]777;notify;ghostty-extreme://agent;" + json.dumps(status, ensure_ascii=True, separators=(",", ":")) + "\x07"
         tty = tty_path()
         # The editor's live feed (OpenCode and Amp write theirs from their plugins).

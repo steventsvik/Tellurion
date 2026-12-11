@@ -107,6 +107,9 @@ enum LabModelReader {
     static let largestHeader = 64 * 1024 * 1024
     /// The most arrays kept from one model.
     static let mostTensors = 20_000
+    /// The most numbers one array may say it holds. No real model comes near it, and with
+    /// it every sum made of these counts stays far inside what an Int can hold.
+    static let mostNumbers = 100_000_000_000
 
     /// The arrays a safetensors file says it holds. The file starts with the length of a
     /// JSON description, then the description; the weights after it are never read.
@@ -127,11 +130,23 @@ enum LabModelReader {
             guard let entry = value as? [String: Any], let dtype = entry["dtype"] as? String,
                   let shape = entry["shape"] as? [Any], shape.count <= 8 else { continue }
             let sizes = shape.compactMap { ($0 as? NSNumber)?.intValue }
-            guard sizes.count == shape.count, sizes.allSatisfy({ $0 >= 0 }) else { continue }
+            guard sizes.count == shape.count, fits(sizes) else { continue }
             found.append(LabTensor(name: String(name.prefix(300)), shape: sizes, dtype: String(dtype.prefix(12))))
             if found.count >= mostTensors { break }
         }
         return found.sorted { natural($0.name, $1.name) }
+    }
+
+    /// Whether a shape is one an array could have: no size below zero, and no more numbers
+    /// in all than `mostNumbers`. The file says what it likes and nothing checks it against
+    /// the weights, so an array with a shape past this is left out, not counted.
+    static func fits(_ sizes: [Int]) -> Bool {
+        var count = 1
+        for size in sizes {
+            guard size >= 0, size == 0 || count <= mostNumbers / size else { return false }
+            count *= size
+        }
+        return true
     }
 
     /// Names in order, with the numbers in them compared as numbers ("layers.2" before "layers.10").
@@ -144,7 +159,8 @@ enum LabModelReader {
     static func read(folder: String, name: String? = nil) -> LabModel? {
         let url = URL(fileURLWithPath: folder, isDirectory: true)
         guard let config = small(url.appendingPathComponent("config.json")),
-              let json = try? JSONSerialization.jsonObject(with: config) as? [String: Any] else { return nil }
+              let json = try? JSONSerialization.jsonObject(with: config) as? [String: Any],
+              ownCode(in: url, config: json) == nil else { return nil }
         let files = ((try? FileManager.default.contentsOfDirectory(at: url, includingPropertiesForKeys: [.fileSizeKey])) ?? [])
             .filter { $0.pathExtension == "safetensors" && !$0.lastPathComponent.hasPrefix("adapter") }
             .sorted { $0.lastPathComponent < $1.lastPathComponent }
@@ -166,6 +182,36 @@ enum LabModelReader {
         }
         model.tensors = Array(model.tensors.prefix(mostTensors)).sorted { natural($0.name, $1.name) }
         return model
+    }
+
+    /// What's in a model's folder that would run Python from that folder when the model is
+    /// loaded, or nil for a model that's only settings and weights. MLX runs the file a
+    /// config.json names as its "model_file", and a tokenizer's "auto_map" names code the
+    /// same way. The runner looks for the same things before it loads anything (`only_data`
+    /// in lab_run.py); keep the two alike.
+    static func ownCode(in folder: URL, config: [String: Any]) -> String? {
+        if config["model_file"] != nil { return "it asks to run Python of its own (model_file in its config.json)" }
+        let file = folder.appendingPathComponent("tokenizer_config.json")
+        // Asked of the name itself, so a link that leads nowhere counts as being there.
+        guard (try? FileManager.default.attributesOfItem(atPath: file.path)) != nil else { return nil }
+        // Settings that can't be read here can't be called safe either.
+        guard let data = small(file, limit: 16 * 1024 * 1024),
+              let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
+            return "its tokenizer_config.json can't be read"
+        }
+        return json["auto_map"] != nil ? "it asks to run Python of its own (auto_map in its tokenizer_config.json)" : nil
+    }
+
+    /// Why the lab won't load the model in a folder, in words, or nil when it will. A folder
+    /// whose config.json can't be read is refused too: what can't be read can't be checked.
+    static func refusal(folder: String) -> String? {
+        let url = URL(fileURLWithPath: folder, isDirectory: true)
+        guard let config = small(url.appendingPathComponent("config.json")),
+              let json = try? JSONSerialization.jsonObject(with: config) as? [String: Any] else {
+            return "The lab won't load \(url.lastPathComponent): its config.json can't be read."
+        }
+        guard let why = ownCode(in: url, config: json) else { return nil }
+        return "The lab won't load \(url.lastPathComponent): \(why). It only loads models that are plain data."
     }
 
     private static func number(_ json: [String: Any], _ keys: String...) -> Int? {

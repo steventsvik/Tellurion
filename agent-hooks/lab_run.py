@@ -79,7 +79,42 @@ def filled(data, batch):
     return data if len(data) >= batch else AtLeast(data, batch)
 
 
+def only_data(folder):
+    """Refuses a model that would run Python of its own. The library runs the file a
+    config.json names as its "model_file" as soon as the model is loaded, and a tokenizer's
+    "auto_map" names code the same way; a model here is weights and settings, nothing more.
+    Anything that isn't a folder is refused too: the library would take it for the name of
+    a model to download, Python and all."""
+    if not os.path.isdir(folder):
+        raise ValueError("The model isn't a folder on this Mac.")
+    try:
+        with open(os.path.join(folder, "config.json"), encoding="utf-8") as file:
+            config = json.load(file)
+    except (OSError, ValueError):
+        config = None
+    if not isinstance(config, dict):
+        raise ValueError("This model's config.json can't be read, so the lab won't load it.")
+    if "model_file" in config:
+        raise ValueError(OWN_CODE.format("model_file in its config.json"))
+    settings = os.path.join(folder, "tokenizer_config.json")
+    if os.path.lexists(settings):
+        try:
+            with open(settings, encoding="utf-8") as file:
+                tokenizer = json.load(file)
+        except (OSError, ValueError):
+            tokenizer = None
+        if not isinstance(tokenizer, dict):
+            raise ValueError("This model's tokenizer_config.json can't be read, so the lab won't load it.")
+        if "auto_map" in tokenizer:
+            raise ValueError(OWN_CODE.format("auto_map in its tokenizer_config.json"))
+
+
+OWN_CODE = ("This model asks to run Python of its own when it's loaded ({}). "
+            "The lab only loads models that are plain data, so it won't load this one.")
+
+
 def train(options):
+    only_data(options.model)
     import types
 
     import mlx.core as mx
@@ -226,6 +261,9 @@ def pieces(file, tokenizer):
 def scratch(options):
     """A new model from nothing: the design and the tokenizer of `--model`, none of what it
     knows. The folder it writes is a whole model, loadable from its first checkpoint on."""
+    only_data(options.model)
+    if options.resume:
+        only_data(options.out)
     import glob
     import types
     from pathlib import Path
@@ -339,6 +377,7 @@ def scratch(options):
 
 
 def answer(options):
+    only_data(options.model)
     from mlx_lm import load, stream_generate
     from mlx_lm.sample_utils import make_sampler
 

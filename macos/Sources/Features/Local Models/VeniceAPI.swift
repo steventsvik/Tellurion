@@ -70,7 +70,7 @@ enum VeniceAPI {
 
     /// Only formats that can't be mistaken for code, since a changed line can stop an edit applying.
     private static let secretPatterns: [NSRegularExpression] = [
-        "-----BEGIN [A-Z ]*PRIVATE KEY-----[\\s\\S]*?-----END [A-Z ]*PRIVATE KEY-----",
+        "-----BEGIN [A-Z ]*PRIVATE KEY-----[\\s\\S]{0,20000}?-----END [A-Z ]*PRIVATE KEY-----",
         "\\bsk-[A-Za-z0-9_-]{20,}",
         "\\bgh[pousr]_[A-Za-z0-9]{30,}",
         "\\bgithub_pat_[A-Za-z0-9_]{30,}",

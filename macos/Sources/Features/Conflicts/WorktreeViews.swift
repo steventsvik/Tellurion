@@ -272,7 +272,7 @@ private struct AgentWorktreesView: View {
                     .foregroundColor(standings[record.id]?.hasWork == true ? Tellurion.warn : Tellurion.dim)
             }
             Spacer(minLength: 12)
-            Button("Open Folder") { NSWorkspace.shared.open(URL(fileURLWithPath: record.path, isDirectory: true)) }
+            Button("Open Folder") { ProjectFileOpen.open(record.path) }
                 .disabled(standings[record.id]?.missing == true)
             Button("Diff") { AgentWorktreesWindow.showDiff(record) }
                 .disabled(standings[record.id]?.missing == true)

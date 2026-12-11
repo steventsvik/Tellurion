@@ -337,14 +337,10 @@ final class VisualFixSession: NSObject, ObservableObject {
         let prompt = Self.prompt(number: number, element: element, text: text, screenshot: screenshot, device: device)
         var surface: Ghostty.SurfaceView?
 
-        if let target, let model = target.surfaceModel {
-            // Paste into the running agent and submit; a busy agent queues it.
-            model.sendText(prompt)
-            Task { @MainActor in
-                try? await Task.sleep(nanoseconds: 250_000_000)
-                model.sendKeyEvent(.init(key: .enter, action: .press, text: "\r"))
-                model.sendKeyEvent(.init(key: .enter, action: .release))
-            }
+        if let target {
+            // To the running agent as its next prompt, once it is between turns: typed with
+            // Enter into a permission prompt, the request would answer it.
+            AgentInbox.shared.deliver(prompt, to: target, label: "Visual fix \(number)")
             surface = target
         } else if let anchor = controller.focusedSurface,
                   let file = AgentTools.writePrompt(prompt, folder: "visual-fix", name: "\(AgentTools.timestamp())-\(number).md") {

@@ -516,6 +516,10 @@ final class OrchestratorBrain: ObservableObject {
             let steps = OrchestratorPlan.steps(from: reply) { handle in handles[handle.uppercased()].map(host.paneLabel) }
             // Nothing in it is carried out until you've approved it, whatever it asked for.
             if !steps.isEmpty { return propose(steps) }
+            // No plan came back. You asked to see one first, so what it asked for in its
+            // place isn't carried out either.
+            add(.error, "It was asked for a plan first and didn't give one, so nothing was done. Start it again, or turn off \"Review the plan first\".")
+            return stop(quietly: true)
         }
         var dispatched = false
         // Its own step to undo: replies come between events, so nothing else would close it.
@@ -646,7 +650,7 @@ final class OrchestratorBrain: ObservableObject {
             for agent in host.orchestratorAgents(self.id) where !self.flagged.contains(agent.pane) {
                 guard let surface = agent.surface else { continue }
                 let stuck = AgentInbox.shared.waiting(for: surface).contains { Date().timeIntervalSince($0.created) > 40 }
-                guard stuck, AgentInbox.readiness(of: surface) != .working else { continue }
+                guard stuck, AgentInbox.readiness(of: surface, anyAgent: true) != .working else { continue }
                 self.flagged.insert(agent.pane)
                 self.add(.error, "\(host.paneLabel(agent.pane)) hasn't taken its message: something is waiting in its "
                          + "terminal (a prompt or sign-in). Answer it there and the message goes in.")

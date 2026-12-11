@@ -45,6 +45,8 @@ const down = { type: "down" };
 const hold = { type: "long" };
 const release = { type: "release" };
 const heard = (text) => ({ type: "heard", text, final: true });
+// Well after anything a test has heard: a tap then is a send.
+const LATER = NOW + 400 * 8 + PROMPT_GUARD;
 
 test("events from the glasses are read wherever they arrive", () => {
   assert.deepEqual(normalizeEvent({ textEvent: { eventType: undefined } }), { type: "click" });
@@ -205,7 +207,9 @@ test("hold to talk: nothing is sent until the tap after it's heard", () => {
     assert.deepEqual(said.out, []);
     assert.deepEqual(run(said.ui, model, [up, down, release, hold]).out, []);
     assert.equal(run(said.ui, model, [up, down]).ui.sel, "p:" + OTTO, "swipes don't move the choice meanwhile");
-    const sent = run(said.ui, model, [click]);
+    // Was: the tap that stopped the listening, landing a moment late, sent what it hadn't shown yet.
+    assert.deepEqual(run(said.ui, model, [click], said.now).out, [], "a tap too soon after the words isn't a send");
+    const sent = run(said.ui, model, [click], LATER);
     assert.deepEqual(sent.out, [{ t: "say", id: OTTO, text: "run the tests" }]);
     assert.equal(sent.ui.voice, null);
     assert.deepEqual(names(sent.ui), names(start), "and you stay where you were");
@@ -224,7 +228,7 @@ test("Talk in the menu: a tap starts, a tap stops, a tap sends", () => {
   assert.equal(talking.ui.voice.via, "tap");
   const stopped = run(talking.ui, model, [click]);
   assert.deepEqual(stopped.fx, ["stop"]);
-  assert.deepEqual(run(stopped.ui, model, [heard("try again"), click]).out, [{ t: "say", id: OTTO, text: "try again" }]);
+  assert.deepEqual(run(stopped.ui, model, [heard("try again"), { wait: PROMPT_GUARD }, click]).out, [{ t: "say", id: OTTO, text: "try again" }]);
   assert.deepEqual(run(talking.ui, model, [double]).fx, ["cancel"]);
 });
 
@@ -535,8 +539,8 @@ test("the orchestrator's screen: swipes move through its rows, a tap opens the o
   assert.deepEqual(run(agent.ui, model, [hold]).ui.voice.target, { kind: "agent", id: OTTO, name: "Otto" });
   const said = run(start.ui, model, [hold, release, heard("ship the release")]);
   assert.deepEqual(said.out, []);
-  assert.deepEqual(run(said.ui, model, [click]).out, [{ t: "orchcmd", id: "p1", text: "ship the release" }]);
-  assert.deepEqual(run(on("g:p1"), model, [hold, release, heard("stop"), click]).out, [{ t: "orchcmd", id: "p1", text: "stop" }]);
+  assert.deepEqual(run(said.ui, model, [click], LATER).out, [{ t: "orchcmd", id: "p1", text: "ship the release" }]);
+  assert.deepEqual(run(on("g:p1"), model, [hold, release, heard("stop"), { wait: PROMPT_GUARD }, click]).out, [{ t: "orchcmd", id: "p1", text: "stop" }]);
 });
 
 test("an agent that starts asking takes the orchestrator's cursor once, and not your menu", () => {
@@ -640,12 +644,12 @@ test("feedback by voice, and a spoken search, are sent by the tap after they're 
   const said = run(talking.ui, model, [click, heard("use the other test helper")]);
   assert.deepEqual(said.out, []);
   assert.deepEqual(run(said.ui, model, [double]).out, []);
-  assert.deepEqual(run(said.ui, model, [click]).out, [{ t: "toolact", tool: "review", row: "r1", action: "feedback", text: "use the other test helper" }]);
+  assert.deepEqual(run(said.ui, model, [click], LATER).out, [{ t: "toolact", tool: "review", row: "r1", action: "feedback", text: "use the other test helper" }]);
   // A page that takes speech: hold, say it, tap.
   const search = withMessage(team(), SEARCH_PAGE, NOW);
   const asked = run(within(tools(), tool("search")), search, [hold, release, heard("login flow")]);
   assert.deepEqual(asked.out, []);
-  assert.deepEqual(run(asked.ui, search, [click]).out, [{ t: "toolact", tool: "search", row: "", action: "query", text: "login flow" }]);
+  assert.deepEqual(run(asked.ui, search, [click], LATER).out, [{ t: "toolact", tool: "search", row: "", action: "query", text: "login flow" }]);
   // A page that doesn't: nothing to say.
   assert.equal(run(within(tools(), tool("review")), model, [hold]).ui.voice, null);
   assert.equal(run(within(tools()), model, [hold]).ui.voice, null);

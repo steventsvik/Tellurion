@@ -50,13 +50,18 @@ final class PhoneDevices: ObservableObject {
 
     // MARK: Pairing
 
+    /// What the code on screen is for: glasses, or (nil) a phone. A code shown for one
+    /// doesn't pair the other, which would be given more than was offered.
+    private var pairingKind: String?
+
     /// A fresh one-time code, valid for 10 minutes or one pairing. Short enough to type
     /// ("K7QM-2XRD") for the Home Screen app, which can't scan the QR: 40 bits, and five
     /// wrong tries withdraw it.
     @discardableResult
-    func newPairingCode() -> String {
+    func newPairingCode(kind: String? = nil) -> String {
         let code = Self.shortCode()
         pairingCode = code
+        pairingKind = kind
         pairingExpires = Date().addingTimeInterval(Self.pairingLifetime)
         failedAttempts = 0
         return code
@@ -84,7 +89,7 @@ final class PhoneDevices: ObservableObject {
     /// Trades a valid code for a new device token.
     func pair(code: String, name: String, login: String?, kind: String? = nil) -> PairResult {
         guard let current = pairingCode, Date() < pairingExpires else { return .invalid }
-        guard Self.equal(Self.normalized(code), Self.normalized(current)) else {
+        guard Self.equal(Self.normalized(code), Self.normalized(current)), kind == pairingKind else {
             failedAttempts += 1
             if failedAttempts >= 5 {
                 pairingCode = nil

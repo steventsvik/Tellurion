@@ -76,13 +76,14 @@ enum APIPricing {
     /// cache) and what it wrote (output), in dollars.
     static func claudeCost(model: String, usage: [String: Any]) -> (input: Double, output: Double)? {
         guard var rates = claude(model: model, fast: usage["speed"] as? String == "fast") else { return nil }
-        let input = Double(usage["input_tokens"] as? Int ?? 0)
-        let output = Double(usage["output_tokens"] as? Int ?? 0)
-        let read = Double(usage["cache_read_input_tokens"] as? Int ?? 0)
-        let written = Double(usage["cache_creation_input_tokens"] as? Int ?? 0)
-        if let long = claudeLongRates[claudeKey(model)], Int(input + read + written) > long.over { rates = long.rates }
+        // The figures are whatever the transcript holds, so each is kept in range (see `FileNumber`).
+        let input = Double(FileNumber.count(usage["input_tokens"]))
+        let output = Double(FileNumber.count(usage["output_tokens"]))
+        let read = Double(FileNumber.count(usage["cache_read_input_tokens"]))
+        let written = Double(FileNumber.count(usage["cache_creation_input_tokens"]))
+        if let long = claudeLongRates[claudeKey(model)], input + read + written > Double(long.over) { rates = long.rates }
         let details = usage["cache_creation"] as? [String: Any]
-        let hour = min(Double(details?["ephemeral_1h_input_tokens"] as? Int ?? 0), written)
+        let hour = min(Double(FileNumber.count(details?["ephemeral_1h_input_tokens"])), written)
         var inputCost = input * rates.input + read * rates.cacheRead + hour * rates.cacheWrite1h + (written - hour) * rates.cacheWrite5m
         var outputCost = output * rates.output
         // US-only inference is billed at 1.1×.
@@ -90,7 +91,7 @@ enum APIPricing {
             inputCost *= 1.1
             outputCost *= 1.1
         }
-        let searches = Double((usage["server_tool_use"] as? [String: Any])?["web_search_requests"] as? Int ?? 0)
+        let searches = Double(FileNumber.count((usage["server_tool_use"] as? [String: Any])?["web_search_requests"]))
         return (inputCost / 1_000_000 + searches * 0.01, outputCost / 1_000_000)
     }
 

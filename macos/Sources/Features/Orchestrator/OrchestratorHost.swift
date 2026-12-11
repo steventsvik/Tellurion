@@ -56,8 +56,8 @@ protocol OrchestratorHost: AnyObject {
 
     /// The panes @mentioned in `text`, and the text without the mentions.
     func mentionedPanes(in text: String, for id: UUID) -> (panes: [UUID], rest: String)
-    /// A message for the agent in a pane: queued until Claude Code or Codex is ready for it,
-    /// typed straight in for other agents.
+    /// A message for the agent in a pane: queued until it's between turns, so it's never
+    /// typed into a permission prompt. A pane with no agent reporting gets it typed straight in.
     func deliver(_ text: String, toAgentIn pane: UUID, label: String)
     /// One line typed into a pane, then Enter.
     func typeLine(_ line: String, into pane: UUID)
@@ -93,9 +93,10 @@ extension OrchestratorHost {
 
     func deliver(_ text: String, toAgentIn pane: UUID, label: String) {
         guard let surface = surface(of: pane) else { return }
-        let kind = VerticalTabsAgents.shared.info(for: surface)?.kind
-        if kind == .claude || kind == .codex {
-            AgentInbox.shared.deliver(text, to: surface, label: label)
+        // Any agent that reports its status, not only Claude Code and Codex: one waiting at a
+        // permission prompt would take the line and its Enter as the answer.
+        if VerticalTabsAgents.shared.info(for: surface) != nil {
+            AgentInbox.shared.deliver(text, to: surface, label: label, anyAgent: true)
         } else {
             typeLine(text, into: pane)
         }

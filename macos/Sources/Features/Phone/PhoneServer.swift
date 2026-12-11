@@ -14,6 +14,10 @@ import os
 ///   are stored hashed and revocable.
 /// - The server listens on 127.0.0.1 only. Phones reach it through `tailscale serve`, which
 ///   is private to the user's tailnet (never Funnel) and adds the caller's Tailscale login.
+/// - The `tailscale serve` entry is there only while the server is: it's made when the server
+///   starts and removed at quit, when phone access is turned off, and when the port can't be
+///   had. Left behind, it would forward a phone (and the token it sends first) to whichever
+///   program on this Mac took the port next.
 /// - Requests must carry the Mac owner's Tailscale login, which turns away other people on
 ///   a shared tailnet. It doesn't stop a program on this Mac, which can connect to the port
 ///   directly and write that header itself; such a program still has no device token.
@@ -53,6 +57,10 @@ final class PhoneServer: ObservableObject {
     /// terminal) around for a while; the phone shouldn't see it.
     private let closedWindows = NSHashTable<NSWindow>.weakObjects()
     private var closeObserver: NSObjectProtocol?
+    /// Publishing on the tailnet at launch: one try at a time, and how long until the next.
+    private var publishing = false
+    private var publishRetry: TimeInterval = 15
+    private var tailscaleWatch: AnyCancellable?
 
     private init() {
         closeObserver = NotificationCenter.default.addObserver(forName: NSWindow.willCloseNotification, object: nil,
@@ -80,7 +88,7 @@ final class PhoneServer: ObservableObject {
 
     /// Starts the server at launch if the user left phone access on.
     func startIfEnabled() {
-        guard TellurionSettings.isOn(.phone) else { return }
+        guard TellurionSettings.isOn(.phone) else { removeEntry(); return }
         // A test copy in dev mode serves on this Mac only, without touching Tailscale.
         if Self.devMode {
             start()
@@ -97,8 +105,51 @@ final class PhoneServer: ObservableObject {
             if test == "on" { turnOn() } else if test == "off" { turnOff() }
             return
         }
-        guard Self.isEnabled else { return }
+        guard Self.isEnabled else { removeEntry(); return }
         start()
+        publish()
+        // Tailscale may come up after Tellurion does.
+        tailscaleWatch = TailscaleMonitor.shared.$status.map(\.state).removeDuplicates()
+            .filter { $0 == .running }
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] _ in self?.publish() }
+    }
+
+    /// At quit: nothing will be listening, so the `tailscale serve` entry goes. The next
+    /// launch makes it again if phone access was left on.
+    func quitting() {
+        guard !Self.devMode else { return }
+        TailscaleMonitor.shared.unserveAtQuit(localPort: Self.localPort)
+    }
+
+    /// Nothing is listening: the entry Tellurion made, if it's still there (a launch that
+    /// crashed leaves it), goes. Someone who never used phone access has none, and Tailscale
+    /// isn't looked at.
+    private func removeEntry() {
+        guard !Self.devMode, TailscaleMonitor.madePort != nil else { return }
+        TailscaleMonitor.shared.unserve(localPort: Self.localPort)
+    }
+
+    /// Puts `tailscale serve` in front of the server at launch, asking nothing of the user.
+    /// If Tailscale isn't there to take it yet, tries again later, less and less often.
+    private func publish() {
+        guard running, servePort == nil, !publishing, Self.isEnabled, !Self.devMode else { return }
+        publishing = true
+        TailscaleMonitor.shared.serve(localPort: Self.localPort, opensLinks: false) { [weak self] result in
+            guard let self else { return }
+            self.publishing = false
+            // Turned off in the meantime: that removed the entry, and this is no news.
+            guard self.running, PhoneServer.isEnabled else { return }
+            switch result {
+            case .success(let port):
+                self.servePort = port
+                self.publishRetry = 15
+            case .failure:
+                let delay = self.publishRetry
+                self.publishRetry = min(delay * 2, 600)
+                DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in self?.publish() }
+            }
+        }
     }
 
     // MARK: On and off
@@ -107,6 +158,8 @@ final class PhoneServer: ObservableObject {
     func turnOn() {
         UserDefaults.standard.set(true, forKey: Self.enabledKey)
         start()
+        // Without the server there's nothing to put on the tailnet (`start` says why).
+        guard running else { return }
         TailscaleMonitor.shared.serve(localPort: Self.localPort) { [weak self] result in
             switch result {
             case .success(let port): self?.servePort = port
@@ -138,9 +191,9 @@ final class PhoneServer: ObservableObject {
         } catch {
             self.error = "Couldn't listen on port \(Self.localPort): \(error.localizedDescription)"
             Self.log.error("Couldn't listen on port \(Self.localPort): \(error.localizedDescription, privacy: .public)")
-        }
-        if servePort == nil {
-            TailscaleMonitor.shared.servedPort(localPort: Self.localPort) { [weak self] in self?.servePort = $0 }
+            // Another program has the port. Phones mustn't be forwarded to it.
+            removeEntry()
+            servePort = nil
         }
     }
 
@@ -460,6 +513,14 @@ final class PhoneServer: ObservableObject {
         }
     }
 
+    /// The screen's text without the second set of control characters (U+0080 to U+009F).
+    /// The page's terminal reads those as the start of commands, and a link's address
+    /// printed in a terminal can carry them through.
+    static func withoutC1(_ text: String) -> String {
+        guard text.unicodeScalars.contains(where: { (0x80...0x9F).contains($0.value) }) else { return text }
+        return String(String.UnicodeScalarView(text.unicodeScalars.filter { !(0x80...0x9F).contains($0.value) }))
+    }
+
     private func pushTabs() {
         let message = tabsMessage()
         for client in clients.values where client.device != nil && !client.glasses && client.lastTabs != message {
@@ -512,7 +573,7 @@ final class PhoneServer: ObservableObject {
         }
         let text = mirror.text.map { Data(bytes: $0, count: length) } ?? Data()
         let message = Self.json([
-            "t": "screen", "id": surface.id.uuidString, "vt": String(decoding: text, as: UTF8.self),
+            "t": "screen", "id": surface.id.uuidString, "vt": Self.withoutC1(String(decoding: text, as: UTF8.self)),
             "cols": Int(mirror.cols), "rows": Int(mirror.rows),
             "x": Int(mirror.cursor_x), "y": Int(mirror.cursor_y), "cursor": mirror.cursor_visible,
             "alt": mirror.alternate,
