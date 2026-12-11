@@ -85,11 +85,11 @@ private struct WelcomeView: View {
             ForEach(Array(pages.enumerated()), id: \.offset) { index, title in
                 HStack(spacing: 6) {
                     Text("\(index + 1)")
-                        .font(Tellurion.font(10, weight: .bold))
+                        .font(Tellurion.font(.micro, weight: .bold))
                         .foregroundColor(index <= page ? Tellurion.ink : Tellurion.muted)
                         .frame(width: 18, height: 18)
                         .background(Circle().fill(index <= page ? Tellurion.gold : Tellurion.raised))
-                    Text(title).font(Tellurion.font(11.5, weight: index == page ? .semibold : .regular))
+                    Text(title).font(Tellurion.font(.label, weight: index == page ? .semibold : .regular))
                         .foregroundColor(index == page ? Tellurion.text : Tellurion.muted)
                 }
                 if index < pages.count - 1 { Rectangle().fill(Tellurion.line).frame(height: 1).frame(maxWidth: 30) }
@@ -124,21 +124,21 @@ private struct WelcomeView: View {
             HStack(spacing: 14) {
                 TellurionSigil(size: 44)
                 VStack(alignment: .leading, spacing: 4) {
-                    Text("TELLURION").font(Tellurion.font(18, weight: .semibold)).kerning(4.2).foregroundColor(Tellurion.gold)
+                    Text("TELLURION").font(Tellurion.font(.title, weight: .semibold)).kerning(4.2).foregroundColor(Tellurion.gold)
                     Text("A terminal built for watching coding agents work")
-                        .font(Tellurion.font(12.5, weight: .regular)).foregroundColor(Tellurion.muted)
+                        .font(Tellurion.font(.body, weight: .regular)).foregroundColor(Tellurion.muted)
                 }
             }
             Text("""
             Everything Ghostty does, plus a sidebar that shows what each agent is doing, an editor that \
             follows them, review and undo for their changes, and more. A minute of setup connects your agents.
             """)
-            .font(Tellurion.font(12.5, weight: .regular)).foregroundColor(Tellurion.text)
+            .font(Tellurion.font(.body, weight: .regular)).foregroundColor(Tellurion.text)
             .fixedSize(horizontal: false, vertical: true)
             VStack(alignment: .leading, spacing: 8) {
                 TellurionSectionLabel("How you see your terminals")
                 EditionPicker()
-                Text("You can switch any time in Settings.").font(Tellurion.font(11)).foregroundColor(Tellurion.dim)
+                Text("You can switch any time in Settings.").font(Tellurion.font(.caption)).foregroundColor(Tellurion.dim)
             }
             VStack(alignment: .leading, spacing: 8) {
                 TellurionSectionLabel("Found on this Mac")
@@ -150,7 +150,7 @@ private struct WelcomeView: View {
                     tool("gh", "GitHub CLI")
                     tool("docker", "Docker or Colima")
                 }
-                if store.checks.isEmpty { Text("Looking…").font(Tellurion.font(11)).foregroundColor(Tellurion.dim) }
+                if store.checks.isEmpty { Text("Looking…").font(Tellurion.font(.caption)).foregroundColor(Tellurion.dim) }
             }
         }
     }
@@ -160,7 +160,7 @@ private struct WelcomeView: View {
         return HStack(spacing: 8) {
             Image(systemName: found ? "checkmark.circle.fill" : "circle.dashed")
                 .foregroundColor(found ? Tellurion.live : Tellurion.dim)
-            Text(title).font(Tellurion.font(12)).foregroundColor(found ? Tellurion.text : Tellurion.muted)
+            Text(title).font(Tellurion.font(.label)).foregroundColor(found ? Tellurion.text : Tellurion.muted)
         }
     }
 
@@ -173,7 +173,7 @@ private struct WelcomeView: View {
     private var agentStatus: some View {
         VStack(alignment: .leading, spacing: 14) {
             Text("Agents tell Tellurion what they're doing through small hook scripts. Setting up:")
-                .font(Tellurion.font(12.5, weight: .regular)).foregroundColor(Tellurion.text)
+                .font(Tellurion.font(.body, weight: .regular)).foregroundColor(Tellurion.text)
             VStack(alignment: .leading, spacing: 8) {
                 plan(true, "Install the hooks", "Into ~/.ghostty-extreme, outside folders macOS protects", locked: true)
                 if usesClaude {
@@ -189,11 +189,11 @@ private struct WelcomeView: View {
                 }
             }
             Text("Each file is backed up beside itself first. Settings > Remove… takes everything back out.")
-                .font(Tellurion.font(11, weight: .regular)).foregroundColor(Tellurion.muted)
+                .font(Tellurion.font(.caption, weight: .regular)).foregroundColor(Tellurion.muted)
             if store.tools["jq"] == nil && !store.checks.isEmpty {
                 HStack(spacing: 10) {
                     Image(systemName: "exclamationmark.triangle.fill").foregroundColor(Tellurion.warn)
-                    Text("The hooks need jq, which isn't installed.").font(Tellurion.font(12)).foregroundColor(Tellurion.text)
+                    Text("The hooks need jq, which isn't installed.").font(Tellurion.font(.label)).foregroundColor(Tellurion.text)
                     Spacer()
                     Button(store.tools["brew"] != nil ? "Install with Homebrew" : "Get jq") { store.apply(.installJq) }
                 }
@@ -205,12 +205,12 @@ private struct WelcomeView: View {
                 if let setUpResult {
                     Label(setUpResult.isEmpty ? "Already set up" : "Done: \(setUpResult.joined(separator: ", "))",
                           systemImage: "checkmark.circle.fill")
-                        .font(Tellurion.font(11.5)).foregroundColor(Tellurion.live)
+                        .font(Tellurion.font(.label)).foregroundColor(Tellurion.live)
                         .lineLimit(2)
                 }
             }
             if let error = store.fixError {
-                Label(error, systemImage: "exclamationmark.triangle.fill").font(Tellurion.font(11.5)).foregroundColor(Tellurion.danger)
+                Label(error, systemImage: "exclamationmark.triangle.fill").font(Tellurion.font(.label)).foregroundColor(Tellurion.danger)
             }
             let remaining = store.checks.filter { $0.section == .agentStatus && $0.status >= .warning && $0.id != "events" }
             if setUpResult != nil && !remaining.isEmpty {
@@ -226,8 +226,8 @@ private struct WelcomeView: View {
         HStack(alignment: .top, spacing: 10) {
             Toggle("", isOn: on).toggleStyle(.checkbox).labelsHidden().accessibilityLabel(title)
             VStack(alignment: .leading, spacing: 2) {
-                Text(title).font(Tellurion.font(12.5, weight: .semibold)).foregroundColor(Tellurion.text)
-                Text(detail).font(Tellurion.font(11, weight: .regular)).foregroundColor(Tellurion.muted)
+                Text(title).font(Tellurion.font(.body, weight: .semibold)).foregroundColor(Tellurion.text)
+                Text(detail).font(Tellurion.font(.caption, weight: .regular)).foregroundColor(Tellurion.muted)
                     .fixedSize(horizontal: false, vertical: true)
             }
             Spacer(minLength: 0)
@@ -261,7 +261,7 @@ private struct WelcomeView: View {
     private var features: some View {
         VStack(alignment: .leading, spacing: 12) {
             Text("Everything is on. Turn off what you don't want; a feature that's off has no shortcut, button or background work. You can change this any time in Settings.")
-                .font(Tellurion.font(12.5, weight: .regular)).foregroundColor(Tellurion.text)
+                .font(Tellurion.font(.body, weight: .regular)).foregroundColor(Tellurion.text)
                 .fixedSize(horizontal: false, vertical: true)
             FeaturePresetPicker()
             FeatureToggleList()
@@ -273,14 +273,14 @@ private struct WelcomeView: View {
     private var tryIt: some View {
         VStack(alignment: .leading, spacing: 14) {
             Text("Send a test event through the real hooks. A new tab runs tellurion doctor, which checks everything and reports to the sidebar.")
-                .font(Tellurion.font(12.5, weight: .regular)).foregroundColor(Tellurion.text)
+                .font(Tellurion.font(.body, weight: .regular)).foregroundColor(Tellurion.text)
                 .fixedSize(horizontal: false, vertical: true)
             HStack(spacing: 12) {
                 Button("Run live test") { store.apply(.liveTest) }
                     .buttonStyle(TellurionButtonStyle(prominent: store.liveCheckAt == nil))
                 if store.liveCheckAt != nil {
                     Label("It works: the test event arrived", systemImage: "checkmark.circle.fill")
-                        .font(Tellurion.font(12, weight: .semibold)).foregroundColor(Tellurion.live)
+                        .font(Tellurion.font(.label, weight: .semibold)).foregroundColor(Tellurion.live)
                 }
             }
             if let notifications = store.checks.first(where: { $0.id == "notifications" }), notifications.status != .ok {
@@ -299,8 +299,8 @@ private struct WelcomeView: View {
 
     private func hint(_ key: String, _ text: String) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 8) {
-            Text(key).font(Tellurion.font(11.5, weight: .semibold)).foregroundColor(Tellurion.gold)
-            Text(text).font(Tellurion.font(11.5, weight: .regular)).foregroundColor(Tellurion.muted)
+            Text(key).font(Tellurion.font(.label, weight: .semibold)).foregroundColor(Tellurion.gold)
+            Text(text).font(Tellurion.font(.label, weight: .regular)).foregroundColor(Tellurion.muted)
         }
     }
 }

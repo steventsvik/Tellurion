@@ -63,7 +63,7 @@ struct AgentMessagesLine: View {
                     .accessibilityLabel("Dismiss the finished review loop")
                 }
             }
-            .font(Tellurion.font(10))
+            .font(Tellurion.font(.micro))
             .foregroundColor(pipeline.isActive ? Tellurion.core : Tellurion.muted)
             if let pending = pipeline.pending, let target = pending.to == .writer ? pipeline.writer : pipeline.reviewer {
                 HStack(spacing: 6) {
@@ -75,7 +75,7 @@ struct AgentMessagesLine: View {
                     .help("Types it into \(VerticalTabsAgents.shared.info(for: target)?.kind.displayName ?? "the agent") once it's between turns")
                     Button("Auto") { AgentPipelines.shared.setAutoSend(true, for: pipeline.id) }
                         .buttonStyle(.plain)
-                        .font(Tellurion.font(10))
+                        .font(Tellurion.font(.micro))
                         .foregroundColor(Tellurion.muted)
                         .help("Send this and every later round without asking")
                 }
@@ -110,7 +110,7 @@ struct AgentMessagesLine: View {
             .help("Don't send it")
             .accessibilityLabel("Don't send \(delivery.label)")
         }
-        .font(Tellurion.font(10))
+        .font(Tellurion.font(.micro))
         .foregroundColor(delivery.state == .blockedByTypedText ? Tellurion.warn : Tellurion.muted)
     }
 }
@@ -197,7 +197,7 @@ private struct PipelineSetupView: View {
                     CHANGES NEEDED. Its findings go back to \(writerName). Messages are only typed into an agent between \
                     turns, into an empty input box.
                     """)
-                    .font(Tellurion.font(11)).foregroundColor(Tellurion.muted)
+                    .font(Tellurion.font(.caption)).foregroundColor(Tellurion.muted)
                     .fixedSize(horizontal: false, vertical: true)
                 }
                 .padding(16)
@@ -234,8 +234,8 @@ private struct PipelineSetupView: View {
 
     private func labelled(_ title: String, _ detail: String) -> some View {
         VStack(alignment: .leading, spacing: 1) {
-            Text(title).font(Tellurion.font(12, weight: .semibold)).foregroundColor(Tellurion.text)
-            Text(detail).font(Tellurion.font(10.5)).foregroundColor(Tellurion.muted).fixedSize(horizontal: false, vertical: true)
+            Text(title).font(Tellurion.font(.label, weight: .semibold)).foregroundColor(Tellurion.text)
+            Text(detail).font(Tellurion.font(.caption)).foregroundColor(Tellurion.muted).fixedSize(horizontal: false, vertical: true)
         }
     }
 
@@ -244,7 +244,7 @@ private struct PipelineSetupView: View {
             HStack(spacing: 8) {
                 Image(systemName: selected ? "largecircle.fill.circle" : "circle")
                     .foregroundColor(selected ? Tellurion.gold : Tellurion.dim)
-                Text(title).font(Tellurion.font(12)).foregroundColor(Tellurion.text)
+                Text(title).font(Tellurion.font(.label)).foregroundColor(Tellurion.text)
                 Spacer(minLength: 0)
             }
             .contentShape(Rectangle())

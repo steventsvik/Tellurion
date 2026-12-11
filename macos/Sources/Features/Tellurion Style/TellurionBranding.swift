@@ -89,7 +89,7 @@ struct NewTabSplash: View {
                             .padding(.bottom, 10)
                     }
                     Text(String("TELLURION".prefix(Int(9 * min(1, max(0, (t - 0.3) / 0.5))))))
-                        .font(Tellurion.font(12))
+                        .font(Tellurion.font(.label))
                         .kerning(4.5)
                         .foregroundColor(Tellurion.gold)
                         .frame(height: 16)
@@ -238,7 +238,7 @@ struct AgentLinkSweep: View {
                         HStack(spacing: 7) {
                             PixelDot(color: Tellurion.core, blinking: true, size: 6, interval: 0.2)
                             Text("AI LINKED · \((kind?.displayName ?? "AGENT").uppercased())")
-                                .font(Tellurion.font(10.5)).kerning(1.8)
+                                .font(Tellurion.font(.caption)).kerning(1.8)
                                 .foregroundColor(Tellurion.core)
                         }
                         .padding(.horizontal, 10).padding(.vertical, 5)

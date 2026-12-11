@@ -529,21 +529,21 @@ private struct AgentRaceSetupView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             HStack(spacing: 10) {
-                Image(systemName: "flag.checkered.2.crossed").font(Tellurion.font(22)).foregroundColor(.purple)
+                Image(systemName: "flag.checkered.2.crossed").font(Tellurion.font(.large)).foregroundColor(.purple)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("Race agents").font(Tellurion.font(17))
+                    Text("Race agents").font(Tellurion.font(.title))
                     Text("Each agent gets its own copy of the project. Compare the results and keep the best.")
-                        .font(Tellurion.font(12)).foregroundColor(Tellurion.muted)
+                        .font(Tellurion.font(.label)).foregroundColor(Tellurion.muted)
                 }
             }
             VStack(alignment: .leading, spacing: 5) {
-                Text("Task").font(Tellurion.font(12))
+                Text("Task").font(Tellurion.font(.label))
                 TextEditor(text: $task)
-                    .font(Tellurion.font(13))
+                    .font(Tellurion.font(.body))
                     .frame(height: 110)
                     .padding(4)
                     .background(Rectangle().fill(Tellurion.text.opacity(0.05)))
-                    .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous)).overlay(RoundedRectangle(cornerRadius: 6, style: .continuous).stroke(Tellurion.text.opacity(0.15)))
+                    .clipShape(RoundedRectangle(cornerRadius: Tellurion.Radius.control, style: .continuous)).overlay(RoundedRectangle(cornerRadius: Tellurion.Radius.control, style: .continuous).stroke(Tellurion.text.opacity(0.15)))
             }
             HStack(spacing: 18) {
                 contestantStepper(.claude, value: $claude)
@@ -556,15 +556,15 @@ private struct AgentRaceSetupView: View {
                 }
             }
             Toggle("Include my uncommitted changes", isOn: $includeChanges)
-                .font(Tellurion.font(12))
+                .font(Tellurion.font(.label))
             Toggle("Judge it when everyone has finished", isOn: $judged)
-                .font(Tellurion.font(12))
+                .font(Tellurion.font(.label))
                 .help("The project's check runs in each copy, then your Claude Code or Codex compares the entries without knowing whose is whose and recommends one. You still choose what to keep.")
                 .onChange(of: judged) { AgentRaceReferee.judgesAutomatically = $0 }
             Text("Project: \(folder.map { ($0 as NSString).abbreviatingWithTildeInPath } ?? "unknown folder")")
-                .font(Tellurion.font(11)).foregroundColor(Tellurion.muted)
+                .font(Tellurion.font(.caption)).foregroundColor(Tellurion.muted)
             if let error {
-                Text(error).font(Tellurion.font(12)).foregroundColor(.red).fixedSize(horizontal: false, vertical: true)
+                Text(error).font(Tellurion.font(.label)).foregroundColor(.red).fixedSize(horizontal: false, vertical: true)
             }
             Divider()
             AgentRaceTrackRecord(root: root)
@@ -603,7 +603,7 @@ private struct AgentRaceSetupView: View {
         HStack(spacing: 7) {
             AgentBadge(kind: kind, size: 20)
             Stepper("\(kind.displayName) × \(value.wrappedValue)", value: value, in: 0...3)
-                .font(Tellurion.font(12))
+                .font(Tellurion.font(.label))
         }
     }
 
@@ -660,13 +660,13 @@ private struct AgentRaceView: View {
 
     private var header: some View {
         HStack(alignment: .top, spacing: 12) {
-            Image(systemName: "flag.checkered.2.crossed").font(Tellurion.font(20)).foregroundColor(.purple)
+            Image(systemName: "flag.checkered.2.crossed").font(Tellurion.font(.large)).foregroundColor(.purple)
             VStack(alignment: .leading, spacing: 3) {
-                Text(race.task).font(Tellurion.font(14)).lineLimit(2)
+                Text(race.task).font(Tellurion.font(.heading)).lineLimit(2)
                 Text("\(race.repoName) · started \(RelativeDateTimeFormatter().localizedString(for: race.created, relativeTo: tick))")
-                    .font(Tellurion.font(11)).foregroundColor(Tellurion.muted)
+                    .font(Tellurion.font(.caption)).foregroundColor(Tellurion.muted)
                 if let message {
-                    Text(message).font(Tellurion.font(12)).foregroundColor(.orange)
+                    Text(message).font(Tellurion.font(.label)).foregroundColor(.orange)
                         .fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
                 }
                 verdictLine
@@ -701,22 +701,22 @@ private struct AgentRaceView: View {
     /// The judge's recommendation, or why there isn't one.
     @ViewBuilder private var verdictLine: some View {
         if referee.judging.contains(race.id) {
-            Text("Judging the entries…").font(Tellurion.font(12)).foregroundColor(Tellurion.muted)
+            Text("Judging the entries…").font(Tellurion.font(.label)).foregroundColor(Tellurion.muted)
         } else if let verdict = referee.verdicts[race.id] {
             let winner = race.contestants.first { $0.id == verdict.winner }
             let stale = !referee.isCurrent(verdict, for: race)
             VStack(alignment: .leading, spacing: 2) {
                 Text((winner.map { "Recommended: \($0.name)" } ?? "No entry recommended")
                      + (stale ? " (before the latest changes)" : ""))
-                    .font(Tellurion.font(12.5, weight: .semibold))
+                    .font(Tellurion.font(.body, weight: .semibold))
                     .foregroundColor(stale ? Tellurion.muted : winner == nil ? Tellurion.warn : Tellurion.live)
                 Text(verdict.judge.isEmpty ? verdict.reason : "\(verdict.reason) Judged by \(verdict.judge).")
-                    .font(Tellurion.font(11.5)).foregroundColor(Tellurion.muted)
+                    .font(Tellurion.font(.label)).foregroundColor(Tellurion.muted)
                     .fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
             }
             .padding(.top, 3)
         } else if let problem = referee.problems[race.id] {
-            Text("Not judged: \(problem)").font(Tellurion.font(11.5)).foregroundColor(Tellurion.warn)
+            Text("Not judged: \(problem)").font(Tellurion.font(.label)).foregroundColor(Tellurion.warn)
                 .lineLimit(3).textSelection(.enabled)
         }
     }
@@ -724,14 +724,14 @@ private struct AgentRaceView: View {
     @ViewBuilder private func checkLine(_ contestant: AgentRace.Contestant) -> some View {
         switch referee.check(for: race, contestant) {
         case .running?:
-            Text("Running the project's check…").font(Tellurion.font(11)).foregroundColor(Tellurion.muted)
+            Text("Running the project's check…").font(Tellurion.font(.caption)).foregroundColor(Tellurion.muted)
         case .passed?:
-            Text("Check passed").font(Tellurion.font(11)).foregroundColor(Tellurion.live)
+            Text("Check passed").font(Tellurion.font(.caption)).foregroundColor(Tellurion.live)
         case .failed(let why)?:
-            Text("Check failed: \(why)").font(Tellurion.font(11)).foregroundColor(Tellurion.danger)
+            Text("Check failed: \(why)").font(Tellurion.font(.caption)).foregroundColor(Tellurion.danger)
                 .lineLimit(2).help(why)
         case .unknown(let why)?:
-            Text("Check didn't run: \(why)").font(Tellurion.font(11)).foregroundColor(Tellurion.warn)
+            Text("Check didn't run: \(why)").font(Tellurion.font(.caption)).foregroundColor(Tellurion.warn)
                 .lineLimit(2).help(why)
         case nil:
             EmptyView()
@@ -747,23 +747,23 @@ private struct AgentRaceView: View {
             VStack(alignment: .leading, spacing: 8) {
                 HStack(spacing: 8) {
                     AgentBadge(kind: contestant.kind, size: 22)
-                    Text(contestant.name).font(Tellurion.font(13))
+                    Text(contestant.name).font(Tellurion.font(.body))
                     Spacer()
                     AgentStatusPill(activity: info?.activity, closed: races.surface(for: race, contestant) == nil)
                 }
                 if let diff {
                     Text(diff.files.isEmpty ? "No changes yet" :
                             "\(diff.files.count) file\(diff.files.count == 1 ? "" : "s") · +\(diff.added) −\(diff.removed)")
-                        .font(Tellurion.font(11).monospacedDigit()).foregroundColor(Tellurion.muted)
+                        .font(Tellurion.font(.caption).monospacedDigit()).foregroundColor(Tellurion.muted)
                 }
                 checkLine(contestant)
                 if let note = verdict?.notes[contestant.id], !(note.good + note.risks).isEmpty {
                     VStack(alignment: .leading, spacing: 2) {
                         if !note.good.isEmpty {
-                            Text("+ \(note.good)").font(Tellurion.font(11)).foregroundColor(Tellurion.text)
+                            Text("+ \(note.good)").font(Tellurion.font(.caption)).foregroundColor(Tellurion.text)
                         }
                         if !note.risks.isEmpty {
-                            Text("− \(note.risks)").font(Tellurion.font(11)).foregroundColor(Tellurion.muted)
+                            Text("− \(note.risks)").font(Tellurion.font(.caption)).foregroundColor(Tellurion.muted)
                         }
                     }
                     .fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
@@ -851,9 +851,9 @@ struct AgentDiffView: View {
             ScrollView([.vertical, .horizontal]) {
                 Group {
                     if let error {
-                        Text(error).font(Tellurion.font(12)).foregroundColor(Tellurion.muted).padding(12)
+                        Text(error).font(Tellurion.font(.label)).foregroundColor(Tellurion.muted).padding(12)
                     } else if text.isEmpty {
-                        Text("Nothing changed yet.").font(Tellurion.font(12)).foregroundColor(Tellurion.muted).padding(12)
+                        Text("Nothing changed yet.").font(Tellurion.font(.label)).foregroundColor(Tellurion.muted).padding(12)
                     } else {
                         LazyVStack(alignment: .leading, spacing: 0) {
                             ForEach(Array(lines.enumerated()), id: \.offset) { _, line in
@@ -878,7 +878,7 @@ struct AgentDiffView: View {
         if line.hasPrefix("diff --git") {
             let path = line.split(separator: " ").last.map { String($0.dropFirst(2)) } ?? String(line)
             Text(path)
-                .font(Tellurion.font(11.5))
+                .font(Tellurion.font(.label))
                 .fixedSize()
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.horizontal, 10).padding(.vertical, 5)
@@ -890,7 +890,7 @@ struct AgentDiffView: View {
         } else {
             let color: Color? = line.hasPrefix("+") ? .green : line.hasPrefix("-") ? .red : nil
             Text(line.isEmpty ? " " : String(line))
-                .font(Tellurion.font(11))
+                .font(Tellurion.font(.caption))
                 .foregroundColor(line.hasPrefix("@@") ? .purple : color ?? .primary.opacity(0.85))
                 .fixedSize()
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -909,7 +909,7 @@ struct AgentStatusPill: View {
 
     var body: some View {
         Text(caps ? label.uppercased() : label)
-            .font(Tellurion.font(caps ? 9.5 : 10.5, weight: caps ? .bold : .regular))
+            .font(Tellurion.font(caps ? .micro : .caption, weight: caps ? .bold : .regular))
             .foregroundColor(color)
             .padding(.horizontal, 7).padding(.vertical, 2)
             .background(Rectangle().fill(color.opacity(0.15)))

@@ -140,7 +140,7 @@ struct LocalhostSidebarSection: View {
                             .foregroundStyle(LinearGradient(colors: [.cyan, .purple], startPoint: .topLeading, endPoint: .bottomTrailing))
                         Text("LOCALHOST").font(.system(size: 10.5, weight: .semibold)).kerning(0.4)
                         if collapsed {
-                            Text("\(entries.count)").font(Tellurion.font(10)).foregroundColor(Tellurion.dim)
+                            Text("\(entries.count)").font(Tellurion.font(.micro)).foregroundColor(Tellurion.dim)
                         }
                     }
                     .contentShape(Rectangle())
@@ -271,18 +271,18 @@ struct LocalhostTabCard: View {
         .padding(10)
         .background(
             ZStack {
-                RoundedRectangle(cornerRadius: 11).fill(Color.black.opacity(0.18))
-                RoundedRectangle(cornerRadius: 11)
+                RoundedRectangle(cornerRadius: Tellurion.Radius.card).fill(Color.black.opacity(0.18))
+                RoundedRectangle(cornerRadius: Tellurion.Radius.card)
                     .fill(LinearGradient(colors: [accent.opacity(isSelected ? 0.22 : 0.13), Color.cyan.opacity(0.05)],
                                          startPoint: .topLeading, endPoint: .bottomTrailing))
             })
         .overlay(
-            RoundedRectangle(cornerRadius: 11)
+            RoundedRectangle(cornerRadius: Tellurion.Radius.card)
                 .stroke(LinearGradient(colors: [accent.opacity(isSelected ? 0.95 : 0.6), Color.cyan.opacity(isSelected ? 0.7 : 0.35)],
                                        startPoint: .topLeading, endPoint: .bottomTrailing),
                         lineWidth: isSelected ? 1.5 : 1))
         .shadow(color: live ? accent.opacity(isSelected ? 0.45 : 0.25) : .clear, radius: isSelected ? 10 : 6)
-        .contentShape(RoundedRectangle(cornerRadius: 11))
+        .contentShape(RoundedRectangle(cornerRadius: Tellurion.Radius.card))
         .onHover { hovering = $0 }
         .onTapGesture { LocalhostSessions.shared.focus(session) }
         .contextMenu { menu }
@@ -345,8 +345,8 @@ struct LocalhostHeaderButton: View {
                         ? AnyShapeStyle(LinearGradient(colors: [.cyan, .purple], startPoint: .topLeading, endPoint: .bottomTrailing))
                         : AnyShapeStyle(Color.primary))
                     .frame(width: 30, height: 26)
-                    .background(RoundedRectangle(cornerRadius: 6).fill(Color.primary.opacity(hovering ? 0.08 : 0.03)))
-                    .overlay(RoundedRectangle(cornerRadius: 6).stroke(Color.primary.opacity(0.14), lineWidth: 1))
+                    .background(RoundedRectangle(cornerRadius: Tellurion.Radius.control).fill(Color.primary.opacity(hovering ? 0.08 : 0.03)))
+                    .overlay(RoundedRectangle(cornerRadius: Tellurion.Radius.control).stroke(Color.primary.opacity(0.14), lineWidth: 1))
                 if store.liveCount > 0 {
                     Text("\(store.liveCount)")
                         .font(.system(size: 8.5, weight: .heavy))
@@ -398,12 +398,12 @@ struct LocalhostToastView: View {
         .padding(.vertical, 11)
         .background(
             ZStack {
-                RoundedRectangle(cornerRadius: 14).fill(.ultraThickMaterial)
-                RoundedRectangle(cornerRadius: 14)
+                RoundedRectangle(cornerRadius: Tellurion.Radius.sheet).fill(.ultraThickMaterial)
+                RoundedRectangle(cornerRadius: Tellurion.Radius.sheet)
                     .fill(LinearGradient(colors: [accent.opacity(0.2), Color.cyan.opacity(0.08)], startPoint: .leading, endPoint: .trailing))
             })
         .overlay(
-            RoundedRectangle(cornerRadius: 14)
+            RoundedRectangle(cornerRadius: Tellurion.Radius.sheet)
                 .stroke(LinearGradient(colors: [accent, .cyan.opacity(0.6)], startPoint: .leading, endPoint: .trailing), lineWidth: 1.2))
         .shadow(color: .black.opacity(0.4), radius: 18, y: 8)
         .fixedSize()

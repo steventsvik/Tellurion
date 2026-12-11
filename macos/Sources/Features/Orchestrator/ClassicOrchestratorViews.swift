@@ -61,10 +61,10 @@ struct OrchestratorSidebarSection: View {
                 HStack(spacing: 6) {
                     Image(systemName: collapsed ? "chevron.right" : "chevron.down")
                         .font(.system(size: 8, weight: .bold)).foregroundColor(Tellurion.dim).frame(width: 8)
-                    Text("ORCHESTRATOR").font(Tellurion.font(10.5, weight: .semibold)).kerning(1.1).foregroundColor(Tellurion.muted)
+                    Text("ORCHESTRATOR").font(Tellurion.font(.caption, weight: .semibold)).kerning(1.1).foregroundColor(Tellurion.muted)
                         .fixedSize()
                     // Which project this tab's commands go to.
-                    Text(verbatim: glance.project).font(Tellurion.font(10)).foregroundColor(Tellurion.dim).lineLimit(1)
+                    Text(verbatim: glance.project).font(Tellurion.font(.micro)).foregroundColor(Tellurion.dim).lineLimit(1)
                 }
                 .contentShape(Rectangle())
             }
@@ -85,7 +85,7 @@ struct OrchestratorSidebarSection: View {
     /// The goal on one line; an error takes its place while it's the latest thing.
     private var goalLine: some View {
         Text(verbatim: glance.problem ?? glance.goal ?? "No goal yet")
-            .font(Tellurion.font(11.5, weight: glance.goal == nil || glance.problem != nil ? .regular : .medium))
+            .font(Tellurion.font(.label, weight: glance.goal == nil || glance.problem != nil ? .regular : .medium))
             .foregroundColor(glance.problem != nil ? Tellurion.warn : glance.goal == nil ? Tellurion.dim : Tellurion.text)
             .lineLimit(1)
             .truncationMode(.tail)
@@ -97,7 +97,7 @@ struct OrchestratorSidebarSection: View {
         HStack(spacing: 6) {
             PixelDot(color: glance.status.tone.color, size: 6)
             Text(glance.status.line)
-                .font(Tellurion.font(10.5))
+                .font(Tellurion.font(.caption))
                 .foregroundColor(glance.status.tone == .needsYou ? Tellurion.warn : Tellurion.muted)
                 .lineLimit(1)
                 .truncationMode(.tail)
@@ -105,7 +105,7 @@ struct OrchestratorSidebarSection: View {
             if glance.status.running {
                 Button("Stop", action: stop)
                     .buttonStyle(.plain)
-                    .font(Tellurion.font(10.5, weight: .semibold)).foregroundColor(Tellurion.muted)
+                    .font(Tellurion.font(.caption, weight: .semibold)).foregroundColor(Tellurion.muted)
                     .help("Stop handing out work; the agents finish what they have")
             }
         }
@@ -116,7 +116,7 @@ struct OrchestratorSidebarSection: View {
         HStack(spacing: 4) {
             TextField(placeholder, text: $text)
                 .textFieldStyle(.plain)
-                .font(Tellurion.font(11.5))
+                .font(Tellurion.font(.label))
                 .foregroundColor(Tellurion.text)
                 .disabled(glance.root == nil)
                 .onSubmit(send)
@@ -135,8 +135,8 @@ struct OrchestratorSidebarSection: View {
         }
         .padding(.leading, 9).padding(.trailing, 3)
         .frame(height: 28)
-        .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Tellurion.raised))
-        .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(Tellurion.line, lineWidth: 1))
+        .background(RoundedRectangle(cornerRadius: Tellurion.Radius.card, style: .continuous).fill(Tellurion.raised))
+        .overlay(RoundedRectangle(cornerRadius: Tellurion.Radius.card, style: .continuous).strokeBorder(Tellurion.line, lineWidth: 1))
         .padding(.top, 2)
     }
 
@@ -273,13 +273,13 @@ struct ClassicOrchestratorView: View {
         HStack(spacing: 12) {
             BoardAssistantOrb(busy: brain.busy, listening: dictation.listening).frame(width: 26, height: 26)
             VStack(alignment: .leading, spacing: 2) {
-                Text("Orchestrator").font(Tellurion.font(16, weight: .semibold)).foregroundColor(Tellurion.text)
-                Text(verbatim: orchestrator.projectName).font(Tellurion.font(11.5)).foregroundColor(Tellurion.muted)
+                Text("Orchestrator").font(Tellurion.font(.title, weight: .semibold)).foregroundColor(Tellurion.text)
+                Text(verbatim: orchestrator.projectName).font(Tellurion.font(.label)).foregroundColor(Tellurion.muted)
                     .lineLimit(1).help((orchestrator.root as NSString).abbreviatingWithTildeInPath)
             }
             HStack(spacing: 6) {
                 PixelDot(color: status.tone.color, size: 6)
-                Text(status.line).font(Tellurion.font(12))
+                Text(status.line).font(Tellurion.font(.label))
                     .foregroundColor(status.tone == .needsYou ? Tellurion.warn : Tellurion.muted).lineLimit(1)
             }
             .padding(.leading, 6)
@@ -308,7 +308,7 @@ struct ClassicOrchestratorView: View {
     private var enginePicker: some View {
         if let engines = brain.engines {
             if engines.isEmpty {
-                Text("Install Claude Code or Codex").font(Tellurion.font(11.5)).foregroundColor(Tellurion.warn)
+                Text("Install Claude Code or Codex").font(Tellurion.font(.label)).foregroundColor(Tellurion.warn)
             } else if let engine = brain.engine {
                 let controls = orchestrator.team.controls
                 let model = OrchestratorModels.title(controls?.model(for: engine), engine: engine, codex: brain.codexModels)
@@ -317,7 +317,7 @@ struct ClassicOrchestratorView: View {
                 } label: {
                     HStack(spacing: 5) {
                         Image(systemName: "slider.horizontal.3").font(.system(size: 10, weight: .semibold))
-                        Text(verbatim: "\(engine.title) · \(model)").font(Tellurion.font(11.5)).lineLimit(1)
+                        Text(verbatim: "\(engine.title) · \(model)").font(Tellurion.font(.label)).lineLimit(1)
                     }
                     .foregroundColor(Tellurion.muted)
                     .contentShape(Rectangle())
@@ -340,7 +340,7 @@ struct ClassicOrchestratorView: View {
     private var wiredColumn: some View {
         VStack(spacing: 0) {
             HStack(spacing: 8) {
-                Text(summary).font(Tellurion.font(12, weight: .semibold)).foregroundColor(Tellurion.text).lineLimit(1)
+                Text(summary).font(Tellurion.font(.label, weight: .semibold)).foregroundColor(Tellurion.text).lineLimit(1)
                 Spacer(minLength: 4)
                 startMenu(label: Image(systemName: "plus").font(.system(size: 11, weight: .bold)).foregroundColor(Tellurion.muted)
                     .frame(width: 24, height: 24).background(Circle().fill(Tellurion.raised)))
@@ -377,12 +377,12 @@ struct ClassicOrchestratorView: View {
     private var emptyWired: some View {
         VStack(spacing: 10) {
             Spacer()
-            Text("No agents wired").font(Tellurion.font(13, weight: .semibold)).foregroundColor(Tellurion.text)
+            Text("No agents wired").font(Tellurion.font(.body, weight: .semibold)).foregroundColor(Tellurion.text)
             Text("Start a fresh agent in a new tab, or wire the tabs you already have.")
-                .font(Tellurion.font(11.5)).foregroundColor(Tellurion.muted).multilineTextAlignment(.center)
+                .font(Tellurion.font(.label)).foregroundColor(Tellurion.muted).multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(.horizontal, 24)
-            startMenu(label: Label("Start agent", systemImage: "plus").font(Tellurion.font(11.5, weight: .semibold)).foregroundColor(accent))
+            startMenu(label: Label("Start agent", systemImage: "plus").font(Tellurion.font(.label, weight: .semibold)).foregroundColor(accent))
             Spacer()
         }
         .frame(maxWidth: .infinity)
@@ -428,7 +428,7 @@ struct ClassicOrchestratorView: View {
             }
         } label: {
             Label("Wire…", systemImage: "cable.connector")
-                .font(Tellurion.font(11.5, weight: .semibold))
+                .font(Tellurion.font(.label, weight: .semibold))
                 .foregroundColor(accent)
         }
         .menuStyle(.borderlessButton)
@@ -452,9 +452,9 @@ struct ClassicOrchestratorView: View {
                 .foregroundColor(Tellurion.warn)
             VStack(alignment: .leading, spacing: 2) {
                 Text(OrchestratorResume.title(ending: brain.ending, turn: brain.turn))
-                    .font(Tellurion.font(12, weight: .semibold)).foregroundColor(Tellurion.text)
+                    .font(Tellurion.font(.label, weight: .semibold)).foregroundColor(Tellurion.text)
                 Text(OrchestratorResume.note(turn: brain.turn, limit: brain.limit))
-                    .font(Tellurion.font(11)).foregroundColor(Tellurion.muted).fixedSize(horizontal: false, vertical: true)
+                    .font(Tellurion.font(.caption)).foregroundColor(Tellurion.muted).fixedSize(horizontal: false, vertical: true)
             }
             Spacer(minLength: 8)
             Button("Carry On") { brain.resume() }
@@ -464,7 +464,7 @@ struct ClassicOrchestratorView: View {
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 9)
-        .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Tellurion.raised))
+        .background(RoundedRectangle(cornerRadius: Tellurion.Radius.card, style: .continuous).fill(Tellurion.raised))
         .padding(.horizontal, 12)
         .padding(.top, 8)
         .accessibilityElement(children: .contain)
@@ -478,14 +478,14 @@ struct ClassicOrchestratorView: View {
             VStack(spacing: 10) {
                 BoardAssistantOrb(busy: false, listening: false).frame(width: 34, height: 34)
                 Text(orchestrator.team.goal == nil ? "Give it a command" : "Ready to carry on")
-                    .font(Tellurion.font(14, weight: .semibold)).foregroundColor(Tellurion.text)
+                    .font(Tellurion.font(.heading, weight: .semibold)).foregroundColor(Tellurion.text)
                 Text("Your own Claude Code (or Codex) splits the work, sends each wired agent its part, reads what they "
                      + "answer when they finish, and hands out the next steps. Permission prompts still come to you.")
-                    .font(Tellurion.font(12)).foregroundColor(Tellurion.muted).multilineTextAlignment(.center)
+                    .font(Tellurion.font(.label)).foregroundColor(Tellurion.muted).multilineTextAlignment(.center)
                     .fixedSize(horizontal: false, vertical: true)
                     .frame(maxWidth: 420)
                 if let goal = orchestrator.team.goal {
-                    Text(verbatim: "Last goal: " + goal).font(Tellurion.font(11.5)).foregroundColor(Tellurion.dim)
+                    Text(verbatim: "Last goal: " + goal).font(Tellurion.font(.label)).foregroundColor(Tellurion.dim)
                         .lineLimit(2).multilineTextAlignment(.center).frame(maxWidth: 420)
                 }
             }
@@ -511,7 +511,7 @@ struct ClassicOrchestratorView: View {
                     .help("The conversation as it happened, or turn by turn with what each took and cost")
                     // The timeline says it at its own top.
                     if !showsTimeline {
-                        Text(verbatim: OrchestratorTimeline.summary(run)).font(Tellurion.font(11)).foregroundColor(Tellurion.muted).lineLimit(1)
+                        Text(verbatim: OrchestratorTimeline.summary(run)).font(Tellurion.font(.caption)).foregroundColor(Tellurion.muted).lineLimit(1)
                     }
                 }
                 Spacer(minLength: 8)
@@ -565,8 +565,8 @@ struct ClassicOrchestratorView: View {
         }
         .padding(.leading, 12).padding(.trailing, 5)
         .frame(height: 40)
-        .background(RoundedRectangle(cornerRadius: 11, style: .continuous).fill(Tellurion.raised))
-        .overlay(RoundedRectangle(cornerRadius: 11, style: .continuous)
+        .background(RoundedRectangle(cornerRadius: Tellurion.Radius.card, style: .continuous).fill(Tellurion.raised))
+        .overlay(RoundedRectangle(cornerRadius: Tellurion.Radius.card, style: .continuous)
             .strokeBorder(dictation.listening ? accent.opacity(0.7) : Tellurion.line, lineWidth: 1))
     }
 

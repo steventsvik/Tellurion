@@ -15,10 +15,10 @@ struct OrchestratorTimelineView: View {
                 VStack(alignment: .leading, spacing: 0) {
                     HStack(spacing: 8) {
                         Text(verbatim: OrchestratorTimeline.summary(run))
-                            .font(Tellurion.font(11.5, weight: .semibold)).foregroundColor(Tellurion.text)
+                            .font(Tellurion.font(.label, weight: .semibold)).foregroundColor(Tellurion.text)
                         Spacer(minLength: 8)
                         Text(verbatim: run.header.started.formatted(date: .abbreviated, time: .shortened))
-                            .font(Tellurion.font(10.5)).foregroundColor(Tellurion.dim)
+                            .font(Tellurion.font(.caption)).foregroundColor(Tellurion.dim)
                     }
                     .padding(.horizontal, 16)
                     .padding(.top, 12)
@@ -26,18 +26,18 @@ struct OrchestratorTimelineView: View {
                     .accessibilityElement(children: .combine)
                     if run.hasUnpricedTurns, !run.turns.isEmpty {
                         Text("Some turns have no cost here: their model has no price Tellurion knows, or didn't say what it used.")
-                            .font(Tellurion.font(10)).foregroundColor(Tellurion.dim)
+                            .font(Tellurion.font(.micro)).foregroundColor(Tellurion.dim)
                             .padding(.horizontal, 16).padding(.bottom, 4)
                     }
                     if let plan = run.plan, !plan.isEmpty {
                         VStack(alignment: .leading, spacing: 3) {
-                            Text("The plan you approved").font(Tellurion.font(10.5, weight: .semibold)).foregroundColor(Tellurion.muted)
-                            Text(verbatim: OrchestratorPlan.text(plan)).font(Tellurion.font(11.5)).foregroundColor(Tellurion.text)
+                            Text("The plan you approved").font(Tellurion.font(.caption, weight: .semibold)).foregroundColor(Tellurion.muted)
+                            Text(verbatim: OrchestratorPlan.text(plan)).font(Tellurion.font(.label)).foregroundColor(Tellurion.text)
                                 .fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
                         }
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .padding(10)
-                        .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Tellurion.raised))
+                        .background(RoundedRectangle(cornerRadius: Tellurion.Radius.card, style: .continuous).fill(Tellurion.raised))
                         .padding(.horizontal, 16).padding(.bottom, 10)
                         .accessibilityElement(children: .combine)
                     }
@@ -64,9 +64,9 @@ struct OrchestratorTimelineView: View {
             VStack(alignment: .leading, spacing: 5) {
                 HStack(spacing: 8) {
                     Text(row.turn == 0 ? "You" : "Turn \(row.turn)")
-                        .font(Tellurion.font(11.5, weight: .semibold)).foregroundColor(Tellurion.text)
+                        .font(Tellurion.font(.label, weight: .semibold)).foregroundColor(Tellurion.text)
                     if let cost = row.cost {
-                        Text(verbatim: cost).font(Tellurion.font(10.5)).foregroundColor(Tellurion.muted)
+                        Text(verbatim: cost).font(Tellurion.font(.caption)).foregroundColor(Tellurion.muted)
                     }
                     Spacer(minLength: 0)
                 }
@@ -86,14 +86,14 @@ struct OrchestratorTimelineView: View {
     }
 
     private func line(_ text: String, _ color: Color) -> some View {
-        Text(verbatim: text).font(Tellurion.font(12)).foregroundColor(color)
+        Text(verbatim: text).font(Tellurion.font(.label)).foregroundColor(color)
             .fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
     }
 
     private func marked(_ symbol: String, _ text: String, _ color: Color, small: Bool = false) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 6) {
             Image(systemName: symbol).font(.system(size: small ? 4 : 8, weight: .semibold)).foregroundColor(color).frame(width: 10)
-            Text(verbatim: text).font(Tellurion.font(11.5)).foregroundColor(color)
+            Text(verbatim: text).font(Tellurion.font(.label)).foregroundColor(color)
                 .fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
         }
     }
@@ -109,9 +109,9 @@ struct OrchestratorPastRunView: View {
         VStack(spacing: 0) {
             HStack(alignment: .firstTextBaseline, spacing: 10) {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(verbatim: BoardTeams.clip(run.header.goal, 120)).font(Tellurion.font(13, weight: .semibold))
+                    Text(verbatim: BoardTeams.clip(run.header.goal, 120)).font(Tellurion.font(.body, weight: .semibold))
                         .foregroundColor(Tellurion.text).lineLimit(2)
-                    Text(verbatim: OrchestratorTimeline.outcome(run)).font(Tellurion.font(11)).foregroundColor(Tellurion.muted)
+                    Text(verbatim: OrchestratorTimeline.outcome(run)).font(Tellurion.font(.caption)).foregroundColor(Tellurion.muted)
                 }
                 Spacer(minLength: 8)
                 Button("Done", action: close).keyboardShortcut(.cancelAction)

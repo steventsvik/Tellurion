@@ -173,7 +173,7 @@ private struct BoardSketchHeader: View {
     var body: some View {
         HStack(spacing: 8) {
             Image(systemName: "scribble.variable").font(.system(size: 11, weight: .medium)).foregroundColor(Tellurion.muted)
-            Text(state.title).font(Tellurion.font(12, weight: .semibold)).foregroundColor(Tellurion.text).lineLimit(1)
+            Text(state.title).font(Tellurion.font(.label, weight: .semibold)).foregroundColor(Tellurion.text).lineLimit(1)
             Spacer(minLength: 4)
             glyph("ellipsis")
             glyph("arrow.up.left.and.arrow.down.right")
@@ -198,11 +198,11 @@ private struct BoardSketchOverview: View {
         GeometryReader { geo in
             VStack(spacing: 6) {
                 Image(systemName: "scribble.variable").font(.system(size: 20, weight: .medium)).foregroundColor(Tellurion.text)
-                Text(state.title).font(Tellurion.font(13, weight: .semibold)).foregroundColor(Tellurion.text).lineLimit(1)
+                Text(state.title).font(Tellurion.font(.body, weight: .semibold)).foregroundColor(Tellurion.text).lineLimit(1)
             }
             .padding(.horizontal, 12).padding(.vertical, 8)
             .frame(maxWidth: 200)
-            .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Tellurion.panel.opacity(0.92)))
+            .background(RoundedRectangle(cornerRadius: Tellurion.Radius.card, style: .continuous).fill(Tellurion.panel.opacity(0.92)))
             .scaleEffect(min(1 / max(state.zoom, 0.08), geo.size.width / 220))
             .frame(width: geo.size.width, height: geo.size.height)
         }
@@ -463,7 +463,7 @@ struct SketchStylePanel: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             if first == nil {
-                Text("Select something in the sketch to style it.").font(Tellurion.font(12)).foregroundColor(Tellurion.muted)
+                Text("Select something in the sketch to style it.").font(Tellurion.font(.label)).foregroundColor(Tellurion.muted)
             } else {
                 label("Color")
                 HStack(spacing: 6) {
@@ -501,7 +501,7 @@ struct SketchStylePanel: View {
                         apply("Opacity") { $0.opacity = value }
                         dragging = nil
                     }
-                    Text("\(Int(((dragging ?? first?.opacity ?? 1) * 100).rounded()))%").font(Tellurion.mono(11)).foregroundColor(Tellurion.muted).frame(width: 40)
+                    Text("\(Int(((dragging ?? first?.opacity ?? 1) * 100).rounded()))%").font(Tellurion.mono(.caption)).foregroundColor(Tellurion.muted).frame(width: 40)
                 }
                 HStack(spacing: 4) {
                     chip("Dashed", on: first?.dashed == true) { apply("Dashed") { $0.dashed = $0.dashed == true ? nil : true } }
@@ -530,7 +530,7 @@ struct SketchStylePanel: View {
     }
 
     private func label(_ text: String) -> some View {
-        Text(text.uppercased()).font(Tellurion.font(9.5, weight: .bold)).foregroundColor(Tellurion.dim).tracking(0.6)
+        Text(text.uppercased()).font(Tellurion.font(.micro, weight: .bold)).foregroundColor(Tellurion.dim).tracking(0.6)
     }
 
     private func chip(_ title: String, symbol: String? = nil, on: Bool, action: @escaping () -> Void) -> some View {
@@ -539,12 +539,12 @@ struct SketchStylePanel: View {
                 if let symbol {
                     Image(systemName: symbol).font(.system(size: 11)).help(title)
                 } else {
-                    Text(title).font(Tellurion.font(11, weight: .medium))
+                    Text(title).font(Tellurion.font(.caption, weight: .medium))
                 }
             }
             .foregroundColor(on ? Tellurion.ink : Tellurion.text)
             .padding(.horizontal, 9).frame(height: 24)
-            .background(RoundedRectangle(cornerRadius: 6).fill(on ? Tellurion.core : Tellurion.raised))
+            .background(RoundedRectangle(cornerRadius: Tellurion.Radius.control).fill(on ? Tellurion.core : Tellurion.raised))
         }
         .buttonStyle(.plain)
         .accessibilityLabel(title)

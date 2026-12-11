@@ -162,8 +162,8 @@ private struct VerticalTabsHoverCard: View {
             if let label = pane.badge.pillLabel, let symbol = pane.badge.symbol {
                 let color = pane.badge.color(palette)
                 HStack(spacing: 6) {
-                    Image(systemName: symbol).font(Tellurion.font(11))
-                    Text(label).font(Tellurion.font(12))
+                    Image(systemName: symbol).font(Tellurion.font(.caption))
+                    Text(label).font(Tellurion.font(.label))
                 }
                 .foregroundColor(color)
                 .padding(.horizontal, 8)
@@ -177,36 +177,36 @@ private struct VerticalTabsHoverCard: View {
                         .foregroundColor(Tellurion.text)
                     if let info = git.info(for: pwd) {
                         Text("•").foregroundColor(Tellurion.muted)
-                        Image(systemName: "arrow.triangle.branch").font(Tellurion.font(11))
+                        Image(systemName: "arrow.triangle.branch").font(Tellurion.font(.caption))
                             .foregroundColor(Tellurion.muted)
                         Text(info.branch).foregroundColor(Tellurion.text)
                         if info.added > 0 { Text("+\(info.added)").foregroundColor(palette.green) }
                         if info.removed > 0 { Text("-\(info.removed)").foregroundColor(palette.red) }
                     }
                 }
-                .font(Tellurion.font(12.5))
+                .font(Tellurion.font(.body))
                 .lineLimit(1)
                 .truncationMode(.head)
             }
 
             Text(pane.title.isEmpty ? hover.tabTitle : pane.title)
-                .font(Tellurion.font(15))
+                .font(Tellurion.font(.heading))
                 .foregroundColor(Tellurion.text.opacity(0.85))
                 .lineLimit(2)
 
             if let agent = pane.agent {
                 if let task = agent.task {
                     Text(task)
-                        .font(Tellurion.font(12.5))
+                        .font(Tellurion.font(.body))
                         .foregroundColor(Tellurion.muted)
                         .lineLimit(3)
                 }
                 if let detail = agent.detail {
                     HStack(alignment: .top, spacing: 6) {
-                        Image(systemName: "arrow.turn.down.right").font(Tellurion.font(10))
+                        Image(systemName: "arrow.turn.down.right").font(Tellurion.font(.micro))
                         Text(detail).lineLimit(2)
                     }
-                    .font(Tellurion.font(12))
+                    .font(Tellurion.font(.label))
                     .foregroundColor(agent.activity.badge.color(palette))
                 }
                 HStack(spacing: 6) {
@@ -214,14 +214,14 @@ private struct VerticalTabsHoverCard: View {
                         .frame(width: 14, height: 14)
                     Text(agent.name)
                 }
-                .font(Tellurion.font(12))
+                .font(Tellurion.font(.label))
                 .foregroundColor(Tellurion.muted)
             } else {
                 HStack(spacing: 6) {
-                    Text(">_").font(Tellurion.font(11))
+                    Text(">_").font(Tellurion.font(.caption))
                     Text("Terminal")
                 }
-                .font(Tellurion.font(12))
+                .font(Tellurion.font(.label))
                 .foregroundColor(Tellurion.muted)
             }
         }
@@ -417,7 +417,7 @@ private struct VerticalTabsMenuItem: View {
     var body: some View {
         Button(action: action) {
             Text(title)
-                .font(Tellurion.font(13))
+                .font(Tellurion.font(.body))
                 .foregroundColor(enabled ? .primary : Tellurion.muted.opacity(0.6))
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.horizontal, 12)

@@ -182,8 +182,8 @@ private struct OrchestratorPanel: View {
                 }
             }
             .frame(maxHeight: .infinity)
-            .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Tellurion.raised.opacity(0.35)))
-            .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+            .background(RoundedRectangle(cornerRadius: Tellurion.Radius.card, style: .continuous).fill(Tellurion.raised.opacity(0.35)))
+            .clipShape(RoundedRectangle(cornerRadius: Tellurion.Radius.card, style: .continuous))
             .padding(.horizontal, 10)
             activity
             inputBar.padding(.horizontal, 10).padding(.bottom, 10).padding(.top, 8)
@@ -198,7 +198,7 @@ private struct OrchestratorPanel: View {
     private var topRow: some View {
         HStack(spacing: 8) {
             BoardAssistantOrb(busy: brain.busy, listening: dictation.listening).frame(width: 20, height: 20)
-            Text(summary).font(Tellurion.font(12, weight: .semibold)).foregroundColor(Tellurion.text).lineLimit(1)
+            Text(summary).font(Tellurion.font(.label, weight: .semibold)).foregroundColor(Tellurion.text).lineLimit(1)
             Spacer(minLength: 4)
             if snapshot.agents > 0 { OrchestratorRing(done: snapshot.done, total: snapshot.agents, color: accent) }
             spawnMenu
@@ -206,7 +206,7 @@ private struct OrchestratorPanel: View {
                 if snapshot.wiring { controller.endWiring() } else { controller.startWiring(id) }
             } label: {
                 Label(snapshot.wiring ? "Done" : "Connect", systemImage: snapshot.wiring ? "checkmark" : "cable.connector")
-                    .font(Tellurion.font(11.5, weight: .semibold))
+                    .font(Tellurion.font(.label, weight: .semibold))
                     .foregroundColor(snapshot.wiring ? Tellurion.ink : accent)
                     .padding(.horizontal, 10).padding(.vertical, 4)
                     .background(Capsule().fill(snapshot.wiring ? accent : accent.opacity(0.12)))
@@ -254,9 +254,9 @@ private struct OrchestratorPanel: View {
         VStack(spacing: 10) {
             Spacer()
             BoardAssistantOrb(busy: false, listening: false).frame(width: 34, height: 34)
-            Text("No agents wired").font(Tellurion.font(13, weight: .semibold)).foregroundColor(Tellurion.text)
+            Text("No agents wired").font(Tellurion.font(.body, weight: .semibold)).foregroundColor(Tellurion.text)
             Text("Start a fresh agent, or tap Connect and pick terminals or groups on the board.")
-                .font(Tellurion.font(11.5)).foregroundColor(Tellurion.muted).multilineTextAlignment(.center)
+                .font(Tellurion.font(.label)).foregroundColor(Tellurion.muted).multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(.horizontal, 30)
             Menu {
@@ -266,7 +266,7 @@ private struct OrchestratorPanel: View {
                 Divider()
                 Button("Terminal") { spawn(nil) }
             } label: {
-                Label("Start agent", systemImage: "plus").font(Tellurion.font(11.5, weight: .semibold)).foregroundColor(accent)
+                Label("Start agent", systemImage: "plus").font(Tellurion.font(.label, weight: .semibold)).foregroundColor(accent)
             }
             .menuStyle(.borderlessButton)
             .menuIndicator(.hidden)
@@ -280,7 +280,7 @@ private struct OrchestratorPanel: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 6) {
                 Text("Click terminals or group labels on the board, or wire them here. Tap Done when finished.")
-                    .font(Tellurion.font(11)).foregroundColor(Tellurion.muted)
+                    .font(Tellurion.font(.caption)).foregroundColor(Tellurion.muted)
                     .fixedSize(horizontal: false, vertical: true)
                     .padding(.bottom, 4)
                 if !snapshot.groupChoices.isEmpty {
@@ -292,7 +292,7 @@ private struct OrchestratorPanel: View {
                     ForEach(snapshot.tileChoices) { choice in choiceRow(choice, symbol: nil) }
                 }
                 if snapshot.groupChoices.isEmpty && snapshot.tileChoices.isEmpty {
-                    Text("Nothing on the board yet.").font(Tellurion.font(11.5)).foregroundColor(Tellurion.dim)
+                    Text("Nothing on the board yet.").font(Tellurion.font(.label)).foregroundColor(Tellurion.dim)
                 }
             }
             .padding(12)
@@ -306,9 +306,9 @@ private struct OrchestratorPanel: View {
         } label: {
             HStack(spacing: 8) {
                 if let symbol { Image(systemName: symbol).font(.system(size: 10)) }
-                Text(choice.title).font(Tellurion.font(12, weight: .semibold)).lineLimit(1)
+                Text(choice.title).font(Tellurion.font(.label, weight: .semibold)).lineLimit(1)
                 if let detail = choice.detail {
-                    Text(detail).font(Tellurion.font(10.5)).opacity(0.7).lineLimit(1)
+                    Text(detail).font(Tellurion.font(.caption)).opacity(0.7).lineLimit(1)
                 }
                 Spacer(minLength: 4)
                 Image(systemName: choice.wired ? "checkmark.circle.fill" : "plus.circle").font(.system(size: 13))
@@ -316,7 +316,7 @@ private struct OrchestratorPanel: View {
             .foregroundColor(choice.wired ? Tellurion.ink : Tellurion.text)
             .padding(.horizontal, 10)
             .frame(height: 30)
-            .background(RoundedRectangle(cornerRadius: 7, style: .continuous).fill(choice.wired ? accent : Tellurion.raised))
+            .background(RoundedRectangle(cornerRadius: Tellurion.Radius.control, style: .continuous).fill(choice.wired ? accent : Tellurion.raised))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -330,9 +330,9 @@ private struct OrchestratorPanel: View {
                     if let title = section.title {
                         HStack(spacing: 6) {
                             Circle().fill(section.color.map(BoardProjects.color) ?? accent).frame(width: 6, height: 6)
-                            Text(title).font(Tellurion.font(10.5, weight: .bold)).foregroundColor(Tellurion.muted).tracking(0.6)
+                            Text(title).font(Tellurion.font(.caption, weight: .bold)).foregroundColor(Tellurion.muted).tracking(0.6)
                             Spacer()
-                            Text("\(section.done)/\(section.rows.count)").font(Tellurion.mono(10.5)).foregroundColor(Tellurion.dim)
+                            Text("\(section.done)/\(section.rows.count)").font(Tellurion.mono(.caption)).foregroundColor(Tellurion.dim)
                         }
                         .padding(.horizontal, 6).padding(.top, 10).padding(.bottom, 2)
                     }
@@ -377,21 +377,21 @@ private struct OrchestratorPanel: View {
                     HStack(spacing: 6) {
                         Text(brain.busy ? "Thinking · turn \(brain.turn) of \(brain.limit)"
                              : waitingLine)
-                            .font(Tellurion.font(10.5, weight: .medium)).foregroundColor(accent)
+                            .font(Tellurion.font(.caption, weight: .medium)).foregroundColor(accent)
                         Spacer()
                         Button("Stop") { brain.stop() }
                             .buttonStyle(.plain)
-                            .font(Tellurion.font(10.5, weight: .semibold)).foregroundColor(Tellurion.muted)
+                            .font(Tellurion.font(.caption, weight: .semibold)).foregroundColor(Tellurion.muted)
                             .padding(.trailing, recent.isEmpty ? 20 : 0)
                     }
                 } else if showLog {
                     Text("\(brain.log.count) \(brain.log.count == 1 ? "entry" : "entries")")
-                        .font(Tellurion.font(10.5, weight: .medium)).foregroundColor(Tellurion.dim)
+                        .font(Tellurion.font(.caption, weight: .medium)).foregroundColor(Tellurion.dim)
                 }
             }
             .padding(.horizontal, 12).padding(.vertical, 8)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Tellurion.raised.opacity(0.5)))
+            .background(RoundedRectangle(cornerRadius: Tellurion.Radius.card, style: .continuous).fill(Tellurion.raised.opacity(0.5)))
             .overlay(alignment: .topTrailing) {
                 if !brain.log.isEmpty || showLog {
                     Button {
@@ -435,8 +435,8 @@ private struct OrchestratorPanel: View {
                     ZStack(alignment: .topTrailing) {
                         Image(nsImage: image.image).resizable().scaledToFill()
                             .frame(width: 44, height: 44)
-                            .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
-                            .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(Tellurion.line, lineWidth: 1))
+                            .clipShape(RoundedRectangle(cornerRadius: Tellurion.Radius.card, style: .continuous))
+                            .overlay(RoundedRectangle(cornerRadius: Tellurion.Radius.card, style: .continuous).strokeBorder(Tellurion.line, lineWidth: 1))
                             .accessibilityLabel("Attached image, \(Int(image.pixelSize.width)) by \(Int(image.pixelSize.height))")
                         Button { state.images.removeAll { $0.id == image.id } } label: {
                             Image(systemName: "xmark.circle.fill").font(.system(size: 13))
@@ -477,8 +477,8 @@ private struct OrchestratorPanel: View {
         }
         .padding(.leading, 10).padding(.trailing, 5)
         .frame(height: 38)
-        .background(RoundedRectangle(cornerRadius: 11, style: .continuous).fill(Tellurion.raised))
-        .overlay(RoundedRectangle(cornerRadius: 11, style: .continuous)
+        .background(RoundedRectangle(cornerRadius: Tellurion.Radius.card, style: .continuous).fill(Tellurion.raised))
+        .overlay(RoundedRectangle(cornerRadius: Tellurion.Radius.card, style: .continuous)
             .strokeBorder(dictation.listening ? accent.opacity(0.7) : Tellurion.line, lineWidth: 1))
     }
 
@@ -555,10 +555,10 @@ struct OrchestratorWiringBanner: View {
         let color = BoardProjects.color(controller.orchestrator(id)?.color ?? BoardTeams.color)
         HStack(spacing: 10) {
             Image(systemName: "cable.connector").font(.system(size: 12, weight: .semibold)).foregroundColor(color)
-            Text("Wiring \(controller.orchestratorName(id))").font(Tellurion.font(12.5, weight: .semibold)).foregroundColor(Tellurion.text)
-            Text("Click terminals or group labels").font(Tellurion.font(12)).foregroundColor(Tellurion.muted)
+            Text("Wiring \(controller.orchestratorName(id))").font(Tellurion.font(.body, weight: .semibold)).foregroundColor(Tellurion.text)
+            Text("Click terminals or group labels").font(Tellurion.font(.label)).foregroundColor(Tellurion.muted)
             Button { controller.endWiring() } label: {
-                Label("Done", systemImage: "checkmark").font(Tellurion.font(11.5, weight: .semibold))
+                Label("Done", systemImage: "checkmark").font(Tellurion.font(.label, weight: .semibold))
                     .foregroundColor(Tellurion.ink)
                     .padding(.horizontal, 10).padding(.vertical, 4)
                     .background(Capsule().fill(color))
@@ -588,7 +588,7 @@ private struct OrchestratorRing: View {
                     .rotationEffect(.degrees(-90))
             }
             .frame(width: 12, height: 12)
-            Text("\(done)/\(total)").font(Tellurion.mono(10.5)).foregroundColor(Tellurion.muted)
+            Text("\(done)/\(total)").font(Tellurion.mono(.caption)).foregroundColor(Tellurion.muted)
         }
         .help("\(done) of \(total) done")
     }

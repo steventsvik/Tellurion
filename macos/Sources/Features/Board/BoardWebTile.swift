@@ -455,7 +455,7 @@ private struct WebTileChrome: View {
             HStack(spacing: 4) {
                 ForEach(state.tabs.indices, id: \.self) { index in
                     HStack(spacing: 5) {
-                        Text(state.tabs[index]).font(Tellurion.font(11, weight: index == state.tab ? .semibold : .regular))
+                        Text(state.tabs[index]).font(Tellurion.font(.caption, weight: index == state.tab ? .semibold : .regular))
                             .foregroundColor(index == state.tab ? Tellurion.text : Tellurion.muted).lineLimit(1)
                         if state.tabs.count > 1 {
                             Button { actions.closeTab(index) } label: {
@@ -465,7 +465,7 @@ private struct WebTileChrome: View {
                         }
                     }
                     .padding(.horizontal, 9).frame(maxWidth: 180).frame(height: 22)
-                    .background(RoundedRectangle(cornerRadius: 6).fill(index == state.tab ? Tellurion.raised : .clear))
+                    .background(RoundedRectangle(cornerRadius: Tellurion.Radius.control).fill(index == state.tab ? Tellurion.raised : .clear))
                     .contentShape(Rectangle())
                     .onTapGesture { actions.select(index) }
                 }
@@ -489,13 +489,13 @@ private struct WebTileChrome: View {
                     actions.go(typed)
                 })
                 .textFieldStyle(.plain)
-                .font(Tellurion.font(12))
+                .font(Tellurion.font(.label))
                 .foregroundColor(Tellurion.text)
                 .padding(.horizontal, 10).frame(height: 24)
-                .background(RoundedRectangle(cornerRadius: 7).fill(Tellurion.ink))
+                .background(RoundedRectangle(cornerRadius: Tellurion.Radius.control).fill(Tellurion.ink))
                 .onChange(of: state.address) { address in if !state.editing { typed = address } }
                 if let viewport = state.viewport {
-                    Text(viewport).font(Tellurion.font(10.5, weight: .semibold)).foregroundColor(Tellurion.core)
+                    Text(viewport).font(Tellurion.font(.caption, weight: .semibold)).foregroundColor(Tellurion.core)
                         .padding(.horizontal, 7).padding(.vertical, 2)
                         .background(Capsule().fill(Tellurion.core.opacity(0.14)))
                         .lineLimit(1).fixedSize()

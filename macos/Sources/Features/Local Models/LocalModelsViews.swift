@@ -37,7 +37,7 @@ struct LocalModelsWindowView: View {
                 VStack(alignment: .leading, spacing: 16) {
                     status
                     if let error = models.error {
-                        Text(error).font(Tellurion.font(12)).foregroundColor(Tellurion.danger)
+                        Text(error).font(Tellurion.font(.label)).foregroundColor(Tellurion.danger)
                     }
                     // Every provider's models: Ollama, LM Studio, a llama.cpp or MLX server, Apple's.
                     let installed = models.models.filter { $0.host != .venice }
@@ -56,7 +56,7 @@ struct LocalModelsWindowView: View {
                     }
                     Text("Chats with models on this Mac run through Ollama and the like: nothing leaves it, and they work offline. "
                          + "Small models answer faster but know less.")
-                        .font(Tellurion.font(11)).foregroundColor(Tellurion.dim)
+                        .font(Tellurion.font(.caption)).foregroundColor(Tellurion.dim)
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 .padding(20)
@@ -72,17 +72,17 @@ struct LocalModelsWindowView: View {
             let state = models.ollama
             Circle().fill(state == .notInstalled ? Tellurion.dim : state == .stopped ? Tellurion.warn : Tellurion.live)
                 .frame(width: 7, height: 7)
-            Text("Ollama").font(Tellurion.font(12, weight: .semibold)).foregroundColor(Tellurion.text)
+            Text("Ollama").font(Tellurion.font(.label, weight: .semibold)).foregroundColor(Tellurion.text)
             switch state {
             case .notInstalled:
-                Text("isn't installed").font(Tellurion.font(11)).foregroundColor(Tellurion.dim)
+                Text("isn't installed").font(Tellurion.font(.caption)).foregroundColor(Tellurion.dim)
                 Button("Get Ollama") { NSWorkspace.shared.open(URL(string: "https://ollama.com/download")!) }
                     .buttonStyle(TellurionButtonStyle())
             case .stopped:
-                Text("isn't running").font(Tellurion.font(11)).foregroundColor(Tellurion.warn)
+                Text("isn't running").font(Tellurion.font(.caption)).foregroundColor(Tellurion.warn)
                 Button("Start", action: models.startOllama).buttonStyle(TellurionButtonStyle())
             case .running(let version):
-                Text(version.map { "running · \($0)" } ?? "running").font(Tellurion.font(11)).foregroundColor(Tellurion.muted)
+                Text(version.map { "running · \($0)" } ?? "running").font(Tellurion.font(.caption)).foregroundColor(Tellurion.muted)
             }
             Spacer()
         }
@@ -95,15 +95,15 @@ private struct LocalModelWindowRow: View {
 
     var body: some View {
         HStack(spacing: 10) {
-            Text(item.name).font(Tellurion.mono(12)).foregroundColor(Tellurion.text).lineLimit(1)
+            Text(item.name).font(Tellurion.mono(.label)).foregroundColor(Tellurion.text).lineLimit(1)
             if item.loaded {
-                Text("LOADED").font(Tellurion.font(9, weight: .bold)).foregroundColor(Tellurion.ink)
+                Text("LOADED").font(Tellurion.font(.micro, weight: .bold)).foregroundColor(Tellurion.ink)
                     .padding(.horizontal, 5).padding(.vertical, 1)
                     .background(RoundedRectangle(cornerRadius: 3).fill(Tellurion.live))
             }
             // Which app serves it: the same model can be in Ollama and LM Studio.
             Text(item.host == .ollama || item.host == .lmStudio ? "\(item.host.rawValue) · \(item.detail)" : item.detail)
-                .font(Tellurion.font(11)).foregroundColor(Tellurion.dim).lineLimit(1)
+                .font(Tellurion.font(.caption)).foregroundColor(Tellurion.dim).lineLimit(1)
             Spacer(minLength: 8)
             if models.busy.contains(item.id) {
                 ProgressView().controlSize(.small)
@@ -143,9 +143,9 @@ private struct LocalCodexOptions: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 1) {
-            Text("Codex sessions on these models").font(Tellurion.font(11, weight: .medium)).foregroundColor(Tellurion.dim)
+            Text("Codex sessions on these models").font(Tellurion.font(.caption, weight: .medium)).foregroundColor(Tellurion.dim)
                 .padding(.bottom, 4)
-            Toggle("Search the web", isOn: $webSearch).toggleStyle(.checkbox).font(Tellurion.font(12))
+            Toggle("Search the web", isOn: $webSearch).toggleStyle(.checkbox).font(Tellurion.font(.label))
                 .onChange(of: webSearch) { on in
                     do {
                         try LocalCodexOption.webSearch.set(on)
@@ -156,7 +156,7 @@ private struct LocalCodexOptions: View {
                 }
             Text("The one thing that leaves this Mac: what it searches for goes to Exa, free for about 50 searches a day, "
                  + "or to your own SearXNG if you've set one up (tellurion venice search setup). Off, a session has no web access.")
-                .font(Tellurion.font(11)).foregroundColor(Tellurion.dim)
+                .font(Tellurion.font(.caption)).foregroundColor(Tellurion.dim)
                 .fixedSize(horizontal: false, vertical: true)
         }
     }
@@ -197,9 +197,9 @@ struct LocalModelsSidebarSection: View {
                 HStack(spacing: 6) {
                     Image(systemName: collapsed ? "chevron.right" : "chevron.down")
                         .font(.system(size: 8, weight: .bold)).foregroundColor(Tellurion.dim).frame(width: 8)
-                    Text("LOCAL MODELS").font(Tellurion.font(10.5, weight: .semibold)).kerning(1.1).foregroundColor(Tellurion.muted)
+                    Text("LOCAL MODELS").font(Tellurion.font(.caption, weight: .semibold)).kerning(1.1).foregroundColor(Tellurion.muted)
                         .fixedSize()
-                    Text("\(count)").font(Tellurion.font(10)).foregroundColor(Tellurion.dim).fixedSize()
+                    Text("\(count)").font(Tellurion.font(.micro)).foregroundColor(Tellurion.dim).fixedSize()
                 }
                 .contentShape(Rectangle())
             }
@@ -242,12 +242,12 @@ private struct LocalModelSidebarRow: View {
                 .frame(width: 14)
             VStack(alignment: .leading, spacing: 0) {
                 Text(item.name)
-                    .font(Tellurion.mono(11.5))
+                    .font(Tellurion.mono(.label))
                     .foregroundColor(Tellurion.text)
                     .lineLimit(1)
                     .truncationMode(.middle)
                 Text(hostLine)
-                    .font(Tellurion.font(9.5))
+                    .font(Tellurion.font(.micro))
                     .foregroundColor(item.loaded ? Tellurion.live.opacity(0.85) : Tellurion.dim)
                     .lineLimit(1)
             }
@@ -260,7 +260,7 @@ private struct LocalModelSidebarRow: View {
         }
         .padding(.horizontal, 6)
         .padding(.vertical, 4)
-        .background(RoundedRectangle(cornerRadius: 6, style: .continuous).fill(hovering ? Tellurion.raised : .clear))
+        .background(RoundedRectangle(cornerRadius: Tellurion.Radius.control, style: .continuous).fill(hovering ? Tellurion.raised : .clear))
         .contentShape(Rectangle())
         .overlay(LocalModelDragSource(payload: item.host.rawValue + "\t" + item.name, title: item.name,
                                       onClick: { LocalModelSessions.open(item, from: owner) },

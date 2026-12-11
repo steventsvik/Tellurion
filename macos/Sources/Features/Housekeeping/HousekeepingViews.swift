@@ -118,7 +118,7 @@ private struct HousekeepingView: View {
 
     private func chip(_ text: String, _ color: Color) -> some View {
         Text(text)
-            .font(Tellurion.font(11.5, weight: .medium))
+            .font(Tellurion.font(.label, weight: .medium))
             .foregroundColor(color)
             .padding(.horizontal, 8).padding(.vertical, 3)
             .background(Capsule().fill(color.opacity(0.12)))
@@ -128,7 +128,7 @@ private struct HousekeepingView: View {
     private func empty(_ text: String) -> some View {
         VStack(spacing: 10) {
             TellurionSigil(size: 52)
-            Text(text).font(Tellurion.font(13)).foregroundColor(Tellurion.muted)
+            Text(text).font(Tellurion.font(.body)).foregroundColor(Tellurion.muted)
         }
         .frame(maxWidth: .infinity)
         .padding(.vertical, 90)
@@ -140,8 +140,8 @@ private struct HousekeepingView: View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 7) {
                 Image(systemName: symbol).font(.system(size: 11, weight: .semibold)).foregroundColor(Tellurion.muted)
-                Text(title.uppercased()).font(Tellurion.font(10.5, weight: .bold)).kerning(1.2).foregroundColor(Tellurion.muted)
-                Text("\(items.count)").font(Tellurion.font(10.5)).foregroundColor(Tellurion.dim)
+                Text(title.uppercased()).font(Tellurion.font(.caption, weight: .bold)).kerning(1.2).foregroundColor(Tellurion.muted)
+                Text("\(items.count)").font(Tellurion.font(.caption)).foregroundColor(Tellurion.dim)
                 Rectangle().fill(Tellurion.line).frame(height: 1)
             }
             ForEach(items) { item in row(item) }
@@ -156,16 +156,16 @@ private struct HousekeepingView: View {
                 .font(.system(size: 14, weight: .medium))
                 .foregroundColor(rating.color)
                 .frame(width: 32, height: 32)
-                .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(rating.color.opacity(0.12)))
+                .background(RoundedRectangle(cornerRadius: Tellurion.Radius.card, style: .continuous).fill(rating.color.opacity(0.12)))
             VStack(alignment: .leading, spacing: 4) {
                 HStack(spacing: 8) {
-                    Text(item.title).font(Tellurion.font(13, weight: .semibold)).foregroundColor(Tellurion.text)
+                    Text(item.title).font(Tellurion.font(.body, weight: .semibold)).foregroundColor(Tellurion.text)
                     if !item.detail.isEmpty {
-                        Text(item.detail).font(Tellurion.font(11.5)).foregroundColor(Tellurion.muted).lineLimit(1)
+                        Text(item.detail).font(Tellurion.font(.label)).foregroundColor(Tellurion.muted).lineLimit(1)
                     }
                 }
                 Text(item.command)
-                    .font(Tellurion.mono(10.5)).foregroundColor(Tellurion.dim)
+                    .font(Tellurion.mono(.caption)).foregroundColor(Tellurion.dim)
                     .lineLimit(1).truncationMode(.middle)
                     .help(item.command)
                 if rating >= .idle || item.kind == .vm, !item.reasons.isEmpty {
@@ -173,7 +173,7 @@ private struct HousekeepingView: View {
                         ForEach(item.reasons, id: \.self) { reason in
                             HStack(alignment: .firstTextBaseline, spacing: 6) {
                                 Circle().fill(rating.color.opacity(0.8)).frame(width: 4, height: 4)
-                                Text(reason).font(Tellurion.font(11.5)).foregroundColor(Tellurion.text.opacity(0.8))
+                                Text(reason).font(Tellurion.font(.label)).foregroundColor(Tellurion.text.opacity(0.8))
                             }
                         }
                     }
@@ -183,15 +183,15 @@ private struct HousekeepingView: View {
             Spacer(minLength: 12)
             VStack(alignment: .trailing, spacing: 3) {
                 ratingPill(item)
-                Text(usedText(item)).font(Tellurion.font(11)).foregroundColor(Tellurion.muted)
-                Text(sizeText(item)).font(Tellurion.mono(10.5)).foregroundColor(Tellurion.dim)
+                Text(usedText(item)).font(Tellurion.font(.caption)).foregroundColor(Tellurion.muted)
+                Text(sizeText(item)).font(Tellurion.mono(.caption)).foregroundColor(Tellurion.dim)
             }
             .frame(width: 210, alignment: .trailing)
             actions(item, busy: busy)
         }
         .padding(12)
-        .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Tellurion.panel))
-        .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous)
+        .background(RoundedRectangle(cornerRadius: Tellurion.Radius.card, style: .continuous).fill(Tellurion.panel))
+        .overlay(RoundedRectangle(cornerRadius: Tellurion.Radius.card, style: .continuous)
             .strokeBorder(rating >= .stale ? rating.color.opacity(0.35) : Tellurion.line, lineWidth: 1))
         .opacity(busy ? 0.5 : 1)
     }
@@ -199,7 +199,7 @@ private struct HousekeepingView: View {
     private func ratingPill(_ item: Housekeeping.Item) -> some View {
         let color = item.rating.color
         return HStack(spacing: 6) {
-            Text(item.rating.label).font(Tellurion.font(11, weight: .semibold)).foregroundColor(color)
+            Text(item.rating.label).font(Tellurion.font(.caption, weight: .semibold)).foregroundColor(color)
             // How stale, as a short bar.
             ZStack(alignment: .leading) {
                 Capsule().fill(color.opacity(0.15))
@@ -315,16 +315,16 @@ struct HousekeepingChip: View {
                 HStack(spacing: 6) {
                     PixelDot(color: Tellurion.warn, size: 5)
                     Text("\(stale) stale in the background")
-                        .font(Tellurion.font(11, weight: .medium))
+                        .font(Tellurion.font(.caption, weight: .medium))
                     if store.reclaimable > 0 {
-                        Text("· \(Housekeeping.bytes(store.reclaimable))").font(Tellurion.font(11)).foregroundColor(Tellurion.muted)
+                        Text("· \(Housekeeping.bytes(store.reclaimable))").font(Tellurion.font(.caption)).foregroundColor(Tellurion.muted)
                     }
                     Spacer(minLength: 0)
                     Image(systemName: "chevron.right").font(.system(size: 9, weight: .semibold))
                 }
                 .foregroundColor(hovering ? Tellurion.gold : Tellurion.warn)
                 .padding(.horizontal, 10).padding(.vertical, 6)
-                .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Tellurion.warn.opacity(hovering ? 0.16 : 0.1)))
+                .background(RoundedRectangle(cornerRadius: Tellurion.Radius.card, style: .continuous).fill(Tellurion.warn.opacity(hovering ? 0.16 : 0.1)))
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
