@@ -237,6 +237,10 @@ enum AgentWorktrees {
             }
             made.append(item)
         }
+        // What the project wants in every worktree that git doesn't carry: its ignored files and folders.
+        if let setup = ProjectSetup.load(root: root) {
+            for item in made { setup.apply(to: item.path, from: root) }
+        }
         return .success(made.map { item in
             var record = Record(root: root, path: item.path, branch: item.branch, base: base, group: group, agent: item.agent)
             record.baseBranch = baseBranch.isEmpty ? nil : baseBranch

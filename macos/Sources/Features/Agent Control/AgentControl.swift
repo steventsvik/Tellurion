@@ -467,7 +467,8 @@ final class AgentControl: ObservableObject {
                         return
                     }
                     AgentWorktreeList.shared.add(records)
-                    self.open(request, agent: agent, folder: record.start ?? record.path, branch: record.branch, from: caller, owner: owner)
+                    self.open(request, agent: agent, folder: record.start ?? record.path, branch: record.branch, from: caller, owner: owner,
+                              setup: ProjectSetupApprovals.shared.command(for: record.root))
                 }
             }
         }
@@ -482,10 +483,10 @@ final class AgentControl: ObservableObject {
     }
 
     private func open(_ request: AgentControlRequest, agent: String, folder: String, branch: String?,
-                      from caller: Ghostty.SurfaceView, owner: BaseTerminalController) {
+                      from caller: Ghostty.SurfaceView, owner: BaseTerminalController, setup: String? = nil) {
         var config = Ghostty.SurfaceConfiguration()
         config.workingDirectory = folder
-        config.initialInput = Self.line(agent: agent, prompt: request.prompt)
+        config.initialInput = ProjectSetup.line(setup: setup, then: Self.line(agent: agent, prompt: request.prompt))
         let previous = owner.focusedSurface
         let surface: Ghostty.SurfaceView?
         if request.action == .session, owner.surfaceTree.contains(caller) {

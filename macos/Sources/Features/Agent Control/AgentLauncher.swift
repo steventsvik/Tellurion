@@ -24,7 +24,7 @@ enum AgentLauncher {
             return
         }
         guard worktree else {
-            done(open(name: name, agent: agent, prompt: prompt, folder: folder, branch: nil, dollars: dollars))
+            done(open(name: name, line: AgentControl.line(agent: agent, prompt: prompt), folder: folder, branch: nil, dollars: dollars))
             return
         }
         let group = AgentWorktrees.slug(String(name.prefix(40)), fallback: "task")
@@ -41,21 +41,22 @@ enum AgentLauncher {
                         return
                     }
                     AgentWorktreeList.shared.add(records)
-                    done(open(name: name, agent: agent, prompt: prompt, folder: record.start ?? record.path,
-                              branch: record.branch, dollars: dollars))
+                    // The project's setup command first, if the user allowed it.
+                    let line = ProjectSetup.line(setup: ProjectSetupApprovals.shared.command(for: record.root),
+                                                 then: AgentControl.line(agent: agent, prompt: prompt))
+                    done(open(name: name, line: line, folder: record.start ?? record.path, branch: record.branch, dollars: dollars))
                 }
             }
         }
     }
 
-    private static func open(name: String, agent: String, prompt: String, folder: String, branch: String?,
-                             dollars: Double?) -> Result<Started, Refusal> {
+    private static func open(name: String, line: String?, folder: String, branch: String?, dollars: Double?) -> Result<Started, Refusal> {
         guard let ghostty = (NSApp.delegate as? AppDelegate)?.ghostty else {
             return .failure(Refusal(message: "Tellurion couldn't open a tab."))
         }
         var config = Ghostty.SurfaceConfiguration()
         config.workingDirectory = folder
-        config.initialInput = AgentControl.line(agent: agent, prompt: prompt)
+        config.initialInput = line
         let key = NSApp.keyWindow
         let owner = TerminalWindows.all.first { $0.window === key } ?? TerminalWindows.all.first
         let shown = owner?.window?.tabGroup?.selectedWindow ?? owner?.window
