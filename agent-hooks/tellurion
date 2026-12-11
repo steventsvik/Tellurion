@@ -12,6 +12,14 @@
 #   tellurion venice codex …  Codex, with its usual setup, on your Venice account
 #   tellurion venice search … SearXNG, the fallback for its web search: status, setup, use, stop
 #
+# For agents, from a terminal Tellurion opened (the sessions are in this project only):
+#   tellurion task create [--agent claude|codex|terminal] [--worktree] "prompt"
+#                             start a task in a new tab; --worktree gives it its own branch
+#   tellurion task status [--json]   this project's sessions and what each is doing
+#   tellurion session start [--agent …] "prompt"   start a session beside this one
+#   tellurion session read <id> [lines]            the last lines on another session's screen
+#   tellurion note "text"     leave the user a note in the sidebar
+#
 # Installed to ~/.ghostty-extreme/bin/ by the app (Setup Check, or the welcome window).
 # Paste `tellurion doctor` output into GitHub issues: it contains no personal data
 # beyond your home folder's name, which it replaces with ~.
@@ -683,8 +691,127 @@ venice() {
   esac
 }
 
+# --- For agents: tasks, sessions and notes -----------------------------------------
+# The app does the work; this writes a request file, announces it with this launch's token
+# through the terminal (an OSC 777 notification, as `localhost` does) and waits for the
+# reply. It can't answer permission prompts or change rules: there are no requests for that.
+
+# TELLURION_TEST_HOME moves .ghostty-extreme for a test copy of the app.
+control_dir="${TELLURION_TEST_HOME:-$HOME}/.ghostty-extreme/control"
+
+# The terminal to talk to: ours, or (for agents that run commands without one) the first
+# ancestor's.
+control_term() {
+  if { : > /dev/tty; } 2>/dev/null; then echo /dev/tty; return; fi
+  local pid=$PPID t
+  while [ "${pid:-1}" -gt 1 ]; do
+    t=$(ps -o tty= -p "$pid" 2>/dev/null | tr -d ' ')
+    case "$t" in ""|"??") ;; *) echo "/dev/$t"; return ;; esac
+    pid=$(ps -o ppid= -p "$pid" 2>/dev/null | tr -d ' ')
+  done
+  return 1
+}
+
+# control <action> <extra JSON object>: prints the reply's JSON; fails if the app said no.
+control() {
+  local action=$1 extra=${2:-'{}'} id tty request reply waited=0
+  if [ "${GHOSTTY_EXTREME_AGENT_EVENTS:-}" != "1" ] || [ -z "${GHOSTTY_EXTREME_EVENT_TOKEN:-}" ]; then
+    printf 'tellurion: this works only in a terminal Tellurion opened.\n' >&2; return 2
+  fi
+  command -v jq >/dev/null 2>&1 || { printf 'tellurion: this needs jq (brew install jq).\n' >&2; return 2; }
+  tty=$(control_term) || { printf 'tellurion: no terminal to reach Tellurion through.\n' >&2; return 2; }
+  id="tc-$(date +%s)-$((RANDOM % 90000 + 1000))"
+  request="$control_dir/$id.json"
+  reply="$control_dir/$id.reply.json"
+  ( umask 077; mkdir -p "$control_dir" \
+    && jq -n --arg id "$id" --arg action "$action" --arg cwd "$PWD" --argjson extra "$extra" \
+         '{id: $id, action: $action, cwd: $cwd} + $extra' > "$request" ) \
+    || { printf 'tellurion: could not write the request.\n' >&2; return 2; }
+  printf '\e]777;notify;ghostty-extreme://control;{"t":"%s","id":"%s"}\a' "$GHOSTTY_EXTREME_EVENT_TOKEN" "$id" > "$tty" 2>/dev/null
+  # Starting a session can wait on the user's answer in the app.
+  while [ ! -s "$reply" ]; do
+    sleep 0.2
+    waited=$((waited + 1))
+    [ "$waited" -eq 20 ] && printf 'tellurion: waiting for Tellurion (it may be asking the user)…\n' >&2
+    if [ "$waited" -ge 1500 ]; then
+      rm -f "${request:?}"
+      printf 'tellurion: no answer from Tellurion.\n' >&2; return 2
+    fi
+  done
+  cat "$reply"; rm -f "${reply:?}"
+}
+
+# control_say <reply JSON>: its message on the right stream, and its exit status.
+control_say() {
+  local message; message=$(jq -r '.message // empty' <<<"$1")
+  if [ "$(jq -r '.ok' <<<"$1")" = true ]; then
+    [ -n "$message" ] && printf '%s\n' "$message"
+    return 0
+  fi
+  printf 'tellurion: %s\n' "${message:-Tellurion refused.}" >&2
+  return 1
+}
+
+# control_start <task|session> [--agent A] [--worktree] <prompt words…>
+control_start() {
+  local action=$1 agent="" worktree=false prompt reply; shift
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      --agent) agent=${2:-}; shift 2 || { printf 'tellurion: --agent needs a name.\n' >&2; return 2; } ;;
+      --worktree) worktree=true; shift ;;
+      --) shift; break ;;
+      -*) printf 'tellurion: unknown option %s\n' "$1" >&2; return 2 ;;
+      *) break ;;
+    esac
+  done
+  prompt="$*"
+  reply=$(control "$action" "$(jq -n --arg agent "$agent" --arg prompt "$prompt" --argjson worktree "$worktree" \
+    '{prompt: $prompt, worktree: $worktree} + (if $agent == "" then {} else {agent: $agent} end)')") || return $?
+  control_say "$reply" || return 1
+  jq -r '"session \(.session)" + (if .branch then "\nbranch \(.branch)" else "" end) + "\nfolder \(.folder)"' <<<"$reply"
+}
+
+control_status() {
+  local reply; reply=$(control sessions) || return $?
+  control_say "$reply" || return 1
+  if [ "${1:-}" = "--json" ]; then jq '.sessions' <<<"$reply"; return; fi
+  jq -r '.sessions[] | [(if .you then "*" else " " end) + .id, .agent, (if .state == "" then "-" else .state end),
+                        (if .branch == "" then "-" else .branch end), .task] | @tsv' <<<"$reply" \
+    | awk -F'\t' 'BEGIN { printf "%-10s %-14s %-17s %-28s %s\n", " id", "agent", "state", "branch", "task" }
+                  { printf "%-10s %-14s %-17s %-28s %s\n", $1, $2, $3, $4, $5 }'
+}
+
+control_read() {
+  local reply
+  [ -n "${1:-}" ] || { printf 'Usage: tellurion session read <id> [lines]\n' >&2; return 2; }
+  case "${2:-40}" in *[!0-9]*) printf 'tellurion: lines must be a number.\n' >&2; return 2 ;; esac
+  reply=$(control read "$(jq -n --arg target "$1" --argjson lines "${2:-40}" '{target: $target, lines: $lines}')") || return $?
+  control_say "$reply" || return 1
+  jq -r '.text' <<<"$reply"
+}
+
+control_note() {
+  local reply; reply=$(control note "$(jq -n --arg text "$*" '{text: $text}')") || return $?
+  control_say "$reply"
+}
+
 case "${1:-doctor}" in
   doctor) doctor ;;
+  task)
+    case "${2:-}" in
+      create) shift 2; control_start task "$@" ;;
+      status) shift 2; control_status "$@" ;;
+      *) printf 'Usage: tellurion task create [--agent claude|codex|terminal] [--worktree] "prompt"\n       tellurion task status [--json]\n' >&2; exit 2 ;;
+    esac ;;
+  session)
+    case "${2:-}" in
+      start) shift 2; control_start session "$@" ;;
+      read) shift 2; control_read "$@" ;;
+      list) shift 2; control_status "$@" ;;
+      *) printf 'Usage: tellurion session start [--agent claude|codex|terminal] "prompt"\n       tellurion session read <id> [lines]\n' >&2; exit 2 ;;
+    esac ;;
+  note) shift; control_note "$@" ;;
+
   local) shift; local_model "$@" ;;
   venice) shift; venice "$@" ;;
   phone)
@@ -694,11 +821,11 @@ case "${1:-doctor}" in
       *) printf 'Usage: tellurion phone [status|setup]\n' >&2; exit 2 ;;
     esac ;;
   -h|--help|help)
-    sed -n '2,15p' "$0" | sed 's/^# \{0,1\}//'
+    sed -n '2,23p' "$0" | sed 's/^# \{0,1\}//'
     ;;
   *)
     printf 'Unknown command: %s\n' "$1" >&2
-    sed -n '2,15p' "$0" | sed 's/^# \{0,1\}//' >&2
+    sed -n '2,23p' "$0" | sed 's/^# \{0,1\}//' >&2
     exit 2
     ;;
 esac

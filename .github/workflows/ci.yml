@@ -77,6 +77,7 @@ jobs:
           python3 agent-hooks/test_local_codex.py
           python3 agent-hooks/test_localhost.py
           python3 agent-hooks/test_lab_run.py
+          python3 agent-hooks/test_agent_command.py
           python3 test_release_checks.py
 
   build-and-test:
