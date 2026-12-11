@@ -17,6 +17,8 @@ import IOSurface
 ///     editor <n> / editorhide <n>
 ///     palette <n>             toggle the command palette in tab n
 ///     jump <n>                toggle the jump box in tab n
+///     schedule <n> <name>     a scheduled task in tab n's project, run at once in a plain terminal
+///     scheduled <n>           the Scheduled Tasks window, for tab n's project
 ///     controlallow <n>        let agents start sessions in tab n's project, as the sheet's "Always" does
 ///     beside <n> <m>          bring tab m's focused session beside tab n's
 ///     mission | localhost | review | activity
@@ -160,6 +162,12 @@ enum DemoDirector {
                 target?.openBeside(surface)
                 note("beside: tab now has \(target?.surfaceTree.count ?? 0) sessions")
             }
+        case "schedule":
+            if let folder = target?.focusedSurface?.pwd {
+                ScheduledTasks.shared.testRun(name: rest.isEmpty ? "Scheduled" : rest, prompt: "Check the dependencies.", folder: folder)
+            }
+        case "scheduled":
+            ScheduledWindow.show(folder: target?.focusedSurface?.pwd)
         case "controlallow":
             if let folder = target?.focusedSurface?.pwd { AgentControl.shared.testApprove(folder) }
         case "jump":

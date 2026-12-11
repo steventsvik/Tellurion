@@ -92,6 +92,9 @@ The sidebar and chrome are in every tab's window, so small costs multiply.
   list: start a task or session in their own project, list and read that project's sessions,
   leave a note. Never add a request that answers a permission prompt, changes flight rules or
   budgets, or reaches outside the caller's project.
+- A scheduled task's prompt is the user's own. Text from GitHub (an issue's title, a commit
+  message) is added as one flattened line marked as information, issue tasks need a label,
+  and whatever goes to `gh` is checked first (`ScheduledGitHub`). Keep all three.
 - The editor's web view only loads its own `ghostty-editor://` pages.
 - Board web tiles may load any http(s) site, sandboxed (`BoardWebTile.swift`): their own website
   data store, no script message handlers, downloads refused, new windows kept in the tile,
