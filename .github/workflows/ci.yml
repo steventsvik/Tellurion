@@ -15,9 +15,12 @@ on:
 permissions:
   contents: read
 
+# A new push to a pull request replaces the run before it. Pushes to dev, custom and next
+# each run to the end: a cancelled run there reads as a failure on the README's badge, and
+# several merges in a row would otherwise leave it red until the last one finished.
 concurrency:
-  group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  group: ci-${{ github.ref }}-${{ github.event_name == 'pull_request' && 'pr' || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   checks:
