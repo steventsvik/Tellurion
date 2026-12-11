@@ -978,6 +978,14 @@ class BaseTerminalController: NSWindowController,
         }
     }
 
+    /// Tellurion: brings a session from another tab here, beside the focused one, as
+    /// dragging it onto that pane's right edge does. Its old tab closes if that was its
+    /// only session. Does nothing for a session that is already in this tab.
+    func openBeside(_ source: Ghostty.SurfaceView) {
+        guard !surfaceTree.contains(source), let destination = focusedSurface ?? surfaceTree.first else { return }
+        splitDidDrop(source: source, destination: destination, zone: .right)
+    }
+
     private func splitDidDrop(
         source: Ghostty.SurfaceView,
         destination: Ghostty.SurfaceView,

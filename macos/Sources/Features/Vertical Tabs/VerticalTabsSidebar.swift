@@ -515,7 +515,7 @@ private struct VerticalTabKindLabel: View {
                             ? Tellurion.muted : agent.activity.badge.color(palette))
                         .fixedSize()
                 }
-                if detailShown, let detail = agent.detail ?? (agent.activity == .working ? agent.lastAction : nil), !detail.isEmpty {
+                if detailShown, place == nil, let detail = agent.detail ?? (agent.activity == .working ? agent.lastAction : nil), !detail.isEmpty {
                     Text("·").fixedSize()
                     Text(detail)
                         .lineLimit(1)
@@ -568,8 +568,8 @@ private struct VerticalTabGroup: View {
                             pane: pane,
                             controller: controller,
                             tabTitle: snapshot.title,
-                            tabPwd: snapshot.representative?.pwd,
-                            taskInHeader: namedForTask && pane.id == snapshot.representative?.id,
+                            tabPwd: named?.pwd,
+                            taskInHeader: namedForTask && pane.id == named?.id,
                             tabColor: tabColor,
                             isSelected: isSelected && pane.isFocused,
                             condensed: condensed,
@@ -589,7 +589,7 @@ private struct VerticalTabGroup: View {
         .onReceive(VerticalTabsTicker.shared.publisher) {
             // Every tab window carries a sidebar, but only the one on screen needs
             // to stay current; the others refresh when their tab is selected.
-            guard owner.window?.occlusionState.contains(.visible) == true else { return }
+            guard TestHooks.drawsHidden || owner.window?.occlusionState.contains(.visible) == true else { return }
             update()
         }
     }
@@ -627,7 +627,7 @@ private struct VerticalTabGroup: View {
                 .buttonStyle(.plain)
                 .help(collapsed ? "Show this tab's sessions" : "Fold this tab's sessions")
             }
-            if let pane = snapshot.representative {
+            if let pane = named {
                 TaskBranchLine(pane: pane, controller: controller)
                     .padding(.leading, 21)
             }
@@ -643,15 +643,20 @@ private struct VerticalTabGroup: View {
     /// The tab's agent says what the task is; the header names it, so its row says what it
     /// is doing instead.
     private var namedForTask: Bool {
-        inProject && (controller.titleOverride ?? "").isEmpty && snapshot.representative?.agent?.task != nil
+        inProject && (controller.titleOverride ?? "").isEmpty && named?.agent?.task != nil
+    }
+
+    /// The pane the header speaks for: under a project, the tab's lead; else the focused one.
+    private var named: VerticalTabPaneSnapshot? {
+        inProject ? snapshot.lead : snapshot.representative
     }
 
     /// A custom tab title; under a project, what the tab is for; or else its folder.
     private var displayTitle: String {
         if let override = controller.titleOverride, !override.isEmpty { return override }
         if inProject {
-            if let task = snapshot.representative?.agent?.task { return task }
-            if let agent = snapshot.representative?.agent { return agent.name }
+            if let task = named?.agent?.task { return task }
+            if let agent = named?.agent { return agent.name }
             let title = Self.cleanTitle(snapshot.title)
             // A shell titles its tab with its folder, which the project header already says.
             return title.hasPrefix("/") || title.hasPrefix("~") || title.hasPrefix("…") ? "Terminal" : title
@@ -719,6 +724,28 @@ private struct VerticalTabGroup: View {
         }
         Divider()
         Button("Close Tab") { controller.closeTab(nil) }
+    }
+}
+
+/// Lets a session row be dragged to a pane's edge, the way a pane's own handle is.
+private struct SessionDrag: ViewModifier {
+    let surface: Ghostty.SurfaceView?
+    let title: String
+
+    func body(content: Content) -> some View {
+        if let surface {
+            content.draggable(surface) {
+                Text(title.isEmpty ? "Session" : title)
+                    .font(Tellurion.font(.label, weight: .semibold))
+                    .foregroundColor(Tellurion.text)
+                    .lineLimit(1)
+                    .padding(.horizontal, 10).padding(.vertical, 6)
+                    .background(RoundedRectangle(cornerRadius: Tellurion.Radius.control, style: .continuous).fill(Tellurion.raised))
+                    .overlay(RoundedRectangle(cornerRadius: Tellurion.Radius.control, style: .continuous).strokeBorder(Tellurion.lineStrong, lineWidth: 1))
+            }
+        } else {
+            content
+        }
     }
 }
 
@@ -876,6 +903,8 @@ private struct VerticalTabPaneRow: View {
                     .onChange(of: geometry.frame(in: .named(verticalTabsSpace))) { frame = $0 }
             })
         .contentShape(Rectangle())
+        // Drag a session onto a pane's edge to put the two side by side.
+        .modifier(SessionDrag(surface: pane.surface, title: pane.agent?.task ?? pane.title))
         .onHover { inside in
             hovering = inside
             if inside {

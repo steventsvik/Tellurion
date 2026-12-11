@@ -42,7 +42,7 @@ struct NeedsYouSection: View {
         .animation(Motion.settle, value: items)
         .onAppear(perform: update)
         .onReceive(VerticalTabsTicker.shared.publisher) {
-            guard owner.window?.occlusionState.contains(.visible) == true else { return }
+            guard TestHooks.drawsHidden || owner.window?.occlusionState.contains(.visible) == true else { return }
             update()
         }
         .onReceive(NotificationCenter.default.publisher(for: VerticalTabsAgents.didChange)) { _ in update() }
