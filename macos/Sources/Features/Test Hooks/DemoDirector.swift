@@ -23,6 +23,7 @@ import IOSurface
 ///     agent <n> <character> <purpose>   a standing agent in tab n's project, run at once in a plain terminal
 ///     reviewpane <n>          toggle the Review pane in tab n
 ///     simpane <n>             toggle the Simulator pane in tab n
+///     setupallow              allow the project setup command that is waiting in the sidebar
 ///     pick <k>                answer the first waiting question with its k-th answer
 ///     agents <n>              the Agents window, on tab n's project's first agent
 ///     schedule <n> <name>     a scheduled task in tab n's project, run at once in a plain terminal
@@ -190,6 +191,8 @@ enum DemoDirector {
             }
         case "reviewpane":
             if let target { ReviewPane.shared.toggle(target) }
+        case "setupallow":
+            if let ask = ProjectSetupApprovals.shared.pending.first { ProjectSetupApprovals.shared.answer(ask, allow: true) }
         case "simpane":
             if let target { SimulatorPane.shared.toggle(target) }
         case "pick":

@@ -9,6 +9,7 @@ struct NeedsYouSection: View {
 
     @State private var items: [Item] = []
     @ObservedObject private var control = AgentControl.shared
+    @ObservedObject private var setups = ProjectSetupApprovals.shared
 
     struct Item: Identifiable, Equatable {
         let id: ObjectIdentifier
@@ -26,7 +27,7 @@ struct NeedsYouSection: View {
     }
 
     var body: some View {
-        let count = items.count + control.notes.count + control.questions.count
+        let count = items.count + control.notes.count + control.questions.count + setups.pending.count
         VStack(alignment: .leading, spacing: 6) {
             if count > 0 {
                 TellurionSectionLabel("Needs you") {
@@ -35,6 +36,11 @@ struct NeedsYouSection: View {
                 .padding(.horizontal, 6)
                 ForEach(items) { item in
                     NeedsYouCard(item: item)
+                        .transition(.opacity.combined(with: .move(edge: .top)))
+                }
+                // A project's setup command, before it has ever run.
+                ForEach(setups.pending) { ask in
+                    ProjectSetupCard(ask: ask)
                         .transition(.opacity.combined(with: .move(edge: .top)))
                 }
                 // What agents asked with `tellurion ask`: pick an answer and they carry on.
@@ -54,6 +60,7 @@ struct NeedsYouSection: View {
         .animation(Motion.settle, value: items)
         .animation(Motion.settle, value: control.notes)
         .animation(Motion.settle, value: control.questions)
+        .animation(Motion.settle, value: setups.pending)
         .onAppear(perform: update)
         .onReceive(VerticalTabsTicker.shared.publisher) {
             guard TestHooks.drawsHidden || owner.window?.occlusionState.contains(.visible) == true else { return }

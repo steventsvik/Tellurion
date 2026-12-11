@@ -100,6 +100,9 @@ The sidebar and chrome are in every tab's window, so small costs multiply.
   and whatever goes to `gh` is checked first (`ScheduledGitHub`). Keep all three.
 - The Linear key lives in the Keychain and is sent only to `api.linear.app`, to read the
   issues assigned to the user. Never log it, write it to a file, or hand it to an agent.
+- A project's `.tellurion/worktree.json` comes with the repository and may be hostile: its
+  paths never leave the repository, and its `setup` command runs only after the user allowed
+  that exact command (`ProjectSetupApprovals`). Never run it, or anything else from the file, unasked.
 - The editor's web view only loads its own `ghostty-editor://` pages.
 - Board web tiles may load any http(s) site, sandboxed (`BoardWebTile.swift`): their own website
   data store, no script message handlers, downloads refused, new windows kept in the tile,
