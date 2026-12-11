@@ -19,6 +19,9 @@ import IOSurface
 ///     jump <n>                toggle the jump box in tab n
 ///     inbox <n>               the Inbox window, filled with sample items for tab n's project
 ///     inboxstart <number>     start a task for the inbox's item with that number, in a plain terminal
+///     agent <n> <character> <purpose>   a standing agent in tab n's project, run at once in a plain terminal
+///     pick <k>                answer the first waiting question with its k-th answer
+///     agents <n>              the Agents window, on tab n's project's first agent
 ///     schedule <n> <name>     a scheduled task in tab n's project, run at once in a plain terminal
 ///     scheduled <n>           the Scheduled Tasks window, for tab n's project
 ///     controlallow <n>        let agents start sessions in tab n's project, as the sheet's "Always" does
@@ -173,6 +176,19 @@ enum DemoDirector {
             if let item = IssueInbox.shared.items.first(where: { String($0.number) == arg }) {
                 IssueInbox.shared.start(item, agent: "terminal")
             }
+        case "agent":
+            if let folder = target?.focusedSurface?.pwd {
+                let words = rest.split(separator: " ", maxSplits: 1).map(String.init)
+                let character = AgentCharacter(rawValue: words.first ?? "") ?? .scout
+                ScheduledTasks.shared.testRun(name: character.name, prompt: "Look at the last CI run and fix what failed.", folder: folder,
+                                              character: character.rawValue, purpose: words.count > 1 ? words[1] : "Watches CI")
+            }
+        case "pick":
+            if let question = AgentControl.shared.questions.first, let index = Int(arg), question.options.indices.contains(index - 1) {
+                AgentControl.shared.answer(question, with: question.options[index - 1])
+            }
+        case "agents":
+            StandingAgentsWindow.show(folder: target?.focusedSurface?.pwd, agent: ScheduledTasks.shared.tasks.first(where: \.isAgent)?.id)
         case "schedule":
             if let folder = target?.focusedSurface?.pwd {
                 ScheduledTasks.shared.testRun(name: rest.isEmpty ? "Scheduled" : rest, prompt: "Check the dependencies.", folder: folder)

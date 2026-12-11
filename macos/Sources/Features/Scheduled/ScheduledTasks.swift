@@ -81,7 +81,15 @@ final class ScheduledTasks: ObservableObject {
             tasks.append(task)
         }
         persist()
+        StandingAgents.prepare(task)
         start()
+    }
+
+    /// The task whose run is in `surface`, while that run is going.
+    func task(in surface: Ghostty.SurfaceView) -> ScheduledTask? {
+        guard let id = surfaces.first(where: { $0.value.value === surface })?.key,
+              let run = runs.first(where: { $0.id == id }) else { return nil }
+        return tasks.first { $0.id == run.task }
     }
 
     func setEnabled(_ enabled: Bool, for id: UUID) {
@@ -221,7 +229,7 @@ final class ScheduledTasks: ObservableObject {
             record(task, why: why, state: .notStarted, note: refusal)
             return
         }
-        AgentLauncher.start(name: task.name, agent: task.agent, prompt: task.prompt(for: item), folder: task.folder,
+        AgentLauncher.start(name: task.name, agent: task.agent, prompt: StandingAgents.prompt(for: task, item: item), folder: task.folder,
                             worktree: task.worktree, dollars: task.dollars) { [weak self] result in
             guard let self else { return }
             switch result {
@@ -263,6 +271,7 @@ final class ScheduledTasks: ObservableObject {
         case .working, .ready, .needsPermission, .needsInput:
             return
         }
+        // A finished run's tab stays the agent's for `tellurion remember` until it closes.
         persist()
     }
 
@@ -275,14 +284,17 @@ final class ScheduledTasks: ObservableObject {
     func turnedOff() {
         start()
         AgentToolWindows.close(id: ScheduledWindow.windowID)
+        AgentToolWindows.close(id: StandingAgentsWindow.windowID)
     }
 
     #if TELLURION_TEST_HOOKS
     /// Test-only: a task for scripts, started at once in a plain terminal.
-    func testRun(name: String, prompt: String, folder: String) {
+    func testRun(name: String, prompt: String, folder: String, character: String? = nil, purpose: String = "") {
         var task = ScheduledTask(name: name, folder: folder, prompt: prompt)
         task.agent = "terminal"
         task.worktree = false
+        task.character = character
+        task.purpose = purpose
         save(task)
         begin(task, why: "Run now", item: nil)
     }

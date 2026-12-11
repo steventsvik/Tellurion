@@ -109,6 +109,7 @@ private struct ToolsPanel: View {
         if !hermes {
             add(.races, "flag.checkered.2.crossed", "Agent races", "One task, several agents, keep the best") { AgentRaces.showSetup(from: owner) }
             add(.nightShift, "moon.stars", "Night shift", "A list of tasks, worked through while you're away") { NightShiftWindow.show(folder: pwd) }
+            add(.scheduled, "person.2", "Agents", "Standing agents with a purpose and a memory") { StandingAgentsWindow.show(folder: pwd) }
             add(.inbox, "tray", "Inbox", "Issues and reviews waiting on you", IssueInboxWindow.show)
             add(.scheduled, "calendar.badge.clock", "Scheduled tasks", "Agents started by the clock or by GitHub") { ScheduledWindow.show(folder: pwd) }
         }

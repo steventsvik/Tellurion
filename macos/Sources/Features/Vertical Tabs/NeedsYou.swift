@@ -26,7 +26,7 @@ struct NeedsYouSection: View {
     }
 
     var body: some View {
-        let count = items.count + control.notes.count
+        let count = items.count + control.notes.count + control.questions.count
         VStack(alignment: .leading, spacing: 6) {
             if count > 0 {
                 TellurionSectionLabel("Needs you") {
@@ -35,6 +35,11 @@ struct NeedsYouSection: View {
                 .padding(.horizontal, 6)
                 ForEach(items) { item in
                     NeedsYouCard(item: item)
+                        .transition(.opacity.combined(with: .move(edge: .top)))
+                }
+                // What agents asked with `tellurion ask`: pick an answer and they carry on.
+                ForEach(control.questions) { question in
+                    AgentQuestionCard(question: question)
                         .transition(.opacity.combined(with: .move(edge: .top)))
                 }
                 // What agents left for you with `tellurion note`.
@@ -48,6 +53,7 @@ struct NeedsYouSection: View {
         .padding(.top, count == 0 ? 0 : 12)
         .animation(Motion.settle, value: items)
         .animation(Motion.settle, value: control.notes)
+        .animation(Motion.settle, value: control.questions)
         .onAppear(perform: update)
         .onReceive(VerticalTabsTicker.shared.publisher) {
             guard TestHooks.drawsHidden || owner.window?.occlusionState.contains(.visible) == true else { return }
@@ -78,6 +84,61 @@ struct NeedsYouSection: View {
             }
         }
         return found.sorted { $0.0 < $1.0 }.map(\.1)
+    }
+}
+
+/// A question an agent asked, with its answers as buttons.
+private struct AgentQuestionCard: View {
+    let question: AgentQuestion
+
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: Tellurion.Radius.card, style: .continuous)
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 6) {
+                Image(systemName: "questionmark.bubble")
+                    .font(.system(size: 10, weight: .semibold))
+                    .foregroundColor(Tellurion.gold)
+                Text(question.agent)
+                    .font(Tellurion.font(.label, weight: .semibold))
+                    .foregroundColor(Tellurion.text)
+                    .lineLimit(1)
+                Text(question.project)
+                    .font(Tellurion.font(.caption))
+                    .foregroundColor(Tellurion.muted)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+                Spacer(minLength: 0)
+                Button {
+                    AgentControl.shared.dismiss(question)
+                } label: {
+                    Image(systemName: "xmark").font(.system(size: 9, weight: .bold)).foregroundColor(Tellurion.muted)
+                }
+                .buttonStyle(.plain)
+                .help("Dismiss without answering")
+                .accessibilityLabel("Dismiss without answering")
+            }
+            Text(question.text)
+                .font(Tellurion.font(.label))
+                .foregroundColor(Tellurion.text)
+                .lineLimit(8)
+                .fixedSize(horizontal: false, vertical: true)
+            VStack(alignment: .leading, spacing: 4) {
+                ForEach(question.options, id: \.self) { option in
+                    Button {
+                        AgentControl.shared.answer(question, with: option)
+                    } label: {
+                        Text(option).lineLimit(2).multilineTextAlignment(.leading)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                    .buttonStyle(TellurionButtonStyle())
+                }
+            }
+        }
+        .padding(10)
+        .background(shape.fill(Tellurion.raised))
+        .overlay(shape.strokeBorder(Tellurion.gold.opacity(0.45), lineWidth: 1))
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("\(question.agent) in \(question.project) asks: \(question.text)")
     }
 }
 
