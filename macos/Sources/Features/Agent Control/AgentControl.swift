@@ -14,7 +14,7 @@ import Foundation
 /// rules or budgets, or act outside the project it runs in. Sessions it starts are ordinary
 /// ones: the user's flight rules, budgets and checks apply to them as to any other.
 struct AgentControlRequest: Decodable, Equatable {
-    enum Action: String, Decodable { case task, session, sessions, read, note, ask, remember }
+    enum Action: String, Decodable { case task, session, sessions, read, send, note, ask, remember }
 
     let id: String
     let action: Action
@@ -62,6 +62,14 @@ struct AgentControlRequest: Decodable, Equatable {
             if agent == "terminal", !(prompt ?? "").isEmpty { return "A terminal takes no prompt." }
         case .read:
             guard let target, !target.isEmpty else { return "Say which session to read (see `tellurion sessions`)." }
+        case .send:
+            guard let target, !target.isEmpty else { return "Say which session to send to (see `tellurion task status`)." }
+            guard let text, !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return "The message is empty." }
+            if text.count > Self.promptLimit { return "The message is too long (the most is \(Self.promptLimit) characters). Put the details in a file and point to it." }
+            // It is pasted into another agent's prompt: text only, nothing a terminal would act on.
+            if text.unicodeScalars.contains(where: { ($0.value < 32 && $0 != "\n" && $0 != "\t") || $0.value == 127 }) {
+                return "The message has control characters in it. Send plain text."
+            }
         case .note:
             guard let text, !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return "The note is empty." }
             if text.count > Self.noteLimit { return "The note is too long (the most is \(Self.noteLimit) characters)." }
@@ -101,6 +109,23 @@ struct AgentSpawnLimit: Equatable {
         if times.count >= perWindow {
             let wait = Int((window - now.timeIntervalSince(times[0])).rounded(.up))
             return "Agents have started \(perWindow) sessions in the last \(Int(window / 60)) minutes. Try again in \(max(1, wait / 60)) min."
+        }
+        times.append(now)
+        return nil
+    }
+}
+
+/// Keeps one agent from flooding another with messages.
+struct AgentSendLimit: Equatable {
+    var perWindow = 20
+    var window: TimeInterval = 600
+    private(set) var times: [Date] = []
+
+    /// Why another can't be sent now, or nil (and then it's counted).
+    mutating func take(now: Date = Date()) -> String? {
+        times.removeAll { now.timeIntervalSince($0) >= window }
+        if times.count >= perWindow {
+            return "Agents have sent \(perWindow) messages in the last \(Int(window / 60)) minutes. Wait a little."
         }
         times.append(now)
         return nil
@@ -161,6 +186,7 @@ final class AgentControl: ObservableObject {
     @Published private(set) var questions: [AgentQuestion] = []
 
     private var limit = AgentSpawnLimit()
+    private var sendLimit = AgentSendLimit()
     /// Sessions agents started, to count the ones still open.
     private var started: [Weak<Ghostty.SurfaceView>] = []
 
@@ -204,6 +230,7 @@ final class AgentControl: ObservableObject {
         switch request.action {
         case .sessions: reply(request.id, ok: true, message: "", extra: ["sessions": sessions(around: surface)])
         case .read: read(request, from: surface)
+        case .send: send(request, from: surface)
         case .note: note(request, from: surface)
         case .ask: ask(request, from: surface)
         case .remember: remember(request, from: surface)
@@ -262,6 +289,39 @@ final class AgentControl: ObservableObject {
         // The screen ends in blank rows; the last lines with something on them are what was asked for.
         let trimmed = Array(lines.reversed().drop { $0.trimmingCharacters(in: .whitespaces).isEmpty }.reversed())
         reply(request.id, ok: true, message: "", extra: ["text": trimmed.suffix(count).joined(separator: "\n")])
+    }
+
+    /// A message from one session's agent to another's in the same project. It waits until
+    /// that agent is between turns, so it never lands in a permission prompt, and a session
+    /// with no agent in it gets nothing: there it would be the shell's to run.
+    private func send(_ request: AgentControlRequest, from caller: Ghostty.SurfaceView) {
+        let project = Self.project(of: caller)
+        let target = (request.target ?? "").lowercased()
+        let found = VerticalTabsProjects.openControllers.flatMap { Array($0.surfaceTree) }
+            .first { Self.handle(of: $0) == target && Self.project(of: $0) == project }
+        guard let found else {
+            reply(request.id, ok: false, message: "No session \"\(target)\" in this project. See `tellurion task status`.")
+            return
+        }
+        guard found !== caller else {
+            reply(request.id, ok: false, message: "That is this session.")
+            return
+        }
+        guard AgentControlConsent.isApproved(caller.pwd ?? request.cwd) else {
+            reply(request.id, ok: false, message: "The user hasn't allowed agents to work with other sessions in this project yet. Tellurion asks the first time an agent starts one (`tellurion session start`).")
+            return
+        }
+        guard let info = VerticalTabsAgents.shared.info(for: found) else {
+            reply(request.id, ok: false, message: "No agent is running in \(target). A message would be typed into its shell, so it wasn't sent.")
+            return
+        }
+        if let refusal = sendLimit.take() {
+            reply(request.id, ok: false, message: refusal)
+            return
+        }
+        let sender = VerticalTabsAgents.shared.info(for: caller)?.name ?? "A session"
+        AgentInbox.shared.deliver(request.text ?? "", to: found, label: "From \(sender)", anyAgent: true)
+        reply(request.id, ok: true, message: "Sent to \(info.name) (\(target)). It gets it when it's between turns.")
     }
 
     private func note(_ request: AgentControlRequest, from caller: Ghostty.SurfaceView) {

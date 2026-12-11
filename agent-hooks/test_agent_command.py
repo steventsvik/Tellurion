@@ -155,6 +155,26 @@ class AgentCommand(unittest.TestCase):
         self.assertEqual((request["action"], request["text"]), ("note", "Tests pass."))
 
 
+    def test_send_carries_the_message_as_written(self):
+        text = 'The API changed: use "total", not $sum; see notes.md'
+        status, lines, request, _ = run(["session", "send", "932A9B61", text],
+                                        reply=lambda r: {"ok": True, "message": "Sent to Codex (932a9b61)."})
+        self.assertEqual((status, lines), (0, ["Sent to Codex (932a9b61)."]))
+        self.assertEqual((request["action"], request["target"], request["text"]), ("send", "932A9B61", text))
+        status, lines, _, seen = run(["session", "send", "932a9b61"])
+        self.assertEqual(status, 2)
+        self.assertNotIn("request", seen)
+
+    def test_wait_ends_when_the_agent_stops(self):
+        rows = [{"id": "932a9b61", "you": False, "agent": "Codex", "state": "Needs input", "task": "", "branch": "", "folder": "/w"}]
+        status, lines, request, _ = run(["session", "wait", "932A9B61", "30"],
+                                        reply=lambda r: {"ok": True, "message": "", "sessions": rows})
+        self.assertEqual((status, lines, request["action"]), (0, ["Needs input"], "sessions"))
+        status, lines, _, _ = run(["session", "wait", "ffffffff"], reply=lambda r: {"ok": True, "message": "", "sessions": rows})
+        self.assertEqual(status, 1)
+        self.assertIn('no session "ffffffff"', lines[-1])
+        self.assertEqual(run(["session", "wait", "932a9b61", "soon"])[0], 2)
+
     def test_ask_prints_the_answer_picked(self):
         status, lines, request, _ = run(["ask", "Rebase or merge?", "Rebase", "Merge main in"],
                                         reply=lambda r: {"ok": True, "message": "", "answer": r["options"][1]})

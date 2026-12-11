@@ -18,6 +18,10 @@
 #   tellurion task status [--json]   this project's sessions and what each is doing
 #   tellurion session start [--agent …] "prompt"   start a session beside this one
 #   tellurion session read <id> [lines]            the last lines on another session's screen
+#   tellurion session send <id> "text"             give another session's agent a message; it
+#                             arrives when that agent is between turns
+#   tellurion session wait <id> [seconds]          wait until that agent stops working (600 s
+#                             unless said); prints its state, and fails if time ran out
 #   tellurion note "text"     leave the user a note in the sidebar
 #   tellurion ask "question" "answer" "answer" [...]   ask the user to pick one of two to
 #                             four answers in the sidebar; prints the one they picked
@@ -801,6 +805,34 @@ control_read() {
   jq -r '.text' <<<"$reply"
 }
 
+control_send() {
+  local target=${1:-} reply
+  [ -n "$target" ] && [ $# -ge 2 ] || { printf 'Usage: tellurion session send <id> "text"\n' >&2; return 2; }
+  shift
+  reply=$(control send "$(jq -n --arg target "$target" --arg text "$*" '{target: $target, text: $text}')") || return $?
+  control_say "$reply"
+}
+
+# control_wait <id> [seconds]: asks every 3 s until that session's agent isn't working.
+control_wait() {
+  local target=${1:-} limit=${2:-600} waited=0 reply state
+  [ -n "$target" ] || { printf 'Usage: tellurion session wait <id> [seconds]\n' >&2; return 2; }
+  case "$limit" in ""|*[!0-9]*) printf 'tellurion: seconds must be a number.\n' >&2; return 2 ;; esac
+  target=$(printf '%s' "$target" | tr '[:upper:]' '[:lower:]')
+  while :; do
+    reply=$(control sessions) || return $?
+    control_say "$reply" || return 1
+    state=$(jq -r --arg t "$target" '[.sessions[] | select(.id == $t)][0] | if . == null then "gone" else (if .state == "" then "No agent" else .state end) end' <<<"$reply")
+    case "$state" in
+      gone) printf 'tellurion: no session "%s" in this project.\n' "$target" >&2; return 1 ;;
+      Working) ;;
+      *) printf '%s\n' "$state"; return 0 ;;
+    esac
+    if [ "$waited" -ge "$limit" ]; then printf 'tellurion: still working after %s s.\n' "$limit" >&2; return 3; fi
+    sleep 3; waited=$((waited + 3))
+  done
+}
+
 control_note() {
   local reply; reply=$(control note "$(jq -n --arg text "$*" '{text: $text}')") || return $?
   control_say "$reply"
@@ -937,8 +969,10 @@ case "${1:-doctor}" in
     case "${2:-}" in
       start) shift 2; control_start session "$@" ;;
       read) shift 2; control_read "$@" ;;
+      send) shift 2; control_send "$@" ;;
+      wait) shift 2; control_wait "$@" ;;
       list) shift 2; control_status "$@" ;;
-      *) printf 'Usage: tellurion session start [--agent claude|codex|terminal] "prompt"\n       tellurion session read <id> [lines]\n' >&2; exit 2 ;;
+      *) printf 'Usage: tellurion session start [--agent claude|codex|terminal] "prompt"\n       tellurion session read <id> [lines]\n       tellurion session send <id> "text"\n       tellurion session wait <id> [seconds]\n' >&2; exit 2 ;;
     esac ;;
   note) shift; control_note "$@" ;;
   ask) shift; control_ask "$@" ;;
@@ -953,7 +987,7 @@ case "${1:-doctor}" in
       *) printf 'Usage: tellurion phone [status|setup]\n' >&2; exit 2 ;;
     esac ;;
   -h|--help|help)
-    sed -n '2,34p' "$0" | sed 's/^# \{0,1\}//'
+    sed -n '2,38p' "$0" | sed 's/^# \{0,1\}//'
     ;;
   *)
     printf 'Unknown command: %s\n' "$1" >&2
