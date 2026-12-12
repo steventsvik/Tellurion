@@ -154,6 +154,10 @@ struct ScheduledTask: Codable, Identifiable, Equatable {
     /// A standing agent that looks after itself: it looks around its project once a day and
     /// tidies its memory when that has grown long (see `StandingAgentCare`).
     var care = false
+    /// For an agent run on Hermes: the Hermes profile it is, or nil for Hermes's own.
+    var profile: String?
+    /// The app an agent was connected from ("Hermes"), or nil for one made here.
+    var connected: String?
 
     var isAgent: Bool { character != nil }
     var look: AgentCharacter { character.flatMap(AgentCharacter.init(rawValue:)) ?? .scout }
@@ -166,7 +170,7 @@ struct ScheduledTask: Codable, Identifiable, Equatable {
 
     private enum CodingKeys: String, CodingKey {
         case id, name, folder, prompt, agent, worktree, dollars, enabled, trigger, anchor, lastRun, seen, primed,
-             character, purpose, care
+             character, purpose, care, profile, connected
     }
 
     /// Everything but the name, folder and prompt is optional on disk, so a file from another
@@ -190,6 +194,9 @@ struct ScheduledTask: Codable, Identifiable, Equatable {
         character = try container.decodeIfPresent(String.self, forKey: .character)
         purpose = try container.decodeIfPresent(String.self, forKey: .purpose) ?? ""
         care = try container.decodeIfPresent(Bool.self, forKey: .care) ?? false
+        // Typed after `-p`: only a name Hermes itself would take.
+        profile = try container.decodeIfPresent(String.self, forKey: .profile).flatMap { AgentImports.isProfileName($0) ? $0 : nil }
+        connected = try container.decodeIfPresent(String.self, forKey: .connected)
     }
 
     var project: String { (folder as NSString).lastPathComponent }

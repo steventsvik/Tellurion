@@ -116,7 +116,7 @@ final class ScheduledTasks: ObservableObject {
         guard let task = tasks.first(where: { $0.id == id }), task.isAgent else { return }
         chatProblem = nil
         AgentLauncher.start(name: task.name, agent: task.agent, prompt: StandingAgents.chatPrompt(for: task), folder: task.folder,
-                            worktree: false, dollars: task.dollars) { [weak self] result in
+                            worktree: false, dollars: task.dollars, profile: task.profile) { [weak self] result in
             guard let self else { return }
             switch result {
             case .failure(let refusal):
@@ -290,7 +290,7 @@ final class ScheduledTasks: ObservableObject {
             return
         }
         AgentLauncher.start(name: task.name, agent: task.agent, prompt: StandingAgents.prompt(for: task, item: item), folder: task.folder,
-                            worktree: task.worktree, dollars: task.dollars) { [weak self] result in
+                            worktree: task.worktree, dollars: task.dollars, profile: task.profile) { [weak self] result in
             guard let self else { return }
             switch result {
             case .failure(let refusal):
