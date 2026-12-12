@@ -288,11 +288,13 @@ struct ScheduledEditor: View {
                         }
                     }
                     field("Agent") {
+                        // The agents on this Mac, and the task's own choice even if it has gone.
                         Picker("", selection: $task.agent) {
-                            Text("Claude Code").tag("claude")
-                            Text("Codex").tag("codex")
+                            ForEach(StartableAgent.offered(keeping: task.agent)) { agent in
+                                Text(agent.title).tag(agent.id)
+                            }
                         }
-                        .labelsHidden().pickerStyle(.segmented).fixedSize()
+                        .labelsHidden().pickerStyle(.menu).fixedSize()
                     }
                     field("Each run") {
                         VStack(alignment: .leading, spacing: 8) {
