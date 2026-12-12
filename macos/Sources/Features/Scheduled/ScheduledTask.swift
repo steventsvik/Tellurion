@@ -151,6 +151,9 @@ struct ScheduledTask: Codable, Identifiable, Equatable {
     var character: String?
     /// A standing agent's purpose, in a sentence or two.
     var purpose = ""
+    /// A standing agent that looks after itself: it looks around its project once a day and
+    /// tidies its memory when that has grown long (see `StandingAgentCare`).
+    var care = false
 
     var isAgent: Bool { character != nil }
     var look: AgentCharacter { character.flatMap(AgentCharacter.init(rawValue:)) ?? .scout }
@@ -163,7 +166,7 @@ struct ScheduledTask: Codable, Identifiable, Equatable {
 
     private enum CodingKeys: String, CodingKey {
         case id, name, folder, prompt, agent, worktree, dollars, enabled, trigger, anchor, lastRun, seen, primed,
-             character, purpose
+             character, purpose, care
     }
 
     /// Everything but the name, folder and prompt is optional on disk, so a file from another
@@ -186,6 +189,7 @@ struct ScheduledTask: Codable, Identifiable, Equatable {
         primed = try container.decodeIfPresent(Bool.self, forKey: .primed) ?? false
         character = try container.decodeIfPresent(String.self, forKey: .character)
         purpose = try container.decodeIfPresent(String.self, forKey: .purpose) ?? ""
+        care = try container.decodeIfPresent(Bool.self, forKey: .care) ?? false
     }
 
     var project: String { (folder as NSString).lastPathComponent }

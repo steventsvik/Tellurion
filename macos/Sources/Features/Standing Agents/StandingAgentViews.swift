@@ -300,6 +300,7 @@ private struct StandingAgentProfile: View {
     let edit: () -> Void
     let removed: () -> Void
     @ObservedObject private var model = ScheduledTasks.shared
+    @ObservedObject private var care = StandingAgentCare.shared
     @State private var memory: [String] = []
     @State private var confirming = false
 
@@ -321,6 +322,7 @@ private struct StandingAgentProfile: View {
                     identity
                     HStack(alignment: .top, spacing: 24) {
                         VStack(alignment: .leading, spacing: 18) {
+                            suggestionsList
                             let open = runs.filter { $0.state == .started }
                             if !open.isEmpty {
                                 VStack(alignment: .leading, spacing: 6) {
@@ -340,6 +342,7 @@ private struct StandingAgentProfile: View {
             } else {
                 VStack(alignment: .leading, spacing: 18) {
                     identity
+                    suggestionsList
                     memoryList
                     runsList(runs, title: "Runs")
                 }
@@ -349,6 +352,7 @@ private struct StandingAgentProfile: View {
         }
         .onAppear(perform: load)
         .onChange(of: model.runs) { _ in load() }
+        .onChange(of: care.tidied[agent.id]) { _ in load() }
         .alert("Delete \(agent.name)?", isPresented: $confirming) {
             Button("Delete", role: .destructive) {
                 model.remove(agent.id)
@@ -399,9 +403,30 @@ private struct StandingAgentProfile: View {
     private var memoryList: some View {
                 VStack(alignment: .leading, spacing: 6) {
                     TellurionSectionLabel("Memory") {
-                        Button("Open the File") { NSWorkspace.shared.open(StandingAgents.memoryFile(for: agent)) }.buttonStyle(.plain)
-                            .font(Tellurion.font(.caption)).foregroundColor(Tellurion.muted)
-                            .help("memory.md, next to purpose.md: plain files you can edit")
+                        HStack(spacing: 12) {
+                            if care.busy[agent.id] == .tidying {
+                                Button("Tidying… Stop") { care.stop(agent.id) }.buttonStyle(.plain)
+                            } else {
+                                Button("Tidy Up") { care.tidy(agent) }.buttonStyle(.plain)
+                                    .disabled(care.busy[agent.id] != nil)
+                                    .help("Your own Claude Code or Codex, with no tools, merges notes that say the same thing and drops stale ones. It can only make the list shorter, and you can undo it.")
+                            }
+                            Button("Open the File") { NSWorkspace.shared.open(StandingAgents.memoryFile(for: agent)) }.buttonStyle(.plain)
+                                .help("memory.md, next to purpose.md: plain files you can edit")
+                        }
+                        .font(Tellurion.font(.caption)).foregroundColor(Tellurion.muted)
+                    }
+                    if let tidied = care.tidied[agent.id] {
+                        HStack(spacing: 8) {
+                            Text("Tidied: \(tidied.before) notes became \(tidied.after).").font(Tellurion.font(.caption)).foregroundColor(Tellurion.muted)
+                            if care.canUndoTidy(agent) {
+                                Button("Undo") {
+                                    care.undoTidy(agent)
+                                    load()
+                                }
+                                .buttonStyle(.plain).font(Tellurion.font(.caption, weight: .semibold)).foregroundColor(Tellurion.gold)
+                            }
+                        }
                     }
                     if memory.isEmpty {
                         Text("Nothing yet. \(agent.name) adds a line when a run learns something the next one should know.")
@@ -413,6 +438,55 @@ private struct StandingAgentProfile: View {
                         }
                     }
                 }
+    }
+
+    /// What it suggested on its last looks around, and the way to have it look again.
+    private var suggestionsList: some View {
+        let suggestions = care.suggestions(for: agent)
+        return VStack(alignment: .leading, spacing: 6) {
+            TellurionSectionLabel("Suggestions") {
+                Group {
+                    if care.busy[agent.id] == .looking {
+                        Button("Looking around… Stop") { care.stop(agent.id) }.buttonStyle(.plain)
+                    } else {
+                        Button("Look Around") { care.look(agent) }.buttonStyle(.plain)
+                            .disabled(care.busy[agent.id] != nil)
+                            .help("A read-only run of \(agent.name) in \(agent.project): it can look, not change anything, and suggests up to three next steps")
+                    }
+                }
+                .font(Tellurion.font(.caption)).foregroundColor(Tellurion.muted)
+            }
+            if suggestions.isEmpty {
+                Text("None waiting. \(agent.name) can look around \(agent.project), without changing anything, and suggest what to do next.")
+                    .font(Tellurion.font(.label)).foregroundColor(Tellurion.muted).fixedSize(horizontal: false, vertical: true)
+            } else {
+                ForEach(suggestions) { suggestion in
+                    HStack(alignment: .top, spacing: 10) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(verbatim: suggestion.text).font(Tellurion.font(.label, weight: .medium)).foregroundColor(Tellurion.text)
+                                .fixedSize(horizontal: false, vertical: true)
+                            if !suggestion.why.isEmpty {
+                                Text(verbatim: suggestion.why).font(Tellurion.font(.caption)).foregroundColor(Tellurion.muted)
+                                    .fixedSize(horizontal: false, vertical: true)
+                            }
+                        }
+                        Spacer(minLength: 8)
+                        Button("Start") { model.start(suggestion, of: agent.id) }.buttonStyle(TellurionButtonStyle())
+                            .help("Starts a run of \(agent.name) with this as its job")
+                        Button("Dismiss") { care.dismiss(suggestion, of: agent) }.buttonStyle(TellurionButtonStyle())
+                    }
+                    .padding(.vertical, 4)
+                }
+            }
+            if let problem = care.problems[agent.id] {
+                Text(verbatim: problem).font(Tellurion.font(.caption)).foregroundColor(Tellurion.muted).fixedSize(horizontal: false, vertical: true)
+            }
+            Toggle("Looks after itself: looks around once a day, and tidies its memory past \(StandingAgentCare.tidyAbove) notes",
+                   isOn: Binding(get: { agent.care }, set: { model.setCare($0, for: agent.id) }))
+                .toggleStyle(.checkbox).font(Tellurion.font(.caption)).foregroundColor(Tellurion.muted)
+                .help("Both use your own Claude Code or Codex, so they count against its usage. Off, they only happen when you ask.")
+                .padding(.top, 2)
+        }
     }
 
     private func runsList(_ runs: [ScheduledRun], title: String) -> some View {
