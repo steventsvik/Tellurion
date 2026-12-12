@@ -574,7 +574,7 @@ final class VisualFixPanel: ObservableObject {
         if let url = url ?? (session.url == nil ? Self.bestURL(for: controller) : nil), url != session.url { session.load(url) }
         let id = ObjectIdentifier(controller)
         if !visibleTabs.contains(id), let window = controller.window { widen(window, id: id) }
-        withAnimation(Motion.settle) { _ = visibleTabs.insert(id) }
+        Motion.movingPane { _ = visibleTabs.insert(id) }
         // Opened from a tool window (like the Localhost manager): bring the tab forward so the
         // panel is seen.
         if let window = controller.window {
@@ -586,7 +586,7 @@ final class VisualFixPanel: ObservableObject {
 
     func hide(_ controller: BaseTerminalController) {
         let id = ObjectIdentifier(controller)
-        withAnimation(Motion.settle) { _ = visibleTabs.remove(id) }
+        Motion.movingPane { _ = visibleTabs.remove(id) }
         if let window = controller.window { narrow(window, id: id) }
         if let surface = controller.focusedSurface { Ghostty.moveFocus(to: surface) }
     }

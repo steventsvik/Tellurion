@@ -67,7 +67,7 @@ final class SimulatorPane: ObservableObject {
     func toggle(_ controller: BaseTerminalController) {
         guard TellurionSettings.isOn(.simulator) || isVisible(controller) else { return }
         let id = ObjectIdentifier(controller)
-        withAnimation(Motion.settle) {
+        Motion.movingPane {
             if visibleTabs.contains(id) { visibleTabs.remove(id) } else { visibleTabs.insert(id) }
         }
     }
