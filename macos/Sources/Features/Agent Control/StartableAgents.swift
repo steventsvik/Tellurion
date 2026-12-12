@@ -26,6 +26,13 @@ struct StartableAgent: Identifiable, Equatable {
 
     static func named(_ id: String) -> StartableAgent? { all.first { $0.id == id } }
 
+    /// The agent started on one of its profiles. Only Hermes has them, and only a name it
+    /// would take is ever typed; anything else gives the agent as it is.
+    func on(profile: String?) -> StartableAgent {
+        guard id == "hermes", let profile, AgentImports.isProfileName(profile) else { return self }
+        return StartableAgent(id: id, title: title, withPrompt: "hermes -p \(profile) chat --query=", alone: "hermes -p \(profile)")
+    }
+
     /// The line typed into the new session's shell. A leading space keeps it out of history.
     /// For a short prompt of one line; see `line(starting:write:)` for any other.
     func line(prompt: String?) -> String {

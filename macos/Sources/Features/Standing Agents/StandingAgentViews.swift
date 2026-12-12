@@ -124,11 +124,15 @@ private struct StandingAgentsView: View {
     @ObservedObject private var model = ScheduledTasks.shared
     @State private var selected: UUID? = StandingAgentsWindow.opening
     @State private var editing: ScheduledTask?
+    /// Agents in other apps on this Mac that aren't connected yet, and the one being connected.
+    @State private var found: [AgentImports.Found] = []
+    @State private var connecting: (draft: UUID, found: AgentImports.Found)?
 
     private var agents: [ScheduledTask] { model.tasks.filter(\.isAgent) }
 
     var body: some View {
-        if page { wide } else { window }
+        Group { if page { wide } else { window } }
+            .onAppear(perform: look)
     }
 
     // MARK: The page
@@ -143,6 +147,7 @@ private struct StandingAgentsView: View {
                 if let task = editing {
                     ScheduledEditor(task: task, isNew: !model.tasks.contains { $0.id == task.id }, cancel: { editing = nil }, save: { saved in
                         model.save(saved)
+                        connect(saved)
                         selected = saved.id
                         editing = nil
                     })
@@ -198,6 +203,15 @@ private struct StandingAgentsView: View {
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
+            ForEach(waiting) { agent in
+                Button { begin(agent) } label: {
+                    Label("Connect \(agent.name)", systemImage: "link").font(Tellurion.font(.label, weight: .medium)).foregroundColor(Tellurion.muted)
+                        .lineLimit(1).frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 14).frame(height: 30)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .help("Your \(agent.app) agent, as a standing agent here: it runs on \(agent.app) with its own persona, memory and skills")
+            }
         }
         .background(Tellurion.panel.opacity(0.4))
     }
@@ -220,6 +234,7 @@ private struct StandingAgentsView: View {
             if let task = editing {
                 ScheduledEditor(task: task, isNew: !model.tasks.contains { $0.id == task.id }, cancel: { editing = nil }, save: { saved in
                     model.save(saved)
+                    connect(saved)
                     selected = saved.id
                     editing = nil
                 })
@@ -235,6 +250,33 @@ private struct StandingAgentsView: View {
             editing = nil
             selected = id
         }
+    }
+
+    /// The agents found that have no standing agent here yet.
+    private var waiting: [AgentImports.Found] { found.filter { !AgentImports.isConnected($0, in: model.tasks) } }
+
+    private func look() {
+        DispatchQueue.global(qos: .utility).async {
+            let agents = AgentImports.hermes()
+            DispatchQueue.main.async { found = agents }
+        }
+    }
+
+    /// Opens the editor on a standing agent for `agent`, to look over before it's added.
+    private func begin(_ agent: AgentImports.Found) {
+        let seed = blank()
+        var draft = AgentImports.draft(agent, folder: seed.folder, character: seed.look, takenNames: agents.map(\.name))
+        draft.connected = agent.app
+        connecting = (draft.id, agent)
+        editing = draft
+    }
+
+    /// The agent just saved was one being connected: its notes come into its memory.
+    private func connect(_ saved: ScheduledTask) {
+        guard let pending = connecting, pending.draft == saved.id else { return }
+        connecting = nil
+        let found = pending.found
+        DispatchQueue.global(qos: .utility).async { AgentImports.bring(found, into: saved) }
     }
 
     private func blank() -> ScheduledTask {
@@ -258,7 +300,14 @@ private struct StandingAgentsView: View {
                             .padding(.top, 6)
                         Text("A standing agent has one job it comes back to: watching CI, triaging new issues, checking dependencies every morning. It runs on a schedule or when something happens on GitHub, starts each run knowing what its earlier runs noted, asks you when it needs a decision, and leaves a note with what it found. Each run is an ordinary session under your flight rules and budgets.")
                             .font(Tellurion.font(.body)).foregroundColor(Tellurion.muted).fixedSize(horizontal: false, vertical: true)
-                        Button("New Agent") { editing = blank() }.buttonStyle(TellurionButtonStyle(prominent: true)).padding(.top, 4)
+                        HStack(spacing: 8) {
+                            Button("New Agent") { editing = blank() }.buttonStyle(TellurionButtonStyle(prominent: true))
+                            ForEach(waiting) { agent in
+                                Button("Connect \(agent.name)") { begin(agent) }.buttonStyle(TellurionButtonStyle())
+                                    .help("Your \(agent.app) agent, as a standing agent here: it runs on \(agent.app) with its own persona, memory and skills")
+                            }
+                        }
+                        .padding(.top, 4)
                     }
                     .padding(.top, 20)
                     .frame(maxWidth: 480, alignment: .leading)
@@ -376,6 +425,10 @@ private struct StandingAgentProfile: View {
                             .fixedSize(horizontal: false, vertical: true)
                         Text("\(agent.trigger.summary()) in \(agent.project), with \(StartableAgent.named(agent.agent)?.title ?? "a plain terminal")")
                             .font(Tellurion.font(.label)).foregroundColor(Tellurion.muted)
+                        if let app = agent.connected {
+                            Text("Connected to your \(app) agent\(agent.profile.map { " (\($0))" } ?? ""): its own persona, memory and skills come with every run and chat.")
+                                .font(Tellurion.font(.caption)).foregroundColor(Tellurion.dim).fixedSize(horizontal: false, vertical: true)
+                        }
                         if let nextRun {
                             Text(nextRun).font(Tellurion.font(.caption)).foregroundColor(Tellurion.dim)
                         }

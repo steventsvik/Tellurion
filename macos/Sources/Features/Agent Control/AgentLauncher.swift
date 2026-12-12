@@ -17,14 +17,14 @@ enum AgentLauncher {
     /// Opens a tab named `name` in `folder` (or, with `worktree`, in a new branch and worktree
     /// named for it) and types the agent's command with `prompt` as its one argument.
     /// `done` is called on the main thread. The tab you were on stays the one shown.
-    static func start(name: String, agent: String, prompt: String, folder: String, worktree: Bool, dollars: Double? = nil,
+    static func start(name: String, agent: String, prompt: String, folder: String, worktree: Bool, dollars: Double? = nil, profile: String? = nil,
                       done: @escaping (Result<Started, Refusal>) -> Void) {
         guard FileManager.default.fileExists(atPath: folder) else {
             done(.failure(Refusal(message: "The project's folder is gone.")))
             return
         }
         guard worktree else {
-            done(open(name: name, line: line(agent: agent, prompt: prompt), folder: folder, branch: nil, dollars: dollars))
+            done(open(name: name, line: line(agent: agent, prompt: prompt, profile: profile), folder: folder, branch: nil, dollars: dollars))
             return
         }
         let group = AgentWorktrees.slug(String(name.prefix(40)), fallback: "task")
@@ -43,7 +43,7 @@ enum AgentLauncher {
                     AgentWorktreeList.shared.add(records)
                     // The project's setup command first, if the user allowed it.
                     let line = ProjectSetup.line(setup: ProjectSetupApprovals.shared.command(for: record.root),
-                                                 then: line(agent: agent, prompt: prompt))
+                                                 then: line(agent: agent, prompt: prompt, profile: profile))
                     done(open(name: name, line: line, folder: record.start ?? record.path, branch: record.branch, dollars: dollars))
                 }
             }
@@ -55,8 +55,8 @@ enum AgentLauncher {
 
     /// The line typed to start `agent` on `prompt`. Only a known agent's own command is ever
     /// typed; a long prompt, or one of several lines, is read from a file.
-    static func line(agent: String, prompt: String) -> String? {
-        StartableAgent.named(agent)?.line(starting: prompt) { text in
+    static func line(agent: String, prompt: String, profile: String? = nil) -> String? {
+        StartableAgent.named(agent)?.on(profile: profile).line(starting: prompt) { text in
             AgentTools.writePrompt(text, folder: promptFolder, name: UUID().uuidString + ".md")
         }
     }
