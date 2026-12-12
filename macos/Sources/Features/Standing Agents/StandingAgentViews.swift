@@ -374,7 +374,7 @@ private struct StandingAgentProfile: View {
                         Text(agent.name).font(Tellurion.font(.large, weight: .semibold)).foregroundColor(Tellurion.text)
                         Text(agent.purpose).font(Tellurion.font(.body)).foregroundColor(Tellurion.text.opacity(0.85))
                             .fixedSize(horizontal: false, vertical: true)
-                        Text("\(agent.trigger.summary()) in \(agent.project), with \(agent.agent == "codex" ? "Codex" : "Claude Code")")
+                        Text("\(agent.trigger.summary()) in \(agent.project), with \(StartableAgent.named(agent.agent)?.title ?? "a plain terminal")")
                             .font(Tellurion.font(.label)).foregroundColor(Tellurion.muted)
                         if let nextRun {
                             Text(nextRun).font(Tellurion.font(.caption)).foregroundColor(Tellurion.dim)
