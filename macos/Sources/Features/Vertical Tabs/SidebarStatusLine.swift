@@ -19,8 +19,30 @@ struct SidebarStatusLine: View {
     private enum Item { case orchestrator, ports, models, usage }
 
     var body: some View {
+        // Laid over a line of fixed height, so nothing in it can make the sidebar wider than it
+        // is; when the words don't fit, the notices go down to their dots.
+        Color.clear
+            .frame(height: 30)
+            .overlay(alignment: .leading) {
+                ViewThatFits(in: .horizontal) {
+                    row(compact: false)
+                    row(compact: true)
+                }
+            }
+            .clipped()
+            .onAppear {
+                ports.watch(true)
+                models.watch(true)
+            }
+            .onDisappear {
+                ports.watch(false)
+                models.watch(false)
+            }
+    }
+
+    private func row(compact: Bool) -> some View {
         let devPorts = ports.devEntries.filter { $0.sessionID == nil || !settings.isOn(.localhost) }.count
-        HStack(spacing: 2) {
+        return HStack(spacing: 2) {
             if settings.isOn(.orchestrator) {
                 item(.orchestrator, symbol: "point.3.connected.trianglepath.dotted", count: nil,
                      help: "Orchestrator: one command for this project's agents") {
@@ -39,20 +61,12 @@ struct SidebarStatusLine: View {
                     LocalModelsSidebarSection(owner: owner, embedded: true)
                 }
             }
-            notices
+            notices(compact: compact)
             Spacer(minLength: 4)
             if settings.isOn(.usage), !usage.entries.isEmpty { usageButton }
         }
         .padding(.horizontal, 8)
         .frame(height: 30)
-        .onAppear {
-            ports.watch(true)
-            models.watch(true)
-        }
-        .onDisappear {
-            ports.watch(false)
-            models.watch(false)
-        }
     }
 
     // MARK: Items
@@ -79,27 +93,27 @@ struct SidebarStatusLine: View {
 
     /// Only when there's something to look at: things gone stale, or agent status not set up.
     @ViewBuilder
-    private var notices: some View {
+    private func notices(compact: Bool) -> some View {
         if settings.isOn(.background), housekeeping.staleCount > 0 {
             let stale = housekeeping.staleCount
             StatusLineButton(help: "\(stale) stale in the background"
                              + (housekeeping.reclaimable > 0 ? " · \(Housekeeping.bytes(housekeeping.reclaimable))" : "")
                              + ". Open Background (⌃⌘K)", action: HousekeepingWindow.show) {
                 PixelDot(color: Tellurion.warn, size: 5)
-                Text("\(stale) stale").font(Tellurion.font(.caption))
+                if !compact { Text("\(stale) stale").font(Tellurion.font(.caption)) }
             }
         }
         if setup.showLivePass {
             StatusLineButton(help: "Agent status works: a test event arrived", action: SetupCheckWindow.show) {
                 PixelDot(color: Tellurion.live, size: 5)
-                Text("Status works").font(Tellurion.font(.caption))
+                if !compact { Text("Status works").font(Tellurion.font(.caption)) }
             }
         } else if let first = setup.problems.first {
             let count = setup.problems.count
             StatusLineButton(help: (count == 1 ? first.title : "Agent status: \(count) things to fix") + ". Open Setup Check",
                              action: SetupCheckWindow.show) {
                 PixelDot(color: Tellurion.danger, size: 5)
-                Text("Setup").font(Tellurion.font(.caption))
+                if !compact { Text("Setup").font(Tellurion.font(.caption)) }
             }
         }
     }
