@@ -130,6 +130,7 @@ private struct ToolsPanel: View {
         add(.checks, "checkmark.seal", "Checks", "Done means the project's check passed") { ProjectChecksWindow.show(folder: pwd) }
         add(.activity, PixelIcon.chart.symbol, "Agent activity", "Time, prompts, files and tokens", ActivityDashboard.toggle)
         add(.sessionSearch, "magnifyingglass", "Search sessions", "Find a prompt, message, command or file", SessionSearch.toggle)
+        add(.journal, "book.closed", "Journal", "Everything that has happened, and a briefing from it", JournalWindow.show)
         add(.budgets, "dollarsign.circle", "Budgets", "What a session may use before it stops", BudgetsWindow.show)
         add(.flightRules, "airplane", "Flight rules", "What every agent may do without asking", FlightRulesWindow.show)
         section("Agents", ToolsTint.agents)

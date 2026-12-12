@@ -123,6 +123,7 @@ final class ScheduledTasks: ObservableObject {
                 self.chatProblem = (id, refusal.message)
             case .success(let started):
                 self.chats[id] = Weak(started.surface)
+                Journal.record(.chat, project: task.project, "You opened a chat with \(task.name)")
                 self.objectWillChange.send()
                 TerminalWindows.show(started.surface)
                 Self.log.notice("Started a standing agent's chat (\(task.agent, privacy: .public))")
@@ -298,6 +299,7 @@ final class ScheduledTasks: ObservableObject {
                 if let index = self.tasks.firstIndex(where: { $0.id == task.id }) { self.tasks[index].lastRun = Date() }
                 let run = self.record(task, why: why, state: .started, branch: started.branch, folder: started.folder)
                 self.surfaces[run.id] = Weak(started.surface)
+                Journal.record(.run, project: task.project, "\(task.name) started a run (\(why)): \(task.prompt)")
                 Self.log.notice("Started a scheduled task (\(task.agent, privacy: .public))")
             }
         }
@@ -324,11 +326,13 @@ final class ScheduledTasks: ObservableObject {
         switch info.activity {
         case .done:
             runs[index].state = .finished
+            Journal.record(.run, project: (runs[index].folder as NSString).lastPathComponent, "\(runs[index].name)'s run finished (\(runs[index].why))")
             AgentControl.shared.leave(Self.finished(runs[index]), agent: "Scheduled",
                                       project: (runs[index].folder as NSString).lastPathComponent, surface: surface)
         case .failed:
             runs[index].state = .failed
             runs[index].note = "Its agent reported an error."
+            Journal.record(.failed, project: (runs[index].folder as NSString).lastPathComponent, "\(runs[index].name)'s run stopped on an error (\(runs[index].why))")
         case .working, .ready, .needsPermission, .needsInput:
             return
         }

@@ -177,6 +177,7 @@ enum PaletteExtras {
             if let night = NightShiftWindow.paletteOption(folder: surfaceView.pwd) { options.append(night) }
             if let scheduled = ScheduledWindow.paletteOption(folder: surfaceView.pwd) { options.append(scheduled) }
             if let inbox = IssueInboxWindow.paletteOption() { options.append(inbox) }
+            if let journal = JournalWindow.paletteOption() { options.append(journal) }
             if let agents = StandingAgentsWindow.paletteOption(folder: surfaceView.pwd) { options.append(agents) }
             if let lab = ModelLabWindow.paletteOption(folder: surfaceView.pwd) { options.append(lab) }
             if TellurionSettings.isOn(.checks) { options.append(ProjectChecksWindow.paletteOption(folder: surfaceView.pwd)) }
