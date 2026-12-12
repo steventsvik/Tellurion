@@ -375,7 +375,7 @@ final class AgentControl: ObservableObject {
 
     private func remember(_ request: AgentControlRequest, from caller: Ghostty.SurfaceView) {
         guard let task = ScheduledTasks.shared.task(in: caller), task.isAgent else {
-            reply(request.id, ok: false, message: "Only a standing agent's run has a memory. Use `tellurion note` to tell the user something.")
+            reply(request.id, ok: false, message: "Only a standing agent's run or chat has a memory. Use `tellurion note` to tell the user something.")
             return
         }
         let saved = StandingAgents.remember(request.text ?? "", for: task)

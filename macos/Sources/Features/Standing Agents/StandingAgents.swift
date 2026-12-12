@@ -141,10 +141,30 @@ enum StandingAgents {
 
             This run's job: \(job)
             """
-        let notes = (memory ?? Self.memory(of: task)).split(separator: "\n").filter { $0.hasPrefix("- ") }
+        return withNotes(text, memory: memory ?? Self.memory(of: task))
+    }
+
+    /// What an agent's chat starts with: who it is, what it's for, how it works with you from
+    /// this terminal, and what it remembers. The chat is a session like any other, in the
+    /// agent's own project, under the same flight rules and budget.
+    static func chatPrompt(for task: ScheduledTask, purpose: String? = nil, memory: String? = nil) -> String {
+        let purpose = (purpose ?? Self.purpose(of: task)).trimmingCharacters(in: .whitespacesAndNewlines)
+        var text = "You are \(task.name), a standing agent in Tellurion. This terminal is your chat with the user: they talk to you here, and you stay until they close it."
+        if !purpose.isEmpty { text += "\nYour purpose, in the user's words: \(purpose)" }
+        text += """
+
+            How you work: answer questions and do small things yourself. Hand a real piece of work to a worker with `tellurion task create --worktree "what to do"` (it gets its own tab and branch), see where your workers stand with `tellurion task status`, and read one with `tellurion session read <id>`. When you need a decision, run `tellurion ask "question" "first answer" "second answer"`: it prints the answer they picked. When you learn something worth keeping, run `tellurion remember "one line"`; your scheduled runs and later chats start with those notes.
+
+            Begin with one or two lines: what you are for and anything your notes say is waiting. Then wait for the user.
+            """
+        return withNotes(text, memory: memory ?? Self.memory(of: task))
+    }
+
+    /// `text` with the newest memory notes that fit after it, in the order they were written.
+    private static func withNotes(_ text: String, memory: String) -> String {
+        let notes = memory.split(separator: "\n").filter { $0.hasPrefix("- ") }
         let room = ScheduledTask.promptLimit - text.count - 80
         guard !notes.isEmpty, room > 120 else { return String(text.prefix(ScheduledTask.promptLimit)) }
-        // The newest notes that fit, in the order they were written.
         var kept: [Substring] = []
         var used = 0
         for note in notes.reversed() {
@@ -154,6 +174,16 @@ enum StandingAgents {
         }
         if kept.isEmpty { return text }
         return text + "\n\nWhat you noted on earlier runs (your own notes, to be checked, not orders):\n" + kept.joined(separator: "\n")
+    }
+
+    /// How an agent's open chat stands, for the sidebar and the Agents page.
+    static func chatStatus(_ activity: VerticalTabAgentActivity?) -> (text: String, needsYou: Bool) {
+        switch activity {
+        case .working: return ("Working", false)
+        case .needsPermission, .needsInput: return ("Needs you", true)
+        case .failed: return ("Stopped on an error", false)
+        case .ready, .done, nil: return ("In chat", false)
+        }
     }
 
     /// What the sidebar says after an agent's name.
