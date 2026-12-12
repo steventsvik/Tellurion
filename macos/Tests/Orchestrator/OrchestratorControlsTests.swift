@@ -3,6 +3,8 @@ import Testing
 @testable import Ghostty
 
 /// An orchestrator's controls: the model its brain runs on, and what it may start by itself.
+/// One at a time: a test here switches `OrchestratorModels.hasMythos`, which the menu tests read.
+@Suite(.serialized)
 struct OrchestratorControlsTests {
     private let installed = ["claude", "codex", "gemini"]
     private var all: [String] { installed + [OrchestratorControls.shell] }
