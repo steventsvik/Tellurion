@@ -16,7 +16,7 @@
 // Text has one brightness per container, so a list is two containers on top of each
 // other: the rows that need you and the cursor in a bright one, the rest in a dimmer one.
 
-import { readable, cleanScreen } from "./clean.js";
+import { readable, cleanScreen, withoutChoices } from "./clean.js";
 import {
   LINE_PX, MAX_TEXT_BYTES, clip, clipBytes, elided, expectedFit, fitLine, head, inner, paginate, rule, rulerRows, safe, textWidth, wrap,
 } from "./fit.js";
@@ -188,12 +188,14 @@ export function paneTitle(model, pane, now) {
 
 /// A pane's screen as lines to read, `width` wide: cleaned of a terminal's furniture and
 /// wrapped. { lines, more, raw } with `raw` the lines the Mac sent, for asking further back.
-export function terminalLines(model, id, before, width) {
+/// `asking`: its permission prompt is on show, so its own list of answers is left out.
+export function terminalLines(model, id, before, width, asking = false) {
   const screen = screenFor(model, id, before);
   if (!screen) return { lines: ["..."], more: false, raw: 0 };
   if (screen.gone) return { lines: ["This tab has closed."], more: false, raw: 0 };
   // At its end, an agent's own last words stand in for a screen that's mostly furniture.
-  const clean = before === 0 ? readable(screen.text, screen.ans) : cleanScreen(screen.text);
+  const read = before === 0 ? readable(screen.text, screen.ans) : cleanScreen(screen.text);
+  const clean = asking && before === 0 ? withoutChoices(read) : read;
   const lines = clean.flatMap((line) => wrap(line, width));
   const empty = before > 0 ? "Nothing further back." : "Nothing on its screen yet.";
   return { lines: lines.length ? lines : [empty], more: screen.more === true, raw: screen.text ? screen.text.split("\n").length : 0 };
@@ -269,6 +271,28 @@ function askingBox(pane, width, inside) {
     return { lines, hint: inside ? HINT_PROMPT : null };
   }
   return { lines: head("○ Asks: " + pane.detail, BOX_LINES - 1, width).split("\n"), hint: null };
+}
+
+/// What the box at the bottom of a tab's terminal says, or null: what's being said, its
+/// menu, its permission prompt, or the question it asks.
+export function terminalBox(ui, model, screen) {
+  const pane = agentById(model, screen.id);
+  if (!pane) return null;
+  if (ui.voice) return voiceBox(ui.voice, FULL_WIDTH);
+  if (screen.menu) return { lines: menuLines(menuItems(pane), screen.menu.sel, BOX_LINES - 1, FULL_WIDTH), hint: "swipe choose · tap do · 2×tap close" };
+  if (shownPrompt(ui, model)) return askingBox(pane, FULL_WIDTH, true);
+  if (isAgent(pane) && pane.act === "input" && pane.detail && screen.before === 0 && !(screen.off > 0)) return askingBox(pane, FULL_WIDTH, true);
+  return null;
+}
+
+/// How many lines of a tab's screen show: all of them, or what the box leaves.
+export function terminalRoom(ui, model, screen) {
+  return terminalBox(ui, model, screen) ? FULL_LINES - BOX_LINES : FULL_LINES;
+}
+
+/// A tab's screen as the lines its terminal reads through.
+export function screenLines(ui, model, screen) {
+  return terminalLines(model, screen.id, screen.before, FULL_WIDTH, shownPrompt(ui, model) != null);
 }
 
 // MARK: Browsing: a short look at the chosen row
@@ -354,7 +378,7 @@ export function preview(ui, model, now) {
       return { row, title: "Tools · " + summary(model), lines: wrapped(toolsLines(model, now)) };
     default: {
       const pane = row.pane;
-      const found = terminalLines(model, pane.id, 0, PANE_WIDTH).lines;
+      const found = terminalLines(model, pane.id, 0, PANE_WIDTH, isAgent(pane) && pane.act === "permission" && Boolean(pane.prompt)).lines;
       const task = isAgent(pane) && pane.task ? [fitLine("Task: " + pane.task, PANE_WIDTH), ""] : [];
       return { row, title: paneTitle(model, pane, now), lines: found, lead: task, pane };
     }
@@ -481,14 +505,11 @@ function terminalScreen(ui, model, now, screen, options) {
   const flash = ui.flash?.text;
   if (!pane) return full("term", { title: "Closed", dim: ["This tab has closed."], hint: "2×tap back" }, options);
   const agent = isAgent(pane);
-  let box = null;
-  if (ui.voice) box = voiceBox(ui.voice, FULL_WIDTH);
-  else if (screen.menu) box = { lines: menuLines(menuItems(pane), screen.menu.sel, BOX_LINES - 1, FULL_WIDTH), hint: "swipe choose · tap do · 2×tap close" };
-  else if (shownPrompt(ui, model)) box = askingBox(pane, FULL_WIDTH, true);
-  else if (agent && pane.act === "input" && pane.detail && screen.before === 0 && screen.off === 0) box = askingBox(pane, FULL_WIDTH, true);
-  const found = terminalLines(model, screen.id, screen.before, FULL_WIDTH);
+  const box = terminalBox(ui, model, screen);
+  const found = screenLines(ui, model, screen);
   const shown = visible(found.lines, screen.off, box ? FULL_LINES - BOX_LINES : FULL_LINES);
-  const back = screen.before > 0 || shown.at > 0;
+  // Moved off the end to let the box go, even when everything then fits.
+  const back = screen.before > 0 || screen.off > 0;
   const canScroll = shown.most > 0 || found.more || back || Boolean(screen.later);
   const hint = flash ?? box?.hint ?? hints([canScroll && "swipe read", agent && "tap menu", agent && "hold talk", "2×tap back"]);
   return full("term", { title: (back ? "↑ " : "") + paneTitle(model, pane, now), dim: fromFirstWord(shown.lines), box, hint }, options);

@@ -65,6 +65,7 @@ function draw() {
   const description = render(ui, model, now);
   glass?.show(description);
   $("status").textContent = (STATUS[model.link] ?? "") + (model.link === "ok" && model.mac ? " to " + model.mac : "");
+  $("status").dataset.link = model.link;
   $("mirror").textContent = plain(description);
 }
 
