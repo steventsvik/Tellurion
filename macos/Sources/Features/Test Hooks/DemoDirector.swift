@@ -28,6 +28,7 @@ import IOSurface
 ///     setupallow              allow the project setup command that is waiting in the sidebar
 ///     pick <k>                answer the first waiting question with its k-th answer
 ///     agents <n>              the Agents window, on tab n's project's first agent
+///     agentchat [name]        goes to a standing agent's chat, starting it if there is none
 ///     schedule <n> <name>     a scheduled task in tab n's project, run at once in a plain terminal
 ///     scheduled <n>           the Scheduled Tasks window, for tab n's project
 ///     controlallow <n>        let agents start sessions in tab n's project, as the sheet's "Always" does
@@ -212,6 +213,10 @@ enum DemoDirector {
         case "pick":
             if let question = AgentControl.shared.questions.first, let index = Int(arg), question.options.indices.contains(index - 1) {
                 AgentControl.shared.answer(question, with: question.options[index - 1])
+            }
+        case "agentchat":
+            if let agent = ScheduledTasks.shared.tasks.first(where: { $0.isAgent && (arg.isEmpty || $0.name.lowercased() == arg.lowercased()) }) {
+                ScheduledTasks.shared.chat(agent.id)
             }
         case "agents":
             StandingAgentsWindow.show(folder: target?.focusedSurface?.pwd, agent: ScheduledTasks.shared.tasks.first(where: \.isAgent)?.id)

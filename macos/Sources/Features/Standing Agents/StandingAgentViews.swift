@@ -11,6 +11,12 @@ enum StandingAgentsWindow {
     static func show(folder: String?, agent: UUID? = nil) {
         guard TellurionSettings.isOn(.scheduled) else { return }
         opening = agent
+        // In a window of tabs the agents are a page.
+        if let tabs = SidebarPages.frontTabs, !AgentToolWindows.isOpen(windowID) {
+            SidebarPages.shared.open(.agents, section: "standing", over: tabs.window)
+            NotificationCenter.default.post(name: select, object: agent)
+            return
+        }
         AgentToolWindows.show(id: windowID, title: "Agents", size: NSSize(width: 640, height: 720)) {
             StandingAgentsView(folder: folder)
         }
@@ -62,7 +68,11 @@ struct StandingAgentsSection: View {
                     }
                     .padding(.horizontal, 14).padding(.top, 10).padding(.bottom, 2)
                     ForEach(agents) { agent in
-                        Button { StandingAgentsWindow.show(folder: folder, agent: agent.id) } label: {
+                        let chat = model.chatSurface(for: agent.id).map { StandingAgents.chatStatus(VerticalTabsAgents.shared.info(for: $0)?.activity) }
+                        Button {
+                            // Its chat when one is open; otherwise its home, where one is started.
+                            if chat != nil { model.chat(agent.id) } else { StandingAgentsWindow.show(folder: folder, agent: agent.id) }
+                        } label: {
                             HStack(spacing: 8) {
                                 AgentCharacterView(character: agent.look, pixel: 2).opacity(agent.enabled ? 1 : 0.45)
                                 VStack(alignment: .leading, spacing: 1) {
@@ -72,15 +82,18 @@ struct StandingAgentsSection: View {
                                         .lineLimit(1)
                                 }
                                 Spacer(minLength: 4)
-                                let status = StandingAgents.status(of: agent, runs: model.runs)
+                                let status = chat?.text ?? StandingAgents.status(of: agent, runs: model.runs)
                                 Text(status).font(Tellurion.font(.caption))
-                                    .foregroundColor(status.hasSuffix("open") ? Tellurion.gold : Tellurion.muted).lineLimit(1)
+                                    .foregroundColor(chat?.needsYou == true || status.hasSuffix("open") ? Tellurion.gold
+                                                     : chat != nil ? Tellurion.text.opacity(0.85) : Tellurion.muted)
+                                    .lineLimit(1)
                                     .layoutPriority(1)
                             }
                             .padding(.horizontal, 14).padding(.vertical, 5)
                             .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
+                        .help(chat != nil ? "Go to your chat with \(agent.name)" : "\(agent.name): open to chat, or see its runs and memory")
                         .accessibilityLabel("\(agent.name): \(agent.purpose)")
                     }
                 }
@@ -158,12 +171,18 @@ private struct StandingAgentsView: View {
         selected = (agents.first { open.contains($0.id) } ?? agents.first)?.id
     }
 
+    /// Its chat's state while one is open, else how its runs stand.
+    private func rosterStatus(_ agent: ScheduledTask) -> String {
+        guard let surface = model.chatSurface(for: agent.id) else { return StandingAgents.status(of: agent, runs: model.runs) }
+        return StandingAgents.chatStatus(VerticalTabsAgents.shared.info(for: surface)?.activity).text
+    }
+
     private var roster: some View {
         VStack(alignment: .leading, spacing: 0) {
             ScrollView {
                 VStack(spacing: 2) {
                     ForEach(agents) { agent in
-                        StandingAgentRosterRow(agent: agent, status: StandingAgents.status(of: agent, runs: model.runs),
+                        StandingAgentRosterRow(agent: agent, status: rosterStatus(agent),
                                                selected: editing == nil && agent.id == selected) {
                             editing = nil
                             selected = agent.id
@@ -359,11 +378,20 @@ private struct StandingAgentProfile: View {
                         HStack(spacing: 8) {
                             Toggle("On", isOn: Binding(get: { agent.enabled }, set: { model.setEnabled($0, for: agent.id) }))
                                 .toggleStyle(.switch).controlSize(.small).font(Tellurion.font(.label))
+                            Button(model.chatSurface(for: agent.id) == nil ? "Chat" : "Go to Chat") { model.chat(agent.id) }
+                                .buttonStyle(TellurionButtonStyle(prominent: true))
+                                .help(model.chatSurface(for: agent.id) == nil
+                                      ? "Starts \(agent.name) in a terminal in \(agent.project): talk to it there, and it stays until you close the tab"
+                                      : "Your open chat with \(agent.name)")
                             Button("Run Now") { model.runNow(agent.id) }.buttonStyle(TellurionButtonStyle())
                             Button("Edit", action: edit).buttonStyle(TellurionButtonStyle())
                             Button("Delete") { confirming = true }.buttonStyle(TellurionButtonStyle())
                         }
                         .padding(.top, 4)
+                        if let problem = model.chatProblem, problem.agent == agent.id {
+                            Text(verbatim: "The chat couldn't start. " + problem.message)
+                                .font(Tellurion.font(.caption)).foregroundColor(Tellurion.warn).fixedSize(horizontal: false, vertical: true)
+                        }
                     }
                 }
     }
@@ -413,14 +441,14 @@ private struct StandingAgentRosterRow: View {
     @State private var hovering = false
 
     var body: some View {
-        let open = status.hasSuffix("open")
+        let open = status.hasSuffix("open") || status == "Needs you"
         Button(action: action) {
             HStack(spacing: 9) {
                 AgentCharacterView(character: agent.look, pixel: 2).opacity(agent.enabled ? 1 : 0.45)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(agent.name).font(Tellurion.font(.body, weight: selected ? .semibold : .medium))
                         .foregroundColor(agent.enabled ? Tellurion.text : Tellurion.muted).lineLimit(1)
-                    Text(open ? "Running now" : status).font(Tellurion.font(.caption))
+                    Text(status.hasSuffix("open") ? "Running now" : status).font(Tellurion.font(.caption))
                         .foregroundColor(open ? Tellurion.gold : Tellurion.muted).lineLimit(1)
                 }
                 Spacer(minLength: 0)
