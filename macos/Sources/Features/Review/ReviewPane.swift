@@ -19,7 +19,7 @@ final class ReviewPane: ObservableObject {
     func toggle(_ controller: BaseTerminalController) {
         guard TellurionSettings.isOn(.review) || isVisible(controller) else { return }
         let id = ObjectIdentifier(controller)
-        withAnimation(Motion.settle) {
+        Motion.movingPane {
             if visibleTabs.contains(id) { visibleTabs.remove(id) } else { visibleTabs.insert(id) }
         }
     }

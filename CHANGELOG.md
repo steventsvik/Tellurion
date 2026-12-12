@@ -4,6 +4,10 @@ What changed in each Tellurion (formerly GhosttyEXTREME) release. Work in progre
 **Unreleased**; at release time that heading becomes the version number, and
 `./release.sh` uses the section as the release notes.
 
+## Unreleased
+
+- **Side panes open without a wobble.** The Review, Simulator and Visual Fix panes used to slide past their place and settle back, re-wrapping the terminal's text both ways, and the terminal's size badge flashed while they moved. They now land in one move, a little quicker, and the badge only shows when you resize the terminal yourself.
+
 ## 2.2.0
 
 - **`tellurion` and `localhost` by name.** Every Tellurion terminal can now run the two commands by name, without their folder: it is added to the end of the terminal's `PATH`, after everything of yours, and the agents in it inherit that. Before, agents were told to run `tellurion …` but the command was only found by its full path.

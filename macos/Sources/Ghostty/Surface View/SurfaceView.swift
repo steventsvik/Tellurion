@@ -266,6 +266,16 @@ extension Ghostty {
                 }
             }
 
+            // Tellurion: a pane sliding in beside the terminal changes its size too; that
+            // isn't the user resizing, so the badge stays away (see `Motion.movingPane`).
+            if let until = Motion.paneMovesUntil, ContinuousClock.now < until {
+                DispatchQueue.main.async {
+                    lastSize = geoSize
+                }
+
+                return true
+            }
+
             // Hidden depending on overlay config
             switch overlay {
             case .never: return true

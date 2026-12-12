@@ -96,6 +96,21 @@ extension Motion {
     /// A larger move that should land softly: a whole column, a window's layout.
     static var settle: Animation { isReduced ? .easeOut(duration: 0.16) : .spring(response: 0.4, dampingFraction: 0.86) }
 
+    /// A pane opening or closing beside a terminal. It lands without going past its place:
+    /// the terminal is re-wrapped at every width on the way, so a spring that overshoots
+    /// shows as the text wrapping one way and then back.
+    static var pane: Animation { isReduced ? .easeOut(duration: 0.12) : .spring(response: 0.28, dampingFraction: 1) }
+
+    /// Runs `change` as a pane beside a terminal opening or closing: with `pane`'s timing,
+    /// and with the terminal's size badge kept away while its width follows along.
+    static func movingPane(_ change: () -> Void) {
+        paneMovesUntil = ContinuousClock.now + .milliseconds(700)
+        withAnimation(pane, change)
+    }
+
+    /// Until when a terminal's change of size is the chrome's doing, not the user's. Main thread.
+    nonisolated(unsafe) static var paneMovesUntil: ContinuousClock.Instant?
+
     /// How far a control gives when it's pressed.
     static let pressScale: CGFloat = 0.97
 }
