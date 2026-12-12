@@ -19,6 +19,7 @@ import IOSurface
 ///     jump <n>                toggle the jump box in tab n
 ///     inbox <n>               the Inbox window, filled with sample items for tab n's project
 ///     inboxopen               the Inbox window as it is, asking gh (and Linear's stand-in, if set)
+///     inboxlist <name>        the Inbox window's list: needsYou, mine or all
 ///     inboxstart <number>     start a task for the inbox's item with that number, in a plain terminal
 ///     agent <n> <character> <purpose>   a standing agent in tab n's project, run at once in a plain terminal
 ///     reviewpane <n>          toggle the Review pane in tab n
@@ -183,6 +184,8 @@ enum DemoDirector {
             }
         case "inboxopen":
             IssueInboxWindow.show()
+        case "inboxlist":
+            if let list = InboxList(rawValue: arg) { IssueInbox.shared.list = list }
         case "agent":
             if let folder = target?.focusedSurface?.pwd {
                 let words = rest.split(separator: " ", maxSplits: 1).map(String.init)
