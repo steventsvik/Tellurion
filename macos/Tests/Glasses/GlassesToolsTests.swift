@@ -16,8 +16,8 @@ struct GlassesToolsTests {
         let tools = GlassesTool.listed { _ in true }
         #expect(tools.map(\.title) == [
             "Code editor", "Visual Fix", "Command history",
-            "Mission Control", "Orchestrator", "Agent races", "Race scoreboard", "Review changes", "Checks", "Agent activity",
-            "Search sessions", "Budgets", "Conflicts", "Worktrees",
+            "Mission Control", "Orchestrator", "Standing agents", "Agent races", "Race scoreboard", "Review changes", "Inbox", "Checks",
+            "Agent activity", "Journal", "Search sessions", "Budgets", "Conflicts", "Worktrees",
             "Localhost", "Ports", "Skills", "Project memory", "Environment",
             "Usage", "Background processes", "Phone", "Local models",
             "Layout", "Design", "Settings",
@@ -46,7 +46,7 @@ struct GlassesToolsTests {
         let withoutPage = GlassesTool.allCases.filter { !$0.hasPage }
         #expect(withoutPage.filter { !$0.opensOnMac }.isEmpty)
         // Only a few pages can change anything.
-        #expect(Set(GlassesTool.allCases.filter { !$0.actions.isEmpty }) == [.review, .checks, .budgets, .localhost, .search])
+        #expect(Set(GlassesTool.allCases.filter { !$0.actions.isEmpty }) == [.review, .agents, .checks, .budgets, .localhost, .search])
         #expect(!GlassesTool.review.actions.contains(.add))
     }
 
@@ -218,5 +218,72 @@ struct GlassesToolsTests {
         #expect((members?.first?["role"] as? String)?.count == 24)
         #expect((members?.first?["detail"] as? String)?.count == 80)
         #expect((crowded.item()["says"] as? String)?.count == 240)
+    }
+
+    // MARK: Standing agents, the inbox and the journal
+
+    private var utc: Calendar {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: "UTC")!
+        return calendar
+    }
+
+    private func date(_ day: Int, _ hour: Int, _ minute: Int) -> Date {
+        utc.date(from: DateComponents(year: 2026, month: 12, day: day, hour: hour, minute: minute))!
+    }
+
+    @Test func aSuggestionIsOnlyStartedFromTheGlassesWhenAllOfItShows() {
+        let task = ScheduledTask(name: "Scout", folder: "/tmp/acme-shop", prompt: "Look after it")
+        let short = StandingAgentCare.Suggestion(date: Date(), text: "Add a test for the coupon total", why: "It has none")
+        let row = GlassesPages.row(for: short, of: task)
+        #expect(row.text == "  Suggests: Add a test for the coupon total")
+        #expect(row.sub == "It has none")
+        #expect(row.actions.map(\.action) == [.run])
+        #expect(row.id.count <= 80)
+        let long = StandingAgentCare.Suggestion(date: Date(), text: String(repeating: "word ", count: 30), why: "Because")
+        let held = GlassesPages.row(for: long, of: task)
+        #expect(held.actions.isEmpty)
+        #expect(held.sub.contains("on your Mac"))
+        // The row says which agent and which suggestion, and nothing else is taken for one.
+        #expect(GlassesPages.target(of: row.id)?.agent == task.id)
+        #expect(GlassesPages.target(of: row.id)?.suggestion == short.id)
+        #expect(GlassesPages.target(of: task.id.uuidString)?.suggestion == nil)
+        #expect(GlassesPages.target(of: "c:" + task.id.uuidString) == nil)
+        #expect(GlassesPages.target(of: "s:nobody:nothing") == nil)
+        #expect(GlassesPages.target(of: "") == nil)
+    }
+
+    @Test func aStandingAgentSaysWhenItRunsNextAndWhatItIsFor() {
+        var task = ScheduledTask(name: "Scout", folder: "/tmp/acme-shop", prompt: "Look after it")
+        task.purpose = "Keeps the tests green"
+        task.enabled = false
+        #expect(GlassesPages.about(task, now: date(12, 9, 0), calendar: utc) == "Off · Keeps the tests green")
+        task.enabled = true
+        let about = GlassesPages.about(task, now: date(12, 9, 0), calendar: utc)
+        #expect(about.hasSuffix("Keeps the tests green"))
+        #expect(task.nextRun(calendar: utc) == nil || about.hasPrefix("Next run "))
+    }
+
+    @Test func theJournalsRowsSayWhenWhereAndWhat() {
+        let entries = [
+            Journal.Entry(date: date(12, 14, 3), project: "acme-shop", kind: .finished, text: "Codex finished: Paginate"),
+            Journal.Entry(date: date(11, 8, 30), project: "", kind: .failed, text: "Scout's run stopped on an error"),
+        ]
+        let rows = GlassesPages.rows(journal: entries, now: date(12, 18, 0), calendar: utc)
+        #expect(rows.map(\.text) == ["14:03 · acme-shop · Codex finished: Paginate", "Dec 11 08:30 · Scout's run stopped on an error"])
+        #expect(rows.map(\.bright) == [false, true])
+        #expect(rows.allSatisfy { $0.actions.isEmpty && $0.open == nil })
+        let many = (0..<40).map { Journal.Entry(date: date(12, 10, $0), project: "p", kind: .asked, text: "t\($0)") }
+        #expect(GlassesPages.rows(journal: many, now: date(12, 18, 0), calendar: utc).count == GlassesToolPage.mostRows)
+    }
+
+    @Test func theInboxIsReadOnlyAndItsTitlesAreOneLine() {
+        let issue = InboxItem(kind: .issue, number: 12, title: "Cart total\nis wrong", url: "", author: "sam", labels: [], updated: nil, root: "/tmp/acme-shop")
+        let rows = GlassesPages.rows(inbox: [issue])
+        #expect(rows.count == 1)
+        #expect(rows[0].text == "#12 Cart total is wrong")
+        #expect(rows[0].sub == "Issue · acme-shop")
+        #expect(rows[0].actions.isEmpty && rows[0].open == nil)
+        #expect(!GlassesTool.inbox.actions.contains(.run) && GlassesTool.journal.actions.isEmpty)
     }
 }

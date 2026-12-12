@@ -9,6 +9,18 @@ body {
 main { padding: 28px 20px; max-width: 520px; margin: 0 auto; }
 h1 { font-size: 15px; letter-spacing: 0.24em; color: #d8b56a; margin: 0 0 14px; }
 #status { margin: 0 0 22px; }
+/* A dot for how the Mac stands: there, on its way, or not. */
+#status::before {
+  content: "";
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  margin-right: 9px;
+  border-radius: 50%;
+  background: #8d877a;
+}
+#status[data-link="ok"]::before { background: #57e389; }
+#status[data-link="lost"]::before, #status[data-link="unpaired"]::before, #status[data-link="off"]::before, #status[data-link="nomac"]::before { background: #e0704f; }
 .label { margin: 0 0 6px; font-size: 11px; letter-spacing: 0.08em; text-transform: uppercase; color: #8d877a; }
 #mirror {
   margin: 0;
@@ -22,4 +34,7 @@ h1 { font-size: 15px; letter-spacing: 0.24em; color: #d8b56a; margin: 0 0 14px; 
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
-.hint { margin: 14px 0 0; font-size: 12px; color: #8d877a; }
+#mirror + .label { margin-top: 22px; }
+.gestures { display: grid; grid-template-columns: max-content 1fr; gap: 6px 16px; margin: 0; font-size: 13px; }
+.gestures dt { color: #d8b56a; }
+.gestures dd { margin: 0; color: #b9b3a6; }
