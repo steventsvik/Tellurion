@@ -3,8 +3,8 @@ import AppKit
 import SwiftUI
 
 /// The Orchestrator page: every open project down the left with how its orchestrator stands,
-/// and for the one picked, a map of the orchestrator and the agents it manages above the
-/// conversation you command it in.
+/// and for the one picked, a diagram of its setup (you, the orchestrator and how it's set, the
+/// agents it manages and the tabs it doesn't) beside the conversation you command it in.
 struct OrchestratorPage: View {
     let owner: TerminalController
     @ObservedObject private var all = ClassicOrchestrators.shared
@@ -14,13 +14,15 @@ struct OrchestratorPage: View {
 
     var body: some View {
         HStack(spacing: 0) {
-            projectsColumn.frame(width: 220)
+            projectsColumn.frame(width: 190)
             Rectangle().fill(Tellurion.line).frame(width: 1)
             if let orchestrator {
-                VStack(spacing: 0) {
+                HStack(spacing: 0) {
                     OrchestratorMap(orchestrator: orchestrator, brain: orchestrator.brain)
-                    Rectangle().fill(Tellurion.line).frame(height: 1)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+                    Rectangle().fill(Tellurion.line).frame(width: 1)
                     ClassicOrchestratorView(orchestrator: orchestrator, brain: orchestrator.brain, embedded: true)
+                        .frame(width: 340)
                 }
                 .id(orchestrator.root)
             } else {
@@ -195,45 +197,48 @@ struct OrchestratorMapAgent: Identifiable, Equatable {
     }
 }
 
-/// The orchestrator at the top, a line down to each agent it manages, and a place to add one.
-/// Still: it's redrawn when an agent's state changes, never on a clock of its own.
+/// The setup as a diagram, top to bottom: you and your goal, the orchestrator with how it's
+/// set, then a branch to every agent it manages, to the project's tabs it doesn't, and to a
+/// place to add one. Still: redrawn when an agent's state changes, never on a clock of its own.
 struct OrchestratorMap: View {
     @ObservedObject var orchestrator: ClassicOrchestrator
     @ObservedObject var brain: OrchestratorBrain
     @State private var agents: [OrchestratorMapAgent] = []
     @State private var choices: [OrchestratorWireGroup] = []
     @State private var status = OrchestratorStatus()
+    @State private var showsControls = false
 
-    private static let cardWidth: CGFloat = 212
-    private static let gap: CGFloat = 12
+    /// The project's own tabs that aren't managed.
+    private var loose: [OrchestratorWireChoice] { choices.first { $0.id == orchestrator.root }?.choices ?? [] }
 
     var body: some View {
-        VStack(spacing: 0) {
-            node.padding(.top, 16)
-            // The stem from the orchestrator down to the line its agents hang from.
-            Rectangle().fill(Tellurion.lineStrong).frame(width: 1, height: 14)
-            GeometryReader { geometry in
-              ScrollView(.horizontal, showsIndicators: false) {
-                HStack(alignment: .top, spacing: 0) {
-                    ForEach(Array(agents.enumerated()), id: \.element.id) { index, agent in
-                        branch(first: index == 0, last: false, lit: agent.needsYou) {
-                            OrchestratorMapCard(agent: agent,
-                                                focus: { focus(agent.id) },
-                                                role: { OrchestratorRoleMenu.popUp(current: agent.role) { orchestrator.setRole($0, for: agent.id) } },
-                                                unwire: { orchestrator.unwire(agent.id) })
-                        }
+        ScrollView {
+            VStack(alignment: .leading, spacing: 0) {
+                you
+                link("Your commands")
+                node
+                link(agents.isEmpty ? "Manages no agents yet"
+                     : agents.count == 1 ? "Hands work to 1 agent and reads its answers"
+                     : "Hands work to \(agents.count) agents and reads their answers")
+                ForEach(agents) { agent in
+                    OrchestratorBranch(last: false, dashed: false, lit: agent.needsYou) {
+                        OrchestratorAgentRow(agent: agent,
+                                             focus: { focus(agent.id) },
+                                             role: { OrchestratorRoleMenu.popUp(current: agent.role) { orchestrator.setRole($0, for: agent.id) } },
+                                             unwire: { orchestrator.unwire(agent.id) })
                     }
-                    branch(first: agents.isEmpty, last: true, lit: false) { addCard }
                 }
-                .padding(.horizontal, 16)
-                // Centered under the orchestrator while it fits; scrolls sideways when it doesn't.
-                .frame(minWidth: geometry.size.width)
-              }
+                ForEach(loose) { choice in
+                    OrchestratorBranch(last: false, dashed: true, lit: false) {
+                        OrchestratorLooseRow(choice: choice) { orchestrator.wire([choice.id]) }
+                    }
+                }
+                OrchestratorBranch(last: true, dashed: true, lit: false) { addRow }
             }
-            .frame(height: 13 + OrchestratorMapCard.height)
-            .padding(.bottom, 16)
+            .padding(20)
+            .frame(maxWidth: 640, alignment: .leading)
+            .frame(maxWidth: .infinity, alignment: .center)
         }
-        .frame(maxWidth: .infinity)
         .onAppear(perform: refresh)
         .onReceive(VerticalTabsTicker.shared.publisher) { refresh() }
         .onReceive(NotificationCenter.default.publisher(for: VerticalTabsAgents.didChange)) { _ in refresh() }
@@ -242,64 +247,135 @@ struct OrchestratorMap: View {
         .onChange(of: brain.busy) { _ in refresh() }
     }
 
-    /// The orchestrator itself: the project, its goal and where it stands.
-    private var node: some View {
-        HStack(spacing: 12) {
-            BoardAssistantOrb(busy: brain.busy, listening: false).frame(width: 30, height: 30)
-            VStack(alignment: .leading, spacing: 3) {
-                HStack(spacing: 8) {
-                    Text(verbatim: orchestrator.projectName)
-                        .font(Tellurion.font(.heading, weight: .semibold)).foregroundColor(Tellurion.text).lineLimit(1)
-                    HStack(spacing: 5) {
-                        let waiting = OrchestratorProject.needsYou(status)
-                        if waiting { Circle().fill(Tellurion.gold).frame(width: 5, height: 5) }
-                        Text(OrchestratorProject.line(status)).font(Tellurion.font(.caption))
-                            .foregroundColor(waiting ? Tellurion.gold : Tellurion.muted).lineLimit(1)
-                    }
-                }
-                Text(verbatim: orchestrator.team.goal ?? "No goal yet. Give it a command below.")
-                    .font(Tellurion.font(.label))
+    // MARK: You
+
+    private var you: some View {
+        HStack(spacing: 10) {
+            Image(systemName: "person.fill").font(.system(size: 11)).foregroundColor(Tellurion.muted)
+                .frame(width: 26, height: 26)
+                .background(Circle().strokeBorder(Tellurion.lineStrong, lineWidth: 1))
+            VStack(alignment: .leading, spacing: 1) {
+                Text("You").font(Tellurion.font(.label, weight: .semibold)).foregroundColor(Tellurion.text)
+                Text(verbatim: orchestrator.team.goal.map { "Goal: " + $0 } ?? "No goal yet. Type a command in the conversation.")
+                    .font(Tellurion.font(.caption))
                     .foregroundColor(orchestrator.team.goal == nil ? Tellurion.dim : Tellurion.muted)
-                    .lineLimit(2)
-                    .fixedSize(horizontal: false, vertical: true)
+                    .lineLimit(2).fixedSize(horizontal: false, vertical: true)
             }
         }
-        .padding(.horizontal, 14).padding(.vertical, 10)
-        .frame(maxWidth: 520, alignment: .leading)
-        .background(RoundedRectangle(cornerRadius: Tellurion.Radius.card, style: .continuous).fill(Tellurion.raised.opacity(0.7)))
-        .overlay(RoundedRectangle(cornerRadius: Tellurion.Radius.card, style: .continuous).strokeBorder(Tellurion.lineStrong, lineWidth: 1))
+        .padding(.leading, 1)
         .accessibilityElement(children: .combine)
     }
 
-    /// A card hanging from the line: half the line to each side (none past the ends), and a drop.
-    private func branch<Card: View>(first: Bool, last: Bool, lit: Bool, @ViewBuilder card: () -> Card) -> some View {
-        VStack(spacing: 0) {
-            HStack(spacing: 0) {
-                Rectangle().fill(first ? Color.clear : Tellurion.lineStrong).frame(height: 1)
-                Rectangle().fill(last ? Color.clear : Tellurion.lineStrong).frame(height: 1)
-            }
-            Rectangle().fill(lit ? Tellurion.gold : Tellurion.lineStrong).frame(width: 1, height: 12)
-            card().frame(width: Self.cardWidth).padding(.horizontal, Self.gap / 2)
+    /// The line from one part down to the next, saying what travels along it.
+    private func link(_ words: String) -> some View {
+        HStack(spacing: 10) {
+            Rectangle().fill(Tellurion.lineStrong).frame(width: 1, height: 26).padding(.leading, OrchestratorTrunk.x)
+            Text(words).font(Tellurion.font(.micro)).foregroundColor(Tellurion.dim)
         }
-        .frame(width: Self.cardWidth + Self.gap)
+        .accessibilityHidden(true)
     }
 
-    /// Where the next agent goes: start a fresh one, or wire a tab that's already open.
-    /// (A SwiftUI menu drops its label's drawing on macOS, so this pops up an NSMenu.)
-    private var addCard: some View {
+    // MARK: The orchestrator
+
+    private var node: some View {
+        let shape = RoundedRectangle(cornerRadius: Tellurion.Radius.card, style: .continuous)
+        let waiting = OrchestratorProject.needsYou(status)
+        return VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 10) {
+                BoardAssistantOrb(busy: brain.busy, listening: false).frame(width: 28, height: 28)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text("Orchestrator").font(Tellurion.font(.body, weight: .semibold)).foregroundColor(Tellurion.text)
+                    Text(verbatim: orchestrator.projectName).font(Tellurion.font(.caption)).foregroundColor(Tellurion.muted).lineLimit(1)
+                }
+                Spacer(minLength: 8)
+                HStack(spacing: 5) {
+                    if waiting { Circle().fill(Tellurion.gold).frame(width: 5, height: 5) }
+                    Text(OrchestratorProject.line(status)).font(Tellurion.font(.caption))
+                        .foregroundColor(waiting ? Tellurion.gold : Tellurion.muted).lineLimit(1)
+                }
+            }
+            Rectangle().fill(Tellurion.line).frame(height: 1)
+            VStack(alignment: .leading, spacing: 6) {
+                fact("Thinks with", thinksWith, warn: brain.engines?.isEmpty == true)
+                fact("Works for", "Up to \(brain.limit) turns on each command")
+                fact("May start", mayStart)
+                fact("Before acting", orchestrator.team.controls?.reviewsPlan == true ? "Shows you a plan to approve" : "Starts right away")
+            }
+            HStack(spacing: 8) {
+                Button("Change Setup…") { showsControls.toggle() }
+                    .buttonStyle(TellurionButtonStyle())
+                    .disabled(brain.engines?.isEmpty != false)
+                    .popover(isPresented: $showsControls, arrowEdge: .bottom) {
+                        OrchestratorControlsPanel(brain: brain, controls: orchestrator.team.controls,
+                                                  setEngine: { orchestrator.setEngine($0) },
+                                                  change: { orchestrator.setControls($0) })
+                    }
+                Menu("Turns") {
+                    ForEach(ClassicOrchestratorRecord.turnChoices, id: \.self) { count in
+                        Button {
+                            orchestrator.setTurns(count)
+                        } label: {
+                            if brain.limit == count { Label("Up to \(count)", systemImage: "checkmark") } else { Text("Up to \(count)") }
+                        }
+                    }
+                }
+                .fixedSize()
+                .help("How many turns it takes on its own per command")
+            }
+        }
+        .padding(12)
+        .background(shape.fill(Tellurion.raised.opacity(0.7)))
+        .overlay(shape.strokeBorder(waiting ? Tellurion.gold.opacity(0.7) : Tellurion.lineStrong, lineWidth: 1))
+    }
+
+    private func fact(_ name: String, _ value: String, warn: Bool = false) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 10) {
+            Text(name).font(Tellurion.font(.caption)).foregroundColor(Tellurion.muted).frame(width: 84, alignment: .leading)
+            Text(verbatim: value).font(Tellurion.font(.label)).foregroundColor(warn ? Tellurion.warn : Tellurion.text.opacity(0.9))
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .accessibilityElement(children: .combine)
+    }
+
+    private var thinksWith: String {
+        guard let engines = brain.engines else { return "Looking for Claude Code and Codex…" }
+        guard !engines.isEmpty, let engine = brain.engine else { return "Nothing yet: install Claude Code or Codex" }
+        let model = OrchestratorModels.title(orchestrator.team.controls?.model(for: engine), engine: engine, codex: brain.codexModels)
+        return "Your own \(engine.title), on \(model)"
+    }
+
+    private var mayStart: String {
+        OrchestratorMap.mayStart(installed: brain.installed.map { (name: $0.kind.displayName, binary: $0.binary) },
+                                 controls: orchestrator.team.controls)
+    }
+
+    /// What it may start by itself, in words.
+    static func mayStart(installed: [(name: String, binary: String)], controls: OrchestratorControls?) -> String {
+        guard let controls, controls.starts != nil else { return "Any installed agent, or a terminal, by itself" }
+        var names = installed.filter { controls.mayStart($0.binary) }.map(\.name)
+        if controls.mayStart(OrchestratorControls.shell) { names.append("a terminal") }
+        return names.isEmpty ? "Nothing by itself: it only uses the agents below" : names.joined(separator: ", ") + ", by itself"
+    }
+
+    // MARK: Adding
+
+    /// Where the next agent goes: start a fresh one, or wire a tab from another project.
+    private var addRow: some View {
         Button(action: popUpAdd) {
-            VStack(spacing: 6) {
-                Image(systemName: "plus").font(.system(size: 14, weight: .medium))
-                Text(agents.isEmpty ? "Add the first agent" : "Add an agent").font(Tellurion.font(.label))
+            HStack(spacing: 8) {
+                Image(systemName: "plus").font(.system(size: 11, weight: .semibold))
+                Text(agents.isEmpty ? "Add the first agent" : "Add an agent").font(Tellurion.font(.label, weight: .medium))
+                Spacer(minLength: 0)
             }
             .foregroundColor(Tellurion.muted)
-            .frame(width: Self.cardWidth, height: OrchestratorMapCard.height)
+            .padding(.horizontal, 12)
+            .frame(height: 36)
             .background(RoundedRectangle(cornerRadius: Tellurion.Radius.card, style: .continuous)
                 .strokeBorder(Tellurion.lineStrong, style: StrokeStyle(lineWidth: 1, dash: [4, 4])))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .help("Start an agent wired to this orchestrator, or wire a tab you already have")
+        .help("Start an agent this orchestrator manages, in a new tab, or have it manage a tab you already have")
     }
 
     /// A menu's section title: a disabled item (section headers need a newer macOS).
@@ -311,6 +387,7 @@ struct OrchestratorMap: View {
 
     private func popUpAdd() {
         let menu = NSMenu()
+        menu.autoenablesItems = false
         menu.addItem(Self.heading("Start in a new tab"))
         for agent in brain.installed {
             menu.addItem(ClosureMenuItem(agent.kind.displayName, image: nil) {
@@ -320,12 +397,9 @@ struct OrchestratorMap: View {
         menu.addItem(ClosureMenuItem("Terminal", image: nil) {
             _ = orchestrator.spawnWired(nil, role: nil, task: nil, folder: nil, for: orchestrator.id)
         })
-        for group in choices {
+        for group in choices where group.id != orchestrator.root {
             menu.addItem(.separator())
-            menu.addItem(Self.heading("Wire from \(group.name)"))
-            if group.agents.count > 1 {
-                menu.addItem(ClosureMenuItem("All \(group.agents.count) agents", image: nil) { orchestrator.wire(group.agents) })
-            }
+            menu.addItem(Self.heading("Manage a tab from \(group.name)"))
             for choice in group.choices {
                 menu.addItem(ClosureMenuItem(choice.detail.map { "\(choice.label) · \($0)" } ?? choice.label, image: nil) {
                     orchestrator.wire([choice.id])
@@ -356,41 +430,83 @@ struct OrchestratorMap: View {
     }
 }
 
-/// An agent on the map: who it is, what it's for, what it's at. Click to go to its terminal.
-private struct OrchestratorMapCard: View {
+/// Where the diagram's trunk runs, from its leading edge.
+private enum OrchestratorTrunk {
+    static let x: CGFloat = 13
+}
+
+/// One branch off the trunk under the orchestrator: the trunk carries on past it unless it's
+/// the last, and an elbow runs across to what hangs there. Dashed for what isn't managed.
+private struct OrchestratorBranch<Content: View>: View {
+    let last: Bool
+    let dashed: Bool
+    let lit: Bool
+    @ViewBuilder let content: () -> Content
+
+    private static var trunk: CGFloat { OrchestratorTrunk.x }
+    private static var elbow: CGFloat { 22 }
+
+    var body: some View {
+        content()
+            .padding(.vertical, 4)
+            .padding(.leading, Self.trunk + Self.elbow + 6)
+            .background(alignment: .leading) {
+                GeometryReader { geometry in
+                    let middle = geometry.size.height / 2
+                    Path { path in
+                        path.move(to: CGPoint(x: Self.trunk + 0.5, y: 0))
+                        path.addLine(to: CGPoint(x: Self.trunk + 0.5, y: last ? middle : geometry.size.height))
+                    }
+                    .stroke(Tellurion.lineStrong, lineWidth: 1)
+                    Path { path in
+                        path.move(to: CGPoint(x: Self.trunk + 0.5, y: middle))
+                        path.addLine(to: CGPoint(x: Self.trunk + Self.elbow, y: middle))
+                    }
+                    .stroke(lit ? Tellurion.gold : Tellurion.lineStrong, style: StrokeStyle(lineWidth: 1, dash: dashed ? [3, 3] : []))
+                }
+            }
+    }
+}
+
+/// A managed agent: who it is and its role, what it's for, what it's at. Click to go to it.
+private struct OrchestratorAgentRow: View {
     let agent: OrchestratorMapAgent
     let focus: () -> Void
     let role: () -> Void
     let unwire: () -> Void
     @State private var hovering = false
 
-    static let height: CGFloat = 104
-
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: Tellurion.Radius.card, style: .continuous)
-        VStack(alignment: .leading, spacing: 6) {
+        VStack(alignment: .leading, spacing: 5) {
             HStack(spacing: 8) {
                 AgentSprite(kind: agent.kind, pixel: 1.5).frame(width: 20, height: 16)
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(verbatim: agent.name).font(Tellurion.font(.label, weight: .semibold)).foregroundColor(Tellurion.text).lineLimit(1)
-                    Text(verbatim: agent.detail).font(Tellurion.font(.micro)).foregroundColor(Tellurion.muted).lineLimit(1)
+                Text(verbatim: agent.name).font(Tellurion.font(.label, weight: .semibold)).foregroundColor(Tellurion.text).lineLimit(1)
+                Button(action: role) {
+                    Text(verbatim: agent.role ?? "Set a role")
+                        .font(Tellurion.font(.micro, weight: .medium))
+                        .foregroundColor(agent.role == nil ? Tellurion.dim : Tellurion.text.opacity(0.85))
+                        .padding(.horizontal, 6).frame(height: 17)
+                        .background(Capsule().strokeBorder(Tellurion.lineStrong, lineWidth: 1))
+                        .contentShape(Capsule())
                 }
-                Spacer(minLength: 2)
+                .buttonStyle(.plain)
+                .help("What this agent does for the orchestrator. Click to change.")
+                Spacer(minLength: 4)
                 if hovering {
-                    HStack(spacing: 0) {
-                        cardButton("person.text.rectangle", help: "Role…", action: role)
-                        cardButton("xmark", help: "Unwire: it keeps running, the orchestrator stops managing it", action: unwire)
+                    Button(action: unwire) {
+                        Text("Stop managing").font(Tellurion.font(.micro)).foregroundColor(Tellurion.muted)
                     }
+                    .buttonStyle(.plain)
+                    .help("It keeps running; the orchestrator stops sending it work")
                 } else if let since = agent.since {
-                    Text(OrchestratorMapCard.elapsed(since)).font(Tellurion.font(.micro)).monospacedDigit().foregroundColor(Tellurion.muted)
+                    Text(OrchestratorAgentRow.elapsed(since)).font(Tellurion.font(.micro)).monospacedDigit().foregroundColor(Tellurion.muted)
                 }
             }
             Text(verbatim: agent.task ?? "No task yet")
                 .font(Tellurion.font(.label))
                 .foregroundColor(agent.task == nil ? Tellurion.dim : Tellurion.text.opacity(0.9))
                 .lineLimit(2)
-                .frame(maxWidth: .infinity, alignment: .leading)
-            Spacer(minLength: 0)
             HStack(spacing: 5) {
                 TaskStateMark(badge: agent.activity?.badge ?? .none, palette: .fallback)
                 Text(verbatim: agent.now ?? "At its prompt")
@@ -400,24 +516,14 @@ private struct OrchestratorMapCard: View {
             }
         }
         .padding(10)
-        .frame(height: Self.height)
+        .frame(maxWidth: .infinity, alignment: .leading)
         .background(shape.fill(hovering ? Tellurion.raised : Tellurion.panel))
         .overlay(shape.strokeBorder(agent.needsYou ? Tellurion.gold.opacity(0.7) : Tellurion.lineStrong, lineWidth: 1))
         .contentShape(Rectangle())
         .onTapGesture(perform: focus)
         .onHover { hovering = $0 }
         .help("Go to \(agent.name)'s terminal")
-        .accessibilityElement(children: .combine)
-        .accessibilityAddTraits(.isButton)
-    }
-
-    private func cardButton(_ symbol: String, help: String, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Image(systemName: symbol).font(.system(size: 10, weight: .medium)).foregroundColor(Tellurion.muted)
-                .frame(width: 22, height: 20).contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .help(help)
+        .accessibilityElement(children: .contain)
     }
 
     static func elapsed(_ date: Date) -> String {
@@ -425,6 +531,31 @@ private struct OrchestratorMapCard: View {
         if seconds < 60 { return "\(max(1, seconds))s" }
         if seconds < 3600 { return "\(seconds / 60)m" }
         return "\(seconds / 3600)h \(seconds % 3600 / 60)m"
+    }
+}
+
+/// A tab in the project the orchestrator doesn't manage, with the way to change that.
+private struct OrchestratorLooseRow: View {
+    let choice: OrchestratorWireChoice
+    let manage: () -> Void
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Image(systemName: choice.isAgent ? "sparkle" : "terminal").font(.system(size: 10, weight: .medium))
+                .foregroundColor(Tellurion.dim).frame(width: 20)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(verbatim: choice.label).font(Tellurion.font(.label, weight: .medium)).foregroundColor(Tellurion.muted).lineLimit(1)
+                Text(verbatim: [choice.detail, "Not managed"].compactMap { $0 }.joined(separator: " · "))
+                    .font(Tellurion.font(.micro)).foregroundColor(Tellurion.dim).lineLimit(1)
+            }
+            Spacer(minLength: 4)
+            Button("Manage", action: manage).buttonStyle(TellurionButtonStyle())
+                .help("Wire this tab to the orchestrator, so it can send it work and read its answers")
+        }
+        .padding(.horizontal, 10).padding(.vertical, 7)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(RoundedRectangle(cornerRadius: Tellurion.Radius.card, style: .continuous)
+            .strokeBorder(Tellurion.lineStrong, style: StrokeStyle(lineWidth: 1, dash: [4, 4])))
     }
 }
 #endif

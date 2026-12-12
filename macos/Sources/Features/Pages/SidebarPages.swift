@@ -81,7 +81,8 @@ enum SidebarPage: String, CaseIterable, Identifiable {
     var floor: CGSize {
         switch self {
         case .artex: return CGSize(width: 900, height: 600)
-        case .orchestrator, .modelLab: return CGSize(width: 760, height: 520)
+        case .orchestrator: return CGSize(width: 900, height: 520)
+        case .modelLab: return CGSize(width: 760, height: 520)
         case .inbox, .agents: return CGSize(width: 560, height: 480)
         }
     }

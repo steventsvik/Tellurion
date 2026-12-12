@@ -262,7 +262,7 @@ struct ClassicOrchestratorView: View {
                 }
             }
         }
-        .frame(minWidth: embedded ? 380 : 720, minHeight: embedded ? 200 : 440)
+        .frame(minWidth: embedded ? 300 : 720, minHeight: embedded ? 200 : 440)
         .onAppear(perform: refresh)
         .onAppear(perform: loadPastRuns)
         .onChange(of: brain.record?.id) { _ in loadPastRuns() }
@@ -303,13 +303,12 @@ struct ClassicOrchestratorView: View {
         .padding(.bottom, 12)
     }
 
-    /// The page's slim version of the header: what it thinks with and for how many turns.
+    /// The page's slim version of the header.
     private var controlsBar: some View {
         HStack(spacing: 12) {
+            // What it thinks with and for how long is on the diagram beside this.
             Text("Conversation").font(Tellurion.font(.label, weight: .semibold)).foregroundColor(Tellurion.muted)
             Spacer(minLength: 8)
-            enginePicker
-            turnsMenu
         }
         .padding(.horizontal, 14)
         .frame(height: 34)
