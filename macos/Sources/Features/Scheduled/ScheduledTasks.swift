@@ -136,6 +136,20 @@ final class ScheduledTasks: ObservableObject {
         save(task)
     }
 
+    func setCare(_ care: Bool, for id: UUID) {
+        guard var task = tasks.first(where: { $0.id == id }), task.care != care else { return }
+        task.care = care
+        save(task)
+    }
+
+    /// Starts a run of the agent on something it suggested: the suggestion is this run's job.
+    func start(_ suggestion: StandingAgentCare.Suggestion, of id: UUID) {
+        guard var task = tasks.first(where: { $0.id == id }) else { return }
+        task.prompt = suggestion.text
+        begin(task, why: "Suggestion", item: nil)
+        StandingAgentCare.shared.dismiss(suggestion, of: task)
+    }
+
     func remove(_ id: UUID) {
         tasks.removeAll { $0.id == id }
         lookedAt[id] = nil
@@ -187,6 +201,7 @@ final class ScheduledTasks: ObservableObject {
                 begin(task, why: task.trigger.summary(), item: nil)
             }
         }
+        StandingAgentCare.shared.step(tasks, now: now)
     }
 
     private func moveOn(_ id: UUID, now: Date) {
