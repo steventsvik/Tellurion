@@ -534,13 +534,44 @@ struct TellurionIconButton: View {
     var badgeColor: Color = Tellurion.live
     /// Lit up while the thing it opens is showing.
     var active: Bool = false
+    /// No box until it's hovered or active: for a row of icons that shouldn't read as buttons.
+    var quiet: Bool = false
     let action: () -> Void
     @State private var hovering = false
 
     var body: some View {
+        if quiet { quietBody } else { boxedBody }
+    }
+
+    private var quietBody: some View {
+        let shape = RoundedRectangle(cornerRadius: Tellurion.Radius.control, style: .continuous)
+        return Button(action: action) {
+            HStack(spacing: 5) {
+                PixelIconView(icon: icon, color: active || hovering ? Tellurion.text : Tellurion.muted, pixel: 1.4)
+                if let label {
+                    Text(label).font(Tellurion.font(.label))
+                        .foregroundColor(active || hovering ? Tellurion.text : Tellurion.muted)
+                        .fixedSize()
+                }
+            }
+            .padding(.horizontal, label == nil ? 0 : 7)
+            .frame(minWidth: 26, minHeight: 24)
+            .background(shape.fill(active ? Tellurion.text.opacity(0.1) : hovering ? Tellurion.text.opacity(0.06) : .clear))
+            .overlay(alignment: .topTrailing) {
+                if badge > 0 { Circle().fill(badgeColor).frame(width: 6, height: 6).offset(x: 1, y: -1) }
+            }
+            .contentShape(shape)
+        }
+        .buttonStyle(.plain)
+        .onHover { hovering = $0 }
+        .help(help)
+        .fixedSize()
+    }
+
+    private var boxedBody: some View {
         let foreground = active ? Tellurion.ink : hovering ? tint : Tellurion.text.opacity(0.85)
         let shape = RoundedRectangle(cornerRadius: Tellurion.Radius.control, style: .continuous)
-        Button(action: action) {
+        return Button(action: action) {
             HStack(spacing: 6) {
                 PixelIconView(icon: icon, color: foreground, pixel: 1.5)
                 if let label {

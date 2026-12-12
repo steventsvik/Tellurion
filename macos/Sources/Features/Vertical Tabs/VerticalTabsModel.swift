@@ -19,6 +19,9 @@ enum VerticalTabs {
     static let condensedKey = "VerticalTabsCondensed"
 
     static let defaultWidth: Double = 290
+
+    /// The rail down the sidebar's outer edge, and its rule: beside the width you set.
+    static let railWidth: CGFloat = SidebarRail.width + 1
     static let widthRange: ClosedRange<Double> = 180...420
 
     static func setNeedsRefresh() {
@@ -28,7 +31,7 @@ enum VerticalTabs {
     /// Horizontal space the sidebar occupies, including its divider.
     static var occupiedWidth: CGFloat {
         let stored = UserDefaults.standard.object(forKey: widthKey) as? Double ?? defaultWidth
-        return CGFloat(min(max(stored, widthRange.lowerBound), widthRange.upperBound)) + 1
+        return CGFloat(min(max(stored, widthRange.lowerBound), widthRange.upperBound)) + 1 + railWidth
     }
 
     /// The window content size needed to give the terminal `size` with the sidebar beside it.

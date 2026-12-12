@@ -53,6 +53,11 @@ private struct MissionCard: Identifiable {
     }
 }
 
+extension MissionControl {
+    /// Mission Control as a page in the terminal window.
+    static var page: some View { MissionControlView() }
+}
+
 private struct MissionControlView: View {
     @AppStorage("GhosttyExtremeMissionControlAllPanes") private var showAllPanes = false
     @ObservedObject private var races = AgentRaces.shared

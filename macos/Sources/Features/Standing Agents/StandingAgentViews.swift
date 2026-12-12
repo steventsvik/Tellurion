@@ -99,6 +99,11 @@ struct StandingAgentsSection: View {
     }
 }
 
+extension StandingAgentsWindow {
+    /// The agents as a page in the terminal window.
+    static func page(folder: String?) -> some View { StandingAgentsView(folder: folder) }
+}
+
 private struct StandingAgentsView: View {
     let folder: String?
     @ObservedObject private var model = ScheduledTasks.shared

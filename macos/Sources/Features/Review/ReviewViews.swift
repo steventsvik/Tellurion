@@ -43,6 +43,11 @@ enum ReviewColors {
     }
 }
 
+extension ReviewInbox {
+    /// Review as a page in the terminal window.
+    static var page: some View { ReviewInboxView() }
+}
+
 private struct ReviewInboxView: View {
     @ObservedObject private var inbox = ReviewInbox.shared
     @ObservedObject private var selection = ReviewSelection.shared

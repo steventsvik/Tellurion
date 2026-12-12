@@ -326,6 +326,11 @@ private func formatCount(_ value: Int) -> String {
     return "\(value)"
 }
 
+extension ActivityDashboard {
+    /// The dashboard as a page in the terminal window.
+    static var page: some View { ActivityDashboardView() }
+}
+
 private struct ActivityDashboardView: View {
     @StateObject private var model = ActivityModel()
     /// Show what the usage would cost at API prices.
