@@ -213,6 +213,9 @@ struct OrchestratorWireMark: View {
 struct ClassicOrchestratorView: View {
     @ObservedObject var orchestrator: ClassicOrchestrator
     @ObservedObject var brain: OrchestratorBrain
+    /// Under the page's map, which already shows the orchestrator and its agents: only the
+    /// conversation, its controls and the command field.
+    var embedded = false
     @StateObject private var dictation = BoardDictation()
     @State private var text = ""
     @State private var spokenAfter: String?
@@ -233,11 +236,13 @@ struct ClassicOrchestratorView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            header
+            if embedded { controlsBar } else { header }
             Rectangle().fill(Tellurion.line).frame(height: 1)
             HStack(spacing: 0) {
-                wiredColumn.frame(width: 290)
-                Rectangle().fill(Tellurion.line).frame(width: 1)
+                if !embedded {
+                    wiredColumn.frame(width: 290)
+                    Rectangle().fill(Tellurion.line).frame(width: 1)
+                }
                 VStack(spacing: 0) {
                     runBar
                     conversation.frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -257,7 +262,7 @@ struct ClassicOrchestratorView: View {
                 }
             }
         }
-        .frame(minWidth: 720, minHeight: 440)
+        .frame(minWidth: embedded ? 380 : 720, minHeight: embedded ? 200 : 440)
         .onAppear(perform: refresh)
         .onAppear(perform: loadPastRuns)
         .onChange(of: brain.record?.id) { _ in loadPastRuns() }
@@ -291,21 +296,37 @@ struct ClassicOrchestratorView: View {
             .padding(.leading, 6)
             Spacer(minLength: 8)
             enginePicker
-            Menu("Up to \(brain.limit) turns") {
-                ForEach(ClassicOrchestratorRecord.turnChoices, id: \.self) { count in
-                    Button {
-                        orchestrator.setTurns(count)
-                    } label: {
-                        if brain.limit == count { Label("Up to \(count)", systemImage: "checkmark") } else { Text("Up to \(count)") }
-                    }
-                }
-            }
-            .fixedSize()
-            .help("How many turns it takes on its own per command")
+            turnsMenu
         }
         .padding(.horizontal, 16)
         .padding(.top, 30)
         .padding(.bottom, 12)
+    }
+
+    /// The page's slim version of the header: what it thinks with and for how many turns.
+    private var controlsBar: some View {
+        HStack(spacing: 12) {
+            Text("Conversation").font(Tellurion.font(.label, weight: .semibold)).foregroundColor(Tellurion.muted)
+            Spacer(minLength: 8)
+            enginePicker
+            turnsMenu
+        }
+        .padding(.horizontal, 14)
+        .frame(height: 34)
+    }
+
+    private var turnsMenu: some View {
+        Menu("Up to \(brain.limit) turns") {
+            ForEach(ClassicOrchestratorRecord.turnChoices, id: \.self) { count in
+                Button {
+                    orchestrator.setTurns(count)
+                } label: {
+                    if brain.limit == count { Label("Up to \(count)", systemImage: "checkmark") } else { Text("Up to \(count)") }
+                }
+            }
+        }
+        .fixedSize()
+        .help("How many turns it takes on its own per command")
     }
 
     /// What it thinks with, by name; a click opens its controls: the CLI, the model, and

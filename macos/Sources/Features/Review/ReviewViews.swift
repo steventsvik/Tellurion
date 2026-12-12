@@ -6,6 +6,9 @@ extension ReviewInbox {
     static func toggle() {
         if AgentToolWindows.isOpen(windowID) {
             AgentToolWindows.close(id: windowID)
+        } else if let tabs = SidebarPages.frontTabs, TellurionSettings.isOn(.review) {
+            // In a window of tabs it's part of the Inbox page.
+            SidebarPages.shared.toggle(.inbox, section: "changes", over: tabs.window)
         } else {
             show()
         }

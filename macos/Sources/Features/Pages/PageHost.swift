@@ -2,24 +2,27 @@
 import SwiftUI
 
 /// The page that's showing, laid over the terminal's side of the window: a slim bar that says
-/// where you are and how to get back, then the tool itself, the same view its window shows.
+/// where you are, which part of the page you're in and how to get back, then the tool itself.
 struct PageHost: View {
     let page: SidebarPage
     let owner: TerminalController
+    @ObservedObject private var pages = SidebarPages.shared
+    @ObservedObject private var settings = TellurionSettings.shared
 
     var body: some View {
+        let section = pages.section(of: page)
         VStack(spacing: 0) {
-            bar
+            bar(section: section)
             Rectangle().fill(Tellurion.line).frame(height: 1)
             GeometryReader { geometry in
                 let floor = page.floor
                 if geometry.size.width >= floor.width && geometry.size.height >= floor.height {
-                    content.frame(width: geometry.size.width, height: geometry.size.height)
+                    content(section).frame(width: geometry.size.width, height: geometry.size.height)
                 } else {
                     // A window smaller than the tool needs: it keeps its shape and scrolls.
                     ScrollView([.horizontal, .vertical]) {
-                        content.frame(width: max(geometry.size.width, floor.width),
-                                      height: max(geometry.size.height, floor.height))
+                        content(section).frame(width: max(geometry.size.width, floor.width),
+                                               height: max(geometry.size.height, floor.height))
                     }
                 }
             }
@@ -30,12 +33,12 @@ struct PageHost: View {
         .onDisappear {
             if owner.window?.isKeyWindow == true, let surface = owner.focusedSurface { Ghostty.moveFocus(to: surface) }
         }
-        .onExitCommand { SidebarPages.shared.close() }
+        .onExitCommand { pages.close() }
     }
 
-    private var bar: some View {
+    private func bar(section: String?) -> some View {
         HStack(spacing: 8) {
-            Button { SidebarPages.shared.close() } label: {
+            Button { pages.close() } label: {
                 HStack(spacing: 5) {
                     Image(systemName: "chevron.left").font(.system(size: 9, weight: .semibold))
                     Text("Terminal")
@@ -49,73 +52,89 @@ struct PageHost: View {
             Text(page.title)
                 .font(Tellurion.font(.label, weight: .semibold))
                 .foregroundColor(Tellurion.text)
+            let sections = SidebarPages.sections(of: page)
+            if sections.count > 1 {
+                HStack(spacing: 2) {
+                    ForEach(sections) { item in
+                        PageSectionButton(title: item.title, selected: item.id == section) {
+                            pages.choose(item.id, of: page)
+                        }
+                    }
+                }
+                .padding(.leading, 10)
+            }
             Spacer(minLength: 8)
-            Button(action: openInWindow) {
+            Button { openInWindow(section) } label: {
                 Image(systemName: "macwindow.on.rectangle").font(.system(size: 11))
                     .foregroundColor(Tellurion.muted)
                     .frame(width: 24, height: 22)
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .help("Open \(page.title) in its own window")
+            .help("Open this in a window of its own")
         }
         .padding(.horizontal, 14)
-        .frame(height: 32)
+        .frame(height: 34)
     }
 
     @ViewBuilder
-    private var content: some View {
+    private func content(_ section: String?) -> some View {
         let folder = owner.focusedSurface?.pwd
-        switch page {
-        case .inbox: IssueInboxWindow.page
-        case .review: ReviewInbox.page
-        case .missionControl: MissionControl.page
-        case .orchestrator: OrchestratorPage(owner: owner)
-        case .agents: StandingAgentsWindow.page(folder: folder)
-        case .activity: ActivityDashboard.page
-        case .artex: ArtexPentestWindow.page
-        case .skills: SkillsWindow.page(folder: folder)
-        case .modelLab: ModelLabWindow.page(folder: folder)
+        switch (page, section) {
+        case (.orchestrator, "all"): MissionControl.page
+        case (.orchestrator, _): OrchestratorPage(owner: owner)
+        case (.agents, "scheduled"): ScheduledWindow.page(folder: folder)
+        case (.agents, "night"): NightShiftWindow.page(folder: folder)
+        case (.agents, _): StandingAgentsWindow.page(folder: folder)
+        case (.inbox, "changes"): ReviewInbox.page
+        case (.inbox, _): IssueInboxWindow.page
+        case (.artex, _): ArtexPentestWindow.page
+        case (.modelLab, _): ModelLabWindow.page(folder: folder)
         }
     }
 
     /// The same tool in a window of its own, for a second display or to keep beside the terminal.
-    private func openInWindow() {
+    private func openInWindow(_ section: String?) {
         let folder = owner.focusedSurface?.pwd
-        SidebarPages.shared.close()
+        let page = page
+        pages.close()
         DispatchQueue.main.async {
-            switch page {
-            case .inbox: IssueInboxWindow.show()
-            case .review: ReviewInbox.show()
-            case .missionControl: MissionControl.show()
-            case .orchestrator: ClassicOrchestrators.show(from: owner)
-            case .agents: StandingAgentsWindow.show(folder: folder)
-            case .activity: if !AgentToolWindows.isOpen(ActivityDashboard.windowID) { ActivityDashboard.toggle() }
-            case .artex: ArtexPentestWindow.show()
-            case .skills: SkillsWindow.show(folder: folder)
-            case .modelLab: ModelLabWindow.show(folder: folder)
+            switch (page, section) {
+            case (.orchestrator, "all"): MissionControl.show()
+            case (.orchestrator, _): ClassicOrchestrators.show(from: owner)
+            case (.agents, "scheduled"): ScheduledWindow.show(folder: folder)
+            case (.agents, "night"): NightShiftWindow.show(folder: folder)
+            case (.agents, _): StandingAgentsWindow.show(folder: folder)
+            case (.inbox, "changes"): ReviewInbox.show()
+            case (.inbox, _): IssueInboxWindow.show()
+            case (.artex, _): ArtexPentestWindow.show()
+            case (.modelLab, _): ModelLabWindow.show(folder: folder)
             }
         }
     }
 }
 
-/// The orchestrator of the project of the tab the page is over.
-private struct OrchestratorPage: View {
-    let owner: TerminalController
-    @State private var orchestrator: ClassicOrchestrator?
+/// One of a page's parts, in its bar.
+private struct PageSectionButton: View {
+    let title: String
+    let selected: Bool
+    let action: () -> Void
+    @State private var hovering = false
 
     var body: some View {
-        Group {
-            if let orchestrator {
-                ClassicOrchestratorView(orchestrator: orchestrator, brain: orchestrator.brain)
-            } else {
-                Color.clear
-            }
+        Button(action: action) {
+            Text(title)
+                .font(Tellurion.font(.label, weight: selected ? .semibold : .medium))
+                .foregroundColor(selected || hovering ? Tellurion.text : Tellurion.muted)
+                .padding(.horizontal, 9)
+                .frame(height: 22)
+                .background(RoundedRectangle(cornerRadius: Tellurion.Radius.control, style: .continuous)
+                    .fill(selected ? Tellurion.text.opacity(0.1) : hovering ? Tellurion.text.opacity(0.05) : .clear))
+                .contentShape(Rectangle())
         }
-        .onAppear {
-            let all = ClassicOrchestrators.shared
-            orchestrator = all.open(root: all.root(for: owner), from: owner)
-        }
+        .buttonStyle(.plain)
+        .onHover { hovering = $0 }
+        .accessibilityAddTraits(selected ? .isSelected : [])
     }
 }
 #endif

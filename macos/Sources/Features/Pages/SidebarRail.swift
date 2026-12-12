@@ -17,13 +17,13 @@ struct SidebarRail: View {
             RailButton(symbol: "square.stack.3d.up", help: "Sessions: your tabs and their terminals",
                        selected: pages.page == nil) { pages.close() }
             ForEach(Array(SidebarPage.groups.enumerated()), id: \.offset) { _, group in
-                let shown = group.filter { settings.isOn($0.feature) }
+                let shown = group.filter(SidebarPages.isOffered)
                 if !shown.isEmpty {
-                    Rectangle().fill(Tellurion.line).frame(width: 16, height: 1).padding(.vertical, 3)
+                    Rectangle().fill(Tellurion.lineStrong).frame(width: 16, height: 1).padding(.vertical, 4)
                     ForEach(shown) { page in
                         RailButton(symbol: page.symbol, help: "\(page.title): \(page.detail)",
                                    selected: pages.page == page,
-                                   marked: page == .review && review.unseenCount > 0) {
+                                   marked: page == .inbox && settings.isOn(.review) && review.unseenCount > 0) {
                             pages.toggle(page, over: owner.window)
                         }
                     }

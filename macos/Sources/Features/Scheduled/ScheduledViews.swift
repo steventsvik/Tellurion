@@ -25,6 +25,11 @@ enum ScheduledWindow {
     }
 }
 
+extension ScheduledWindow {
+    /// Scheduled tasks as part of the Agents page.
+    static func page(folder: String?) -> some View { ScheduledView(folder: folder) }
+}
+
 private struct ScheduledView: View {
     let folder: String?
     @ObservedObject private var model = ScheduledTasks.shared

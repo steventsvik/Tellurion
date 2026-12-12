@@ -330,11 +330,6 @@ final class SkillsModel: ObservableObject {
     }
 }
 
-extension SkillsWindow {
-    /// Skills as a page in the terminal window.
-    static func page(folder: String?) -> some View { SkillsWindowView(project: folder) }
-}
-
 private struct SkillsWindowView: View {
     @StateObject private var model: SkillsModel
 
