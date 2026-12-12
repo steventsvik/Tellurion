@@ -13,7 +13,7 @@
 #   tellurion venice search … SearXNG, the fallback for its web search: status, setup, use, stop
 #
 # For agents, from a terminal Tellurion opened (the sessions are in this project only):
-#   tellurion task create [--agent claude|codex|terminal] [--worktree] "prompt"
+#   tellurion task create [--agent claude|codex|hermes|opencode|goose|terminal] [--worktree] "prompt"
 #                             start a task in a new tab; --worktree gives it its own branch
 #   tellurion task status [--json]   this project's sessions and what each is doing
 #   tellurion session start [--agent …] "prompt"   start a session beside this one
@@ -1043,7 +1043,7 @@ case "${1:-doctor}" in
     case "${2:-}" in
       create) shift 2; control_start task "$@" ;;
       status) shift 2; control_status "$@" ;;
-      *) printf 'Usage: tellurion task create [--agent claude|codex|terminal] [--worktree] "prompt"\n       tellurion task status [--json]\n' >&2; exit 2 ;;
+      *) printf 'Usage: tellurion task create [--agent claude|codex|hermes|opencode|goose|terminal] [--worktree] "prompt"\n       tellurion task status [--json]\n' >&2; exit 2 ;;
     esac ;;
   session)
     case "${2:-}" in
@@ -1052,7 +1052,7 @@ case "${1:-doctor}" in
       send) shift 2; control_send "$@" ;;
       wait) shift 2; control_wait "$@" ;;
       list) shift 2; control_status "$@" ;;
-      *) printf 'Usage: tellurion session start [--agent claude|codex|terminal] "prompt"\n       tellurion session read <id> [lines]\n       tellurion session send <id> "text"\n       tellurion session wait <id> [seconds]\n' >&2; exit 2 ;;
+      *) printf 'Usage: tellurion session start [--agent claude|codex|hermes|opencode|goose|terminal] "prompt"\n       tellurion session read <id> [lines]\n       tellurion session send <id> "text"\n       tellurion session wait <id> [seconds]\n' >&2; exit 2 ;;
     esac ;;
   note) shift; control_note "$@" ;;
   ask) shift; control_ask "$@" ;;

@@ -112,7 +112,7 @@ struct ScheduledTask: Codable, Identifiable, Equatable {
         }
     }
 
-    static let agents = ["claude", "codex"]
+    static let agents = StartableAgent.ids
     /// What a task may name. Test builds add a plain terminal, so a script's run costs nothing.
     static var runnable: [String] {
         #if TELLURION_TEST_HOOKS
@@ -199,7 +199,7 @@ struct ScheduledTask: Codable, Identifiable, Equatable {
         if !folder.hasPrefix("/") { return "Choose the project's folder." }
         if isAgent, purpose.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { return "Say what the agent is for." }
         if purpose.count > StandingAgents.purposeLimit { return "The purpose is longer than \(StandingAgents.purposeLimit) characters." }
-        if !Self.runnable.contains(agent) { return "Choose Claude Code or Codex." }
+        if !Self.runnable.contains(agent) { return "Choose an agent." }
         if trigger.kind == .issue, !ScheduledGitHub.isLabel(trigger.label) {
             return "Name the label an issue must carry. Without one, anybody who can open an issue could start your agent."
         }

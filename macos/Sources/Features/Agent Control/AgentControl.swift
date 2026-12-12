@@ -37,7 +37,7 @@ struct AgentControlRequest: Decodable, Equatable {
 
     static let promptLimit = 4000
     static let noteLimit = 500
-    static let agents = ["claude", "codex", "terminal"]
+    static let agents = StartableAgent.ids + ["terminal"]
     static let optionsRange = 2...4
     static let optionLimit = 80
 
@@ -54,7 +54,7 @@ struct AgentControlRequest: Decodable, Equatable {
         switch action {
         case .task, .session:
             if let agent, !Self.agents.contains(agent) {
-                return "Unknown agent \"\(agent)\". Use claude, codex or terminal."
+                return "Unknown agent \"\(agent)\". Use \(StartableAgent.ids.joined(separator: ", ")) or terminal."
             }
             if let prompt, prompt.count > Self.promptLimit {
                 return "The prompt is too long (\(prompt.count) characters; the most is \(Self.promptLimit)). Put the details in a file and point to it."
@@ -415,7 +415,7 @@ final class AgentControl: ObservableObject {
 
     private func ask(_ request: AgentControlRequest, from caller: Ghostty.SurfaceView, owner: BaseTerminalController, home: String) {
         let who = VerticalTabsAgents.shared.info(for: caller)?.name ?? "A program in this terminal"
-        let what = request.agent == "terminal" ? "a terminal" : "a \(request.agent == "codex" ? "Codex" : "Claude Code") session"
+        let what = request.agent == "terminal" ? "a terminal" : "a \(StartableAgent.named(request.agent ?? "claude")?.title ?? "Claude Code") session"
         let project = ProjectPath.displayName(LocalhostCodexConsent.project(home))
         let alert = NSAlert()
         alert.messageText = "Let agents start sessions in \(project)?"
@@ -447,6 +447,12 @@ final class AgentControl: ObservableObject {
     }
 
     private func launch(_ request: AgentControlRequest, from caller: Ghostty.SurfaceView, owner: BaseTerminalController) {
+        // Claude Code and Codex are typed as before; the others only when they are here, so a
+        // session doesn't open on "command not found".
+        if let wanted = request.agent.flatMap(StartableAgent.named), wanted.id != "claude", wanted.id != "codex", !wanted.isInstalled {
+            reply(request.id, ok: false, message: "\(wanted.title) isn't installed on this Mac (no `\(wanted.id)` on your PATH).")
+            return
+        }
         started.removeAll { $0.value == nil || $0.value?.surface == nil }
         if let refusal = limit.take(openNow: started.count) {
             reply(request.id, ok: false, message: refusal)
@@ -482,9 +488,8 @@ final class AgentControl: ObservableObject {
     /// The line typed into the new session: the agent, with its first prompt. A leading
     /// space keeps it out of shell history.
     static func line(agent: String, prompt: String?) -> String? {
-        guard agent != "terminal" else { return nil }
-        let prompt = (prompt ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-        return " \(agent)" + (prompt.isEmpty ? "" : " \(AgentTools.shellQuote(prompt))") + "\n"
+        // Only a known agent's own command is ever typed: the name never is.
+        StartableAgent.named(agent)?.line(prompt: prompt)
     }
 
     private func open(_ request: AgentControlRequest, agent: String, folder: String, branch: String?,

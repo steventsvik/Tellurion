@@ -217,26 +217,30 @@ private struct InboxRow: View {
                         if projects.isEmpty { Text("Open a session in its project first") }
                         ForEach(projects, id: \.self) { root in
                             let name = (root as NSString).lastPathComponent
-                            Button("In \(name), with Claude Code") { IssueInbox.shared.start(item, agent: "claude", in: root) }
-                            Button("In \(name), with Codex") { IssueInbox.shared.start(item, agent: "codex", in: root) }
+                            ForEach(StartableAgent.offered()) { agent in
+                                Button("In \(name), with \(agent.title)") { IssueInbox.shared.start(item, agent: agent.id, in: root) }
+                            }
                         }
                     }
                     .fixedSize()
                     .help("Starts an agent on the issue in a branch and worktree named for it, in the project you choose")
                 } else if failed {
                     Menu("Fix Checks") {
-                        Button("With Claude Code") { IssueInbox.shared.start(item, agent: "claude", fixingChecks: true) }
-                        Button("With Codex") { IssueInbox.shared.start(item, agent: "codex", fixingChecks: true) }
+                        ForEach(StartableAgent.offered()) { agent in
+                            Button("With \(agent.title)") { IssueInbox.shared.start(item, agent: agent.id, fixingChecks: true) }
+                        }
                         Divider()
-                        Button("Review with Claude Code") { IssueInbox.shared.start(item, agent: "claude") }
-                        Button("Review with Codex") { IssueInbox.shared.start(item, agent: "codex") }
+                        ForEach(StartableAgent.offered()) { agent in
+                            Button("Review with \(agent.title)") { IssueInbox.shared.start(item, agent: agent.id) }
+                        }
                     }
                     .fixedSize()
                     .help("Starts an agent in a new worktree on the pull request's branch, to find why its checks fail and fix them. It doesn't push.")
                 } else {
                     Menu(item.kind == .issue ? "Start Task" : "Review") {
-                        Button("With Claude Code") { IssueInbox.shared.start(item, agent: "claude") }
-                        Button("With Codex") { IssueInbox.shared.start(item, agent: "codex") }
+                        ForEach(StartableAgent.offered()) { agent in
+                            Button("With \(agent.title)") { IssueInbox.shared.start(item, agent: agent.id) }
+                        }
                     }
                     .fixedSize()
                     .help(item.kind == .issue
