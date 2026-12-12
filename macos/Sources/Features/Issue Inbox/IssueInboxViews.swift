@@ -31,14 +31,24 @@ private struct IssueInboxView: View {
     var body: some View {
         VStack(spacing: 0) {
             HStack {
-                TellurionWindowTitle(icon: .inbox, title: "Inbox",
-                                     subtitle: "Issues assigned to you and reviews asked of you, in the projects you have open")
+                TellurionWindowTitle(icon: .inbox, title: "Inbox", subtitle: inbox.list.subtitle)
                 Spacer()
                 Button(inbox.state == .loading ? "Checking…" : "Refresh") { inbox.refresh(force: true) }
                     .buttonStyle(TellurionButtonStyle())
                     .disabled(inbox.state == .loading)
             }
-            .padding(.horizontal, 16).padding(.top, 30).padding(.bottom, 12)
+            .padding(.horizontal, 16).padding(.top, 30).padding(.bottom, 10)
+            HStack {
+                Picker("List", selection: $inbox.list) {
+                    ForEach(InboxList.allCases) { list in
+                        let count = inbox.items(in: list).count
+                        Text(count > 0 ? "\(list.title)  \(count)" : list.title).tag(list)
+                    }
+                }
+                .labelsHidden().pickerStyle(.segmented).fixedSize()
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, 16).padding(.bottom, 12)
             Rectangle().fill(Tellurion.line).frame(height: 1)
             ScrollView {
                 VStack(alignment: .leading, spacing: 8) {
@@ -56,8 +66,22 @@ private struct IssueInboxView: View {
         .onAppear { inbox.refresh() }
     }
 
+    private var emptyNotice: (String, String) {
+        switch inbox.list {
+        case .needsYou:
+            return ("Nothing is waiting on you",
+                    "Issues assigned to you and pull requests whose review was asked of you appear here, for the GitHub projects you have a session open in, along with your Linear issues once Linear is connected.")
+        case .mine:
+            return ("You have no open pull requests",
+                    "The pull requests you opened appear here with their checks and reviews, for the GitHub projects you have a session open in.")
+        case .all:
+            return ("Nothing is open", "Every open pull request and issue appears here, for the GitHub projects you have a session open in.")
+        }
+    }
+
     @ViewBuilder private var content: some View {
-        if inbox.items.isEmpty {
+        let items = inbox.items(in: inbox.list)
+        if items.isEmpty {
             switch inbox.state {
             case .noGH:
                 notice("GitHub's command line tool isn't installed",
@@ -67,12 +91,11 @@ private struct IssueInboxView: View {
             case .loading:
                 Text("Asking GitHub…").font(Tellurion.font(.body)).foregroundColor(Tellurion.muted).padding(.top, 24)
             case .idle:
-                notice("Nothing is waiting on you",
-                       "Issues assigned to you and pull requests whose review was asked of you appear here, for the GitHub projects you have a session open in, along with your Linear issues once Linear is connected."
+                notice(emptyNotice.0, emptyNotice.1
                        + (inbox.skipped.isEmpty ? "" : " GitHub couldn't be read for: \(inbox.skipped.joined(separator: ", "))."))
             }
         } else {
-            ForEach(inbox.items) { item in
+            ForEach(items) { item in
                 InboxRow(item: item, session: inbox.session(for: item))
             }
             if inbox.state == .noGH || inbox.state == .signedOut {
@@ -84,7 +107,7 @@ private struct IssueInboxView: View {
                     .font(Tellurion.font(.caption)).foregroundColor(Tellurion.muted)
             }
         }
-        LinearConnection().padding(.top, 14)
+        if inbox.list == .needsYou { LinearConnection().padding(.top, 14) }
     }
 
     private func notice(_ title: String, _ text: String) -> some View {
@@ -160,6 +183,16 @@ private struct InboxRow: View {
                     .font(Tellurion.font(.body, weight: .semibold)).foregroundColor(Tellurion.text)
                     .lineLimit(2).fixedSize(horizontal: false, vertical: true)
                 Text(detail).font(Tellurion.font(.label)).foregroundColor(Tellurion.muted).lineLimit(1)
+                if !status.isEmpty {
+                    HStack(spacing: 5) {
+                        Image(systemName: failed ? "xmark.circle.fill" : running ? "clock" : "checkmark.circle.fill")
+                            .font(.system(size: 10, weight: .semibold)).accessibilityHidden(true)
+                            .opacity(item.checksLine.isEmpty ? 0 : 1).frame(width: item.checksLine.isEmpty ? 0 : nil)
+                        Text(status).font(Tellurion.font(.label)).lineLimit(1)
+                    }
+                    .foregroundColor(failed ? Tellurion.warn : Tellurion.muted)
+                    .help(failed ? "Failed: " + item.failing.joined(separator: ", ") : "")
+                }
                 if !item.labels.isEmpty {
                     HStack(spacing: 4) {
                         ForEach(item.labels, id: \.self) { label in
@@ -190,6 +223,16 @@ private struct InboxRow: View {
                     }
                     .fixedSize()
                     .help("Starts an agent on the issue in a branch and worktree named for it, in the project you choose")
+                } else if failed {
+                    Menu("Fix Checks") {
+                        Button("With Claude Code") { IssueInbox.shared.start(item, agent: "claude", fixingChecks: true) }
+                        Button("With Codex") { IssueInbox.shared.start(item, agent: "codex", fixingChecks: true) }
+                        Divider()
+                        Button("Review with Claude Code") { IssueInbox.shared.start(item, agent: "claude") }
+                        Button("Review with Codex") { IssueInbox.shared.start(item, agent: "codex") }
+                    }
+                    .fixedSize()
+                    .help("Starts an agent in a new worktree on the pull request's branch, to find why its checks fail and fix them. It doesn't push.")
                 } else {
                     Menu(item.kind == .issue ? "Start Task" : "Review") {
                         Button("With Claude Code") { IssueInbox.shared.start(item, agent: "claude") }
@@ -210,6 +253,11 @@ private struct InboxRow: View {
         .background(shape.fill(Tellurion.raised))
         .overlay(shape.strokeBorder(Tellurion.line, lineWidth: 1))
     }
+
+    private var failed: Bool { !item.failing.isEmpty }
+    private var running: Bool { (item.pull?.pending ?? 0) > 0 }
+    /// "2 of 5 checks failed, Review required".
+    private var status: String { [item.checksLine, item.reviewLine].filter { !$0.isEmpty }.joined(separator: ", ") }
 
     private var detail: String {
         var parts = ["\(item.project) \(item.reference)"]
