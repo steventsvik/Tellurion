@@ -127,6 +127,8 @@ struct LocalhostProject: Hashable {
 
     /// A stable, vivid color per project so its servers are easy to pick out.
     var color: Color {
+        // The color you gave the project in the sidebar, when you gave it one.
+        if let chosen = ProjectLooks.tint(root: root) { return chosen.color }
         let palette: [Color] = [
             Color(red: 0.20, green: 0.83, blue: 0.93), Color(red: 0.62, green: 0.45, blue: 1.00),
             Color(red: 1.00, green: 0.45, blue: 0.70), Color(red: 0.35, green: 0.90, blue: 0.55),

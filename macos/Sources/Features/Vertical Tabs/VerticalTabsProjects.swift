@@ -162,9 +162,9 @@ struct VerticalTabsProjectGroupView<Content: View>: View {
     @State private var summary = ProjectGroupSummary()
     @State private var hovering = false
     @ObservedObject private var localhost = LocalhostSessions.shared
+    @ObservedObject private var looks = ProjectLooks.shared
 
     private var collapsed: Bool { collapsedList.split(separator: "\n").contains { $0 == group.id } }
-    private var color: Color { LocalhostProject(folder: group.root).color }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
@@ -206,6 +206,8 @@ struct VerticalTabsProjectGroupView<Content: View>: View {
             Button("Open \(group.name) in Code Editor") { EditorPanel.shared.show(from: owner, folder: group.root) }
             Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: group.root)]) }
             Divider()
+            ProjectLookMenu(id: group.id)
+            Divider()
             Button(collapsed ? "Show Tabs" : "Fold Tabs", action: toggleCollapse)
             Button("Don't Group \(group.name)") {
                 withAnimation(Motion.settle) { VerticalTabsProjects.shared.ungroup(group) }
@@ -215,10 +217,7 @@ struct VerticalTabsProjectGroupView<Content: View>: View {
 
     private var headerRow: some View {
         HStack(spacing: 7) {
-            Image(systemName: "folder.fill")
-                .font(.system(size: 11, weight: .medium))
-                .foregroundColor(Tellurion.muted)
-                .frame(width: 14)
+            ProjectIcon(look: looks.look(for: group.id))
             Text(group.name)
                 .font(Tellurion.font(.body, weight: .semibold))
                 .foregroundColor(Tellurion.text)

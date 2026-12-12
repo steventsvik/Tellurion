@@ -217,6 +217,14 @@ enum DemoDirector {
             }
         case "journal":
             JournalWindow.show()
+        case "look":
+            // `look <project> <icon> <color>`: what its header's menu would set.
+            let words = rest.split(separator: " ").map(String.init)
+            if let group = VerticalTabsProjects.shared.groups.values.first(where: { $0.name.lowercased() == arg.lowercased() }) {
+                ProjectLooks.shared.setIcon(words.first, for: group.id)
+                ProjectLooks.shared.setTint(words.dropFirst().first.flatMap(ProjectLooks.Tint.init(rawValue:)), for: group.id)
+            }
+            note("look \(arg) \(ProjectLooks.shared.looks.count)")
         case "settings":
             TellurionSettingsWindow.show(page: arg)
         case "agentchat":
