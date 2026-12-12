@@ -101,11 +101,13 @@ struct StandingAgentsSection: View {
 
 extension StandingAgentsWindow {
     /// The agents as a page in the terminal window.
-    static func page(folder: String?) -> some View { StandingAgentsView(folder: folder) }
+    static func page(folder: String?) -> some View { StandingAgentsView(folder: folder, page: true) }
 }
 
 private struct StandingAgentsView: View {
     let folder: String?
+    /// As a page: the agents down the left, the picked one's home beside them.
+    var page = false
     @ObservedObject private var model = ScheduledTasks.shared
     @State private var selected: UUID? = StandingAgentsWindow.opening
     @State private var editing: ScheduledTask?
@@ -113,6 +115,77 @@ private struct StandingAgentsView: View {
     private var agents: [ScheduledTask] { model.tasks.filter(\.isAgent) }
 
     var body: some View {
+        if page { wide } else { window }
+    }
+
+    // MARK: The page
+
+    private var wide: some View {
+        HStack(spacing: 0) {
+            if !agents.isEmpty {
+                roster.frame(width: 240)
+                Rectangle().fill(Tellurion.line).frame(width: 1)
+            }
+            Group {
+                if let task = editing {
+                    ScheduledEditor(task: task, isNew: !model.tasks.contains { $0.id == task.id }, cancel: { editing = nil }, save: { saved in
+                        model.save(saved)
+                        selected = saved.id
+                        editing = nil
+                    })
+                } else if let agent = agents.first(where: { $0.id == selected }) {
+                    StandingAgentProfile(agent: agent, wide: true, edit: { editing = agent }, removed: { selected = nil })
+                        .id(agent.id)
+                } else {
+                    home
+                }
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        }
+        .onAppear(perform: pickFirst)
+        .onChange(of: agents.map(\.id)) { _ in pickFirst() }
+        .onReceive(NotificationCenter.default.publisher(for: StandingAgentsWindow.select)) { note in
+            guard let id = note.object as? UUID else { return }
+            editing = nil
+            selected = id
+        }
+    }
+
+    /// The page always shows somebody: the one with a run open, else the first.
+    private func pickFirst() {
+        guard !agents.contains(where: { $0.id == selected }) else { return }
+        let open = Set(model.runs.filter { $0.state == .started }.map(\.task))
+        selected = (agents.first { open.contains($0.id) } ?? agents.first)?.id
+    }
+
+    private var roster: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            ScrollView {
+                VStack(spacing: 2) {
+                    ForEach(agents) { agent in
+                        StandingAgentRosterRow(agent: agent, status: StandingAgents.status(of: agent, runs: model.runs),
+                                               selected: editing == nil && agent.id == selected) {
+                            editing = nil
+                            selected = agent.id
+                        }
+                    }
+                }
+                .padding(6)
+            }
+            Rectangle().fill(Tellurion.line).frame(height: 1)
+            Button { editing = blank() } label: {
+                Label("New Agent", systemImage: "plus").font(Tellurion.font(.label, weight: .medium)).foregroundColor(Tellurion.muted)
+                    .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 14).frame(height: 36)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+        }
+        .background(Tellurion.panel.opacity(0.4))
+    }
+
+    // MARK: The window
+
+    private var window: some View {
         VStack(spacing: 0) {
             HStack {
                 TellurionWindowTitle(icon: .target, title: "Agents",
@@ -203,16 +276,72 @@ private struct StandingAgentsView: View {
 /// One agent's card: who it is, what it's for, when it runs, what it remembers, what it did.
 private struct StandingAgentProfile: View {
     let agent: ScheduledTask
+    /// On the page: its runs and its memory side by side.
+    var wide = false
     let edit: () -> Void
     let removed: () -> Void
     @ObservedObject private var model = ScheduledTasks.shared
     @State private var memory: [String] = []
     @State private var confirming = false
 
+    /// "Next run tomorrow at 09:00", when it's on and runs on a clock.
+    private var nextRun: String? {
+        guard agent.enabled, let next = agent.nextRun() else { return nil }
+        let formatter = DateFormatter()
+        formatter.doesRelativeDateFormatting = true
+        formatter.dateStyle = .medium
+        formatter.timeStyle = .short
+        return "Next run " + formatter.string(from: next).lowercased()
+    }
+
     var body: some View {
         let runs = model.runs.filter { $0.task == agent.id }
         ScrollView {
-            VStack(alignment: .leading, spacing: 18) {
+            if wide {
+                VStack(alignment: .leading, spacing: 20) {
+                    identity
+                    HStack(alignment: .top, spacing: 24) {
+                        VStack(alignment: .leading, spacing: 18) {
+                            let open = runs.filter { $0.state == .started }
+                            if !open.isEmpty {
+                                VStack(alignment: .leading, spacing: 6) {
+                                    TellurionSectionLabel("Running now")
+                                    ForEach(open) { run in ScheduledRunRow(run: run, surface: model.surface(for: run)) }
+                                }
+                            }
+                            runsList(runs.filter { $0.state != .started }, title: open.isEmpty ? "Runs" : "Earlier runs")
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        memoryList.frame(width: 300, alignment: .leading)
+                    }
+                }
+                .padding(20)
+                .frame(maxWidth: 980, alignment: .leading)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            } else {
+                VStack(alignment: .leading, spacing: 18) {
+                    identity
+                    memoryList
+                    runsList(runs, title: "Runs")
+                }
+                .padding(16)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+        }
+        .onAppear(perform: load)
+        .onChange(of: model.runs) { _ in load() }
+        .alert("Delete \(agent.name)?", isPresented: $confirming) {
+            Button("Delete", role: .destructive) {
+                model.remove(agent.id)
+                removed()
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("Its schedule goes. Its purpose and memory files stay in ~/.ghostty-extreme/agents, and its sessions and branches are untouched.")
+        }
+    }
+
+    private var identity: some View {
                 HStack(alignment: .top, spacing: 14) {
                     AgentCharacterView(character: agent.look, pixel: 6)
                         .padding(10)
@@ -224,6 +353,9 @@ private struct StandingAgentProfile: View {
                             .fixedSize(horizontal: false, vertical: true)
                         Text("\(agent.trigger.summary()) in \(agent.project), with \(agent.agent == "codex" ? "Codex" : "Claude Code")")
                             .font(Tellurion.font(.label)).foregroundColor(Tellurion.muted)
+                        if let nextRun {
+                            Text(nextRun).font(Tellurion.font(.caption)).foregroundColor(Tellurion.dim)
+                        }
                         HStack(spacing: 8) {
                             Toggle("On", isOn: Binding(get: { agent.enabled }, set: { model.setEnabled($0, for: agent.id) }))
                                 .toggleStyle(.switch).controlSize(.small).font(Tellurion.font(.label))
@@ -234,6 +366,9 @@ private struct StandingAgentProfile: View {
                         .padding(.top, 4)
                     }
                 }
+    }
+
+    private var memoryList: some View {
                 VStack(alignment: .leading, spacing: 6) {
                     TellurionSectionLabel("Memory") {
                         Button("Open the File") { NSWorkspace.shared.open(StandingAgents.memoryFile(for: agent)) }.buttonStyle(.plain)
@@ -250,28 +385,16 @@ private struct StandingAgentProfile: View {
                         }
                     }
                 }
-                VStack(alignment: .leading, spacing: 6) {
-                    TellurionSectionLabel("Runs")
-                    if runs.isEmpty {
-                        Text("It hasn't run yet.").font(Tellurion.font(.label)).foregroundColor(Tellurion.muted)
-                    } else {
-                        ForEach(runs.prefix(20)) { run in ScheduledRunRow(run: run, surface: model.surface(for: run)) }
-                    }
-                }
+    }
+
+    private func runsList(_ runs: [ScheduledRun], title: String) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            TellurionSectionLabel(title)
+            if runs.isEmpty {
+                Text(title == "Runs" ? "It hasn't run yet." : "None before this one.").font(Tellurion.font(.label)).foregroundColor(Tellurion.muted)
+            } else {
+                ForEach(runs.prefix(20)) { run in ScheduledRunRow(run: run, surface: model.surface(for: run)) }
             }
-            .padding(16)
-            .frame(maxWidth: .infinity, alignment: .leading)
-        }
-        .onAppear(perform: load)
-        .onChange(of: model.runs) { _ in load() }
-        .alert("Delete \(agent.name)?", isPresented: $confirming) {
-            Button("Delete", role: .destructive) {
-                model.remove(agent.id)
-                removed()
-            }
-            Button("Cancel", role: .cancel) {}
-        } message: {
-            Text("Its schedule goes. Its purpose and memory files stay in ~/.ghostty-extreme/agents, and its sessions and branches are untouched.")
         }
     }
 
@@ -279,6 +402,41 @@ private struct StandingAgentProfile: View {
     private func load() {
         memory = StandingAgents.memory(of: agent).split(separator: "\n").filter { $0.hasPrefix("- ") }
             .suffix(12).reversed().map { String($0.dropFirst(2)) }
+    }
+}
+/// An agent in the page's list: its face, its name and how it stands.
+private struct StandingAgentRosterRow: View {
+    let agent: ScheduledTask
+    let status: String
+    let selected: Bool
+    let action: () -> Void
+    @State private var hovering = false
+
+    var body: some View {
+        let open = status.hasSuffix("open")
+        Button(action: action) {
+            HStack(spacing: 9) {
+                AgentCharacterView(character: agent.look, pixel: 2).opacity(agent.enabled ? 1 : 0.45)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(agent.name).font(Tellurion.font(.body, weight: selected ? .semibold : .medium))
+                        .foregroundColor(agent.enabled ? Tellurion.text : Tellurion.muted).lineLimit(1)
+                    Text(open ? "Running now" : status).font(Tellurion.font(.caption))
+                        .foregroundColor(open ? Tellurion.gold : Tellurion.muted).lineLimit(1)
+                }
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, 8).padding(.vertical, 7)
+            .background(RoundedRectangle(cornerRadius: Tellurion.Radius.card, style: .continuous)
+                .fill(selected ? Tellurion.raised.opacity(0.7) : hovering ? Tellurion.text.opacity(0.05) : .clear))
+            .overlay(RoundedRectangle(cornerRadius: Tellurion.Radius.card, style: .continuous)
+                .strokeBorder(selected ? Tellurion.lineStrong : .clear, lineWidth: 1))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .onHover { hovering = $0 }
+        .help(agent.purpose)
+        .accessibilityLabel("\(agent.name): \(agent.purpose)")
+        .accessibilityAddTraits(selected ? .isSelected : [])
     }
 }
 #endif
