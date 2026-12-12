@@ -332,6 +332,7 @@ final class AgentControl: ObservableObject {
     private func note(_ request: AgentControlRequest, from caller: Ghostty.SurfaceView) {
         let info = VerticalTabsAgents.shared.info(for: caller)
         let folder = caller.pwd.map { ProjectPath.displayName(LocalhostProject(folder: $0).root) } ?? "Terminal"
+        Journal.record(.note, project: folder, "\(info?.name ?? "Terminal") left a note: \(request.text ?? "")")
         notes.append(AgentNote(agent: info?.name ?? "Terminal", project: folder,
                                text: (request.text ?? "").trimmingCharacters(in: .whitespacesAndNewlines),
                                date: Date(), surface: Weak(caller)))
@@ -364,6 +365,7 @@ final class AgentControl: ObservableObject {
     func answer(_ question: AgentQuestion, with option: String) {
         guard let index = questions.firstIndex(of: question), question.options.contains(option) else { return }
         questions.remove(at: index)
+        Journal.record(.answer, project: question.project, "\(question.agent) asked \"\(question.text)\" and you answered \"\(option)\"")
         reply(question.id, ok: true, message: "", extra: ["answer": option])
     }
 
@@ -384,6 +386,7 @@ final class AgentControl: ObservableObject {
 
     /// A note from Tellurion itself, such as a scheduled task that finished.
     func leave(_ text: String, agent: String, project: String, surface: Ghostty.SurfaceView?) {
+        Journal.record(.note, project: project, "\(agent): \(text)")
         notes.append(AgentNote(agent: agent, project: project, text: text, date: Date(), surface: Weak(surface)))
         if notes.count > 8 { notes.removeFirst(notes.count - 8) }
     }

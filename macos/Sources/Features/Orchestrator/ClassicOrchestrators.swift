@@ -281,6 +281,7 @@ final class ClassicOrchestrator: ObservableObject, Identifiable, OrchestratorHos
 
     /// Your command, once your CLIs have been found (the first one may come before that).
     func command(_ text: String) {
+        Journal.record(.orchestrator, project: projectName, "You told the orchestrator: \(text)")
         owner?.adopt(for: self)
         guard brain.engines == nil else { return brain.command(text) }
         // Finding them can take a few seconds the first time: say so instead of sitting silent.
