@@ -28,6 +28,7 @@ struct VerticalTabsLayout<Content: View>: View {
     @AppStorage(VerticalTabs.visibleKey) private var visible: Bool = true
     @AppStorage(VerticalTabs.widthKey) private var width: Double = VerticalTabs.defaultWidth
     @ObservedObject private var layout = WindowLayout.shared
+    @ObservedObject private var pages = SidebarPages.shared
     /// Where the sidebar is, so the hover card opens beside it on the terminal's side.
     @State private var sidebarFrame: CGRect = .zero
     private let content: Content
@@ -60,7 +61,7 @@ struct VerticalTabsLayout<Content: View>: View {
     /// The most room the editor and Visual Fix can each have. When both want more than the
     /// window has, they share it in proportion.
     private func panelLimits(in total: CGFloat) -> (editor: CGFloat, visualFix: CGFloat) {
-        let sidebar = visible && ghostty.readiness == .ready ? CGFloat(width) + 1 : 0
+        let sidebar = visible && ghostty.readiness == .ready ? CGFloat(width) + 1 + VerticalTabs.railWidth : 0
         let history: CGFloat = commandBlocks.isVisible(controller) ? 400 : 0
         let review: CGFloat = reviewPane.isVisible(controller) ? CGFloat(reviewWidth) + 1 : 0
         let simulator: CGFloat = simulatorPane.isVisible(controller) ? CGFloat(simulatorWidth) + 1 : 0
@@ -89,6 +90,20 @@ struct VerticalTabsLayout<Content: View>: View {
                 .id(design.revision)
             }
         }
+        // A page takes everything but the sidebar. Only the window on screen builds it.
+        .overlay {
+            if let page = pages.page, ghostty.readiness == .ready, motion.active || TestHooks.drawsHidden {
+                GeometryReader { geometry in
+                    let shown = visible && sidebarFrame.width > 0
+                    let left = layout.isLeftOfTerminal(.tabs)
+                    PageHost(page: page, owner: controller)
+                        .id(design.revision)
+                        .padding(.leading, shown && left ? sidebarFrame.maxX + 1 : 0)
+                        .padding(.trailing, shown && !left ? max(0, geometry.size.width - sidebarFrame.minX + 1) : 0)
+                }
+                .transition(.opacity)
+            }
+        }
         .onChange(of: visible) { _ in overlay.dismissAll() }
         .onAppear {
             VerticalTabsMenu.shared.installIfNeeded()
@@ -113,7 +128,7 @@ struct VerticalTabsLayout<Content: View>: View {
                 if !left { handle }
                 VerticalTabsSidebar(model: model, owner: controller, config: ghostty.config)
                     .id(design.revision)
-                    .frame(width: width)
+                    .frame(width: width + VerticalTabs.railWidth)
                     .environmentObject(overlay)
                     .background(
                         GeometryReader { geometry in
@@ -203,6 +218,17 @@ struct VerticalTabsSidebar: View {
         }
         let localhostTabs = model.tabs.filter(isLocalhost)
 
+        HStack(spacing: 0) {
+            SidebarRail(owner: owner, condensed: $condensed)
+            Rectangle().fill(Tellurion.line).frame(width: 1)
+            list(palette: palette, localhostTabs: localhostTabs, isLocalhost: isLocalhost)
+        }
+        .background(sidebarBackground)
+        .onAppear { Tellurion.registerFonts() }
+    }
+
+    private func list(palette: VerticalTabsPalette, localhostTabs: [VerticalTabEntry],
+                      isLocalhost: @escaping (VerticalTabEntry) -> Bool) -> some View {
         VStack(spacing: 0) {
             header
             Rectangle().fill(Tellurion.line).frame(height: 1)
@@ -265,8 +291,6 @@ struct VerticalTabsSidebar: View {
             Rectangle().fill(Tellurion.line).frame(height: 1)
             SidebarStatusLine(owner: owner, palette: palette)
         }
-        .background(sidebarBackground)
-        .onAppear { Tellurion.registerFonts() }
     }
 
     /// What the list's layout depends on: which groups exist and how many tabs each holds.
@@ -330,55 +354,26 @@ struct VerticalTabsSidebar: View {
         }
     }
 
-    /// The sigil and wordmark, then the tools.
+    /// The sigil and wordmark, and what you reach for most: this tab's editor and a new session.
+    /// Everything else is a page in the rail or under its "…".
     private var header: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 8) {
-                LivingSigil(size: 22)
-                Text("Tellurion")
-                    .font(Tellurion.font(.body, weight: .semibold))
-                    .foregroundColor(Tellurion.text)
-                Text(TellurionRelease.name)
-                    .font(Tellurion.font(.caption)).monospacedDigit()
-                    .foregroundColor(Tellurion.muted)
-                    .help("Tellurion \(TellurionRelease.name)")
-                Spacer(minLength: 0)
-            }
-            // As many tool icons as fit; the Tools button lists all of them.
-            ViewThatFits(in: .horizontal) {
-                toolRow(.none)
-                toolRow(.some)
-                toolRow(.most)
-                toolRow(.least)
-                toolRow(.all)
-            }
-        }
-        .padding(.horizontal, 12)
-        .padding(.top, 12)
-        .padding(.bottom, 10)
-    }
-
-    /// How many tool icons a narrow sidebar leaves out (they're still under Tools).
-    private enum Overflow: Int { case none, some, most, least, all }
-
-    private func toolRow(_ overflow: Overflow) -> some View {
-        HStack(spacing: overflow == .none ? 6 : 4) {
-            NewSessionMenu(owner: owner, compact: true)
+        HStack(spacing: 6) {
+            LivingSigil(size: 20)
+            Text("Tellurion")
+                .font(Tellurion.font(.body, weight: .semibold))
+                .foregroundColor(Tellurion.text)
+                .lineLimit(1)
+            Text(TellurionRelease.name)
+                .font(Tellurion.font(.caption)).monospacedDigit()
+                .foregroundColor(Tellurion.muted)
+                .help("Tellurion \(TellurionRelease.name)")
             Spacer(minLength: 0)
-            if overflow != .all, settings.isOn(.editor) { EditorHeaderButton(owner: owner) }
-            if overflow.rawValue < Overflow.least.rawValue, settings.isOn(.localhost) { LocalhostHeaderButton() }
-            if overflow.rawValue < Overflow.least.rawValue, settings.isOn(.review) { ReviewHeaderButton() }
-            if overflow == .none, settings.isOn(.activity) {
-                TellurionIconButton(icon: .chart, help: "Agent activity and usage graphs (⌃⌘A)", action: ActivityDashboard.toggle)
-            }
-            if overflow.rawValue < Overflow.most.rawValue, settings.isOn(.skills) {
-                TellurionIconButton(icon: .skills, help: "Skills: what your agents have installed, updates, and what's trending (⌃⌘U)") {
-                    SkillsWindow.show(folder: owner.focusedSurface?.pwd)
-                }
-            }
-            if overflow != .all, settings.isOn(.missionControl) { MissionControlButton() }
-            ToolsButton(owner: owner, condensed: $condensed)
+            if settings.isOn(.editor) { EditorHeaderButton(owner: owner) }
+            NewSessionMenu(owner: owner, compact: true, quiet: true)
         }
+        .padding(.leading, 12)
+        .padding(.trailing, 8)
+        .frame(height: 40)
     }
 }
 
@@ -419,19 +414,12 @@ struct EditorHeaderButton: View {
 
     var body: some View {
         let open = panel.isVisible(owner)
-        TellurionIconButton(icon: open ? .close : .code,
+        TellurionIconButton(icon: .code,
                           help: open ? "Close the code editor (⌃⌘E)" : "Open the code editor: watch the agent live (⌃⌘E)",
-                          active: open) {
+                          active: open, quiet: true) {
             panel.toggle(from: owner)
         }
         .disabled(HermesSessions.shared.isHermes(owner))
-    }
-}
-
-/// Opens Mission Control (⌃⌘M); a dot shows when an agent is waiting.
-struct MissionControlButton: View {
-    var body: some View {
-        TellurionIconButton(icon: .grid, help: "Mission Control (⌃⌘M)", action: MissionControl.toggle)
     }
 }
 
@@ -699,6 +687,7 @@ private struct VerticalTabGroup: View {
     }
 
     private func select() {
+        SidebarPages.shared.close()
         guard let window = controller.window else { return }
         window.tabGroup?.selectedWindow = window
         window.makeKeyAndOrderFront(nil)
@@ -1239,6 +1228,7 @@ private struct VerticalTabPaneRow: View {
     }
 
     private func focus() {
+        SidebarPages.shared.close()
         guard let window = controller.window else { return }
         window.tabGroup?.selectedWindow = window
         window.makeKeyAndOrderFront(nil)

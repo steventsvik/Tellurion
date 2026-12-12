@@ -60,9 +60,11 @@ enum NewSessionKind: CaseIterable, Identifiable {
 struct NewSessionMenu: View {
     let owner: BaseTerminalController
     let compact: Bool
+    var quiet = false
 
     var body: some View {
-        TellurionIconButton(icon: .plus, label: compact ? "New" : "New tab", help: "New session", tint: Tellurion.gold) {
+        TellurionIconButton(icon: .plus, label: compact ? "New" : "New tab", help: "New session", tint: Tellurion.gold,
+                            quiet: quiet) {
             NewSessionMenuBuilder.popUp(for: owner)
         }
     }

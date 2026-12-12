@@ -16,6 +16,9 @@ enum MissionControl {
         }
         if AgentToolWindows.isOpen(windowID) {
             AgentToolWindows.close(id: windowID)
+        } else if let tabs = SidebarPages.frontTabs, TellurionSettings.isOn(.missionControl) {
+            // In a window of tabs it's part of the Orchestrator page.
+            SidebarPages.shared.toggle(.orchestrator, section: "all", over: tabs.window)
         } else {
             show()
         }
@@ -51,6 +54,11 @@ private struct MissionCard: Identifiable {
         case .none: return 5
         }
     }
+}
+
+extension MissionControl {
+    /// Mission Control as a page in the terminal window.
+    static var page: some View { MissionControlView() }
 }
 
 private struct MissionControlView: View {

@@ -84,6 +84,11 @@ struct LabFigure: View {
     }
 }
 
+extension ModelLabWindow {
+    /// The lab as a page in the terminal window.
+    static func page(folder: String?) -> some View { ModelLabView(folder: folder) }
+}
+
 private struct ModelLabView: View {
     let folder: String?
     @ObservedObject private var lab = ModelLab.shared
