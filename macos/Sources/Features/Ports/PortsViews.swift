@@ -47,17 +47,17 @@ struct PortsSidebarSection: View {
                 HStack(spacing: 6) {
                     Image(systemName: collapsed ? "chevron.right" : "chevron.down")
                         .font(.system(size: 8, weight: .bold)).foregroundColor(Tellurion.dim).frame(width: 8)
-                    Text("PORTS").font(Tellurion.font(10.5, weight: .semibold)).kerning(1.1).foregroundColor(Tellurion.muted)
-                    Text("\(count)").font(Tellurion.font(10)).foregroundColor(Tellurion.dim)
+                    Text("Ports").font(Tellurion.font(.caption, weight: .semibold)).foregroundColor(Tellurion.muted)
+                    Text("\(count)").font(Tellurion.font(.micro)).foregroundColor(Tellurion.dim)
                 }
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            Rectangle().fill(Tellurion.line.opacity(0.7)).frame(height: 1)
+            Spacer(minLength: 0)
             if others > 0 && !collapsed {
                 Button(showOthers ? "Hide \(others) other" : "+\(others) other") { showOthers.toggle() }
                     .buttonStyle(.plain)
-                    .font(Tellurion.font(10))
+                    .font(Tellurion.font(.micro))
                     .foregroundColor(Tellurion.dim)
                     .help("Apps, background services and container ports")
             }
@@ -83,15 +83,15 @@ private struct PortRow: View {
                 .foregroundColor(entry.kind == .dev ? framework.color : Tellurion.dim)
                 .frame(width: 14)
             Text(":\(String(entry.port))")
-                .font(Tellurion.mono(11.5))
+                .font(Tellurion.mono(.label))
                 .foregroundColor(entry.kind == .dev ? Tellurion.text : Tellurion.muted)
             VStack(alignment: .leading, spacing: 0) {
                 Text(entry.title)
-                    .font(Tellurion.font(11, weight: .medium))
+                    .font(Tellurion.font(.caption, weight: .medium))
                     .foregroundColor(entry.project.map { $0.color.opacity(0.95) } ?? Tellurion.muted)
                     .lineLimit(1)
                 Text(stopping ? "Stopping…" : subtitle)
-                    .font(Tellurion.font(9.5))
+                    .font(Tellurion.font(.micro))
                     .foregroundColor(stopping ? Tellurion.warn : Tellurion.dim)
                     .lineLimit(1)
                     .truncationMode(.middle)
@@ -100,12 +100,12 @@ private struct PortRow: View {
             if hovering || armed {
                 actions
             } else if entry.memory > 0 {
-                Text(Housekeeping.bytes(entry.memory)).font(Tellurion.font(9.5)).foregroundColor(Tellurion.dim)
+                Text(Housekeeping.bytes(entry.memory)).font(Tellurion.font(.micro)).foregroundColor(Tellurion.dim)
             }
         }
         .padding(.horizontal, 6)
         .padding(.vertical, 4)
-        .background(RoundedRectangle(cornerRadius: 6, style: .continuous).fill(hovering ? Tellurion.raised : .clear))
+        .background(RoundedRectangle(cornerRadius: Tellurion.Radius.control, style: .continuous).fill(hovering ? Tellurion.raised : .clear))
         .contentShape(Rectangle())
         .onHover { hovering = $0 }
         .onTapGesture(perform: focusOwner)
@@ -157,7 +157,7 @@ private struct PortRow: View {
             if entry.kind != .container {
                 if armed {
                     Button { armed = false; monitor.stop(entry) } label: {
-                        Text("Stop?").font(Tellurion.font(10, weight: .bold)).foregroundColor(Tellurion.ink)
+                        Text("Stop?").font(Tellurion.font(.micro, weight: .bold)).foregroundColor(Tellurion.ink)
                             .padding(.horizontal, 6).padding(.vertical, 2)
                             .background(Capsule().fill(Tellurion.danger))
                     }
@@ -242,9 +242,9 @@ private struct PortConflictBanner: View {
         HStack(alignment: .top, spacing: 8) {
             Image(systemName: "exclamationmark.triangle.fill").font(.system(size: 11)).foregroundColor(Tellurion.warn)
             VStack(alignment: .leading, spacing: 2) {
-                Text("Port \(String(conflict.port)) is taken").font(Tellurion.font(11, weight: .semibold)).foregroundColor(Tellurion.text)
+                Text("Port \(String(conflict.port)) is taken").font(Tellurion.font(.caption, weight: .semibold)).foregroundColor(Tellurion.text)
                 Text(holder.map { "by \($0.title) · \($0.command)" } ?? "by something outside your account")
-                    .font(Tellurion.font(10)).foregroundColor(Tellurion.muted).lineLimit(2)
+                    .font(Tellurion.font(.micro)).foregroundColor(Tellurion.muted).lineLimit(2)
                 if let holder, holder.kind != .container {
                     Button("Stop it") { monitor.stop(holder) }
                         .buttonStyle(TellurionButtonStyle(prominent: true))
@@ -259,8 +259,8 @@ private struct PortConflictBanner: View {
             .accessibilityLabel("Dismiss")
         }
         .padding(8)
-        .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Tellurion.warn.opacity(0.1)))
-        .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(Tellurion.warn.opacity(0.35), lineWidth: 1))
+        .background(RoundedRectangle(cornerRadius: Tellurion.Radius.card, style: .continuous).fill(Tellurion.warn.opacity(0.1)))
+        .overlay(RoundedRectangle(cornerRadius: Tellurion.Radius.card, style: .continuous).strokeBorder(Tellurion.warn.opacity(0.35), lineWidth: 1))
     }
 }
 #endif

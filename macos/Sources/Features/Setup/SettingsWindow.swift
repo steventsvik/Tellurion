@@ -35,7 +35,7 @@ private struct TellurionSettingsView: View {
                         TellurionSectionLabel("Edition")
                         EditionPicker()
                         Text("Decides what a new window is. Switching to Board opens a board; your open windows stay.")
-                            .font(Tellurion.font(11)).foregroundColor(Tellurion.muted)
+                            .font(Tellurion.font(.caption)).foregroundColor(Tellurion.muted)
                     }
                     VStack(alignment: .leading, spacing: 10) {
                         TellurionSectionLabel("Features")
@@ -107,8 +107,8 @@ private struct TellurionSettingsView: View {
     private func settingRow<Control: View>(_ title: String, _ detail: String, @ViewBuilder control: () -> Control) -> some View {
         HStack(alignment: .center, spacing: 12) {
             VStack(alignment: .leading, spacing: 2) {
-                Text(title).font(Tellurion.font(12.5, weight: .semibold)).foregroundColor(Tellurion.text)
-                Text(detail).font(Tellurion.font(11, weight: .regular)).foregroundColor(Tellurion.muted)
+                Text(title).font(Tellurion.font(.body, weight: .semibold)).foregroundColor(Tellurion.text)
+                Text(detail).font(Tellurion.font(.caption, weight: .regular)).foregroundColor(Tellurion.muted)
                     .fixedSize(horizontal: false, vertical: true)
             }
             Spacer(minLength: 12)
@@ -129,9 +129,9 @@ struct FeaturePresetPicker: View {
                 let selected = settings.preset == preset
                 Button { settings.apply(preset) } label: {
                     VStack(alignment: .leading, spacing: 3) {
-                        Text(preset.title).font(Tellurion.font(12, weight: .semibold))
+                        Text(preset.title).font(Tellurion.font(.label, weight: .semibold))
                             .foregroundColor(selected ? Tellurion.gold : Tellurion.text)
-                        Text(preset.detail).font(Tellurion.font(10.5, weight: .regular)).foregroundColor(Tellurion.muted)
+                        Text(preset.detail).font(Tellurion.font(.caption, weight: .regular)).foregroundColor(Tellurion.muted)
                             .fixedSize(horizontal: false, vertical: true)
                             .multilineTextAlignment(.leading)
                     }
@@ -157,12 +157,12 @@ struct FeatureToggleList: View {
                 HStack(spacing: 12) {
                     VStack(alignment: .leading, spacing: 2) {
                         HStack(spacing: 8) {
-                            Text(feature.title).font(Tellurion.font(12.5, weight: .semibold)).foregroundColor(Tellurion.text)
+                            Text(feature.title).font(Tellurion.font(.body, weight: .semibold)).foregroundColor(Tellurion.text)
                             if let key = feature.shortcut {
-                                Text("⌃⌘\(key)").font(Tellurion.mono(10.5)).foregroundColor(Tellurion.dim)
+                                Text("⌃⌘\(key)").font(Tellurion.mono(.caption)).foregroundColor(Tellurion.dim)
                             }
                         }
-                        Text(feature.detail).font(Tellurion.font(11, weight: .regular)).foregroundColor(Tellurion.muted)
+                        Text(feature.detail).font(Tellurion.font(.caption, weight: .regular)).foregroundColor(Tellurion.muted)
                             .fixedSize(horizontal: false, vertical: true)
                     }
                     Spacer(minLength: 12)

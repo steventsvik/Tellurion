@@ -59,7 +59,7 @@ struct PhoneCornerBadge: View {
                 }
                 if hovering {
                     Text(label)
-                        .font(Tellurion.font(11, weight: .medium))
+                        .font(Tellurion.font(.caption, weight: .medium))
                         .foregroundColor(Tellurion.text)
                         .lineLimit(1)
                         .fixedSize()
@@ -118,12 +118,12 @@ private struct PhoneSetupView: View {
                     }
                     if let error = monitor.error {
                         Text(error)
-                            .font(Tellurion.font(11))
+                            .font(Tellurion.font(.caption))
                             .foregroundColor(Tellurion.danger)
                             .textSelection(.enabled)
                     }
                     Text("Tellurion only uses Tailscale inside your own tailnet. It never turns on Funnel, which would put your terminal on the public internet.")
-                        .font(Tellurion.font(10.5))
+                        .font(Tellurion.font(.caption))
                         .foregroundColor(Tellurion.dim)
                         .padding(.top, 4)
                 }
@@ -166,7 +166,7 @@ private struct PhoneSetupView: View {
                 HStack(alignment: .center, spacing: 14) {
                     QRCodeView(text: "https://tailscale.com/download", size: 104)
                     Text("Scan with your phone's camera")
-                        .font(Tellurion.font(11))
+                        .font(Tellurion.font(.caption))
                         .foregroundColor(Tellurion.muted)
                 }
             }
@@ -179,9 +179,9 @@ private struct PhoneSetupView: View {
             Button { withAnimation(Motion.quick) { showSetup.toggle() } } label: {
                 HStack(spacing: 8) {
                     Image(systemName: "checkmark.circle.fill").foregroundColor(Tellurion.live)
-                    Text("Tailscale is set up").font(Tellurion.font(12, weight: .semibold)).foregroundColor(Tellurion.text)
+                    Text("Tailscale is set up").font(Tellurion.font(.label, weight: .semibold)).foregroundColor(Tellurion.text)
                     if let login = status.loginName {
-                        Text(login).font(Tellurion.font(11)).foregroundColor(Tellurion.muted).lineLimit(1)
+                        Text(login).font(Tellurion.font(.caption)).foregroundColor(Tellurion.muted).lineLimit(1)
                     }
                     Spacer()
                     Image(systemName: showSetup ? "chevron.up" : "chevron.down")
@@ -238,18 +238,18 @@ private struct PhoneSetupView: View {
                 if state == .done {
                     Image(systemName: "checkmark").font(.system(size: 10, weight: .bold)).foregroundColor(Tellurion.live)
                 } else {
-                    Text("\(number)").font(Tellurion.font(11, weight: .semibold))
+                    Text("\(number)").font(Tellurion.font(.caption, weight: .semibold))
                         .foregroundColor(state == .current ? Tellurion.gold : Tellurion.dim)
                 }
             }
             .frame(width: 22, height: 22)
             VStack(alignment: .leading, spacing: 6) {
                 Text(title)
-                    .font(Tellurion.font(13, weight: .semibold))
+                    .font(Tellurion.font(.body, weight: .semibold))
                     .foregroundColor(state == .later ? Tellurion.dim : Tellurion.text)
                 if state != .done || number == 2 {
                     Text(detail)
-                        .font(Tellurion.font(11))
+                        .font(Tellurion.font(.caption))
                         .foregroundColor(state == .later ? Tellurion.dim : Tellurion.muted)
                         .fixedSize(horizontal: false, vertical: true)
                 }
@@ -258,8 +258,8 @@ private struct PhoneSetupView: View {
             Spacer(minLength: 0)
         }
         .padding(12)
-        .background(RoundedRectangle(cornerRadius: 10).fill(state == .current ? Tellurion.panel : Color.clear))
-        .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(state == .current ? Tellurion.gold.opacity(0.35) : Tellurion.line.opacity(0.6)))
+        .background(RoundedRectangle(cornerRadius: Tellurion.Radius.card).fill(state == .current ? Tellurion.panel : Color.clear))
+        .overlay(RoundedRectangle(cornerRadius: Tellurion.Radius.card).strokeBorder(state == .current ? Tellurion.gold.opacity(0.35) : Tellurion.line.opacity(0.6)))
     }
 
     // MARK: Devices
@@ -269,15 +269,15 @@ private struct PhoneSetupView: View {
             TellurionSectionLabel("On your tailnet")
             HStack(spacing: 8) {
                 Image(systemName: "laptopcomputer").foregroundColor(Tellurion.gold)
-                Text("This Mac").font(Tellurion.font(12, weight: .semibold)).foregroundColor(Tellurion.text)
-                Text(s.dnsName ?? s.ip ?? "").font(Tellurion.font(11)).foregroundColor(Tellurion.muted)
+                Text("This Mac").font(Tellurion.font(.label, weight: .semibold)).foregroundColor(Tellurion.text)
+                Text(s.dnsName ?? s.ip ?? "").font(Tellurion.font(.caption)).foregroundColor(Tellurion.muted)
                     .textSelection(.enabled).lineLimit(1)
             }
             ForEach(s.phones) { phone in
                 HStack(spacing: 8) {
                     Image(systemName: "iphone").foregroundColor(phone.online ? Tellurion.live : Tellurion.dim)
-                    Text(phone.name).font(Tellurion.font(12, weight: .semibold)).foregroundColor(Tellurion.text)
-                    Text(phone.online ? "online" : "offline").font(Tellurion.font(11))
+                    Text(phone.name).font(Tellurion.font(.label, weight: .semibold)).foregroundColor(Tellurion.text)
+                    Text(phone.online ? "online" : "offline").font(Tellurion.font(.caption))
                         .foregroundColor(phone.online ? Tellurion.live : Tellurion.dim)
                 }
             }
@@ -292,7 +292,7 @@ private struct PhoneSetupView: View {
             TellurionSectionLabel("Phone access")
             if !server.running {
                 Text("Turn it on to use this Mac's terminal from your paired phones. Only devices signed in to your own Tailscale account can reach it, and each phone has to be paired here first.")
-                    .font(Tellurion.font(11))
+                    .font(Tellurion.font(.caption))
                     .foregroundColor(Tellurion.muted)
                     .fixedSize(horizontal: false, vertical: true)
                 Button("Turn on phone access") { server.turnOn() }
@@ -302,31 +302,31 @@ private struct PhoneSetupView: View {
                 HStack(alignment: .center, spacing: 10) {
                     Circle().fill(server.connected.isEmpty ? Tellurion.gold : Tellurion.live).frame(width: 9, height: 9)
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(liveSummary).font(Tellurion.font(13, weight: .semibold)).foregroundColor(Tellurion.text)
+                        Text(liveSummary).font(Tellurion.font(.body, weight: .semibold)).foregroundColor(Tellurion.text)
                         if let url = server.url {
-                            Text(url.absoluteString).font(Tellurion.font(11)).foregroundColor(Tellurion.muted)
+                            Text(url.absoluteString).font(Tellurion.font(.caption)).foregroundColor(Tellurion.muted)
                                 .textSelection(.enabled)
                         } else {
                             Text(monitor.busy ? "Setting up Tailscale Serve…" : "Waiting for Tailscale Serve")
-                                .font(Tellurion.font(11)).foregroundColor(Tellurion.muted)
+                                .font(Tellurion.font(.caption)).foregroundColor(Tellurion.muted)
                         }
                     }
                     Spacer()
                     Button("Turn off") { server.turnOff() }
                 }
                 .padding(12)
-                .background(RoundedRectangle(cornerRadius: 10).fill(Tellurion.panel))
+                .background(RoundedRectangle(cornerRadius: Tellurion.Radius.card).fill(Tellurion.panel))
                 if !pairingGlasses { pairing }
                 pairedList
                 if TellurionSettings.isOn(.glasses) { GlassesBlock(pairing: $pairingGlasses) }
             }
             if removeFailed {
                 Text("The phone is disconnected, but the list of phones couldn't be saved: it would be paired again the next time Tellurion opens.")
-                    .font(Tellurion.font(11)).foregroundColor(Tellurion.danger)
+                    .font(Tellurion.font(.caption)).foregroundColor(Tellurion.danger)
                     .fixedSize(horizontal: false, vertical: true)
             }
             if let error = server.error {
-                Text(error).font(Tellurion.font(11)).foregroundColor(Tellurion.danger).textSelection(.enabled)
+                Text(error).font(Tellurion.font(.caption)).foregroundColor(Tellurion.danger).textSelection(.enabled)
             }
         }
         .padding(.top, 8)
@@ -346,19 +346,19 @@ private struct PhoneSetupView: View {
             HStack(alignment: .center, spacing: 16) {
                 QRCodeView(text: url.absoluteString + "#pair=" + code, size: 150)
                 VStack(alignment: .leading, spacing: 6) {
-                    Text("Scan with your phone's camera").font(Tellurion.font(12.5, weight: .semibold)).foregroundColor(Tellurion.text)
+                    Text("Scan with your phone's camera").font(Tellurion.font(.body, weight: .semibold)).foregroundColor(Tellurion.text)
                     Text(code)
                         .font(.system(size: 17, weight: .semibold, design: .monospaced))
                         .foregroundColor(Tellurion.gold)
                         .textSelection(.enabled)
                     Text("Or open \(url.host ?? "the address") on your phone and type this code. It works once, for 10 minutes. Your phone has to be on Tailscale.")
-                        .font(Tellurion.font(11)).foregroundColor(Tellurion.muted)
+                        .font(Tellurion.font(.caption)).foregroundColor(Tellurion.muted)
                         .fixedSize(horizontal: false, vertical: true)
                     Button("Cancel") { phones.cancelPairing() }
                 }
             }
             .padding(12)
-            .background(RoundedRectangle(cornerRadius: 10).fill(Tellurion.panel))
+            .background(RoundedRectangle(cornerRadius: Tellurion.Radius.card).fill(Tellurion.panel))
         } else if server.url != nil {
             Button(phones.devices.isEmpty ? "Pair a phone…" : "Pair another phone…") { phones.newPairingCode() }
                 .buttonStyle(TellurionButtonStyle(prominent: phones.devices.isEmpty))
@@ -373,9 +373,9 @@ private struct PhoneSetupView: View {
                     let online = server.connected[device.id] != nil
                     HStack(spacing: 8) {
                         Image(systemName: device.isGlasses ? "eyeglasses" : "iphone").foregroundColor(online ? Tellurion.live : Tellurion.muted)
-                        Text(device.name).font(Tellurion.font(12, weight: .semibold)).foregroundColor(Tellurion.text)
+                        Text(device.name).font(Tellurion.font(.label, weight: .semibold)).foregroundColor(Tellurion.text)
                         Text(online ? "connected" : device.lastSeen.map { "last used " + RelativeDateTimeFormatter().localizedString(for: $0, relativeTo: Date()) } ?? "")
-                            .font(Tellurion.font(11)).foregroundColor(online ? Tellurion.live : Tellurion.dim)
+                            .font(Tellurion.font(.caption)).foregroundColor(online ? Tellurion.live : Tellurion.dim)
                         Spacer()
                         Button("Remove") { removeFailed = !phones.remove(device.id) }
                     }
@@ -400,7 +400,7 @@ struct QRCodeView: View {
                 .resizable()
                 .frame(width: size, height: size)
                 .padding(6)
-                .background(RoundedRectangle(cornerRadius: 8).fill(Color.white))
+                .background(RoundedRectangle(cornerRadius: Tellurion.Radius.card).fill(Color.white))
         }
     }
 

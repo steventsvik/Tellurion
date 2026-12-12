@@ -80,8 +80,8 @@ struct UpdateCard: View {
             }
             .padding(12)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(RoundedRectangle(cornerRadius: 10).fill(Tellurion.gold.opacity(0.08)))
-            .overlay(RoundedRectangle(cornerRadius: 10).stroke(Tellurion.gold.opacity(0.45), lineWidth: 1))
+            .background(RoundedRectangle(cornerRadius: Tellurion.Radius.card).fill(Tellurion.gold.opacity(0.08)))
+            .overlay(RoundedRectangle(cornerRadius: Tellurion.Radius.card).stroke(Tellurion.gold.opacity(0.45), lineWidth: 1))
             .padding(.horizontal, 10)
             .padding(.top, 10)
             .transition(.opacity.combined(with: .move(edge: .top)))
@@ -109,25 +109,25 @@ struct UpdateCard: View {
             HStack(spacing: 8) {
                 Image(systemName: "arrow.down.circle.fill").foregroundColor(Tellurion.gold).font(.system(size: 15))
                 VStack(alignment: .leading, spacing: 1) {
-                    Text("Update available").font(Tellurion.font(12, weight: .semibold)).foregroundColor(Tellurion.text)
-                    Text("Tellurion \(version)").font(Tellurion.font(10.5)).foregroundColor(Tellurion.muted)
+                    Text("Update available").font(Tellurion.font(.label, weight: .semibold)).foregroundColor(Tellurion.text)
+                    Text("Tellurion \(version)").font(Tellurion.font(.caption)).foregroundColor(Tellurion.muted)
                 }
                 Spacer(minLength: 0)
                 Button("What's new") { UpdateWindow.show() }
                 .buttonStyle(.plain)
-                .font(Tellurion.font(10.5))
+                .font(Tellurion.font(.caption))
                 .foregroundColor(Tellurion.gold)
             }
             if updates.waitingForAgents {
                 Text("Updating when \(updates.busyAgents == 1 ? "the agent finishes" : "\(updates.busyAgents) agents finish") their turn…")
-                    .font(Tellurion.font(10.5)).foregroundColor(Tellurion.muted)
+                    .font(Tellurion.font(.caption)).foregroundColor(Tellurion.muted)
                 HStack(spacing: 6) {
                     Button("Update now") { updates.installNow() }.buttonStyle(TellurionButtonStyle())
                     Button("Cancel") { updates.cancelWaiting() }.buttonStyle(TellurionButtonStyle())
                 }
             } else if updates.busyAgents > 0 {
                 Text("\(updates.busyAgents == 1 ? "An agent is" : "\(updates.busyAgents) agents are") mid-turn. Everything reopens after the update, but a turn in progress stops.")
-                    .font(Tellurion.font(10.5)).foregroundColor(Tellurion.muted)
+                    .font(Tellurion.font(.caption)).foregroundColor(Tellurion.muted)
                     .fixedSize(horizontal: false, vertical: true)
                 HStack(spacing: 6) {
                     Button("Update when done") { updates.installWhenAgentsFinish() }
@@ -136,7 +136,7 @@ struct UpdateCard: View {
                 }
             } else {
                 Text("Takes a few seconds. Your tabs, agents and servers reopen where they were.")
-                    .font(Tellurion.font(10.5)).foregroundColor(Tellurion.muted)
+                    .font(Tellurion.font(.caption)).foregroundColor(Tellurion.muted)
                     .fixedSize(horizontal: false, vertical: true)
                 Button { updates.installNow() } label: {
                     Text("Update and restart").frame(maxWidth: .infinity)
@@ -149,22 +149,22 @@ struct UpdateCard: View {
     private func progress(title: String, fraction: Double?, cancel: (() -> Void)?) -> some View {
         VStack(alignment: .leading, spacing: 7) {
             HStack {
-                Text(title).font(Tellurion.font(12, weight: .semibold)).foregroundColor(Tellurion.text)
+                Text(title).font(Tellurion.font(.label, weight: .semibold)).foregroundColor(Tellurion.text)
                 Spacer()
                 if let fraction {
-                    Text("\(Int((fraction * 100).rounded()))%").font(Tellurion.font(11)).foregroundColor(Tellurion.gold)
+                    Text("\(Int((fraction * 100).rounded()))%").font(Tellurion.font(.caption)).foregroundColor(Tellurion.gold)
                         .monospacedDigit()
                 }
             }
             UpdateProgressBar(fraction: fraction)
             HStack {
                 Text("Your tabs, agents and servers reopen after the restart.")
-                    .font(Tellurion.font(10)).foregroundColor(Tellurion.muted)
+                    .font(Tellurion.font(.micro)).foregroundColor(Tellurion.muted)
                     .fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 0)
                 if let cancel {
                     Button("Cancel", action: cancel).buttonStyle(.plain)
-                        .font(Tellurion.font(10.5)).foregroundColor(Tellurion.muted)
+                        .font(Tellurion.font(.caption)).foregroundColor(Tellurion.muted)
                 }
             }
         }

@@ -174,7 +174,7 @@ struct UpdateWindowView: View {
                     if let url = update.releaseNotes?.url {
                         Button("On GitHub ↗") { NSWorkspace.shared.open(url) }
                             .buttonStyle(.plain)
-                            .font(Tellurion.font(10.5))
+                            .font(Tellurion.font(.caption))
                             .foregroundColor(Tellurion.gold)
                             .fixedSize()
                     }
@@ -194,24 +194,24 @@ struct UpdateWindowView: View {
             VStack(alignment: .leading, spacing: 9) {
                 if notes.blocks.isEmpty {
                     Text(notes.loading ? "Loading the release notes…" : "No release notes for this version.")
-                        .font(Tellurion.font(12)).foregroundColor(Tellurion.muted)
+                        .font(Tellurion.font(.label)).foregroundColor(Tellurion.muted)
                 }
                 ForEach(Array(notes.blocks.enumerated()), id: \.offset) { _, block in
                     switch block {
                     case .heading(let text):
                         Text(UpdateNotes.inline(text))
-                            .font(Tellurion.font(12, weight: .semibold)).foregroundColor(Tellurion.gold)
+                            .font(Tellurion.font(.label, weight: .semibold)).foregroundColor(Tellurion.gold)
                             .padding(.top, 4)
                     case .bullet(let text):
                         HStack(alignment: .firstTextBaseline, spacing: 8) {
                             Rectangle().fill(Tellurion.gold).frame(width: 4, height: 4).offset(y: -2)
                             Text(UpdateNotes.inline(text))
-                                .font(Tellurion.font(12, weight: .regular)).foregroundColor(Tellurion.text)
+                                .font(Tellurion.font(.label, weight: .regular)).foregroundColor(Tellurion.text)
                                 .fixedSize(horizontal: false, vertical: true)
                         }
                     case .paragraph(let text):
                         Text(UpdateNotes.inline(text))
-                            .font(Tellurion.font(12, weight: .regular)).foregroundColor(Tellurion.text)
+                            .font(Tellurion.font(.label, weight: .regular)).foregroundColor(Tellurion.text)
                             .fixedSize(horizontal: false, vertical: true)
                     }
                 }
@@ -237,7 +237,7 @@ struct UpdateWindowView: View {
             HStack(spacing: 8) {
                 Button("Skip this version") { update.reply(.skip) }
                     .buttonStyle(.plain)
-                    .font(Tellurion.font(11))
+                    .font(Tellurion.font(.caption))
                     .foregroundColor(Tellurion.muted)
                 Spacer()
                 Button("Later") { UpdateWindow.close() }
@@ -272,18 +272,18 @@ struct UpdateWindowView: View {
             TellurionSigil(size: 64)
             VStack(spacing: 6) {
                 Text("\(titles[step]) Tellurion \(version)")
-                    .font(Tellurion.font(17, weight: .semibold)).foregroundColor(Tellurion.text)
+                    .font(Tellurion.font(.title, weight: .semibold)).foregroundColor(Tellurion.text)
                 Text("Your tabs, agents and servers reopen where they were.")
-                    .font(Tellurion.font(12, weight: .regular)).foregroundColor(Tellurion.muted)
+                    .font(Tellurion.font(.label, weight: .regular)).foregroundColor(Tellurion.muted)
             }
             VStack(spacing: 8) {
                 UpdateProgressBar(fraction: fraction, height: 8)
                 HStack {
-                    Text(detail ?? " ").font(Tellurion.font(11, weight: .regular)).foregroundColor(Tellurion.muted)
+                    Text(detail ?? " ").font(Tellurion.font(.caption, weight: .regular)).foregroundColor(Tellurion.muted)
                     Spacer()
                     if let fraction {
                         Text("\(Int((fraction * 100).rounded()))%")
-                            .font(Tellurion.font(11.5, weight: .semibold)).foregroundColor(Tellurion.gold).monospacedDigit()
+                            .font(Tellurion.font(.label, weight: .semibold)).foregroundColor(Tellurion.gold).monospacedDigit()
                     }
                 }
             }
@@ -298,7 +298,7 @@ struct UpdateWindowView: View {
                         } else {
                             Circle().strokeBorder(Tellurion.dim, lineWidth: 1).frame(width: 9, height: 9)
                         }
-                        Text(name).font(Tellurion.font(11.5, weight: index == step ? .semibold : .regular))
+                        Text(name).font(Tellurion.font(.label, weight: index == step ? .semibold : .regular))
                             .foregroundColor(index <= step ? Tellurion.text : Tellurion.dim)
                     }
                 }
@@ -327,10 +327,10 @@ struct UpdateWindowView: View {
             TellurionSigil(size: 56)
             HStack(spacing: 8) {
                 if spinner { PixelSpinner(color: Tellurion.gold, pixel: 3) }
-                Text(title).font(Tellurion.font(16, weight: .semibold)).foregroundColor(Tellurion.text)
+                Text(title).font(Tellurion.font(.title, weight: .semibold)).foregroundColor(Tellurion.text)
             }
             if let text {
-                Text(text).font(Tellurion.font(12, weight: .regular)).foregroundColor(Tellurion.muted)
+                Text(text).font(Tellurion.font(.label, weight: .regular)).foregroundColor(Tellurion.muted)
                     .multilineTextAlignment(.center)
                     .fixedSize(horizontal: false, vertical: true)
                     .textSelection(.enabled)
@@ -349,16 +349,16 @@ struct UpdateWindowView: View {
             TellurionSigil(size: 52)
             VStack(alignment: .leading, spacing: 4) {
                 Text("UPDATE AVAILABLE")
-                    .font(Tellurion.font(10, weight: .semibold)).kerning(1.2).foregroundColor(Tellurion.gold)
-                Text(title).font(Tellurion.font(19, weight: .semibold)).foregroundColor(Tellurion.text)
-                Text(subtitle).font(Tellurion.font(12, weight: .regular)).foregroundColor(Tellurion.muted)
+                    .font(Tellurion.font(.micro, weight: .semibold)).kerning(1.2).foregroundColor(Tellurion.gold)
+                Text(title).font(Tellurion.font(.large, weight: .semibold)).foregroundColor(Tellurion.text)
+                Text(subtitle).font(Tellurion.font(.label, weight: .regular)).foregroundColor(Tellurion.muted)
             }
         }
     }
 
     private func chip(_ text: String) -> some View {
         Text(text)
-            .font(Tellurion.font(10.5))
+            .font(Tellurion.font(.caption))
             .foregroundColor(Tellurion.text.opacity(0.85))
             .padding(.horizontal, 8)
             .padding(.vertical, 3)
@@ -367,7 +367,7 @@ struct UpdateWindowView: View {
     }
 
     private func note(_ text: String) -> some View {
-        Text(text).font(Tellurion.font(11, weight: .regular)).foregroundColor(Tellurion.muted)
+        Text(text).font(Tellurion.font(.caption, weight: .regular)).foregroundColor(Tellurion.muted)
             .fixedSize(horizontal: false, vertical: true)
     }
 

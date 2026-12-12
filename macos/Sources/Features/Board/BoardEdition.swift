@@ -298,19 +298,19 @@ struct EditionPicker: View {
                             Image(systemName: edition == .board ? "square.grid.3x3.square" : "sidebar.left")
                                 .font(.system(size: 13, weight: .medium))
                                 .foregroundColor(edition == current ? Tellurion.gold : Tellurion.muted)
-                            Text(edition.title).font(Tellurion.font(12.5, weight: .semibold)).foregroundColor(Tellurion.text)
+                            Text(edition.title).font(Tellurion.font(.body, weight: .semibold)).foregroundColor(Tellurion.text)
                             Spacer(minLength: 0)
                             if edition == current {
                                 Image(systemName: "checkmark.circle.fill").foregroundColor(Tellurion.gold)
                             }
                         }
-                        Text(edition.detail).font(Tellurion.font(11)).foregroundColor(Tellurion.muted)
+                        Text(edition.detail).font(Tellurion.font(.caption)).foregroundColor(Tellurion.muted)
                             .fixedSize(horizontal: false, vertical: true)
                     }
                     .padding(11)
                     .frame(maxWidth: .infinity, alignment: .topLeading)
-                    .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(edition == current ? Tellurion.raised : Tellurion.panel))
-                    .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous)
+                    .background(RoundedRectangle(cornerRadius: Tellurion.Radius.card, style: .continuous).fill(edition == current ? Tellurion.raised : Tellurion.panel))
+                    .overlay(RoundedRectangle(cornerRadius: Tellurion.Radius.card, style: .continuous)
                         .strokeBorder(edition == current ? Tellurion.gold.opacity(0.7) : Tellurion.line))
                     .contentShape(Rectangle())
                 }

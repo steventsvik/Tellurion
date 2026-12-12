@@ -1,0 +1,49 @@
+{
+  "repeat-forever": {
+    "macos/Sources/Features/Secure Input/SecureInputOverlay.swift": 2,
+    "macos/Sources/Ghostty/Surface View/SurfaceProgressBar.swift": 1,
+    "macos/Sources/Ghostty/Surface View/SurfaceView.swift": 1
+  },
+  "timeline-view": {
+    "macos/Sources/Features/Board/BoardMissionMap.swift": 1,
+    "macos/Sources/Features/Localhost/LocalhostManager.swift": 1,
+    "macos/Sources/Features/Localhost/LocalhostViews.swift": 1,
+    "macos/Sources/Features/Tellurion Style/TellurionBranding.swift": 3,
+    "macos/Sources/Features/Tellurion Style/TellurionLife.swift": 2,
+    "macos/Sources/Features/Tellurion Style/TellurionStyle.swift": 1,
+    "macos/Sources/Features/Visual Fix/VisualFixViews.swift": 2,
+    "macos/Sources/Ghostty/Surface View/SurfaceView.swift": 1
+  },
+  "shadow-without-path": {},
+  "file-length": {
+    "macos/Sources/App/AppDelegate.swift": 1,
+    "macos/Sources/Features/Activity/ActivityDashboard.swift": 1,
+    "macos/Sources/Features/Agent Tools/AgentRace.swift": 1,
+    "macos/Sources/Features/Board/BoardAgentMap.swift": 1,
+    "macos/Sources/Features/Board/BoardCardViews.swift": 1,
+    "macos/Sources/Features/Board/BoardController.swift": 1,
+    "macos/Sources/Features/Board/BoardOrchestratorBrain.swift": 1,
+    "macos/Sources/Features/Board/BoardViews.swift": 1,
+    "macos/Sources/Features/Board/SketchCanvas.swift": 1,
+    "macos/Sources/Features/Glasses/GlassesProtocol.swift": 1,
+    "macos/Sources/Features/Localhost/LocalhostSessions.swift": 1,
+    "macos/Sources/Features/Orchestrator/ClassicOrchestrators.swift": 1,
+    "macos/Sources/Features/Pentest/ArtexPentest.swift": 1,
+    "macos/Sources/Features/Pentest/ArtexPentestModel.swift": 1,
+    "macos/Sources/Features/Pentest/ArtexPentestViews.swift": 1,
+    "macos/Sources/Features/QuickTerminal/QuickTerminalController.swift": 1,
+    "macos/Sources/Features/Skills/SkillsViews.swift": 1,
+    "macos/Sources/Features/Splits/SplitTree.swift": 1,
+    "macos/Sources/Features/Terminal/BaseTerminalController.swift": 1,
+    "macos/Sources/Features/Terminal/TerminalController.swift": 1,
+    "macos/Sources/Features/Terminal/Window Styles/TerminalWindow.swift": 1,
+    "macos/Sources/Features/Test Hooks/BoardTest.swift": 1,
+    "macos/Sources/Features/Vertical Tabs/VerticalTabsSidebar.swift": 1,
+    "macos/Sources/Features/Visual Fix/VisualFixViews.swift": 1,
+    "macos/Sources/Ghostty/Ghostty.App.swift": 1,
+    "macos/Sources/Ghostty/Ghostty.Config.swift": 1,
+    "macos/Sources/Ghostty/Ghostty.Input.swift": 1,
+    "macos/Sources/Ghostty/Surface View/SurfaceView.swift": 1,
+    "macos/Sources/Ghostty/Surface View/SurfaceView_AppKit.swift": 1
+  }
+}

@@ -146,7 +146,7 @@ private struct FolderPane: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 18) {
             HStack(spacing: 8) {
-                Text(model.folder).font(Tellurion.mono(11)).foregroundColor(Tellurion.muted).lineLimit(1).truncationMode(.head)
+                Text(model.folder).font(Tellurion.mono(.caption)).foregroundColor(Tellurion.muted).lineLimit(1).truncationMode(.head)
                 Spacer()
                 if model.loading { ProgressView().controlSize(.small) }
                 Button("Refresh") { model.load() }
@@ -154,17 +154,17 @@ private struct FolderPane: View {
             }
             if let env = model.environment, env.missing {
                 Text("This folder doesn't exist anymore. Choose another one.")
-                    .font(Tellurion.font(12)).foregroundColor(Tellurion.warn)
+                    .font(Tellurion.font(.label)).foregroundColor(Tellurion.warn)
             } else if let env = model.environment {
                 miseNotices(env)
                 if env.isEmpty {
                     Text("Nothing here sets up tools or environment variables: no mise or asdf config, no version files, no .envrc.")
-                        .font(Tellurion.font(12)).foregroundColor(Tellurion.muted).fixedSize(horizontal: false, vertical: true)
+                        .font(Tellurion.font(.label)).foregroundColor(Tellurion.muted).fixedSize(horizontal: false, vertical: true)
                 }
                 if !env.tools.isEmpty { toolsSection(env) }
                 if !env.variables.isEmpty || env.direnvFile != nil { variablesSection(env) }
             } else {
-                Text("Reading…").font(Tellurion.font(12)).foregroundColor(Tellurion.dim)
+                Text("Reading…").font(Tellurion.font(.label)).foregroundColor(Tellurion.dim)
             }
         }
     }
@@ -199,24 +199,24 @@ private struct FolderPane: View {
             TellurionSectionLabel("Tool versions")
             ForEach(env.tools) { tool in
                 HStack(spacing: 10) {
-                    Text(tool.name).font(Tellurion.mono(12)).foregroundColor(Tellurion.text).frame(width: 90, alignment: .leading)
-                    Text(tool.requested.isEmpty ? "any" : tool.requested).font(Tellurion.mono(12)).foregroundColor(Tellurion.gold)
+                    Text(tool.name).font(Tellurion.mono(.label)).foregroundColor(Tellurion.text).frame(width: 90, alignment: .leading)
+                    Text(tool.requested.isEmpty ? "any" : tool.requested).font(Tellurion.mono(.label)).foregroundColor(Tellurion.gold)
                     if let resolved = tool.resolved, resolved != tool.requested {
-                        Text("→ \(resolved)").font(Tellurion.mono(11)).foregroundColor(Tellurion.muted)
+                        Text("→ \(resolved)").font(Tellurion.mono(.caption)).foregroundColor(Tellurion.muted)
                     }
                     if tool.installed == false {
-                        Text("not installed").font(Tellurion.font(11)).foregroundColor(Tellurion.warn)
+                        Text("not installed").font(Tellurion.font(.caption)).foregroundColor(Tellurion.warn)
                     } else if tool.installed == true {
                         Image(systemName: "checkmark").font(.system(size: 10, weight: .bold)).foregroundColor(Tellurion.live)
                     }
                     Spacer(minLength: 8)
                     if let onPath = tool.onPath {
-                        Text("terminal has \(onPath)").font(Tellurion.font(11))
+                        Text("terminal has \(onPath)").font(Tellurion.font(.caption))
                             .foregroundColor(tool.mismatch ? Tellurion.warn : Tellurion.dim)
                             .help(tool.mismatch ? "Without something switching versions, commands here run \(tool.name) \(onPath)" : "")
                     }
                     Button(tool.source) { model.open(tool.source) }
-                        .buttonStyle(.plain).font(Tellurion.font(11)).foregroundColor(Tellurion.bronze)
+                        .buttonStyle(.plain).font(Tellurion.font(.caption)).foregroundColor(Tellurion.bronze)
                         .help("Show in Finder")
                 }
                 .padding(.vertical, 3)
@@ -229,43 +229,43 @@ private struct FolderPane: View {
             TellurionSectionLabel("Environment variables")
             if let path = env.direnvFile {
                 HStack(spacing: 8) {
-                    Text("direnv").font(Tellurion.font(12, weight: .semibold)).foregroundColor(Tellurion.text)
+                    Text("direnv").font(Tellurion.font(.label, weight: .semibold)).foregroundColor(Tellurion.text)
                     switch env.direnv {
                     case .allowed:
-                        Text("allowed").font(Tellurion.font(11)).foregroundColor(Tellurion.live)
+                        Text("allowed").font(Tellurion.font(.caption)).foregroundColor(Tellurion.live)
                         Button("Block") { model.direnv("deny", path) }.help("direnv deny")
                     case .notAllowed:
-                        Text("not allowed, so it isn't loaded").font(Tellurion.font(11)).foregroundColor(Tellurion.warn)
+                        Text("not allowed, so it isn't loaded").font(Tellurion.font(.caption)).foregroundColor(Tellurion.warn)
                         if ToolPath.find("direnv") != nil {
                             Button("Allow") { confirmAllow(path) }.help("direnv allow")
                         }
                     case .denied:
-                        Text("blocked").font(Tellurion.font(11)).foregroundColor(Tellurion.danger)
+                        Text("blocked").font(Tellurion.font(.caption)).foregroundColor(Tellurion.danger)
                         Button("Allow") { confirmAllow(path) }.help("direnv allow")
                     default:
                         EmptyView()
                     }
                     Spacer()
                     Button(FolderEnvironmentProbe.display(path, in: model.folder)) { model.open(path) }
-                        .buttonStyle(.plain).font(Tellurion.font(11)).foregroundColor(Tellurion.bronze)
+                        .buttonStyle(.plain).font(Tellurion.font(.caption)).foregroundColor(Tellurion.bronze)
                 }
                 if ToolPath.find("direnv") == nil {
                     Text("There's an .envrc here, but direnv isn't installed, so nothing loads it.")
-                        .font(Tellurion.font(11)).foregroundColor(Tellurion.warn)
+                        .font(Tellurion.font(.caption)).foregroundColor(Tellurion.warn)
                 } else if !env.direnvHooked {
                     Text("Your shell doesn't run direnv hook, so the terminal won't load it on its own.")
-                        .font(Tellurion.font(11)).foregroundColor(Tellurion.warn)
+                        .font(Tellurion.font(.caption)).foregroundColor(Tellurion.warn)
                 }
             }
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 220), alignment: .leading)], alignment: .leading, spacing: 6) {
                 ForEach(env.variables) { variable in
                     HStack(spacing: 6) {
-                        Text(variable.name).font(Tellurion.mono(11.5)).foregroundColor(Tellurion.text).lineLimit(1)
-                        Text(variable.source).font(Tellurion.font(10)).foregroundColor(Tellurion.dim).lineLimit(1)
+                        Text(variable.name).font(Tellurion.mono(.label)).foregroundColor(Tellurion.text).lineLimit(1)
+                        Text(variable.source).font(Tellurion.font(.micro)).foregroundColor(Tellurion.dim).lineLimit(1)
                     }
                 }
             }
-            Text("Names only: values are never read or shown.").font(Tellurion.font(10.5)).foregroundColor(Tellurion.dim)
+            Text("Names only: values are never read or shown.").font(Tellurion.font(.caption)).foregroundColor(Tellurion.dim)
         }
     }
 
@@ -299,10 +299,10 @@ private struct ContainersPane: View {
         VStack(alignment: .leading, spacing: 16) {
             switch model.runtime {
             case .unknown:
-                Text("Asking Docker…").font(Tellurion.font(12)).foregroundColor(Tellurion.dim)
+                Text("Asking Docker…").font(Tellurion.font(.label)).foregroundColor(Tellurion.dim)
             case .notInstalled:
                 Text("Docker isn't installed. Install Docker Desktop, OrbStack, or Colima (brew install colima docker) to run containers.")
-                    .font(Tellurion.font(12)).foregroundColor(Tellurion.muted).fixedSize(horizontal: false, vertical: true)
+                    .font(Tellurion.font(.label)).foregroundColor(Tellurion.muted).fixedSize(horizontal: false, vertical: true)
             case .stopped(let context):
                 banner("\(name(context)) isn't running, so there are no containers to show.", color: Tellurion.warn) {
                     if model.canStartRuntime { Button("Start \(name(context))") { model.startRuntime() } }
@@ -310,12 +310,12 @@ private struct ContainersPane: View {
             case .running(let context):
                 HStack {
                     Text("\(name(context)) · \(model.containers.filter(\.isRunning).count) running, \(model.containers.count) in all")
-                        .font(Tellurion.font(12)).foregroundColor(Tellurion.muted)
+                        .font(Tellurion.font(.label)).foregroundColor(Tellurion.muted)
                     Spacer()
                 }
                 if let error = model.error { banner(error, color: Tellurion.danger) { EmptyView() } }
                 if model.containers.isEmpty {
-                    Text("No containers.").font(Tellurion.font(12)).foregroundColor(Tellurion.dim)
+                    Text("No containers.").font(Tellurion.font(.label)).foregroundColor(Tellurion.dim)
                 }
                 ForEach(model.groups, id: \.project) { group in
                     VStack(alignment: .leading, spacing: 4) {
@@ -341,17 +341,17 @@ private struct ContainersPane: View {
             Circle().fill(container.unhealthy ? Tellurion.danger : container.isRunning ? Tellurion.live : Tellurion.dim)
                 .frame(width: 7, height: 7)
             VStack(alignment: .leading, spacing: 1) {
-                Text(container.name).font(Tellurion.mono(12)).foregroundColor(Tellurion.text).lineLimit(1)
-                Text("\(container.image) · \(container.status)").font(Tellurion.font(10.5)).foregroundColor(Tellurion.dim).lineLimit(1)
+                Text(container.name).font(Tellurion.mono(.label)).foregroundColor(Tellurion.text).lineLimit(1)
+                Text("\(container.image) · \(container.status)").font(Tellurion.font(.caption)).foregroundColor(Tellurion.dim).lineLimit(1)
             }
             Spacer(minLength: 8)
             ForEach(container.publishedPorts.prefix(3), id: \.self) { port in
                 Button(":\(String(port))") { if let url = URL(string: "http://localhost:\(port)") { NSWorkspace.shared.open(url) } }
-                    .buttonStyle(.plain).font(Tellurion.mono(11)).foregroundColor(Tellurion.gold)
+                    .buttonStyle(.plain).font(Tellurion.mono(.caption)).foregroundColor(Tellurion.gold)
                     .help("Open localhost:\(port)")
             }
             if let cpu = container.cpu, let memory = container.memory {
-                Text("\(cpu) · \(memory)").font(Tellurion.mono(10.5)).foregroundColor(Tellurion.muted).frame(width: 130, alignment: .trailing)
+                Text("\(cpu) · \(memory)").font(Tellurion.mono(.caption)).foregroundColor(Tellurion.muted).frame(width: 130, alignment: .trailing)
             }
             if model.busy.contains(container.id) {
                 ProgressView().controlSize(.small)
@@ -404,7 +404,7 @@ private struct ModelsPane: View {
             if let error = model.error { banner(error, color: Tellurion.danger) { EmptyView() } }
             if model.loadedMemory > 0 {
                 Text("Loaded models are using \(bytes(model.loadedMemory)) of this Mac's \(bytes(LocalModelsModel.memory)) memory.")
-                    .font(Tellurion.font(12)).foregroundColor(Tellurion.muted)
+                    .font(Tellurion.font(.label)).foregroundColor(Tellurion.muted)
             }
             ForEach([LocalModel.Host.ollama, .lmStudio], id: \.self) { host in
                 let list = model.models.filter { $0.host == host }
@@ -418,7 +418,7 @@ private struct ModelsPane: View {
             if case .running = model.ollama {
                 HStack(spacing: 8) {
                     TextField("Model to download, e.g. qwen3:8b", text: $pullName, onCommit: pull)
-                        .textFieldStyle(.roundedBorder).font(Tellurion.mono(11.5)).frame(maxWidth: 320)
+                        .textFieldStyle(.roundedBorder).font(Tellurion.mono(.label)).frame(maxWidth: 320)
                     Button("Pull", action: pull).disabled(pullName.trimmingCharacters(in: .whitespaces).isEmpty)
                         .help("ollama pull, in a new tab")
                 }
@@ -429,15 +429,15 @@ private struct ModelsPane: View {
     private func hostRow(_ title: String, _ state: LocalModelsModel.HostState, start: @escaping () -> Void) -> some View {
         HStack(spacing: 8) {
             Circle().fill(state == .notInstalled ? Tellurion.dim : state == .stopped ? Tellurion.warn : Tellurion.live).frame(width: 7, height: 7)
-            Text(title).font(Tellurion.font(12, weight: .semibold)).foregroundColor(Tellurion.text)
+            Text(title).font(Tellurion.font(.label, weight: .semibold)).foregroundColor(Tellurion.text)
             switch state {
             case .notInstalled:
-                Text("not installed").font(Tellurion.font(11)).foregroundColor(Tellurion.dim)
+                Text("not installed").font(Tellurion.font(.caption)).foregroundColor(Tellurion.dim)
             case .stopped:
-                Text("not running").font(Tellurion.font(11)).foregroundColor(Tellurion.warn)
+                Text("not running").font(Tellurion.font(.caption)).foregroundColor(Tellurion.warn)
                 Button("Start", action: start)
             case .running(let version):
-                Text(version.map { "running · \($0)" } ?? "running").font(Tellurion.font(11)).foregroundColor(Tellurion.muted)
+                Text(version.map { "running · \($0)" } ?? "running").font(Tellurion.font(.caption)).foregroundColor(Tellurion.muted)
             }
             Spacer()
         }
@@ -445,20 +445,20 @@ private struct ModelsPane: View {
 
     private func row(_ item: LocalModel) -> some View {
         HStack(spacing: 10) {
-            Text(item.name).font(Tellurion.mono(12)).foregroundColor(Tellurion.text).lineLimit(1)
+            Text(item.name).font(Tellurion.mono(.label)).foregroundColor(Tellurion.text).lineLimit(1)
             if item.loaded {
-                Text("LOADED").font(Tellurion.font(9, weight: .bold)).foregroundColor(Tellurion.ink)
+                Text("LOADED").font(Tellurion.font(.micro, weight: .bold)).foregroundColor(Tellurion.ink)
                     .padding(.horizontal, 5).padding(.vertical, 1)
                     .background(RoundedRectangle(cornerRadius: 3).fill(Tellurion.live))
             }
-            Text(item.detail).font(Tellurion.font(11)).foregroundColor(Tellurion.dim).lineLimit(1)
+            Text(item.detail).font(Tellurion.font(.caption)).foregroundColor(Tellurion.dim).lineLimit(1)
             Spacer(minLength: 8)
             if let memory = item.memory {
                 let gpu = Int(((item.gpuShare ?? 0) * 100).rounded())
                 Text("\(bytes(memory)) in memory · \(gpu == 100 ? "all on GPU" : "\(gpu)% GPU")")
-                    .font(Tellurion.font(11)).foregroundColor(Tellurion.muted)
+                    .font(Tellurion.font(.caption)).foregroundColor(Tellurion.muted)
             } else if let size = item.size {
-                Text(bytes(size)).font(Tellurion.font(11)).foregroundColor(Tellurion.dim)
+                Text(bytes(size)).font(Tellurion.font(.caption)).foregroundColor(Tellurion.dim)
             }
             if model.busy.contains(item.id) {
                 ProgressView().controlSize(.small)
@@ -500,11 +500,11 @@ private struct ModelsPane: View {
 private func banner<Actions: View>(_ text: String, color: Color, @ViewBuilder actions: () -> Actions) -> some View {
     HStack(alignment: .center, spacing: 10) {
         Image(systemName: "exclamationmark.triangle.fill").font(.system(size: 11)).foregroundColor(color)
-        Text(text).font(Tellurion.font(12)).foregroundColor(Tellurion.text).fixedSize(horizontal: false, vertical: true)
+        Text(text).font(Tellurion.font(.label)).foregroundColor(Tellurion.text).fixedSize(horizontal: false, vertical: true)
         Spacer(minLength: 8)
         actions()
     }
     .padding(10)
-    .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(color.opacity(0.1)))
+    .background(RoundedRectangle(cornerRadius: Tellurion.Radius.card, style: .continuous).fill(color.opacity(0.1)))
 }
 #endif

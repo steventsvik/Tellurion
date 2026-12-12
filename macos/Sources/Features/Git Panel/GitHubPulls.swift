@@ -211,7 +211,7 @@ final class GitHubPulls: ObservableObject {
             checks: checks)
     }
 
-    private static func run(_ path: String, _ args: [String], in directory: String) -> AgentTools.Result {
+    static func run(_ path: String, _ args: [String], in directory: String) -> AgentTools.Result {
         let process = Process()
         process.executableURL = URL(fileURLWithPath: path)
         process.arguments = args

@@ -10,11 +10,11 @@ struct ToolsButton: View {
     @State private var hovering = false
 
     var body: some View {
-        let shape = RoundedRectangle(cornerRadius: 7, style: .continuous)
+        let shape = RoundedRectangle(cornerRadius: Tellurion.Radius.control, style: .continuous)
         let lit = open || hovering
         Button { open.toggle() } label: {
             HStack(spacing: 3) {
-                Text("Tools").font(Tellurion.font(11.5, weight: .semibold))
+                Text("Tools").font(Tellurion.font(.label, weight: .semibold))
                 Image(systemName: "chevron.down").font(.system(size: 7, weight: .bold))
                     .rotationEffect(.degrees(open ? 180 : 0))
             }
@@ -109,8 +109,13 @@ private struct ToolsPanel: View {
         if !hermes {
             add(.races, "flag.checkered.2.crossed", "Agent races", "One task, several agents, keep the best") { AgentRaces.showSetup(from: owner) }
             add(.nightShift, "moon.stars", "Night shift", "A list of tasks, worked through while you're away") { NightShiftWindow.show(folder: pwd) }
+            add(.scheduled, "person.2", "Agents", "Standing agents with a purpose and a memory") { StandingAgentsWindow.show(folder: pwd) }
+            add(.inbox, "tray", "Inbox", "Issues and reviews waiting on you", IssueInboxWindow.show)
+            add(.scheduled, "calendar.badge.clock", "Scheduled tasks", "Agents started by the clock or by GitHub") { ScheduledWindow.show(folder: pwd) }
         }
         add(.review, PixelIcon.inbox.symbol, "Review changes", "Each agent's finished work", ReviewInbox.toggle)
+        add(.review, "sidebar.right", "Review pane", "This turn's changes, beside the terminal") { ReviewPane.shared.toggle(owner) }
+        add(.simulator, "iphone", "Simulator pane", "The project's iOS Simulator, beside the terminal") { SimulatorPane.shared.toggle(owner) }
         add(.checks, "checkmark.seal", "Checks", "Done means the project's check passed") { ProjectChecksWindow.show(folder: pwd) }
         add(.activity, PixelIcon.chart.symbol, "Agent activity", "Time, prompts, files and tokens", ActivityDashboard.toggle)
         add(.sessionSearch, "magnifyingglass", "Search sessions", "Find a prompt, message, command or file", SessionSearch.toggle)
@@ -164,10 +169,9 @@ private struct ToolsPanel: View {
                 ForEach(sections) { section in
                     HStack(spacing: 6) {
                         Circle().fill(section.tint).frame(width: 6, height: 6)
-                        Text(section.title.uppercased())
-                            .font(Tellurion.font(9.5, weight: .semibold))
-                            .kerning(1.1)
-                            .foregroundColor(section.tint)
+                        Text(section.title)
+                            .font(Tellurion.font(.caption, weight: .semibold))
+                            .foregroundColor(Tellurion.muted)
                     }
                     .padding(.horizontal, 8)
                     .padding(.top, section.id == sections.first?.id ? 4 : 10)
@@ -251,23 +255,23 @@ private struct ToolsPanelRow: View {
                     .font(.system(size: 12, weight: .semibold))
                     .foregroundColor(tint)
                     .frame(width: 26, height: 26)
-                    .background(RoundedRectangle(cornerRadius: 6, style: .continuous).fill(tint.opacity(hovering ? 0.26 : 0.14)))
-                    .overlay(RoundedRectangle(cornerRadius: 6, style: .continuous)
+                    .background(RoundedRectangle(cornerRadius: Tellurion.Radius.control, style: .continuous).fill(tint.opacity(hovering ? 0.26 : 0.14)))
+                    .overlay(RoundedRectangle(cornerRadius: Tellurion.Radius.control, style: .continuous)
                         .strokeBorder(tint.opacity(hovering ? 0.7 : 0.28), lineWidth: 1))
                 VStack(alignment: .leading, spacing: 1) {
-                    Text(title).font(Tellurion.font(11.5, weight: .semibold))
+                    Text(title).font(Tellurion.font(.label, weight: .semibold))
                         .foregroundColor(hovering ? tint : Tellurion.text)
-                    Text(detail).font(Tellurion.font(10)).foregroundColor(Tellurion.muted)
+                    Text(detail).font(Tellurion.font(.micro)).foregroundColor(Tellurion.muted)
                         .lineLimit(1)
                 }
                 Spacer(minLength: 6)
                 if let shortcut {
-                    Text(shortcut).font(Tellurion.mono(10)).foregroundColor(Tellurion.dim)
+                    Text(shortcut).font(Tellurion.mono(.micro)).foregroundColor(Tellurion.dim)
                 }
             }
             .padding(.horizontal, 6)
             .padding(.vertical, 3)
-            .background(RoundedRectangle(cornerRadius: 7, style: .continuous).fill(hovering ? Tellurion.raised : .clear))
+            .background(RoundedRectangle(cornerRadius: Tellurion.Radius.control, style: .continuous).fill(hovering ? Tellurion.raised : .clear))
             .contentShape(Rectangle())
         }
         .buttonStyle(PressFeedbackStyle())

@@ -56,6 +56,10 @@ class BaseTerminalController: NSWindowController,
     /// This can be set to show/hide the command palette.
     @Published var commandPaletteIsShowing: Bool = false
 
+    /// Tellurion: the palette is open as the jump box.
+    @Published private(set) var paletteJumps = false
+    private var jumpRequested = false
+
     /// Set if the terminal view should show the update overlay.
     @Published var updateOverlayIsVisible: Bool = false
 
@@ -974,6 +978,14 @@ class BaseTerminalController: NSWindowController,
         }
     }
 
+    /// Tellurion: brings a session from another tab here, beside the focused one, as
+    /// dragging it onto that pane's right edge does. Its old tab closes if that was its
+    /// only session. Does nothing for a session that is already in this tab.
+    func openBeside(_ source: Ghostty.SurfaceView) {
+        guard !surfaceTree.contains(source), let destination = focusedSurface ?? surfaceTree.first else { return }
+        splitDidDrop(source: source, destination: destination, zone: .right)
+    }
+
     private func splitDidDrop(
         source: Ghostty.SurfaceView,
         destination: Ghostty.SurfaceView,
@@ -1436,7 +1448,22 @@ class BaseTerminalController: NSWindowController,
         ghostty.changeFontSize(surface: surface, .reset)
     }
 
+    /// Tellurion: the jump box, the palette listing only places to go (what needs you,
+    /// sessions, tools). With the command palette open, switches it over.
+    @objc func toggleJump(_ sender: Any?) {
+        if commandPaletteIsShowing, !paletteJumps {
+            paletteJumps = true
+            return
+        }
+        jumpRequested = !commandPaletteIsShowing
+        toggleCommandPalette(nil)
+    }
+
     @IBAction func toggleCommandPalette(_ sender: Any?) {
+        if !commandPaletteIsShowing {
+            paletteJumps = jumpRequested
+            jumpRequested = false
+        }
         commandPaletteIsShowing.toggle()
         if commandPaletteIsShowing {
             // Fix the incorrect focus when toggling from InlineTitleEditor

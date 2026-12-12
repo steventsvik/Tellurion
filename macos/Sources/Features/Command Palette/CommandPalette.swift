@@ -61,6 +61,7 @@ struct CommandPaletteView: View {
     @Binding var isPresented: Bool
     var backgroundColor: Color = Color(nsColor: .windowBackgroundColor)
     var options: [CommandOption]
+    var placeholder = "Execute a command…"
     @State private var rawQuery = ""
     @State private var selectedIndex: UInt?
     @State private var hoveredOptionID: UUID?
@@ -97,7 +98,7 @@ struct CommandPaletteView: View {
         }
 
         VStack(alignment: .leading, spacing: 0) {
-            CommandPaletteQuery(query: $rawQuery) { event in
+            CommandPaletteQuery(query: $rawQuery, placeholder: placeholder) { event in
                 switch event {
                 case .exit:
                     isPresented = false
@@ -162,12 +163,13 @@ struct CommandPaletteView: View {
             }
                 .compositingGroup()
         )
-        .clipShape(RoundedRectangle(cornerRadius: 10))
+        .clipShape(RoundedRectangle(cornerRadius: Tellurion.Radius.sheet, style: .continuous))
         .overlay(
-            RoundedRectangle(cornerRadius: 10)
-                .stroke(Color(nsColor: .tertiaryLabelColor).opacity(0.75))
+            RoundedRectangle(cornerRadius: Tellurion.Radius.sheet, style: .continuous)
+                .strokeBorder(Tellurion.lineStrong, lineWidth: 1)
         )
-        .shadow(radius: 32, x: 0, y: 12)
+        .shadow(color: .black.opacity(0.45), radius: 28, x: 0, y: 14)
+        .tint(Tellurion.gold)
         .padding()
         .environment(\.colorScheme, scheme)
         .onChange(of: isPresented) { newValue in
@@ -185,11 +187,13 @@ struct CommandPaletteView: View {
 /// The text field for building the query for the command palette.
 private struct CommandPaletteQuery: View {
     @Binding var query: String
+    var placeholder: String
     var onEvent: ((KeyboardEvent) -> Void)?
     @FocusState private var isTextFieldFocused: Bool
 
-    init(query: Binding<String>, onEvent: ((KeyboardEvent) -> Void)? = nil) {
+    init(query: Binding<String>, placeholder: String, onEvent: ((KeyboardEvent) -> Void)? = nil) {
         _query = query
+        self.placeholder = placeholder
         self.onEvent = onEvent
     }
 
@@ -219,10 +223,10 @@ private struct CommandPaletteQuery: View {
             .frame(width: 0, height: 0)
             .accessibilityHidden(true)
 
-            TextField("Execute a command…", text: $query)
+            TextField(placeholder, text: $query)
                 .padding()
-                .font(.system(size: 20, weight: .light))
-                .frame(height: 48)
+                .font(.system(size: 16, weight: .regular))
+                .frame(height: 46)
                 .textFieldStyle(.plain)
                 .focused($isTextFieldFocused)
                 .onChange(of: isTextFieldFocused) { focused in
@@ -285,7 +289,7 @@ private struct CommandTable: View {
                     }
                     .padding(10)
                 }
-                .frame(maxHeight: 200)
+                .frame(maxHeight: 340)
                 .onChange(of: selectedIndex) { _ in
                     guard let selectedIndex,
                           selectedIndex < options.count else { return }
@@ -321,7 +325,7 @@ private struct CommandRow: View {
             let attrStart = attributed.index(attributed.startIndex, offsetByCharacters: offset)
             let attrEnd = attributed.index(attrStart, offsetByCharacters: 1)
             attributed[attrStart..<attrEnd].font = .body.bold()
-            attributed[attrStart..<attrEnd].foregroundColor = Color.accentColor
+            attributed[attrStart..<attrEnd].foregroundColor = Tellurion.gold
         }
 
         return Text(attributed)
@@ -341,7 +345,7 @@ private struct CommandRow: View {
             let attrStart = attributed.index(attributed.startIndex, offsetByCharacters: offset)
             let attrEnd = attributed.index(attrStart, offsetByCharacters: 1)
             attributed[attrStart..<attrEnd].font = .caption.bold()
-            attributed[attrStart..<attrEnd].foregroundColor = Color.accentColor
+            attributed[attrStart..<attrEnd].foregroundColor = Tellurion.gold
         }
 
         return Text(attributed)
@@ -358,7 +362,7 @@ private struct CommandRow: View {
 
                 if let icon = option.leadingIcon {
                     Image(systemName: icon)
-                        .foregroundStyle(option.emphasis ? Color.accentColor : .secondary)
+                        .foregroundStyle(option.emphasis ? Tellurion.gold : .secondary)
                         .font(.system(size: 14, weight: .medium))
                 }
 
@@ -380,9 +384,9 @@ private struct CommandRow: View {
                         .padding(.horizontal, 7)
                         .padding(.vertical, 3)
                         .background(
-                            Capsule().fill(Color.accentColor.opacity(0.15))
+                            Capsule().fill(Tellurion.gold.opacity(0.15))
                         )
-                        .foregroundStyle(Color.accentColor)
+                        .foregroundStyle(Tellurion.gold)
                 }
 
                 if let symbols = option.symbols {
@@ -394,16 +398,16 @@ private struct CommandRow: View {
             .contentShape(Rectangle())
             .background(
                 isSelected
-                    ? Color.accentColor.opacity(0.2)
+                    ? Tellurion.lineStrong
                     : (hoveredID == option.id
-                       ? Color.secondary.opacity(0.2)
+                       ? Tellurion.lineStrong.opacity(0.5)
                        : Color.clear)
             )
             .overlay(
-                RoundedRectangle(cornerRadius: 5)
-                    .strokeBorder(Color.accentColor.opacity(option.emphasis && !isSelected ? 0.3 : 0), lineWidth: 1.5)
+                RoundedRectangle(cornerRadius: Tellurion.Radius.control)
+                    .strokeBorder(Tellurion.gold.opacity(option.emphasis && !isSelected ? 0.3 : 0), lineWidth: 1)
             )
-            .cornerRadius(5)
+            .cornerRadius(Tellurion.Radius.control)
         }
         .help(option.description ?? "")
         .buttonStyle(.plain)

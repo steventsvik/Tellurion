@@ -240,10 +240,10 @@ private struct UsageRow: View {
                 AgentSprite(kind: entry.agent == .codex ? .codex : entry.agent, pixel: 1.5)
                     .frame(width: 20, height: 14)
                 Text(entry.name)
-                    .font(Tellurion.font(11.5, weight: .semibold))
+                    .font(Tellurion.font(.label, weight: .semibold))
                     .foregroundColor(Tellurion.text)
                 Text(entry.windows.isEmpty ? "no usage yet" : entry.shortDetail)
-                    .font(Tellurion.font(10.5))
+                    .font(Tellurion.font(.caption))
                     .foregroundColor(Tellurion.dim)
                     .lineLimit(1)
             }
@@ -287,7 +287,7 @@ private struct UsageBar: View {
     var body: some View {
         HStack(spacing: 8) {
             Text(window.label)
-                .font(Tellurion.font(10.5))
+                .font(Tellurion.font(.caption))
                 .foregroundColor(Tellurion.muted)
                 .frame(width: 38, alignment: .leading)
             GeometryReader { geometry in
@@ -301,7 +301,7 @@ private struct UsageBar: View {
             }
             .frame(height: hovering ? 8 : 6)
             Text(hovering ? "resets \(resetText)" : showsPercent ? "\(Int(used.rounded()))%" : resetText)
-                .font(Tellurion.font(10.5, weight: .semibold))
+                .font(Tellurion.font(.caption, weight: .semibold))
                 .monospacedDigit()
                 .foregroundColor(used >= 70 ? color : hovering ? Tellurion.text : Tellurion.muted)
                 .frame(width: hovering ? 70 : 38, alignment: .trailing)

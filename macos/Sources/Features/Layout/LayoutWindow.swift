@@ -109,7 +109,7 @@ private struct LayoutMap: View {
     }
 
     private var windowChrome: some View {
-        let shape = RoundedRectangle(cornerRadius: 12, style: .continuous)
+        let shape = RoundedRectangle(cornerRadius: Tellurion.Radius.card, style: .continuous)
         return ZStack(alignment: .topLeading) {
             shape.fill(Tellurion.ink)
             shape.strokeBorder(Tellurion.lineStrong, lineWidth: 1)
@@ -179,17 +179,17 @@ private struct LayoutBoxCard: View {
     @State private var cursorPushed = false
 
     var body: some View {
-        let shape = RoundedRectangle(cornerRadius: 9, style: .continuous)
+        let shape = RoundedRectangle(cornerRadius: Tellurion.Radius.card, style: .continuous)
         VStack(spacing: 8) {
             Image(systemName: box.symbol)
                 .font(.system(size: 17, weight: .semibold))
                 .foregroundColor(box.tint)
             Text(box.title)
-                .font(Tellurion.font(11.5, weight: .semibold))
+                .font(Tellurion.font(.label, weight: .semibold))
                 .foregroundColor(Tellurion.text)
                 .multilineTextAlignment(.center)
             Text(on ? box.detail : "Off in Settings")
-                .font(Tellurion.font(9.5))
+                .font(Tellurion.font(.micro))
                 .foregroundColor(Tellurion.muted)
                 .multilineTextAlignment(.center)
         }
@@ -235,7 +235,7 @@ private struct LayoutTemplateCard: View {
     @State private var hovering = false
 
     var body: some View {
-        let shape = RoundedRectangle(cornerRadius: 9, style: .continuous)
+        let shape = RoundedRectangle(cornerRadius: Tellurion.Radius.card, style: .continuous)
         Button(action: choose) {
             VStack(alignment: .leading, spacing: 7) {
                 GeometryReader { geometry in
@@ -251,10 +251,10 @@ private struct LayoutTemplateCard: View {
                 }
                 .frame(height: 34)
                 Text(template.name)
-                    .font(Tellurion.font(11.5, weight: .semibold))
+                    .font(Tellurion.font(.label, weight: .semibold))
                     .foregroundColor(selected ? Tellurion.gold : Tellurion.text)
                 Text(template.detail)
-                    .font(Tellurion.font(9.5))
+                    .font(Tellurion.font(.micro))
                     .foregroundColor(Tellurion.muted)
                     .lineLimit(2)
                     .frame(maxWidth: .infinity, alignment: .leading)

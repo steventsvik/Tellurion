@@ -38,7 +38,7 @@ struct ProjectCheckMark: View {
             Image(systemName: symbol).font(.system(size: 9, weight: .semibold))
             Text(title).lineLimit(1)
         }
-        .font(Tellurion.font(10.5))
+        .font(Tellurion.font(.caption))
         .foregroundColor(color)
         .fixedSize()
     }
@@ -111,7 +111,7 @@ private struct CheckLogView: View {
             if let run { details(run).padding(.horizontal, 16).padding(.vertical, 10) }
             ScrollView {
                 Text(log.isEmpty ? (run?.result.state == .running ? "Running…" : "It printed nothing.") : log)
-                    .font(Tellurion.mono(11))
+                    .font(Tellurion.mono(.caption))
                     .foregroundColor(Tellurion.text.opacity(0.85))
                     .textSelection(.enabled)
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -133,8 +133,8 @@ private struct CheckLogView: View {
     private func details(_ run: ProjectChecks.Run) -> some View {
         VStack(alignment: .leading, spacing: 4) {
             Text(CheckOutput.short(run.result.command, 200))
-                .font(Tellurion.mono(12)).foregroundColor(Tellurion.text).lineLimit(2).textSelection(.enabled)
-            Text(Self.facts(run)).font(Tellurion.font(11)).foregroundColor(Tellurion.muted).lineLimit(2)
+                .font(Tellurion.mono(.label)).foregroundColor(Tellurion.text).lineLimit(2).textSelection(.enabled)
+            Text(Self.facts(run)).font(Tellurion.font(.caption)).foregroundColor(Tellurion.muted).lineLimit(2)
         }
     }
 
@@ -298,16 +298,16 @@ private struct ChecksWindowView: View {
                     through your login shell, and the agent's card says whether it passed. Only a command you save here \
                     ever runs; nothing in a repository can set one.
                     """)
-                    .font(Tellurion.font(11.5, weight: .regular)).foregroundColor(Tellurion.muted)
+                    .font(Tellurion.font(.label, weight: .regular)).foregroundColor(Tellurion.muted)
                     .fixedSize(horizontal: false, vertical: true)
                     if checks.store.wasUnreadable {
                         Text("The saved checks couldn't be read and were set aside; the list starts empty.")
-                            .font(Tellurion.font(11.5)).foregroundColor(Tellurion.warn)
+                            .font(Tellurion.font(.label)).foregroundColor(Tellurion.warn)
                     }
                     if model.projects.isEmpty {
                         Text(model.loaded ? "No projects yet. Start an agent in a git repository, or open this from a tab that's in one."
                                           : "Looking…")
-                            .font(Tellurion.font(12)).foregroundColor(Tellurion.dim).padding(.vertical, 30)
+                            .font(Tellurion.font(.label)).foregroundColor(Tellurion.dim).padding(.vertical, 30)
                             .frame(maxWidth: .infinity)
                     }
                     ForEach(model.projects) { project in
@@ -345,24 +345,24 @@ private struct CheckProjectRow: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 9) {
             HStack(spacing: 8) {
-                Text(project.name).font(Tellurion.font(13, weight: .semibold)).foregroundColor(Tellurion.text)
+                Text(project.name).font(Tellurion.font(.body, weight: .semibold)).foregroundColor(Tellurion.text)
                 Text((project.root as NSString).abbreviatingWithTildeInPath)
-                    .font(Tellurion.font(11, weight: .regular)).foregroundColor(Tellurion.dim).lineLimit(1).truncationMode(.head)
+                    .font(Tellurion.font(.caption, weight: .regular)).foregroundColor(Tellurion.dim).lineLimit(1).truncationMode(.head)
                 Spacer(minLength: 8)
                 Text(project.agents.isEmpty ? "No agents running" : project.agents.joined(separator: ", "))
-                    .font(Tellurion.font(11)).foregroundColor(Tellurion.muted).lineLimit(1)
+                    .font(Tellurion.font(.caption)).foregroundColor(Tellurion.muted).lineLimit(1)
             }
             TextField("Command, such as npm test", text: $command)
                 .textFieldStyle(.roundedBorder)
-                .font(Tellurion.mono(12))
+                .font(Tellurion.mono(.label))
                 .disableAutocorrection(true)
                 .accessibilityLabel("Check command for \(project.name)")
             if !project.suggestions.isEmpty {
                 HStack(spacing: 6) {
-                    Text("Found here").font(Tellurion.font(10.5)).foregroundColor(Tellurion.dim)
+                    Text("Found here").font(Tellurion.font(.caption)).foregroundColor(Tellurion.dim)
                     ForEach(project.suggestions.prefix(6), id: \.self) { suggestion in
                         Button { command = suggestion } label: {
-                            Text(suggestion).font(Tellurion.mono(10.5))
+                            Text(suggestion).font(Tellurion.mono(.caption))
                                 .foregroundColor(command == suggestion ? Tellurion.gold : Tellurion.text.opacity(0.85))
                                 .padding(.horizontal, 7).padding(.vertical, 2)
                                 .background(Capsule().fill(Tellurion.ink))
@@ -383,7 +383,7 @@ private struct CheckProjectRow: View {
                     .help("A failed check goes to the agent whose turn set it off, up to \(ProjectChecks.autoSendLimit) times in a row. "
                           + "Your next prompt starts the count again.")
             }
-            .font(Tellurion.font(11.5))
+            .font(Tellurion.font(.label))
             HStack(spacing: 8) {
                 Button(saved == nil ? "Save" : "Save changes") {
                     saveFailed = !checks.save(draft, for: project.root)
@@ -403,7 +403,7 @@ private struct CheckProjectRow: View {
                 result
             }
             if saveFailed {
-                Text("Couldn't save. See Console for why.").font(Tellurion.font(11)).foregroundColor(Tellurion.danger)
+                Text("Couldn't save. See Console for why.").font(Tellurion.font(.caption)).foregroundColor(Tellurion.danger)
             }
         }
         .padding(12)
@@ -427,7 +427,7 @@ private struct CheckProjectRow: View {
                     }
                     Text("· Log").foregroundColor(Tellurion.muted)
                 }
-                .font(Tellurion.font(11))
+                .font(Tellurion.font(.caption))
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)

@@ -26,6 +26,20 @@ extension EnvironmentValues {
     }
 }
 
+private struct TellurionOnScreenKey: EnvironmentKey {
+    static let defaultValue = true
+}
+
+extension EnvironmentValues {
+    /// False while the view's window isn't visible, whatever the motion setting. For work
+    /// that isn't decoration (a pane that polls for a picture): `tellurionMotion` is also
+    /// false when the user chose "Status only", and such work must go on then.
+    var tellurionOnScreen: Bool {
+        get { self[TellurionOnScreenKey.self] }
+        set { self[TellurionOnScreenKey.self] = newValue }
+    }
+}
+
 /// Tracks whether a window is actually on screen.
 final class WindowMotion: ObservableObject {
     @Published private(set) var active = true

@@ -28,7 +28,7 @@ final class ReviewSelection: ObservableObject {
     @Published var filePath: String?
 }
 
-private enum ReviewColors {
+enum ReviewColors {
     static let added = Tellurion.live
     static let removed = Tellurion.danger
     static let accent = Tellurion.gold
@@ -87,9 +87,9 @@ private struct ReviewInboxView: View {
     private var emptyState: some View {
         VStack(spacing: 10) {
             TellurionSigil(size: 56)
-            Text("All caught up").font(Tellurion.font(16))
+            Text("All caught up").font(Tellurion.font(.title))
             Text("When Claude Code or Codex finishes working, its changes show up here to review: comment on lines and send them back, or undo files. In a git repository you can also commit or open a pull request.")
-                .font(Tellurion.font(12)).foregroundColor(Tellurion.muted).multilineTextAlignment(.center).frame(maxWidth: 440)
+                .font(Tellurion.font(.label)).foregroundColor(Tellurion.muted).multilineTextAlignment(.center).frame(maxWidth: 440)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
@@ -119,14 +119,14 @@ private struct ReviewItemRow: View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 7) {
                 AgentBadge(kind: item.agent, size: 22)
-                Text(item.repoName).font(Tellurion.font(13)).lineLimit(1)
+                Text(item.repoName).font(Tellurion.font(.body)).lineLimit(1)
                 Spacer(minLength: 4)
                 if item.unseen && item.stage == .ready {
                     PixelDot(color: ReviewColors.accent, blinking: true, size: 6)
                 }
             }
             if let task = item.task {
-                Text(task).font(Tellurion.font(11.5)).foregroundColor(Tellurion.text.opacity(0.8)).lineLimit(2)
+                Text(task).font(Tellurion.font(.label)).foregroundColor(Tellurion.text.opacity(0.8)).lineLimit(2)
             }
             HStack(spacing: 6) {
                 stageChip
@@ -137,11 +137,11 @@ private struct ReviewItemRow: View {
                 Text(RelativeDateTimeFormatter().localizedString(for: item.updated, relativeTo: Date()))
                     .foregroundColor(Tellurion.muted)
             }
-            .font(Tellurion.font(10.5).monospacedDigit())
+            .font(Tellurion.font(.caption).monospacedDigit())
         }
         .padding(10)
         .background(Rectangle().fill(selected ? ReviewColors.accent.opacity(0.16) : Tellurion.text.opacity(0.04)))
-        .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous)).overlay(RoundedRectangle(cornerRadius: 6, style: .continuous).stroke(selected ? ReviewColors.accent.opacity(0.7) : Tellurion.text.opacity(0.08)))
+        .clipShape(RoundedRectangle(cornerRadius: Tellurion.Radius.control, style: .continuous)).overlay(RoundedRectangle(cornerRadius: Tellurion.Radius.control, style: .continuous).stroke(selected ? ReviewColors.accent.opacity(0.7) : Tellurion.text.opacity(0.08)))
         .contentShape(Rectangle())
     }
 
@@ -155,7 +155,7 @@ private struct ReviewItemRow: View {
             }
         }()
         Text(label)
-            .font(Tellurion.font(9.5))
+            .font(Tellurion.font(.micro))
             .foregroundColor(color)
             .padding(.horizontal, 6).padding(.vertical, 1.5)
             .background(Rectangle().fill(color.opacity(0.16)))
@@ -195,10 +195,10 @@ private struct ReviewItemView: View {
         VStack(alignment: .leading, spacing: 0) {
             VStack(alignment: .leading, spacing: 3) {
                 if let task = item.task {
-                    Text(task).font(Tellurion.font(12)).lineLimit(3)
+                    Text(task).font(Tellurion.font(.label)).lineLimit(3)
                 }
                 Text((item.repoRoot as NSString).abbreviatingWithTildeInPath)
-                    .font(Tellurion.font(10.5)).foregroundColor(Tellurion.muted).lineLimit(1).truncationMode(.head)
+                    .font(Tellurion.font(.caption)).foregroundColor(Tellurion.muted).lineLimit(1).truncationMode(.head)
             }
             .padding(12)
             Divider()
@@ -218,11 +218,11 @@ private struct ReviewItemView: View {
     private var actionBar: some View {
         HStack(spacing: 10) {
             if let message {
-                Text(message).font(Tellurion.font(11.5)).foregroundColor(.orange).lineLimit(2).textSelection(.enabled)
+                Text(message).font(Tellurion.font(.label)).foregroundColor(.orange).lineLimit(2).textSelection(.enabled)
             } else {
                 let reviewed = item.files.filter { item.decision($0) == .accepted }.count
                 Text("\(reviewed)/\(item.files.count) files approved · \(item.comments.count) comment\(item.comments.count == 1 ? "" : "s")")
-                    .font(Tellurion.font(11.5)).foregroundColor(Tellurion.muted)
+                    .font(Tellurion.font(.label)).foregroundColor(Tellurion.muted)
             }
             Spacer()
             if ReviewInbox.shared.surface(for: item) != nil {
@@ -258,12 +258,12 @@ private struct ReviewItemView: View {
             HStack(spacing: 7) {
                 AgentSprite(kind: item.agent, pixel: 1.2)
                 Text(count == 0 ? "Send feedback" : "Send \(count) comment\(count == 1 ? "" : "s") to \(item.agent.displayName)")
-                    .font(Tellurion.font(11.5, weight: .semibold))
+                    .font(Tellurion.font(.label, weight: .semibold))
             }
             .foregroundColor(canSend ? Tellurion.ink : Tellurion.dim)
             .padding(.horizontal, 12).padding(.vertical, 6)
             .background(canSend ? Tellurion.gold : Tellurion.panel)
-            .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous)).overlay(RoundedRectangle(cornerRadius: 6, style: .continuous).strokeBorder(canSend ? Tellurion.gold : Tellurion.line, lineWidth: 1))
+            .clipShape(RoundedRectangle(cornerRadius: Tellurion.Radius.control, style: .continuous)).overlay(RoundedRectangle(cornerRadius: Tellurion.Radius.control, style: .continuous).strokeBorder(canSend ? Tellurion.gold : Tellurion.line, lineWidth: 1))
         }
         .buttonStyle(.plain)
         .disabled(!canSend)
@@ -272,11 +272,11 @@ private struct ReviewItemView: View {
 
     private var commitPopover: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text("Commit \(item.files.count) file\(item.files.count == 1 ? "" : "s")").font(Tellurion.font(13))
+            Text("Commit \(item.files.count) file\(item.files.count == 1 ? "" : "s")").font(Tellurion.font(.body))
             TextEditor(text: $commitMessage)
-                .font(Tellurion.font(12))
+                .font(Tellurion.font(.label))
                 .frame(width: 340, height: 90)
-                .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous)).overlay(RoundedRectangle(cornerRadius: 6, style: .continuous).stroke(Tellurion.text.opacity(0.15)))
+                .clipShape(RoundedRectangle(cornerRadius: Tellurion.Radius.control, style: .continuous)).overlay(RoundedRectangle(cornerRadius: Tellurion.Radius.control, style: .continuous).stroke(Tellurion.text.opacity(0.15)))
             HStack {
                 CommitSuggestButton(item: item, message: $commitMessage)
                 Spacer()
@@ -304,14 +304,14 @@ private struct ReviewFileRow: View {
     var body: some View {
         HStack(spacing: 7) {
             Text(file.status.rawValue)
-                .font(Tellurion.font(9.5))
+                .font(Tellurion.font(.micro))
                 .foregroundColor(.black.opacity(0.75))
                 .frame(width: 15, height: 15)
                 .background(Rectangle().fill(ReviewColors.status(file.status)))
             VStack(alignment: .leading, spacing: 0) {
-                Text(file.name).font(Tellurion.font(12)).lineLimit(1)
+                Text(file.name).font(Tellurion.font(.label)).lineLimit(1)
                 if !file.folder.isEmpty {
-                    Text(file.folder).font(Tellurion.font(10)).foregroundColor(Tellurion.muted).lineLimit(1).truncationMode(.head)
+                    Text(file.folder).font(Tellurion.font(.micro)).foregroundColor(Tellurion.muted).lineLimit(1).truncationMode(.head)
                 }
             }
             Spacer(minLength: 4)
@@ -321,16 +321,16 @@ private struct ReviewFileRow: View {
                     Image(systemName: "text.bubble.fill")
                     Text("\(comments)")
                 }
-                .font(Tellurion.font(9.5))
+                .font(Tellurion.font(.micro))
                 .foregroundColor(ReviewColors.accent)
             }
             VStack(alignment: .trailing, spacing: 0) {
                 Text("+\(file.added)").foregroundColor(ReviewColors.added)
                 Text("−\(file.removed)").foregroundColor(ReviewColors.removed)
             }
-            .font(Tellurion.font(9.5).monospacedDigit())
+            .font(Tellurion.font(.micro).monospacedDigit())
             Image(systemName: item.decision(file) == .accepted ? "checkmark.circle.fill" : "circle")
-                .font(Tellurion.font(12))
+                .font(Tellurion.font(.label))
                 .foregroundColor(item.decision(file) == .accepted ? ReviewColors.added : Tellurion.muted.opacity(0.5))
         }
         .padding(.horizontal, 8)
@@ -352,13 +352,13 @@ private struct ReviewDiffView: View {
         VStack(spacing: 0) {
             HStack(spacing: 8) {
                 Text(file.status.rawValue)
-                    .font(Tellurion.font(10))
+                    .font(Tellurion.font(.micro))
                     .foregroundColor(.black.opacity(0.75))
                     .frame(width: 17, height: 17)
                     .background(Rectangle().fill(ReviewColors.status(file.status)))
-                Text(file.path).font(Tellurion.font(12.5)).lineLimit(1).truncationMode(.middle)
+                Text(file.path).font(Tellurion.font(.body)).lineLimit(1).truncationMode(.middle)
                 if let old = file.oldPath {
-                    Text("← \(old)").font(Tellurion.font(11)).foregroundColor(Tellurion.muted).lineLimit(1)
+                    Text("← \(old)").font(Tellurion.font(.caption)).foregroundColor(Tellurion.muted).lineLimit(1)
                 }
                 Spacer()
                 Button {
@@ -387,7 +387,7 @@ private struct ReviewDiffView: View {
                     LazyVStack(alignment: .leading, spacing: 0) {
                         ForEach(file.hunks) { hunk in
                             Text(hunk.header)
-                                .font(Tellurion.mono(10.5))
+                                .font(Tellurion.mono(.caption))
                                 .foregroundColor(ReviewColors.accent)
                                 .frame(maxWidth: .infinity, alignment: .leading)
                                 .padding(.horizontal, 10).padding(.vertical, 4)
@@ -416,10 +416,10 @@ private struct ReviewDiffView: View {
         HStack(alignment: .top, spacing: 8) {
             ZStack {
                 Rectangle().fill(Tellurion.raised)
-                Text("YOU").font(Tellurion.font(7)).foregroundColor(Tellurion.gold)
+                Text("YOU").font(Tellurion.font(.micro)).foregroundColor(Tellurion.gold)
             }
             .frame(width: 20, height: 20)
-            Text(comment.text).font(Tellurion.font(12)).fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
+            Text(comment.text).font(Tellurion.font(.label)).fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
             Spacer()
             Button { ReviewInbox.shared.removeComment(comment, in: item) } label: { Image(systemName: "trash") }
                 .buttonStyle(.borderless)
@@ -427,21 +427,21 @@ private struct ReviewDiffView: View {
         }
         .padding(10)
         .background(Rectangle().fill(ReviewColors.accent.opacity(0.12)))
-        .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous)).overlay(RoundedRectangle(cornerRadius: 6, style: .continuous).stroke(ReviewColors.accent.opacity(0.5)))
+        .clipShape(RoundedRectangle(cornerRadius: Tellurion.Radius.control, style: .continuous)).overlay(RoundedRectangle(cornerRadius: Tellurion.Radius.control, style: .continuous).stroke(ReviewColors.accent.opacity(0.5)))
         .padding(.leading, 96).padding(.trailing, 14).padding(.vertical, 4)
     }
 
     private func composer(for line: ReviewLine) -> some View {
         VStack(alignment: .trailing, spacing: 6) {
             TextEditor(text: $draft)
-                .font(Tellurion.font(12))
+                .font(Tellurion.font(.label))
                 .frame(height: 64)
                 .padding(4)
                 .background(Rectangle().fill(Tellurion.ink))
-                .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous)).overlay(RoundedRectangle(cornerRadius: 6, style: .continuous).stroke(ReviewColors.accent.opacity(0.7), lineWidth: 1.2))
+                .clipShape(RoundedRectangle(cornerRadius: Tellurion.Radius.control, style: .continuous)).overlay(RoundedRectangle(cornerRadius: Tellurion.Radius.control, style: .continuous).stroke(ReviewColors.accent.opacity(0.7), lineWidth: 1.2))
             HStack {
                 Text("Line \(line.anchor.line) · sent to \(item.agent.displayName) with your other comments")
-                    .font(Tellurion.font(10.5)).foregroundColor(Tellurion.muted)
+                    .font(Tellurion.font(.caption)).foregroundColor(Tellurion.muted)
                 Spacer()
                 Button("Cancel") { composing = nil }
                 Button("Add comment") {
@@ -496,7 +496,7 @@ private struct ReviewLineRow: View {
                 if hovering {
                     Button(action: onComment) {
                         Image(systemName: "plus")
-                            .font(Tellurion.font(9))
+                            .font(Tellurion.font(.micro))
                             .foregroundColor(.white)
                             .frame(width: 17, height: 17)
                             .background(Rectangle().fill(ReviewColors.accent))
@@ -516,7 +516,7 @@ private struct ReviewLineRow: View {
                 .lineLimit(1)
                 .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .font(Tellurion.mono(11.5))
+        .font(Tellurion.mono(.label))
         .foregroundColor(Tellurion.muted)
         .padding(.vertical, 1)
         .background((color ?? .clear).opacity(hovering ? 0.2 : 0.11))
@@ -554,7 +554,7 @@ struct ReviewPaneChip: View {
                     PixelIconView(icon: .inbox, color: Tellurion.ink, pixel: 0.8)
                     Text("Review \(item.files.count)")
                 }
-                .font(Tellurion.font(9.5))
+                .font(Tellurion.font(.micro))
                 .foregroundColor(Tellurion.ink)
                 .padding(.horizontal, 5).padding(.vertical, 1.5)
                 .background(Tellurion.gold)

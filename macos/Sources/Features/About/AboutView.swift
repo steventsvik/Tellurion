@@ -21,11 +21,11 @@ struct AboutView: View {
 
         init(version: String?) {
             guard let version else { self = .none; return }
-            if version.range(of: #"^\d+\.\d+\.\d+$"#, options: .regularExpression) != nil {
+            if version.range(of: #"^\d+\.\d+\.\d+\z"#, options: .regularExpression) != nil {
                 self = .stable(version: version)
                 return
             }
-            if version.range(of: #"^[0-9a-f]{7,40}$"#, options: .regularExpression) != nil {
+            if version.range(of: #"^[0-9a-f]{7,40}\z"#, options: .regularExpression) != nil {
                 self = .tip(commit: version)
                 return
             }
@@ -101,7 +101,7 @@ struct AboutView: View {
                 .shadow(color: Tellurion.core.opacity(0.25), radius: 18)
                 .accessibilityLabel("Tellurion")
             Text("TELLURION")
-                .font(Tellurion.font(13, weight: .semibold))
+                .font(Tellurion.font(.body, weight: .semibold))
                 .kerning(5)
                 .foregroundColor(Tellurion.gold)
             Text("Mission control for your AI coding agents.")
@@ -109,7 +109,7 @@ struct AboutView: View {
                 .foregroundColor(Tellurion.text)
                 .multilineTextAlignment(.center)
             Text("Run as many agents as you like and see everything they do, live.\nOne terminal, every agent, nothing hidden.")
-                .font(Tellurion.font(12.5))
+                .font(Tellurion.font(.body))
                 .foregroundColor(Tellurion.muted)
                 .multilineTextAlignment(.center)
                 .lineSpacing(2)
@@ -137,7 +137,7 @@ struct AboutView: View {
                 Text("Built on Ghostty by Mitchell Hashimoto and its contributors.")
                 if let copyright { Text(copyright) }
             }
-            .font(Tellurion.font(10.5))
+            .font(Tellurion.font(.caption))
             .foregroundColor(Tellurion.dim)
             .multilineTextAlignment(.center)
             .textSelection(.enabled)
@@ -151,10 +151,10 @@ struct AboutView: View {
             if let build, build != version { Text("·"); Text("build \(build)") }
             if let commit, !commit.isEmpty, let url = githubURL?.appendingPathComponent("commits/\(commit)") {
                 Text("·")
-                Link(destination: url) { Text(String(commit.prefix(9))).font(Tellurion.mono(10.5)) }
+                Link(destination: url) { Text(String(commit.prefix(9))).font(Tellurion.mono(.caption)) }
             }
         }
-        .font(Tellurion.font(11))
+        .font(Tellurion.font(.caption))
         .foregroundColor(Tellurion.muted)
         .textSelection(.enabled)
     }
@@ -173,20 +173,20 @@ struct AboutView: View {
         let highlight: Highlight
 
         var body: some View {
-            let shape = RoundedRectangle(cornerRadius: 10, style: .continuous)
+            let shape = RoundedRectangle(cornerRadius: Tellurion.Radius.card, style: .continuous)
             HStack(alignment: .top, spacing: 11) {
                 Image(systemName: highlight.symbol)
                     .font(.system(size: 14, weight: .semibold))
                     .foregroundColor(Tellurion.gold)
                     .frame(width: 30, height: 30)
-                    .background(RoundedRectangle(cornerRadius: 7, style: .continuous).fill(Tellurion.ink))
-                    .overlay(RoundedRectangle(cornerRadius: 7, style: .continuous).strokeBorder(Tellurion.line, lineWidth: 1))
+                    .background(RoundedRectangle(cornerRadius: Tellurion.Radius.control, style: .continuous).fill(Tellurion.ink))
+                    .overlay(RoundedRectangle(cornerRadius: Tellurion.Radius.control, style: .continuous).strokeBorder(Tellurion.line, lineWidth: 1))
                 VStack(alignment: .leading, spacing: 3) {
                     Text(highlight.title)
-                        .font(Tellurion.font(12.5, weight: .semibold))
+                        .font(Tellurion.font(.body, weight: .semibold))
                         .foregroundColor(Tellurion.text)
                     Text(highlight.detail)
-                        .font(Tellurion.font(11))
+                        .font(Tellurion.font(.caption))
                         .foregroundColor(Tellurion.muted)
                         .lineSpacing(1.5)
                         .lineLimit(3)

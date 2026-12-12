@@ -94,7 +94,7 @@ private struct FlightRulesView: View {
                         TellurionSectionLabel("Rules")
                         if rules.rules.isEmpty {
                             Text("No rules yet. Agents ask for permission the way they always have.")
-                                .font(Tellurion.font(11)).foregroundColor(Tellurion.muted)
+                                .font(Tellurion.font(.caption)).foregroundColor(Tellurion.muted)
                         }
                         ForEach(rules.rules) { rule in
                             FlightRuleRow(rule: rule, startsOpen: opened == rule.id)
@@ -117,7 +117,7 @@ private struct FlightRulesView: View {
                     Rules catch an agent doing the wrong thing by habit; they aren't a sandbox, and a \
                     command inside a script the agent writes and runs isn't seen.
                     """)
-                    .font(Tellurion.font(11, weight: .regular)).foregroundColor(Tellurion.muted)
+                    .font(Tellurion.font(.caption, weight: .regular)).foregroundColor(Tellurion.muted)
                     .fixedSize(horizontal: false, vertical: true)
                 }
                 .padding(16)
@@ -217,7 +217,7 @@ private struct FlightRuleNotice: View {
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 10) {
             Image(systemName: "exclamationmark.triangle").foregroundColor(Tellurion.warn).font(.system(size: 11))
-            Text(text).font(Tellurion.font(11)).foregroundColor(Tellurion.text)
+            Text(text).font(Tellurion.font(.caption)).foregroundColor(Tellurion.text)
                 .fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 8)
             if let action {
@@ -261,19 +261,19 @@ private struct FlightRuleRow: View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(alignment: .firstTextBaseline, spacing: 10) {
                 Text(rule.verdict.title.uppercased())
-                    .font(Tellurion.font(9.5, weight: .bold)).kerning(0.8)
+                    .font(Tellurion.font(.micro, weight: .bold)).kerning(0.8)
                     .foregroundColor(rule.on ? rule.verdict.color : Tellurion.dim)
                     .frame(width: 62, alignment: .leading)
                 VStack(alignment: .leading, spacing: 3) {
-                    Text(rule.text).font(Tellurion.font(12.5, weight: .semibold))
+                    Text(rule.text).font(Tellurion.font(.body, weight: .semibold))
                         .foregroundColor(rule.on ? Tellurion.text : Tellurion.muted)
                         .fixedSize(horizontal: false, vertical: true)
                     if rule.covers {
-                        Text(summary).font(Tellurion.mono(10.5)).foregroundColor(Tellurion.muted)
+                        Text(summary).font(Tellurion.mono(.caption)).foregroundColor(Tellurion.muted)
                             .lineLimit(2).truncationMode(.tail)
                     } else {
                         Text("Tellurion couldn't tell what this covers. Add a command or a file below.")
-                            .font(Tellurion.font(10.5)).foregroundColor(Tellurion.warn)
+                            .font(Tellurion.font(.caption)).foregroundColor(Tellurion.warn)
                     }
                 }
                 Spacer(minLength: 8)
@@ -310,10 +310,10 @@ private struct FlightRuleRow: View {
             if !rule.paths.isEmpty, rule.verdict != .allow {
                 Toggle("Looking at these files counts too, not only changing them",
                        isOn: Binding(get: { rule.reads }, set: { reads in change { $0.reads = reads } }))
-                    .font(Tellurion.font(11)).toggleStyle(.checkbox)
+                    .font(Tellurion.font(.caption)).toggleStyle(.checkbox)
             }
             HStack(spacing: 8) {
-                Text("Applies in").font(Tellurion.font(11)).foregroundColor(Tellurion.muted)
+                Text("Applies in").font(Tellurion.font(.caption)).foregroundColor(Tellurion.muted)
                 Menu(scope) {
                     Button("Everywhere") { change { $0.projects = [] } }
                     Button("Choose a Project Folder…", action: chooseProject)
@@ -329,12 +329,12 @@ private struct FlightRuleRow: View {
     private func field(_ title: String, _ placeholder: String, _ text: Binding<String>, _ help: String) -> some View {
         VStack(alignment: .leading, spacing: 3) {
             HStack(spacing: 8) {
-                Text(title).font(Tellurion.font(11)).foregroundColor(Tellurion.muted).frame(width: 70, alignment: .leading)
+                Text(title).font(Tellurion.font(.caption)).foregroundColor(Tellurion.muted).frame(width: 70, alignment: .leading)
                 TextField(placeholder, text: text)
-                    .textFieldStyle(.roundedBorder).font(Tellurion.mono(11))
+                    .textFieldStyle(.roundedBorder).font(Tellurion.mono(.caption))
                     .onSubmit(commit)
             }
-            Text(help).font(Tellurion.font(10, weight: .regular)).foregroundColor(Tellurion.dim).padding(.leading, 78)
+            Text(help).font(Tellurion.font(.micro, weight: .regular)).foregroundColor(Tellurion.dim).padding(.leading, 78)
         }
     }
 
@@ -386,17 +386,17 @@ private struct FlightRuleEventRow: View {
 
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 10) {
-            Text(did.uppercased()).font(Tellurion.font(9.5, weight: .bold)).kerning(0.8)
+            Text(did.uppercased()).font(Tellurion.font(.micro, weight: .bold)).kerning(0.8)
                 .foregroundColor(event.verdict.color).frame(width: 62, alignment: .leading)
             VStack(alignment: .leading, spacing: 2) {
-                Text(event.what).font(Tellurion.mono(11)).foregroundColor(Tellurion.text)
+                Text(event.what).font(Tellurion.mono(.caption)).foregroundColor(Tellurion.text)
                     .lineLimit(2).truncationMode(.tail)
                 Text([event.rule, VerticalTabAgentKind(id: event.agent).displayName,
                       event.cwd.map { ($0 as NSString).lastPathComponent }].compactMap { $0 }.joined(separator: " · "))
-                    .font(Tellurion.font(10.5, weight: .regular)).foregroundColor(Tellurion.muted).lineLimit(1)
+                    .font(Tellurion.font(.caption, weight: .regular)).foregroundColor(Tellurion.muted).lineLimit(1)
             }
             Spacer(minLength: 8)
-            Text(RelativeDateTimeFormatter().localizedString(for: event.date, relativeTo: Date())).font(Tellurion.font(10.5, weight: .regular)).foregroundColor(Tellurion.dim)
+            Text(RelativeDateTimeFormatter().localizedString(for: event.date, relativeTo: Date())).font(Tellurion.font(.caption, weight: .regular)).foregroundColor(Tellurion.dim)
         }
         .padding(.vertical, 2)
     }

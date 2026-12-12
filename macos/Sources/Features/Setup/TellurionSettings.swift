@@ -44,6 +44,10 @@ enum TellurionFeature: String, CaseIterable, Identifiable {
     case flightRules
     case modelLab
     case pentest
+    case agentCommand
+    case scheduled
+    case inbox
+    case simulator
 
     var id: String { rawValue }
 
@@ -87,6 +91,10 @@ enum TellurionFeature: String, CaseIterable, Identifiable {
         case .smallJobs: return "Small jobs on this Mac"
         case .glasses: return "Glasses"
         case .pentest: return "ARTEX Pentest"
+        case .agentCommand: return "Agents start sessions"
+        case .scheduled: return "Scheduled tasks"
+        case .inbox: return "Inbox"
+        case .simulator: return "iOS Simulator"
         }
     }
 
@@ -129,6 +137,10 @@ enum TellurionFeature: String, CaseIterable, Identifiable {
         case .budgets: return "A cap on what one agent session may cost at API prices or use in tokens, which pauses the agent when it's reached"
         case .smallJobs: return "Short texts Tellurion asks a model for, such as a commit message, are written by a model on this Mac when one can; the rest go to Claude Code or Codex as before"
         case .glasses: return "Even G2 glasses, through phone access: your projects and tabs with each tab's terminal, the orchestrator's screen, the tools, Allow or Deny for a permission prompt, a few keys for an agent's pane, and talking to an agent or the orchestrator"
+        case .agentCommand: return "Agents can start tasks and sessions in their own project, see what its other sessions are doing and leave you a note, with the tellurion command. You're asked the first time in each project"
+        case .scheduled: return "Start an agent with a prompt you wrote by the clock, or when an issue is labeled or a run fails on GitHub, while Tellurion is open. Each run is an ordinary session, under your flight rules and budgets"
+        case .simulator: return "Agents drive the iOS Simulator with tellurion sim, and its screen shows in a pane beside the terminal. Needs Xcode"
+        case .inbox: return "GitHub issues assigned to you and reviews asked of you, for the projects you have open, read through your own gh. One click starts an agent on an issue in a branch named for it"
         case .pentest: return "Autonomous penetration tests of targets you're authorized to test, run by ARTEX in Docker on this Mac with a Venice model, from a window with its tasks, findings and recorded traffic"
         }
     }
@@ -152,7 +164,7 @@ enum TellurionFeature: String, CaseIterable, Identifiable {
         case .skills: return "U"
         case .environment: return "N"
         case .undo, .checks, .usage, .ports, .git, .sharedMemory, .phone, .localModels, .menuBar,
-             .webTiles, .ink, .documents, .diagrams, .accounts, .missionMap, .conflicts, .media, .budgets, .smallJobs, .glasses, .flightRules, .pentest: return nil
+             .webTiles, .ink, .documents, .diagrams, .accounts, .missionMap, .conflicts, .media, .budgets, .smallJobs, .glasses, .flightRules, .pentest, .agentCommand, .scheduled, .inbox, .simulator: return nil
         }
     }
 
@@ -268,7 +280,8 @@ final class TellurionSettings: ObservableObject {
 
     /// Mirrors the switches the hooks need into files. Called at launch and on every change.
     static func writeFlags() {
-        for (feature, name) in [(TellurionFeature.localhost, "localhost-off"), (.sharedMemory, "shared-memory-off")] {
+        for (feature, name) in [(TellurionFeature.localhost, "localhost-off"), (.sharedMemory, "shared-memory-off"),
+                                (.agentCommand, "agent-command-off")] {
             setFlag(name, on: !isOn(feature))
         }
         // The rules the hooks apply are there only while the feature is on.
@@ -319,6 +332,7 @@ final class TellurionSettings: ObservableObject {
             AgentToolWindows.close(id: LocalhostSessions.windowID)
         case .review:
             AgentToolWindows.close(id: ReviewInbox.windowID)
+            ReviewPane.shared.closeAll()
         case .checks:
             AgentToolWindows.close(id: ProjectChecks.windowID)
             AgentToolWindows.close(id: ProjectCheckLog.windowID)
@@ -355,10 +369,16 @@ final class TellurionSettings: ObservableObject {
             AgentToolWindows.close(id: FlightRulesWindow.windowID)
         case .glasses:
             GlassesServer.shared.turnedOff()
+        case .scheduled:
+            ScheduledTasks.shared.turnedOff()
+        case .inbox:
+            IssueInbox.shared.turnedOff()
+        case .simulator:
+            SimulatorPane.shared.closeAll()
         case .pentest:
             AgentToolWindows.close(id: ArtexPentestWindow.windowID)
             Task { @MainActor in ArtexPentestModel.shared.turnedOff() }
-        case .races, .undo, .usage, .git, .sharedMemory, .menuBar, .diagrams, .conflicts, .media, .smallJobs:
+        case .races, .undo, .usage, .git, .sharedMemory, .menuBar, .diagrams, .conflicts, .media, .smallJobs, .agentCommand:
             break
         }
     }

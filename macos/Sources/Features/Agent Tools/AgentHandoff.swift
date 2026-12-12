@@ -233,7 +233,7 @@ private struct HandoffView: View {
                             }
                             if existing != nil {
                                 Text("It's sent when that agent finishes its turn and its input box is empty.")
-                                    .font(Tellurion.font(10.5)).foregroundColor(Tellurion.dim)
+                                    .font(Tellurion.font(.caption)).foregroundColor(Tellurion.dim)
                             }
                         }
                     }
@@ -246,8 +246,8 @@ private struct HandoffView: View {
                                     gather()
                                 })) {
                                     VStack(alignment: .leading, spacing: 1) {
-                                        Text(part.title).font(Tellurion.font(12, weight: .semibold)).foregroundColor(Tellurion.text)
-                                        Text(part.detail).font(Tellurion.font(10.5)).foregroundColor(Tellurion.muted)
+                                        Text(part.title).font(Tellurion.font(.label, weight: .semibold)).foregroundColor(Tellurion.text)
+                                        Text(part.detail).font(Tellurion.font(.caption)).foregroundColor(Tellurion.muted)
                                     }
                                 }
                                 .toggleStyle(.checkbox)
@@ -256,14 +256,14 @@ private struct HandoffView: View {
                     }
                     section(edited ? "Message (edited)" : "Message") {
                         TextEditor(text: Binding(get: { text }, set: { text = $0; edited = true }))
-                            .font(Tellurion.mono(11))
+                            .font(Tellurion.mono(.caption))
                             .frame(minHeight: 220)
                             .scrollContentBackground(.hidden)
                             .padding(6)
                             .tellurionPanel(fill: Tellurion.raised)
                             .overlay { if loading { ProgressView().controlSize(.small) } }
                         Text("\(text.count) characters" + (edited ? " · your edits are kept until you change what's included" : ""))
-                            .font(Tellurion.font(10)).foregroundColor(Tellurion.dim)
+                            .font(Tellurion.font(.micro)).foregroundColor(Tellurion.dim)
                     }
                 }
                 .padding(16)
@@ -334,8 +334,8 @@ private struct HandoffView: View {
     private func choice(_ title: String, _ detail: String, selected: Bool, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             VStack(alignment: .leading, spacing: 3) {
-                Text(title).font(Tellurion.font(12, weight: .semibold)).foregroundColor(selected ? Tellurion.gold : Tellurion.text)
-                Text(detail).font(Tellurion.font(10.5)).foregroundColor(Tellurion.muted)
+                Text(title).font(Tellurion.font(.label, weight: .semibold)).foregroundColor(selected ? Tellurion.gold : Tellurion.text)
+                Text(detail).font(Tellurion.font(.caption)).foregroundColor(Tellurion.muted)
                     .fixedSize(horizontal: false, vertical: true).multilineTextAlignment(.leading)
             }
             .frame(maxWidth: .infinity, minHeight: 54, alignment: .topLeading)
@@ -352,7 +352,7 @@ private struct HandoffView: View {
             HStack(spacing: 8) {
                 Image(systemName: selected ? "largecircle.fill.circle" : "circle")
                     .foregroundColor(selected ? Tellurion.gold : Tellurion.dim)
-                Text(title).font(Tellurion.font(12)).foregroundColor(Tellurion.text)
+                Text(title).font(Tellurion.font(.label)).foregroundColor(Tellurion.text)
                 Spacer(minLength: 0)
             }
             .contentShape(Rectangle())

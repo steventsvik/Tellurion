@@ -206,27 +206,27 @@ struct JJPanelSections: View {
         VStack(alignment: .leading, spacing: 6) {
             TellurionSectionLabel("Working copy") {
                 Button("New change") { model.newChange() }
-                    .buttonStyle(.plain).font(Tellurion.font(10.5)).foregroundColor(Tellurion.gold)
+                    .buttonStyle(.plain).font(Tellurion.font(.caption)).foregroundColor(Tellurion.gold)
                     .disabled(model.busy)
                     .help("jj new: start a fresh change on top of this one")
             }
             if let change = model.workingCopy {
                 HStack(spacing: 6) {
-                    Text(change.changeID).font(Tellurion.mono(10.5)).foregroundColor(Tellurion.gold)
+                    Text(change.changeID).font(Tellurion.mono(.caption)).foregroundColor(Tellurion.gold)
                     Text(change.description.isEmpty ? "No description yet" : change.description)
-                        .font(Tellurion.font(10.5)).foregroundColor(change.description.isEmpty ? Tellurion.dim : Tellurion.text)
+                        .font(Tellurion.font(.caption)).foregroundColor(change.description.isEmpty ? Tellurion.dim : Tellurion.text)
                         .lineLimit(1)
                     Spacer(minLength: 0)
                     Text(change.empty ? "empty" : "\(model.changedFiles) file\(model.changedFiles == 1 ? "" : "s")")
-                        .font(Tellurion.font(9.5)).foregroundColor(Tellurion.dim)
+                        .font(Tellurion.font(.micro)).foregroundColor(Tellurion.dim)
                 }
                 if change.conflict {
                     Text("This change has conflicts. Resolve them in the files, or with jj resolve.")
-                        .font(Tellurion.font(10)).foregroundColor(Tellurion.danger).fixedSize(horizontal: false, vertical: true)
+                        .font(Tellurion.font(.micro)).foregroundColor(Tellurion.danger).fixedSize(horizontal: false, vertical: true)
                 }
                 HStack(spacing: 6) {
                     TextField(change.description.isEmpty ? "Describe this change" : change.description, text: $message)
-                        .textFieldStyle(.roundedBorder).font(Tellurion.font(11))
+                        .textFieldStyle(.roundedBorder).font(Tellurion.font(.caption))
                     Button("Describe") { model.describe(message); message = "" }
                         .disabled(message.trimmingCharacters(in: .whitespaces).isEmpty || model.busy)
                         .help("jj describe: set the working copy's description")
@@ -240,7 +240,7 @@ struct JJPanelSections: View {
                         .help("jj squash: move the working copy's edits into its parent")
                 }
             } else {
-                Text(model.loaded ? "No working copy here" : "…").font(Tellurion.font(10.5)).foregroundColor(Tellurion.dim)
+                Text(model.loaded ? "No working copy here" : "…").font(Tellurion.font(.caption)).foregroundColor(Tellurion.dim)
             }
         }
     }
@@ -256,22 +256,22 @@ struct JJPanelSections: View {
 
     private func changeRow(_ change: JJPanelModel.Change) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 6) {
-            Text(change.isWorkingCopy ? "@" : "○").font(Tellurion.mono(10))
+            Text(change.isWorkingCopy ? "@" : "○").font(Tellurion.mono(.micro))
                 .foregroundColor(change.isWorkingCopy ? Tellurion.gold : Tellurion.dim).frame(width: 10)
-            Text(change.changeID).font(Tellurion.mono(10)).foregroundColor(change.immutable ? Tellurion.dim : Tellurion.bronze)
+            Text(change.changeID).font(Tellurion.mono(.micro)).foregroundColor(change.immutable ? Tellurion.dim : Tellurion.bronze)
             ForEach(change.bookmarks, id: \.self) { name in
-                Text(name).font(Tellurion.mono(9.5)).foregroundColor(Tellurion.gold)
+                Text(name).font(Tellurion.mono(.micro)).foregroundColor(Tellurion.gold)
                     .padding(.horizontal, 4).padding(.vertical, 1)
-                    .background(RoundedRectangle(cornerRadius: 4).fill(Tellurion.gold.opacity(0.12)))
+                    .background(RoundedRectangle(cornerRadius: Tellurion.Radius.small).fill(Tellurion.gold.opacity(0.12)))
             }
             Text(change.description.isEmpty ? (change.empty ? "(empty)" : "(no description)") : change.description)
-                .font(Tellurion.font(10.5))
+                .font(Tellurion.font(.caption))
                 .foregroundColor(change.description.isEmpty ? Tellurion.dim : Tellurion.text).lineLimit(1)
             if change.conflict {
                 Image(systemName: "exclamationmark.triangle.fill").font(.system(size: 9)).foregroundColor(Tellurion.danger)
             }
             Spacer(minLength: 4)
-            Text(change.age).font(Tellurion.font(9.5)).foregroundColor(Tellurion.dim).lineLimit(1)
+            Text(change.age).font(Tellurion.font(.micro)).foregroundColor(Tellurion.dim).lineLimit(1)
             // A menu's label only draws one line of text, so the actions sit in their own menu.
             Menu {
                 changeActions(change)
@@ -324,33 +324,33 @@ struct JJPanelSections: View {
                 HStack(spacing: 10) {
                     if model.hasRemote {
                         Button("Fetch") { model.fetch() }
-                            .buttonStyle(.plain).font(Tellurion.font(10.5)).foregroundColor(Tellurion.gold)
+                            .buttonStyle(.plain).font(Tellurion.font(.caption)).foregroundColor(Tellurion.gold)
                             .disabled(model.busy).help("jj git fetch")
                     } else {
-                        Text("no remote").font(Tellurion.font(10)).foregroundColor(Tellurion.dim)
+                        Text("no remote").font(Tellurion.font(.micro)).foregroundColor(Tellurion.dim)
                     }
                     Button(naming ? "Cancel" : "New…") { naming.toggle(); newBookmark = "" }
-                        .buttonStyle(.plain).font(Tellurion.font(10.5)).foregroundColor(Tellurion.gold)
+                        .buttonStyle(.plain).font(Tellurion.font(.caption)).foregroundColor(Tellurion.gold)
                 }
             }
             if naming {
                 HStack(spacing: 6) {
                     TextField("bookmark-name", text: $newBookmark, onCommit: createBookmark)
-                        .textFieldStyle(.roundedBorder).font(Tellurion.mono(11))
+                        .textFieldStyle(.roundedBorder).font(Tellurion.mono(.caption))
                     Button("Set", action: createBookmark).disabled(newBookmark.trimmingCharacters(in: .whitespaces).isEmpty)
                 }
                 Text("On the working copy, or on its parent while the working copy is empty. An existing bookmark moves here.")
-                    .font(Tellurion.font(10)).foregroundColor(Tellurion.dim).fixedSize(horizontal: false, vertical: true)
+                    .font(Tellurion.font(.micro)).foregroundColor(Tellurion.dim).fixedSize(horizontal: false, vertical: true)
             }
             if model.bookmarks.isEmpty {
-                Text(model.loaded ? "No bookmarks" : "…").font(Tellurion.font(10.5)).foregroundColor(Tellurion.dim)
+                Text(model.loaded ? "No bookmarks" : "…").font(Tellurion.font(.caption)).foregroundColor(Tellurion.dim)
             }
             ForEach(model.bookmarks.prefix(10)) { bookmark in
                 HStack(spacing: 6) {
-                    Text(bookmark.name).font(Tellurion.mono(11)).foregroundColor(Tellurion.text).lineLimit(1).truncationMode(.middle)
-                    Text(bookmark.target).font(Tellurion.mono(9.5)).foregroundColor(Tellurion.dim)
+                    Text(bookmark.name).font(Tellurion.mono(.caption)).foregroundColor(Tellurion.text).lineLimit(1).truncationMode(.middle)
+                    Text(bookmark.target).font(Tellurion.mono(.micro)).foregroundColor(Tellurion.dim)
                     Spacer(minLength: 4)
-                    Text(syncText(bookmark)).font(Tellurion.font(9.5)).foregroundColor(Tellurion.dim).lineLimit(1)
+                    Text(syncText(bookmark)).font(Tellurion.font(.micro)).foregroundColor(Tellurion.dim).lineLimit(1)
                     if model.hasRemote {
                         small("Push") { model.push(bookmark) }
                             .help("jj git push -b \(bookmark.name)")
@@ -380,16 +380,16 @@ struct JJPanelSections: View {
         VStack(alignment: .leading, spacing: 5) {
             TellurionSectionLabel("Operations") {
                 Button("Undo last") { model.undo() }
-                    .buttonStyle(.plain).font(Tellurion.font(10.5)).foregroundColor(Tellurion.gold)
+                    .buttonStyle(.plain).font(Tellurion.font(.caption)).foregroundColor(Tellurion.gold)
                     .disabled(model.busy || model.operations.count < 2)
                     .help("jj undo: reverse the most recent operation")
             }
             ForEach(Array(model.operations.enumerated()), id: \.element.id) { index, operation in
                 HStack(alignment: .firstTextBaseline, spacing: 6) {
-                    Text(operation.description).font(Tellurion.font(10.5))
+                    Text(operation.description).font(Tellurion.font(.caption))
                         .foregroundColor(index == 0 ? Tellurion.text : Tellurion.muted).lineLimit(1).truncationMode(.tail)
                     Spacer(minLength: 4)
-                    Text(operation.age).font(Tellurion.font(9.5)).foregroundColor(Tellurion.dim).lineLimit(1)
+                    Text(operation.age).font(Tellurion.font(.micro)).foregroundColor(Tellurion.dim).lineLimit(1)
                     if index > 0 {
                         if armed == operation.id {
                             small("Restore?", color: Tellurion.danger) { model.restore(operation); armed = nil }
@@ -404,14 +404,14 @@ struct JJPanelSections: View {
                 }
             }
             Text("Every jj command is recorded here, including an agent's, so any of them can be undone.")
-                .font(Tellurion.font(10)).foregroundColor(Tellurion.dim).fixedSize(horizontal: false, vertical: true)
+                .font(Tellurion.font(.micro)).foregroundColor(Tellurion.dim).fixedSize(horizontal: false, vertical: true)
         }
     }
 
     private func small(_ title: String, color: Color = Tellurion.gold, action: @escaping () -> Void) -> some View {
         Button(title, action: action)
             .buttonStyle(.plain)
-            .font(Tellurion.font(10, weight: .semibold))
+            .font(Tellurion.font(.micro, weight: .semibold))
             .foregroundColor(color)
             .disabled(model.busy)
     }

@@ -39,19 +39,58 @@ enum Tellurion {
 
     static let fontFamily = "JetBrains Mono"
 
-    /// The UI font: the terminal's JetBrains Mono, at any size.
-    /// The interface font: the system's, for crisp, readable chrome.
+    /// The sizes text may be. Every label in the chrome uses one of these, so two windows
+    /// never disagree by half a point. See `macos/STYLEGUIDE.md`.
+    enum TextSize: CGFloat {
+        /// Badges and counters only.
+        case micro = 10
+        /// Section labels, timestamps, meta.
+        case caption = 11
+        /// Secondary lines, buttons, dense rows.
+        case label = 12
+        /// The default for anything a person reads.
+        case body = 13
+        /// A heading inside a window.
+        case heading = 15
+        /// A window's title.
+        case title = 17
+        /// A page's headline figure or name.
+        case large = 21
+        /// One big number.
+        case display = 30
+    }
+
+    /// The interface font: the system's, at one of the sizes in `TextSize`.
+    static func font(_ size: TextSize, weight: Font.Weight = .medium) -> Font {
+        .system(size: size.rawValue, weight: weight)
+    }
+
+    /// The interface font at a computed size. Prefer a `TextSize`; this is for text that
+    /// scales with something (a zoom level, a tile).
     static func font(_ size: CGFloat, weight: Font.Weight = .medium) -> Font {
         .system(size: size, weight: weight)
     }
 
     /// Code, paths, ports and commands: the terminal's JetBrains Mono.
+    static func mono(_ size: TextSize) -> Font {
+        mono(size.rawValue)
+    }
+
     static func mono(_ size: CGFloat) -> Font {
         fontRegistered ? .custom(fontFamily, size: size) : .system(size: size, design: .monospaced)
     }
 
-    /// The standard corner radius for panels and cards.
-    static let radius: CGFloat = 10
+    /// The corner radii shapes may have.
+    enum Radius {
+        /// Chips, badges and other small marks.
+        static let small: CGFloat = 4
+        /// Buttons, fields, rows and tabs.
+        static let control: CGFloat = 6
+        /// Cards and panels.
+        static let card: CGFloat = 10
+        /// Floating sheets and large overlays.
+        static let sheet: CGFloat = 14
+    }
 
     static func nsFont(_ size: CGFloat) -> NSFont {
         NSFont(name: "JetBrainsMono-Regular", size: size) ?? .monospacedSystemFont(ofSize: size, weight: .regular)
@@ -331,7 +370,7 @@ struct TellurionPanel: ViewModifier {
     var fill: Color = Tellurion.panel
 
     func body(content: Content) -> some View {
-        let shape = RoundedRectangle(cornerRadius: Tellurion.radius, style: .continuous)
+        let shape = RoundedRectangle(cornerRadius: Tellurion.Radius.card, style: .continuous)
         // The shadow comes from the card's shape, not its contents: cast from the contents, it
         // had to be redrawn every frame anything inside moved (a sprite, a spinner, a bar).
         content
@@ -362,12 +401,11 @@ struct TellurionSectionLabel<Trailing: View>: View {
 
     var body: some View {
         HStack(spacing: 8) {
-            Text(title.uppercased())
-                .font(Tellurion.font(10.5, weight: .semibold))
-                .kerning(1.1)
+            Text(title)
+                .font(Tellurion.font(.caption, weight: .semibold))
                 .foregroundColor(Tellurion.muted)
                 .fixedSize()
-            Rectangle().fill(Tellurion.line.opacity(0.7)).frame(height: 1)
+            Spacer(minLength: 0)
             trailing()
         }
     }
@@ -428,9 +466,9 @@ private struct TellurionButtonBody: View {
     @State private var hovering = false
 
     var body: some View {
-        let shape = RoundedRectangle(cornerRadius: 7, style: .continuous)
+        let shape = RoundedRectangle(cornerRadius: Tellurion.Radius.control, style: .continuous)
         configuration.label
-            .font(Tellurion.font(11.5, weight: .semibold))
+            .font(Tellurion.font(.label, weight: .semibold))
             .lineLimit(1)
             .foregroundColor(prominent ? Tellurion.ink : (hovering ? Tellurion.gold : Tellurion.text.opacity(0.9)))
             .padding(.horizontal, 11)
@@ -473,13 +511,13 @@ struct TellurionWindowTitle: View {
             } else if let icon {
                 PixelIconView(icon: icon, color: Tellurion.gold, pixel: 2)
                     .frame(width: 32, height: 32)
-                    .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Tellurion.raised))
-                    .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(Tellurion.line, lineWidth: 1))
+                    .background(RoundedRectangle(cornerRadius: Tellurion.Radius.control, style: .continuous).fill(Tellurion.raised))
+                    .overlay(RoundedRectangle(cornerRadius: Tellurion.Radius.control, style: .continuous).strokeBorder(Tellurion.line, lineWidth: 1))
             }
             VStack(alignment: .leading, spacing: 2) {
-                Text(title).font(Tellurion.font(16, weight: .semibold)).foregroundColor(Tellurion.text)
+                Text(title).font(Tellurion.font(.title, weight: .semibold)).foregroundColor(Tellurion.text)
                 if !subtitle.isEmpty {
-                    Text(subtitle).font(Tellurion.font(11.5, weight: .regular)).foregroundColor(Tellurion.muted)
+                    Text(subtitle).font(Tellurion.font(.label, weight: .regular)).foregroundColor(Tellurion.muted)
                 }
             }
         }
@@ -501,12 +539,12 @@ struct TellurionIconButton: View {
 
     var body: some View {
         let foreground = active ? Tellurion.ink : hovering ? tint : Tellurion.text.opacity(0.85)
-        let shape = RoundedRectangle(cornerRadius: 7, style: .continuous)
+        let shape = RoundedRectangle(cornerRadius: Tellurion.Radius.control, style: .continuous)
         Button(action: action) {
             HStack(spacing: 6) {
                 PixelIconView(icon: icon, color: foreground, pixel: 1.5)
                 if let label {
-                    Text(label).font(Tellurion.font(11.5, weight: .semibold))
+                    Text(label).font(Tellurion.font(.label, weight: .semibold))
                         .foregroundColor(foreground)
                         .fixedSize()
                 }
@@ -520,7 +558,7 @@ struct TellurionIconButton: View {
             .overlay(alignment: .topTrailing) {
                 if badge > 0 {
                     Text("\(badge)")
-                        .font(Tellurion.font(9, weight: .bold))
+                        .font(Tellurion.font(.micro, weight: .bold))
                         .foregroundColor(Tellurion.ink)
                         .padding(.horizontal, 4)
                         .frame(minWidth: 15, minHeight: 15)

@@ -400,7 +400,7 @@ final class LocalhostSessions: ObservableObject {
     /// A session id as `localhost` and this file make them: `lh-<seconds>-<number>`. The id
     /// names files here and is typed into a shell, so nothing else gets through.
     static func isSessionID(_ id: String) -> Bool {
-        id.range(of: #"^lh-[0-9]{1,12}-[0-9]{1,6}$"#, options: .regularExpression) != nil
+        id.range(of: #"^lh-[0-9]{1,12}-[0-9]{1,6}\z"#, options: .regularExpression) != nil
     }
 
     /// The line that starts the runner for a session, typed into its tab.

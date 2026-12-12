@@ -25,6 +25,9 @@ class TerminalWindow: NSWindow {
     /// Update notification UI in titlebar
     private let updateAccessory = NSTitlebarAccessoryViewController()
 
+    /// Tellurion: the jump field, Review and Mission Control in the title bar.
+    private let toolsAccessory = NSTitlebarAccessoryViewController()
+
     /// Visual indicator that mirrors the selected tab color.
     private lazy var tabColorIndicator: NSHostingView<TabColorIndicatorView> = {
         let view = NSHostingView(rootView: TabColorIndicatorView(tabColor: tabColor))
@@ -154,6 +157,16 @@ class TerminalWindow: NSWindow {
                 ))
                 addTitlebarAccessoryViewController(updateAccessory)
                 updateAccessory.view.translatesAutoresizingMaskIntoConstraints = false
+            }
+
+            // Tellurion's tools, for the windows that have Tellurion's chrome.
+            if supportsUpdateAccessory, TitleBarTools.isEnabled {
+                toolsAccessory.layoutAttribute = .right
+                toolsAccessory.view = NonDraggableHostingView(rootView: DesignRoot { [weak self] in
+                    TitleBarTools(controller: self?.terminalController)
+                })
+                addTitlebarAccessoryViewController(toolsAccessory)
+                toolsAccessory.view.translatesAutoresizingMaskIntoConstraints = false
             }
         }
 

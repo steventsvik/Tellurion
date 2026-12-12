@@ -25,7 +25,7 @@ struct GlassesBlock: View {
         VStack(alignment: .leading, spacing: 10) {
             TellurionSectionLabel("Glasses")
             Text("On Even G2 glasses: your projects and tabs with each tab's terminal, the orchestrator's own screen, the tools, Allow or Deny for a permission prompt, a few keys (Enter, Esc, Ctrl-C) for an agent's pane, and talking to an agent or the orchestrator. What you say is turned into text on this Mac.")
-                .font(Tellurion.font(11)).foregroundColor(Tellurion.muted)
+                .font(Tellurion.font(.caption)).foregroundColor(Tellurion.muted)
                 .fixedSize(horizontal: false, vertical: true)
             if let request = requests.pending {
                 approval(request)
@@ -41,7 +41,7 @@ struct GlassesBlock: View {
                     }
                     if requests.isOpen, requests.pending == nil {
                         Text("Waiting for the glasses to ask, for 5 minutes")
-                            .font(Tellurion.font(11)).foregroundColor(Tellurion.muted)
+                            .font(Tellurion.font(.caption)).foregroundColor(Tellurion.muted)
                     }
                 }
             }
@@ -56,12 +56,12 @@ struct GlassesBlock: View {
     private func approval(_ request: GlassesPairRequests.Request) -> some View {
         HStack(alignment: .center, spacing: 12) {
             VStack(alignment: .leading, spacing: 2) {
-                Text("Glasses want to pair").font(Tellurion.font(12.5, weight: .semibold)).foregroundColor(Tellurion.text)
+                Text("Glasses want to pair").font(Tellurion.font(.body, weight: .semibold)).foregroundColor(Tellurion.text)
                 Text(request.code)
                     .font(.system(size: 22, weight: .semibold, design: .monospaced))
                     .foregroundColor(Tellurion.gold)
                 Text("Approve only if your glasses show this number.")
-                    .font(Tellurion.font(11)).foregroundColor(Tellurion.muted)
+                    .font(Tellurion.font(.caption)).foregroundColor(Tellurion.muted)
             }
             Spacer()
             Button("Deny") { requests.answer(code: request.code, approve: false) }
@@ -69,21 +69,21 @@ struct GlassesBlock: View {
                 .buttonStyle(TellurionButtonStyle(prominent: true))
         }
         .padding(12)
-        .background(RoundedRectangle(cornerRadius: 10).fill(Tellurion.panel))
+        .background(RoundedRectangle(cornerRadius: Tellurion.Radius.card).fill(Tellurion.panel))
     }
 
     private func qr(_ address: String) -> some View {
         HStack(alignment: .center, spacing: 16) {
             QRCodeView(text: address, size: 150)
             VStack(alignment: .leading, spacing: 6) {
-                Text("In the Even app: Even Hub → Scan QR").font(Tellurion.font(12.5, weight: .semibold)).foregroundColor(Tellurion.text)
+                Text("In the Even app: Even Hub → Scan QR").font(Tellurion.font(.body, weight: .semibold)).foregroundColor(Tellurion.text)
                 Text(address)
                     .font(.system(size: 11, design: .monospaced))
                     .foregroundColor(Tellurion.gold)
                     .textSelection(.enabled)
                     .fixedSize(horizontal: false, vertical: true)
                 Text("It works once, for 10 minutes. Your phone has to be on Tailscale. An app already on the glasses' menu asks by itself instead: a number shows here to approve.")
-                    .font(Tellurion.font(11)).foregroundColor(Tellurion.muted)
+                    .font(Tellurion.font(.caption)).foregroundColor(Tellurion.muted)
                     .fixedSize(horizontal: false, vertical: true)
                 Button("Cancel") {
                     phones.cancelPairing()
@@ -93,7 +93,7 @@ struct GlassesBlock: View {
             }
         }
         .padding(12)
-        .background(RoundedRectangle(cornerRadius: 10).fill(Tellurion.panel))
+        .background(RoundedRectangle(cornerRadius: Tellurion.Radius.card).fill(Tellurion.panel))
     }
 
     /// A scanned QR lasts as long as the Even app keeps it open. To stay on the glasses'
@@ -105,7 +105,7 @@ struct GlassesBlock: View {
                 HStack(spacing: 6) {
                     Image(systemName: showPacking ? "chevron.down" : "chevron.right")
                         .font(.system(size: 9, weight: .semibold))
-                    Text("Keep it on the glasses' menu").font(Tellurion.font(11, weight: .medium))
+                    Text("Keep it on the glasses' menu").font(Tellurion.font(.caption, weight: .medium))
                 }
                 .foregroundColor(Tellurion.muted)
                 .contentShape(Rectangle())
@@ -113,7 +113,7 @@ struct GlassesBlock: View {
             .buttonStyle(.plain)
             if showPacking {
                 Text("Build the app for this Mac's address, then upload it to your Even Hub account and make it your beta build:")
-                    .font(Tellurion.font(11)).foregroundColor(Tellurion.muted)
+                    .font(Tellurion.font(.caption)).foregroundColor(Tellurion.muted)
                     .fixedSize(horizontal: false, vertical: true)
                 Text(packCommand)
                     .font(.system(size: 11, design: .monospaced))
@@ -121,7 +121,7 @@ struct GlassesBlock: View {
                     .textSelection(.enabled)
                     .fixedSize(horizontal: false, vertical: true)
                     .padding(8)
-                    .background(RoundedRectangle(cornerRadius: 6).fill(Tellurion.panel))
+                    .background(RoundedRectangle(cornerRadius: Tellurion.Radius.control).fill(Tellurion.panel))
             }
         }
     }

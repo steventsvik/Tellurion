@@ -41,6 +41,14 @@ node --check macos/EditorWeb/*.js            # editor scripts
 
 New Swift files are picked up automatically (synchronized folders); no project edits needed.
 
+Before pushing, `./check.sh` checks only what you changed: the ratchets, SwiftLint on your
+Swift files, your scripts' syntax, and the script tests if `agent-hooks/` changed. `--tests`
+adds the unit test suites for the files you changed, `--build` the app build.
+
+`./pictures.sh [name]` draws single components to `macos/build/pictures/` in the unit-test
+host, in seconds and without a window. Use it to look at a view in a state that's slow to
+reach in the running app; add components in `Tests/Component Pictures/`.
+
 ## Testing without disturbing the maintainer
 
 The maintainer runs Tellurion all day with live agent sessions.
@@ -57,9 +65,11 @@ The maintainer runs Tellurion all day with live agent sessions.
 - Test-only switches: `TELLURION_TEST_TABS=N`, `TELLURION_DEMO=<script>`
   (see `DemoDirector.swift`), `TELLURION_TEST_BOARD=<script>` (see `BoardTest.swift`),
   `TELLURION_TEST_LOG=<file>`, `TELLURION_TEST_VENICE=<url>` (a mock in place of Venice),
+  `TELLURION_TEST_LINEAR=<url>` (a mock in place of Linear, asked without a key),
+  `TELLURION_TEST_SIMCTL=<program>` (run in place of `xcrun` by the Simulator pane),
   `TELLURION_TEST_HEALTH=critical|stall` (the health monitor sees critical memory, or one main-thread stall),
   `TELLURION_PHONE_DEV=1` (phone access on this Mac only, without Tailscale; `TELLURION_PHONE_DEV_PORT=<port>` moves it off the installed app's port),
-  `TELLURION_TEST_DRAW_HIDDEN=1` (terminals keep drawing in a window nobody can see) and
+  `TELLURION_TEST_DRAW_HIDDEN=1` (terminals keep drawing, and the sidebar keeps refreshing, in a window nobody can see) and
   `TELLURION_DEMO_BACKGROUND=1` (the demo script doesn't bring the app to the front); with
   those two and `open -g`, a script's `scroll` and `shot` lines test the terminal without
   showing anything on screen. They're read through `TestHooks.swift` and exist only
@@ -83,11 +93,29 @@ The sidebar and chrome are in every tab's window, so small costs multiply.
   window or tab is off screen).
 - Glows get a `shadowPath`. Hidden pages and windows do no work.
 - Measure before and after: `ps -M -p <pid>` (main thread), `/usr/bin/sample`, `footprint`.
+- `python3 ratchets.py` (in CI) holds the line on the first rule, on shadows without a path
+  and on Swift files over 800 lines: the cases that exist are listed per file in
+  `ratchets-baseline.json`, a new one fails, and a fixed one must be taken out with
+  `--update`. Don't raise a count to get past it; `--accept` is for a case you can defend
+  in the commit message.
 
 ## Security
 
 - Agent and localhost events are terminal escape sequences signed with a per-launch
   token (`EventToken.swift`). Any new event must be verified the same way.
+- What agents ask of the app with the `tellurion` command (`AgentControl.swift`) is a fixed
+  list: start a task or session in their own project, list and read that project's sessions,
+  leave a note, ask the user to pick an answer, and (a standing agent's run only) add a line
+  to its own memory. Never add a request that answers a permission prompt, changes flight rules or
+  budgets, or reaches outside the caller's project.
+- A scheduled task's prompt is the user's own. Text from GitHub (an issue's title, a commit
+  message) is added as one flattened line marked as information, issue tasks need a label,
+  and whatever goes to `gh` is checked first (`ScheduledGitHub`). Keep all three.
+- The Linear key lives in the Keychain and is sent only to `api.linear.app`, to read the
+  issues assigned to the user. Never log it, write it to a file, or hand it to an agent.
+- A project's `.tellurion/worktree.json` comes with the repository and may be hostile: its
+  paths never leave the repository, and its `setup` command runs only after the user allowed
+  that exact command (`ProjectSetupApprovals`). Never run it, or anything else from the file, unasked.
 - The editor's web view only loads its own `ghostty-editor://` pages.
 - Board web tiles may load any http(s) site, sandboxed (`BoardWebTile.swift`): their own website
   data store, no script message handlers, downloads refused, new windows kept in the tile,

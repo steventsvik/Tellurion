@@ -76,7 +76,7 @@ private struct VisualFixToolbar: View {
             if wide {
                 HStack(spacing: 7) {
                     PixelIconView(icon: .target, color: Tellurion.gold, pixel: 1.6)
-                    Text("Visual Fix").font(Tellurion.font(13, weight: .semibold)).foregroundColor(Tellurion.gold).fixedSize()
+                    Text("Visual Fix").font(Tellurion.font(.body, weight: .semibold)).foregroundColor(Tellurion.gold).fixedSize()
                 }
                 .padding(.trailing, 4)
             }
@@ -112,14 +112,14 @@ private struct VisualFixToolbar: View {
         } label: {
             HStack(spacing: 6) {
                 PixelDot(color: session.loadError == nil ? Tellurion.live : Tellurion.danger, size: 5)
-                Text(name ?? "localhost").font(Tellurion.font(10.5)).foregroundColor(Tellurion.text).lineLimit(1).fixedSize()
-                Text(verbatim: port).font(Tellurion.font(10.5)).foregroundColor(Tellurion.gold).fixedSize()
+                Text(name ?? "localhost").font(Tellurion.font(.caption)).foregroundColor(Tellurion.text).lineLimit(1).fixedSize()
+                Text(verbatim: port).font(Tellurion.font(.caption)).foregroundColor(Tellurion.gold).fixedSize()
                 PixelIconView(icon: .chevronDown, color: Tellurion.muted, pixel: 1)
             }
             .padding(.horizontal, 9)
             .frame(height: 28)
             .background(Tellurion.raised)
-            .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous)).overlay(RoundedRectangle(cornerRadius: 6, style: .continuous).strokeBorder(Tellurion.lineStrong, lineWidth: 1))
+            .clipShape(RoundedRectangle(cornerRadius: Tellurion.Radius.control, style: .continuous)).overlay(RoundedRectangle(cornerRadius: Tellurion.Radius.control, style: .continuous).strokeBorder(Tellurion.lineStrong, lineWidth: 1))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -168,7 +168,7 @@ private struct VisualFixHint: View {
         }()
         HStack(spacing: 8) {
             PixelDot(color: color, blinking: session.picking && session.selection == nil, size: 5, interval: 0.6)
-            Text(text).font(Tellurion.font(10.5)).foregroundColor(color)
+            Text(text).font(Tellurion.font(.caption)).foregroundColor(color)
                 .id(text)
                 .transition(.asymmetric(insertion: .move(edge: .bottom).combined(with: .opacity), removal: .opacity))
             Spacer()
@@ -217,7 +217,7 @@ private struct VisualFixStage: View {
                         .frame(width: geometry.size.width, height: geometry.size.height)
                 }
                 Text(verbatim: "\(Int(session.device.width)) px · \(Int(layout.zoom * 100))%")
-                    .font(Tellurion.font(9)).kerning(1).foregroundColor(Tellurion.dim)
+                    .font(Tellurion.font(.micro)).kerning(1).foregroundColor(Tellurion.dim)
                     .offset(x: layout.page.minX, y: layout.page.maxY + layout.bezel + 4)
             }
             .onAppear { session.zoom = layout.zoom }
@@ -274,7 +274,7 @@ private struct VisualFixUnreachable: View {
     var body: some View {
         VStack(spacing: 12) {
             PixelIconView(icon: .globe, color: Tellurion.danger, pixel: 3)
-            Text(message).font(Tellurion.font(12)).foregroundColor(Tellurion.text).multilineTextAlignment(.center)
+            Text(message).font(Tellurion.font(.label)).foregroundColor(Tellurion.text).multilineTextAlignment(.center)
             Button("Try Again", action: retry).buttonStyle(TellurionButtonStyle(prominent: true))
         }
         .padding(24)
@@ -376,7 +376,7 @@ private struct HoverBox: View {
                 .frame(width: max(4, rect.width), height: max(4, rect.height))
                 .offset(x: rect.minX, y: rect.minY)
             Text(label)
-                .font(Tellurion.font(9.5))
+                .font(Tellurion.font(.micro))
                 .foregroundColor(Tellurion.ink)
                 .padding(.horizontal, 5).padding(.vertical, 2)
                 .background(Tellurion.gold)
@@ -462,11 +462,11 @@ private struct PinBadge: View {
 
     var body: some View {
         HStack(spacing: 4) {
-            Text("\(request.id)").font(Tellurion.font(10.5))
+            Text("\(request.id)").font(Tellurion.font(.caption))
             switch request.state {
             case .queued: PixelDot(color: Tellurion.ink, blinking: true, size: 4, interval: 0.4)
             case .working: PixelSpinner(color: Tellurion.ink, pixel: 1.8)
-            case .needsYou: Text("!").font(Tellurion.font(10.5))
+            case .needsYou: Text("!").font(Tellurion.font(.caption))
             case .done: EmptyView()
             }
         }
@@ -474,7 +474,7 @@ private struct PinBadge: View {
         .padding(.horizontal, 6)
         .frame(height: 18)
         .background(background)
-        .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous)).overlay(RoundedRectangle(cornerRadius: 6, style: .continuous).strokeBorder(Tellurion.ink.opacity(0.5), lineWidth: 1))
+        .clipShape(RoundedRectangle(cornerRadius: Tellurion.Radius.control, style: .continuous)).overlay(RoundedRectangle(cornerRadius: Tellurion.Radius.control, style: .continuous).strokeBorder(Tellurion.ink.opacity(0.5), lineWidth: 1))
         .shadow(color: background.opacity(0.8), radius: 6)
         .help(request.text)
     }
@@ -532,10 +532,10 @@ private struct VisualFixComposer: View {
         VStack(alignment: .leading, spacing: 9) {
             HStack(spacing: 7) {
                 Text("#\(number)")
-                    .font(Tellurion.font(10.5)).foregroundColor(Tellurion.ink)
+                    .font(Tellurion.font(.caption)).foregroundColor(Tellurion.ink)
                     .padding(.horizontal, 5).padding(.vertical, 1.5)
                     .background(Tellurion.core)
-                Text(element.label).font(Tellurion.font(11)).foregroundColor(Tellurion.text).lineLimit(1)
+                Text(element.label).font(Tellurion.font(.caption)).foregroundColor(Tellurion.text).lineLimit(1)
                 Spacer(minLength: 4)
                 smallButton("↑ Parent", help: "Choose the element around this one") { session.selectParent() }
                 smallButton("✕", help: "Cancel (Esc)") { session.cancelSelection() }
@@ -544,22 +544,22 @@ private struct VisualFixComposer: View {
                 HStack(spacing: 5) {
                     PixelIconView(icon: .code, color: Tellurion.core, pixel: 1)
                     Text(element.source.map { path == $0 ? $0 : "\(path) · \(shortSource($0))" } ?? path)
-                        .font(Tellurion.font(9.5)).foregroundColor(Tellurion.core).lineLimit(1).truncationMode(.middle)
+                        .font(Tellurion.font(.micro)).foregroundColor(Tellurion.core).lineLimit(1).truncationMode(.middle)
                 }
             }
             if !element.text.isEmpty {
-                Text("“\(element.text)”").font(Tellurion.font(10)).foregroundColor(Tellurion.muted).lineLimit(1)
+                Text("“\(element.text)”").font(Tellurion.font(.micro)).foregroundColor(Tellurion.muted).lineLimit(1)
             }
 
             TextField("What should change?", text: $draft, axis: .vertical)
                 .textFieldStyle(.plain)
-                .font(Tellurion.font(12))
+                .font(Tellurion.font(.label))
                 .foregroundColor(Tellurion.text)
                 .lineLimit(2...4)
                 .focused($focused)
                 .padding(8)
                 .background(Tellurion.ink)
-                .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous)).overlay(RoundedRectangle(cornerRadius: 6, style: .continuous).strokeBorder(focused ? Tellurion.gold : Tellurion.lineStrong, lineWidth: 1))
+                .clipShape(RoundedRectangle(cornerRadius: Tellurion.Radius.control, style: .continuous)).overlay(RoundedRectangle(cornerRadius: Tellurion.Radius.control, style: .continuous).strokeBorder(focused ? Tellurion.gold : Tellurion.lineStrong, lineWidth: 1))
                 .onSubmit(send)
 
             WrappingChips(items: Self.suggestions) { suggestion in
@@ -582,7 +582,7 @@ private struct VisualFixComposer: View {
         }
         .padding(12)
         .background(Tellurion.panel)
-        .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous)).overlay(RoundedRectangle(cornerRadius: 6, style: .continuous).strokeBorder(Tellurion.gold.opacity(0.8), lineWidth: 1))
+        .clipShape(RoundedRectangle(cornerRadius: Tellurion.Radius.control, style: .continuous)).overlay(RoundedRectangle(cornerRadius: Tellurion.Radius.control, style: .continuous).strokeBorder(Tellurion.gold.opacity(0.8), lineWidth: 1))
         .overlay(Brackets(color: Tellurion.gold, length: 8).padding(-3).allowsHitTesting(false))
         .shadow(color: .black.opacity(0.65), radius: 18, y: 8)
         .onAppear { DispatchQueue.main.async { focused = true } }
@@ -596,15 +596,15 @@ private struct VisualFixComposer: View {
             let otherTab = session.isInAnotherTab(surface)
             HStack(spacing: 6) {
                 AgentSprite(kind: info.kind, pixel: 1.2)
-                Text("to \(info.kind.displayName)").font(Tellurion.font(10)).foregroundColor(Tellurion.text)
+                Text("to \(info.kind.displayName)").font(Tellurion.font(.micro)).foregroundColor(Tellurion.text)
                 if let project = session.projectName {
-                    Text("· \(project)").font(Tellurion.font(10)).foregroundColor(Tellurion.gold).lineLimit(1)
+                    Text("· \(project)").font(Tellurion.font(.micro)).foregroundColor(Tellurion.gold).lineLimit(1)
                 }
                 if otherTab {
-                    Text("· other tab").font(Tellurion.font(10)).foregroundColor(Tellurion.muted)
+                    Text("· other tab").font(Tellurion.font(.micro)).foregroundColor(Tellurion.muted)
                 }
                 if info.activity == .working {
-                    Text("· queued").font(Tellurion.font(10)).foregroundColor(Tellurion.muted)
+                    Text("· queued").font(Tellurion.font(.micro)).foregroundColor(Tellurion.muted)
                 }
             }
             .help((session.projectRoot.map { "The agent working in \(($0 as NSString).abbreviatingWithTildeInPath)" }
@@ -613,15 +613,15 @@ private struct VisualFixComposer: View {
                   + (info.activity == .working ? ". It's busy; this is queued for when it's done." : "."))
         } else {
             HStack(spacing: 4) {
-                Text("start").font(Tellurion.font(10)).foregroundColor(Tellurion.muted)
+                Text("start").font(Tellurion.font(.micro)).foregroundColor(Tellurion.muted)
                 if let project = session.projectName {
-                    Text("in \(project):").font(Tellurion.font(10)).foregroundColor(Tellurion.gold).lineLimit(1)
+                    Text("in \(project):").font(Tellurion.font(.micro)).foregroundColor(Tellurion.gold).lineLimit(1)
                 }
                 ForEach([VerticalTabAgentKind.claude, .codex], id: \.self) { kind in
                     Button { newAgent = kind } label: {
                         HStack(spacing: 4) {
                             AgentSprite(kind: kind, pixel: 1)
-                            Text(kind == .claude ? "Claude" : "Codex").font(Tellurion.font(10))
+                            Text(kind == .claude ? "Claude" : "Codex").font(Tellurion.font(.micro))
                         }
                         .foregroundColor(newAgent == kind ? Tellurion.ink : Tellurion.text)
                         .padding(.horizontal, 5).padding(.vertical, 2)
@@ -647,9 +647,9 @@ private struct VisualFixComposer: View {
 
     private func smallButton(_ title: String, help: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            Text(title).font(Tellurion.font(9.5)).foregroundColor(Tellurion.muted)
+            Text(title).font(Tellurion.font(.micro)).foregroundColor(Tellurion.muted)
                 .padding(.horizontal, 5).padding(.vertical, 2)
-                .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous)).overlay(RoundedRectangle(cornerRadius: 6, style: .continuous).strokeBorder(Tellurion.line, lineWidth: 1))
+                .clipShape(RoundedRectangle(cornerRadius: Tellurion.Radius.control, style: .continuous)).overlay(RoundedRectangle(cornerRadius: Tellurion.Radius.control, style: .continuous).strokeBorder(Tellurion.line, lineWidth: 1))
         }
         .buttonStyle(.plain)
         .help(help)
@@ -678,11 +678,11 @@ private struct ChipButton: View {
     var body: some View {
         Button(action: action) {
             Text(title)
-                .font(Tellurion.font(9.5))
+                .font(Tellurion.font(.micro))
                 .foregroundColor(hovering ? Tellurion.ink : Tellurion.gold)
                 .padding(.horizontal, 6).padding(.vertical, 3)
                 .background(hovering ? Tellurion.gold : Tellurion.gold.opacity(0.1))
-                .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous)).overlay(RoundedRectangle(cornerRadius: 6, style: .continuous).strokeBorder(Tellurion.gold.opacity(0.5), lineWidth: 1))
+                .clipShape(RoundedRectangle(cornerRadius: Tellurion.Radius.control, style: .continuous)).overlay(RoundedRectangle(cornerRadius: Tellurion.Radius.control, style: .continuous).strokeBorder(Tellurion.gold.opacity(0.5), lineWidth: 1))
                 .scaleEffect(hovering ? 1.04 : 1)
         }
         .buttonStyle(.plain)
@@ -730,7 +730,7 @@ private struct VisualFixRequestList: View {
                 TellurionSectionLabel("Requests")
                 let working = session.requests.filter { $0.state != .done }.count
                 if working > 0 {
-                    Text("\(working) in progress").font(Tellurion.font(9.5)).foregroundColor(Tellurion.core)
+                    Text("\(working) in progress").font(Tellurion.font(.micro)).foregroundColor(Tellurion.core)
                 }
             }
             ScrollView(.horizontal, showsIndicators: false) {
@@ -760,8 +760,8 @@ private struct RequestCard: View {
         HStack(alignment: .top, spacing: 8) {
             status
             VStack(alignment: .leading, spacing: 3) {
-                Text(request.text).font(Tellurion.font(10.5)).foregroundColor(Tellurion.text).lineLimit(1)
-                Text(detail).font(Tellurion.font(9.5)).foregroundColor(color).lineLimit(1)
+                Text(request.text).font(Tellurion.font(.caption)).foregroundColor(Tellurion.text).lineLimit(1)
+                Text(detail).font(Tellurion.font(.micro)).foregroundColor(color).lineLimit(1)
             }
             .frame(width: 190, alignment: .leading)
             if hovering {
@@ -781,7 +781,7 @@ private struct RequestCard: View {
         }
         .padding(8)
         .background(request.id == session.justFinished ? Tellurion.live.opacity(0.14) : Tellurion.raised)
-        .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous)).overlay(RoundedRectangle(cornerRadius: 6, style: .continuous).strokeBorder(color.opacity(hovering ? 0.9 : 0.45), lineWidth: 1))
+        .clipShape(RoundedRectangle(cornerRadius: Tellurion.Radius.control, style: .continuous)).overlay(RoundedRectangle(cornerRadius: Tellurion.Radius.control, style: .continuous).strokeBorder(color.opacity(hovering ? 0.9 : 0.45), lineWidth: 1))
         .contentShape(Rectangle())
         .onHover { inside in withAnimation(Motion.quick) { hovering = inside } }
         .onTapGesture { session.reveal(request) }
@@ -794,9 +794,9 @@ private struct RequestCard: View {
             Rectangle().fill(color).frame(width: 22, height: 22)
             switch request.state {
             case .working: PixelSpinner(color: Tellurion.ink, pixel: 2)
-            case .done: Text("✓").font(Tellurion.font(12)).foregroundColor(Tellurion.ink)
-            case .needsYou: Text("!").font(Tellurion.font(12)).foregroundColor(Tellurion.ink)
-            case .queued: Text("\(request.id)").font(Tellurion.font(11)).foregroundColor(Tellurion.ink)
+            case .done: Text("✓").font(Tellurion.font(.label)).foregroundColor(Tellurion.ink)
+            case .needsYou: Text("!").font(Tellurion.font(.label)).foregroundColor(Tellurion.ink)
+            case .queued: Text("\(request.id)").font(Tellurion.font(.caption)).foregroundColor(Tellurion.ink)
             }
         }
         .shadow(color: color.opacity(0.7), radius: request.state == .working ? 6 : 2)
@@ -823,10 +823,10 @@ private struct RequestCard: View {
 
     private func miniButton(_ title: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            Text(title).font(Tellurion.font(10, weight: .semibold)).foregroundColor(Tellurion.text)
+            Text(title).font(Tellurion.font(.micro, weight: .semibold)).foregroundColor(Tellurion.text)
                 .frame(minWidth: 44).padding(.vertical, 2)
                 .background(Tellurion.panel)
-                .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous)).overlay(RoundedRectangle(cornerRadius: 6, style: .continuous).strokeBorder(Tellurion.line, lineWidth: 1))
+                .clipShape(RoundedRectangle(cornerRadius: Tellurion.Radius.control, style: .continuous)).overlay(RoundedRectangle(cornerRadius: Tellurion.Radius.control, style: .continuous).strokeBorder(Tellurion.line, lineWidth: 1))
         }
         .buttonStyle(.plain)
     }
@@ -851,9 +851,9 @@ private struct VisualFixEmptyState: View {
                         Circle().fill(Tellurion.gold.opacity(0.18)).blur(radius: 10)
                     }
                 }
-            Text("Point at your app, say what to change").font(Tellurion.font(14)).foregroundColor(Tellurion.text)
+            Text("Point at your app, say what to change").font(Tellurion.font(.heading)).foregroundColor(Tellurion.text)
             Text("Start your dev server (or ask your agent to), then pick it here.\nClick anything on the page and your agent fixes it.")
-                .font(Tellurion.font(11)).foregroundColor(Tellurion.muted).multilineTextAlignment(.center)
+                .font(Tellurion.font(.caption)).foregroundColor(Tellurion.muted).multilineTextAlignment(.center)
             let live = localhost.sessions.filter { $0.url != nil && $0.isRunning }
             if !live.isEmpty {
                 VStack(spacing: 6) {
@@ -863,14 +863,14 @@ private struct VisualFixEmptyState: View {
                         } label: {
                             HStack(spacing: 8) {
                                 PixelDot(color: Tellurion.live, blinking: true, size: 5, interval: 0.8)
-                                Text(app.project.name).font(Tellurion.font(11.5)).foregroundColor(Tellurion.text)
-                                Text(verbatim: ":\(app.ports.first ?? 0)").font(Tellurion.font(11.5)).foregroundColor(Tellurion.gold)
+                                Text(app.project.name).font(Tellurion.font(.label)).foregroundColor(Tellurion.text)
+                                Text(verbatim: ":\(app.ports.first ?? 0)").font(Tellurion.font(.label)).foregroundColor(Tellurion.gold)
                                 Spacer()
-                                Text("Preview →").font(Tellurion.font(11, weight: .semibold)).foregroundColor(Tellurion.gold)
+                                Text("Preview →").font(Tellurion.font(.caption, weight: .semibold)).foregroundColor(Tellurion.gold)
                             }
                             .padding(.horizontal, 12).frame(width: 300, height: 34)
                             .background(Tellurion.raised)
-                            .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous)).overlay(RoundedRectangle(cornerRadius: 6, style: .continuous).strokeBorder(Tellurion.lineStrong, lineWidth: 1))
+                            .clipShape(RoundedRectangle(cornerRadius: Tellurion.Radius.control, style: .continuous)).overlay(RoundedRectangle(cornerRadius: Tellurion.Radius.control, style: .continuous).strokeBorder(Tellurion.lineStrong, lineWidth: 1))
                         }
                         .buttonStyle(.plain)
                     }
@@ -879,10 +879,10 @@ private struct VisualFixEmptyState: View {
             HStack(spacing: 6) {
                 TextField("localhost:3000", text: $address)
                     .textFieldStyle(.plain)
-                    .font(Tellurion.font(11.5))
+                    .font(Tellurion.font(.label))
                     .padding(.horizontal, 8).frame(width: 190, height: 28)
                     .background(Tellurion.ink)
-                    .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous)).overlay(RoundedRectangle(cornerRadius: 6, style: .continuous).strokeBorder(Tellurion.lineStrong, lineWidth: 1))
+                    .clipShape(RoundedRectangle(cornerRadius: Tellurion.Radius.control, style: .continuous)).overlay(RoundedRectangle(cornerRadius: Tellurion.Radius.control, style: .continuous).strokeBorder(Tellurion.lineStrong, lineWidth: 1))
                     .onSubmit(open)
                 Button("Open", action: open).buttonStyle(TellurionButtonStyle(prominent: !address.isEmpty))
                 Button("Localhost Manager") { LocalhostManager.show() }.buttonStyle(TellurionButtonStyle())
@@ -968,13 +968,13 @@ struct VisualFixLaunchButton: View {
         } label: {
             HStack(spacing: 5) {
                 PixelIconView(icon: .target, color: hovering ? Tellurion.ink : Tellurion.gold, pixel: large ? 1.4 : 1.1)
-                Text(large ? "Fix visually" : "Fix").font(Tellurion.font(large ? 11.5 : 10.5, weight: .semibold))
+                Text(large ? "Fix visually" : "Fix").font(Tellurion.font(large ? .label : .caption, weight: .semibold))
             }
             .foregroundColor(hovering ? Tellurion.ink : Tellurion.gold)
             .padding(.horizontal, large ? 9 : 6)
             .frame(height: large ? 26 : 20)
             .background(hovering ? Tellurion.gold : Tellurion.gold.opacity(0.12))
-            .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous)).overlay(RoundedRectangle(cornerRadius: 6, style: .continuous).strokeBorder(Tellurion.gold.opacity(0.75), lineWidth: 1))
+            .clipShape(RoundedRectangle(cornerRadius: Tellurion.Radius.control, style: .continuous)).overlay(RoundedRectangle(cornerRadius: Tellurion.Radius.control, style: .continuous).strokeBorder(Tellurion.gold.opacity(0.75), lineWidth: 1))
             .shadow(color: Tellurion.gold.opacity(hovering ? 0.6 : 0), radius: 6)
             .contentShape(Rectangle())
         }

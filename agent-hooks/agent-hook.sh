@@ -166,6 +166,15 @@ if [ "$agent" = "claude" ]; then
     cwd=$(jq -r '.cwd // empty' <<<"$input" 2>/dev/null)
     [ -n "$cwd" ] && shared=$(python3 "$(dirname "$0")/memory_context.py" claude "$cwd" 2>/dev/null)
   fi
+  # What the session can ask Tellurion for (unless that's switched off in its Settings).
+  if [ "$event" = "session_start" ] && [ "$namespace" = "ghostty-extreme" ] \
+     && [ ! -e "${TELLURION_TEST_HOME:-$HOME}/.ghostty-extreme/features/agent-command-off" ] \
+     && [ -x "${TELLURION_TEST_HOME:-$HOME}/.ghostty-extreme/bin/tellurion" ]; then
+    hint='This terminal is in Tellurion. When the user asks for parallel work or to hand part of a job to another agent, you can run: `tellurion task create [--agent claude|codex] [--worktree] "prompt"` (a new tab; --worktree gives it its own branch), `tellurion session start "prompt"` (beside this session), `tellurion task status` (this project'"'"'s sessions), `tellurion session read <id>`, `tellurion note "text"` (a note for the user) and `tellurion ask "question" "answer" "answer"` (the user picks one of two to four answers; it prints their pick). Do not start sessions unasked.'
+    shared="${shared:+$shared
+
+}$hint"
+  fi
   jq -nc --arg seq "$sequence" --arg ctx "$shared" '{terminalSequence: $seq}
     + (if $ctx == "" then {} else {hookSpecificOutput: {hookEventName: "SessionStart", additionalContext: $ctx}} end)'
 else

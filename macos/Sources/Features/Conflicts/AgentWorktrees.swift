@@ -85,7 +85,7 @@ enum AgentWorktrees {
     /// `.`, `_`, `/` and `-`; no leading dash; no `..`; no empty, dotted or `.lock` parts.
     /// Whether `text` is a commit's full id, and so can't be read by git as an option.
     static func isCommit(_ text: String) -> Bool {
-        text.range(of: #"^[0-9a-f]{40}([0-9a-f]{24})?$"#, options: .regularExpression) != nil
+        text.range(of: #"^[0-9a-f]{40}([0-9a-f]{24})?\z"#, options: .regularExpression) != nil
     }
 
     /// Whether a record read from the list is one this app could have written: the file is
@@ -236,6 +236,10 @@ enum AgentWorktrees {
                 return .failure(Failure(message: "Couldn't make a worktree for \(item.agent): \(clean(add.error))"))
             }
             made.append(item)
+        }
+        // What the project wants in every worktree that git doesn't carry: its ignored files and folders.
+        if let setup = ProjectSetup.load(root: root) {
+            for item in made { setup.apply(to: item.path, from: root) }
         }
         return .success(made.map { item in
             var record = Record(root: root, path: item.path, branch: item.branch, base: base, group: group, agent: item.agent)

@@ -194,7 +194,7 @@ struct BoardToolPalette: View {
     /// The pen's color and width.
     private var inkFlyout: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text("COLOR").font(Tellurion.font(9.5, weight: .bold)).foregroundColor(Tellurion.dim).tracking(0.6)
+            Text("COLOR").font(Tellurion.font(.micro, weight: .bold)).foregroundColor(Tellurion.dim).tracking(0.6)
             LazyVGrid(columns: Array(repeating: GridItem(.fixed(22), spacing: 6), count: 4), spacing: 6) {
                 ForEach(BoardInk.colors.indices, id: \.self) { index in
                     Button { model.inkColor = index } label: {
@@ -205,14 +205,14 @@ struct BoardToolPalette: View {
                     .accessibilityLabel(BoardLabelView.colorNames[index])
                 }
             }
-            Text("WIDTH").font(Tellurion.font(9.5, weight: .bold)).foregroundColor(Tellurion.dim).tracking(0.6)
+            Text("WIDTH").font(Tellurion.font(.micro, weight: .bold)).foregroundColor(Tellurion.dim).tracking(0.6)
             HStack(spacing: 6) {
                 ForEach(BoardInk.widths.indices, id: \.self) { index in
                     let width = BoardInk.widths[index]
                     Button { model.inkWidth = width } label: {
                         Circle().fill(Tellurion.text).frame(width: 3 + width, height: 3 + width)
                             .frame(width: 22, height: 22)
-                            .background(RoundedRectangle(cornerRadius: 6).strokeBorder(model.inkWidth == width ? Tellurion.core : .clear, lineWidth: 1.5))
+                            .background(RoundedRectangle(cornerRadius: Tellurion.Radius.control).strokeBorder(model.inkWidth == width ? Tellurion.core : .clear, lineWidth: 1.5))
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel("Width \(index + 1)")
@@ -220,8 +220,8 @@ struct BoardToolPalette: View {
             }
         }
         .padding(10)
-        .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Tellurion.panel.opacity(0.97)))
-        .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(Tellurion.lineStrong))
+        .background(RoundedRectangle(cornerRadius: Tellurion.Radius.card, style: .continuous).fill(Tellurion.panel.opacity(0.97)))
+        .overlay(RoundedRectangle(cornerRadius: Tellurion.Radius.card, style: .continuous).strokeBorder(Tellurion.lineStrong))
         .shadow(color: .black.opacity(0.3), radius: 10, y: 4)
         .transition(.opacity)
     }
@@ -332,7 +332,7 @@ private struct BoardLayersList: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 2) {
-                Text("LAYERS").font(Tellurion.font(9.5, weight: .bold)).foregroundColor(Tellurion.dim).tracking(0.6)
+                Text("LAYERS").font(Tellurion.font(.micro, weight: .bold)).foregroundColor(Tellurion.dim).tracking(0.6)
                     .padding(.horizontal, 8).padding(.top, 4)
                 ForEach(rows, id: \.id) { row in
                     Button {
@@ -341,7 +341,7 @@ private struct BoardLayersList: View {
                     } label: {
                         HStack(spacing: 8) {
                             Image(systemName: row.symbol).font(.system(size: 10.5)).foregroundColor(Tellurion.muted).frame(width: 16)
-                            Text(row.title).font(Tellurion.font(12)).foregroundColor(Tellurion.text).lineLimit(1)
+                            Text(row.title).font(Tellurion.font(.label)).foregroundColor(Tellurion.text).lineLimit(1)
                             Spacer()
                         }
                         .padding(.horizontal, 8).frame(height: 26)
@@ -419,7 +419,7 @@ struct BoardRadialMenu: View {
                                 .background(Circle().fill(Tellurion.panel.opacity(0.97)))
                                 .overlay(Circle().strokeBorder(Tellurion.lineStrong))
                                 .shadow(color: .black.opacity(0.35), radius: 8, y: 3)
-                            Text(item.title).font(Tellurion.font(10.5, weight: .medium)).foregroundColor(Tellurion.muted)
+                            Text(item.title).font(Tellurion.font(.caption, weight: .medium)).foregroundColor(Tellurion.muted)
                         }
                     }
                     .buttonStyle(.plain)

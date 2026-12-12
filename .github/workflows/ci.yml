@@ -15,9 +15,12 @@ on:
 permissions:
   contents: read
 
+# A new push to a pull request replaces the run before it. Pushes to dev, custom and next
+# each run to the end: a cancelled run there reads as a failure on the README's badge, and
+# several merges in a row would otherwise leave it red until the last one finished.
 concurrency:
-  group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  group: ci-${{ github.ref }}-${{ github.event_name == 'pull_request' && 'pr' || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   checks:
@@ -77,7 +80,13 @@ jobs:
           python3 agent-hooks/test_local_codex.py
           python3 agent-hooks/test_localhost.py
           python3 agent-hooks/test_lab_run.py
+          python3 agent-hooks/test_agent_command.py
+          python3 agent-hooks/test_sim_command.py
           python3 test_release_checks.py
+          python3 test_ratchets.py
+
+      - name: Ratchets
+        run: python3 ratchets.py
 
   build-and-test:
     name: Build and test the app

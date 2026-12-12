@@ -12,6 +12,36 @@
 #   tellurion venice codex …  Codex, with its usual setup, on your Venice account
 #   tellurion venice search … SearXNG, the fallback for its web search: status, setup, use, stop
 #
+# For agents, from a terminal Tellurion opened (the sessions are in this project only):
+#   tellurion task create [--agent claude|codex|hermes|opencode|goose|terminal] [--worktree] "prompt"
+#                             start a task in a new tab; --worktree gives it its own branch
+#   tellurion task status [--json]   this project's sessions and what each is doing
+#   tellurion session start [--agent …] "prompt"   start a session beside this one
+#   tellurion session read <id> [lines]            the last lines on another session's screen
+#   tellurion session send <id> "text"             give another session's agent a message; it
+#                             arrives when that agent is between turns
+#   tellurion session wait <id> [seconds]          wait until that agent stops working (600 s
+#                             unless said); prints its state, and fails if time ran out
+#   tellurion note "text"     leave the user a note in the sidebar
+#   tellurion ask "question" "answer" "answer" [...]   ask the user to pick one of two to
+#                             four answers in the sidebar; prints the one they picked
+#   tellurion remember "text" (a standing agent's run) keep a line for its next run
+#
+# The iOS Simulator (needs Xcode), one device attached per project:
+#   tellurion sim list [--json]      the simulators on this Mac; * marks this project's
+#   tellurion sim attach <name|id>   start it if needed and make it this project's device
+#   tellurion sim shot [file]        save a picture of its screen; prints the file's path
+#   tellurion sim open <url>         open a link in it
+#   tellurion sim install <app>      install a built .app;  sim launch|stop <bundle id>
+#   tellurion sim appearance light|dark;  sim shutdown;  sim detach
+# Touch, with the AXe helper (brew install cameroncooke/axe/axe). Places are 0 to 1 across
+# and down the screen as it stands upright: 0.5 0.5 is the middle.
+#   tellurion sim tap <x> <y>        or: sim tap --label "Done"   sim tap --id SaveButton
+#   tellurion sim swipe <x1> <y1> <x2> <y2>
+#   tellurion sim type "text"        into whatever has the keyboard
+#   tellurion sim button home|lock|side-button|siri
+#   tellurion sim ui                 what's on screen, as the accessibility tree (JSON)
+#
 # Installed to ~/.ghostty-extreme/bin/ by the app (Setup Check, or the welcome window).
 # Paste `tellurion doctor` output into GitHub issues: it contains no personal data
 # beyond your home folder's name, which it replaces with ~.
@@ -683,8 +713,351 @@ venice() {
   esac
 }
 
+# --- For agents: tasks, sessions and notes -----------------------------------------
+# The app does the work; this writes a request file, announces it with this launch's token
+# through the terminal (an OSC 777 notification, as `localhost` does) and waits for the
+# reply. It can't answer permission prompts or change rules: there are no requests for that.
+
+# TELLURION_TEST_HOME moves .ghostty-extreme for a test copy of the app.
+control_dir="${TELLURION_TEST_HOME:-$HOME}/.ghostty-extreme/control"
+
+# The terminal to talk to: ours, or (for agents that run commands without one) the first
+# ancestor's.
+control_term() {
+  if { : > /dev/tty; } 2>/dev/null; then echo /dev/tty; return; fi
+  local pid=$PPID t
+  while [ "${pid:-1}" -gt 1 ]; do
+    t=$(ps -o tty= -p "$pid" 2>/dev/null | tr -d ' ')
+    case "$t" in ""|"??") ;; *) echo "/dev/$t"; return ;; esac
+    pid=$(ps -o ppid= -p "$pid" 2>/dev/null | tr -d ' ')
+  done
+  return 1
+}
+
+# control <action> <extra JSON object>: prints the reply's JSON; fails if the app said no.
+control() {
+  local action=$1 extra=${2:-'{}'} id tty request reply waited=0 patience=${3:-1500}
+  if [ "${GHOSTTY_EXTREME_AGENT_EVENTS:-}" != "1" ] || [ -z "${GHOSTTY_EXTREME_EVENT_TOKEN:-}" ]; then
+    printf 'tellurion: this works only in a terminal Tellurion opened.\n' >&2; return 2
+  fi
+  command -v jq >/dev/null 2>&1 || { printf 'tellurion: this needs jq (brew install jq).\n' >&2; return 2; }
+  tty=$(control_term) || { printf 'tellurion: no terminal to reach Tellurion through.\n' >&2; return 2; }
+  id="tc-$(date +%s)-$((RANDOM % 90000 + 1000))"
+  request="$control_dir/$id.json"
+  reply="$control_dir/$id.reply.json"
+  ( umask 077; mkdir -p "$control_dir" \
+    && jq -n --arg id "$id" --arg action "$action" --arg cwd "$PWD" --argjson extra "$extra" \
+         '{id: $id, action: $action, cwd: $cwd} + $extra' > "$request" ) \
+    || { printf 'tellurion: could not write the request.\n' >&2; return 2; }
+  printf '\e]777;notify;ghostty-extreme://control;{"t":"%s","id":"%s"}\a' "$GHOSTTY_EXTREME_EVENT_TOKEN" "$id" > "$tty" 2>/dev/null
+  # Starting a session can wait on the user's answer in the app.
+  while [ ! -s "$reply" ]; do
+    sleep 0.2
+    waited=$((waited + 1))
+    [ "$waited" -eq 20 ] && printf 'tellurion: waiting for Tellurion (it may be asking the user)…\n' >&2
+    if [ "$waited" -ge "$patience" ]; then
+      rm -f "${request:?}"
+      printf 'tellurion: no answer from Tellurion.\n' >&2; return 2
+    fi
+  done
+  cat "$reply"; rm -f "${reply:?}"
+}
+
+# control_say <reply JSON>: its message on the right stream, and its exit status.
+control_say() {
+  local message; message=$(jq -r '.message // empty' <<<"$1")
+  if [ "$(jq -r '.ok' <<<"$1")" = true ]; then
+    [ -n "$message" ] && printf '%s\n' "$message"
+    return 0
+  fi
+  printf 'tellurion: %s\n' "${message:-Tellurion refused.}" >&2
+  return 1
+}
+
+# control_start <task|session> [--agent A] [--worktree] <prompt words…>
+control_start() {
+  local action=$1 agent="" worktree=false prompt reply; shift
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      --agent) agent=${2:-}; shift 2 || { printf 'tellurion: --agent needs a name.\n' >&2; return 2; } ;;
+      --worktree) worktree=true; shift ;;
+      --) shift; break ;;
+      -*) printf 'tellurion: unknown option %s\n' "$1" >&2; return 2 ;;
+      *) break ;;
+    esac
+  done
+  prompt="$*"
+  reply=$(control "$action" "$(jq -n --arg agent "$agent" --arg prompt "$prompt" --argjson worktree "$worktree" \
+    '{prompt: $prompt, worktree: $worktree} + (if $agent == "" then {} else {agent: $agent} end)')") || return $?
+  control_say "$reply" || return 1
+  jq -r '"session \(.session)" + (if .branch then "\nbranch \(.branch)" else "" end) + "\nfolder \(.folder)"' <<<"$reply"
+}
+
+control_status() {
+  local reply; reply=$(control sessions) || return $?
+  control_say "$reply" || return 1
+  if [ "${1:-}" = "--json" ]; then jq '.sessions' <<<"$reply"; return; fi
+  jq -r '.sessions[] | [(if .you then "*" else " " end) + .id, .agent, (if .state == "" then "-" else .state end),
+                        (if .branch == "" then "-" else .branch end), .task] | @tsv' <<<"$reply" \
+    | awk -F'\t' 'BEGIN { printf "%-10s %-14s %-17s %-28s %s\n", " id", "agent", "state", "branch", "task" }
+                  { printf "%-10s %-14s %-17s %-28s %s\n", $1, $2, $3, $4, $5 }'
+}
+
+control_read() {
+  local reply
+  [ -n "${1:-}" ] || { printf 'Usage: tellurion session read <id> [lines]\n' >&2; return 2; }
+  case "${2:-40}" in *[!0-9]*) printf 'tellurion: lines must be a number.\n' >&2; return 2 ;; esac
+  reply=$(control read "$(jq -n --arg target "$1" --argjson lines "${2:-40}" '{target: $target, lines: $lines}')") || return $?
+  control_say "$reply" || return 1
+  jq -r '.text' <<<"$reply"
+}
+
+control_send() {
+  local target=${1:-} reply
+  [ -n "$target" ] && [ $# -ge 2 ] || { printf 'Usage: tellurion session send <id> "text"\n' >&2; return 2; }
+  shift
+  reply=$(control send "$(jq -n --arg target "$target" --arg text "$*" '{target: $target, text: $text}')") || return $?
+  control_say "$reply"
+}
+
+# control_wait <id> [seconds]: asks every 3 s until that session's agent isn't working.
+control_wait() {
+  local target=${1:-} limit=${2:-600} waited=0 reply state
+  [ -n "$target" ] && [ $# -le 2 ] || { printf 'Usage: tellurion session wait <id> [seconds]\n' >&2; return 2; }
+  # At most a day: a longer number is a slip, and one too long for the shell to compare
+  # would never count as reached.
+  case "$limit" in ""|*[!0-9]*|??????*) printf 'tellurion: seconds must be a number, 86400 (a day) at most.\n' >&2; return 2 ;; esac
+  limit=$((10#$limit))
+  [ "$limit" -le 86400 ] || { printf 'tellurion: seconds must be a number, 86400 (a day) at most.\n' >&2; return 2; }
+  target=$(printf '%s' "$target" | tr '[:upper:]' '[:lower:]')
+  while :; do
+    reply=$(control sessions) || return $?
+    control_say "$reply" || return 1
+    state=$(jq -r --arg t "$target" '[.sessions[] | select(.id == $t)][0] | if . == null then "gone" else (if .state == "" then "No agent" else .state end) end' <<<"$reply" 2>/dev/null) || state=
+    case "$state" in
+      "") printf "tellurion: Tellurion's answer couldn't be read.\n" >&2; return 1 ;;
+      gone) printf 'tellurion: no session "%s" in this project.\n' "$target" >&2; return 1 ;;
+      Working) ;;
+      *) printf '%s\n' "$state"; return 0 ;;
+    esac
+    if [ "$waited" -ge "$limit" ]; then printf 'tellurion: still working after %s s.\n' "$limit" >&2; return 3; fi
+    sleep 3; waited=$((waited + 3))
+  done
+}
+
+control_note() {
+  local reply; reply=$(control note "$(jq -n --arg text "$*" '{text: $text}')") || return $?
+  control_say "$reply"
+}
+
+# control_ask <question> <answer> <answer> [...]: prints the answer the user picked.
+control_ask() {
+  local question=${1:-} reply
+  if [ $# -lt 3 ] || [ $# -gt 5 ]; then
+    printf 'Usage: tellurion ask "question" "answer" "answer" [up to four answers]\n' >&2; return 2
+  fi
+  shift
+  # The user may take a while: up to two hours.
+  reply=$(control ask "$(jq -n --arg text "$question" '{text: $text, options: $ARGS.positional}' --args "$@")" 36000) || return $?
+  control_say "$reply" || return 1
+  jq -r '.answer' <<<"$reply"
+}
+
+control_remember() {
+  local reply; reply=$(control remember "$(jq -n --arg text "$*" '{text: $text}')") || return $?
+  control_say "$reply"
+}
+
+# The iOS Simulator, through Xcode's simctl. One device is attached per project (the git
+# repository, or the folder), in ~/.ghostty-extreme/sim/, where the app's Simulator pane
+# finds it. These never open Simulator.app: a device runs without its window.
+sim_dir="${TELLURION_TEST_HOME:-$HOME}/.ghostty-extreme/sim"
+sim_root() { git rev-parse --show-toplevel 2>/dev/null || pwd -P; }
+sim_file() { printf '%s/%s.json' "$sim_dir" "$(sim_root | shasum -a 256 | cut -c1-16)"; }
+sim_fail() { printf '%s\n' "$*" >&2; exit 1; }
+sim_ctl() { xcrun simctl "$@"; }
+
+# Every usable simulator: [{udid, name, state, os}], the newest system last.
+sim_devices() {
+  command -v jq >/dev/null 2>&1 || sim_fail "tellurion sim needs jq (brew install jq)."
+  xcrun simctl help >/dev/null 2>&1 || sim_fail "Xcode's simulator tools weren't found. Install Xcode, open it once, then try again."
+  sim_ctl list devices available -j | jq -c '[.devices | to_entries[]
+    | (.key | sub(".*SimRuntime\\."; "") | sub("-"; " ") | gsub("-"; ".")) as $os
+    | .value[] | {udid, name, state, os: $os}] | sort_by(.os | [scan("[0-9]+") | tonumber])'
+}
+
+# sim_pick <name|udid>: prints that device's JSON; a running one wins, then the newest system.
+sim_pick() {
+  local wanted=$1 devices found
+  devices=$(sim_devices) || exit 1
+  found=$(jq -c --arg w "$wanted" '[.[] | select(.udid == $w or (.name | ascii_downcase) == ($w | ascii_downcase))]
+    | ([.[] | select(.state == "Booted")] + .) | if length == 0 then empty else (if .[0].state == "Booted" then .[0] else .[-1] end) end' <<<"$devices")
+  if [ -z "$found" ]; then
+    if [ "$(jq length <<<"$devices")" = 0 ]; then
+      sim_fail "This Mac has no simulators. In Xcode: Settings, Components, then get an iOS release."
+    fi
+    printf 'No simulator is called "%s". The ones here:\n' "$wanted" >&2
+    jq -r '[.[].name] | unique | .[] | "  " + .' <<<"$devices" >&2
+    exit 1
+  fi
+  printf '%s\n' "$found"
+}
+
+# The id of this project's device.
+sim_current() {
+  local file udid; file=$(sim_file)
+  [ -f "$file" ] || sim_fail 'No simulator is attached to this project. Run: tellurion sim attach "<name>"  (tellurion sim list shows them)'
+  udid=$(jq -r '.udid // empty' "$file" 2>/dev/null)
+  case "$udid" in *[!0-9A-Fa-f-]*|"") sim_fail "This project's simulator record is damaged. Run tellurion sim attach again." ;; esac
+  printf '%s\n' "$udid"
+}
+
+# The attached device's screen in points, "wide high", from Xcode's description of its kind.
+sim_points() {
+  local udid=$1 kind bundle size
+  kind=$(sim_ctl list devices -j | jq -r --arg u "$udid" '[.devices[][] | select(.udid == $u)][0].deviceTypeIdentifier // empty')
+  [ -n "$kind" ] || sim_fail 'This project'"'"'s simulator is gone. Run: tellurion sim attach "<name>"  (tellurion sim list shows them)'
+  bundle=$(sim_ctl list devicetypes -j | jq -r --arg k "$kind" '[.devicetypes[] | select(.identifier == $k)][0].bundlePath // empty')
+  [ -n "$bundle" ] || sim_fail "This simulator's screen size couldn't be found."
+  size=$(plutil -convert json -o - "$bundle/Contents/Resources/capabilities.plist" 2>/dev/null \
+    | jq -r '[.. | objects | select(has("width") and has("height") and has("scale"))]
+             | (map(select(.screenID == 1))[0] // .[0]) | "\(.width / .scale) \(.height / .scale)"' 2>/dev/null)
+  case "$size" in ""|*null*) sim_fail "This simulator's screen size couldn't be found." ;; esac
+  printf '%s\n' "$size"
+}
+
+# sim_place <x> <y> <wide> <high>: a place given as 0 to 1, in whole points. The far edges
+# (1) are the last point on the screen, not one past it.
+sim_place() {
+  case "$1$2" in *[!0-9.]*) return 1 ;; esac
+  X="$1" Y="$2" awk -v w="$3" -v h="$4" 'BEGIN {
+    x = ENVIRON["X"]; y = ENVIRON["Y"]
+    if (x !~ /^(0(\.[0-9]+)?|1(\.0+)?|\.[0-9]+)$/ || y !~ /^(0(\.[0-9]+)?|1(\.0+)?|\.[0-9]+)$/) exit 1
+    px = int(x * w + 0.5); py = int(y * h + 0.5)
+    if (px > w - 1) px = w - 1; if (py > h - 1) py = h - 1
+    printf "%d %d\n", px, py }'
+}
+
+sim_axe() {
+  command -v axe >/dev/null 2>&1 || sim_fail "Touch needs the AXe helper. Install it with: brew install cameroncooke/axe/axe"
+  axe "$@"
+}
+
+# The touch commands. $1 is the action, $2 the device's id, the rest its arguments.
+sim_touch() {
+  local action=$1 udid=$2 size from to; shift 2
+  case "$action" in
+    tap)
+      case "${1:-}" in
+        --label|--id) [ $# -eq 2 ] && [ -n "$2" ] || sim_fail "Usage: tellurion sim tap $1 <name>"
+                      # A name that starts with a dash would be read by the helper as one of its options.
+                      case "$2" in -*) sim_fail "A name to tap can't start with a dash." ;; esac
+                      sim_axe tap "$1" "$2" --wait-timeout 5 --udid "$udid" ;;
+        *) [ $# -eq 2 ] || sim_fail "Usage: tellurion sim tap <x> <y>, each from 0 to 1 (0.5 0.5 is the middle)"
+           size=$(sim_points "$udid") || exit 1
+           # shellcheck disable=SC2086
+           to=$(sim_place "${1:-}" "${2:-}" $size) || sim_fail "Usage: tellurion sim tap <x> <y>, each from 0 to 1 (0.5 0.5 is the middle)"
+           sim_axe tap -x "${to% *}" -y "${to#* }" --udid "$udid" ;;
+      esac ;;
+    swipe)
+      [ $# -eq 4 ] || sim_fail "Usage: tellurion sim swipe <x1> <y1> <x2> <y2>, each from 0 to 1"
+      size=$(sim_points "$udid") || exit 1
+      # shellcheck disable=SC2086
+      { from=$(sim_place "${1:-}" "${2:-}" $size) && to=$(sim_place "${3:-}" "${4:-}" $size); } \
+        || sim_fail "Usage: tellurion sim swipe <x1> <y1> <x2> <y2>, each from 0 to 1"
+      sim_axe swipe --start-x "${from% *}" --start-y "${from#* }" --end-x "${to% *}" --end-y "${to#* }" --udid "$udid" ;;
+    type)
+      [ $# -gt 0 ] && [ -n "$*" ] || sim_fail 'Usage: tellurion sim type "text"'
+      printf '%s' "$*" | sim_axe type --stdin --udid "$udid" ;;
+    button)
+      case "$#:${1:-}" in 1:home|1:lock|1:side-button|1:siri) sim_axe button "$1" --udid "$udid" ;;
+        *) sim_fail "Usage: tellurion sim button home|lock|side-button|siri" ;; esac ;;
+    ui) [ $# -eq 0 ] || sim_fail "Usage: tellurion sim ui"
+        sim_axe describe-ui --udid "$udid" ;;
+  esac
+}
+
+sim() {
+  local action=${1:-}; [ $# -gt 0 ] && shift
+  local devices device udid name file
+  case "$action" in
+    list)
+      devices=$(sim_devices) || exit 1
+      udid=$(jq -r '.udid // empty' "$(sim_file)" 2>/dev/null || true)
+      if [ "${1:-}" = "--json" ]; then
+        jq --arg a "$udid" '[.[] | . + {attached: (.udid == $a)}]' <<<"$devices"
+      elif [ "$(jq length <<<"$devices")" = 0 ]; then
+        echo "This Mac has no simulators. In Xcode: Settings, Components, then get an iOS release."
+      else
+        jq -r --arg a "$udid" '.[] | (if .udid == $a then "* " else "  " end) + .name + " (" + .os + ")"
+          + (if .state == "Booted" then ", running" else "" end) + "  " + .udid' <<<"$devices"
+      fi ;;
+    attach)
+      [ -n "${1:-}" ] || sim_fail 'Usage: tellurion sim attach "<name or id>"'
+      device=$(sim_pick "$1") || exit 1
+      udid=$(jq -r .udid <<<"$device"); name=$(jq -r '.name + " (" + .os + ")"' <<<"$device")
+      if [ "$(jq -r .state <<<"$device")" != "Booted" ]; then
+        sim_ctl boot "$udid" >/dev/null 2>&1 || true
+        sim_ctl bootstatus "$udid" -b >/dev/null 2>&1 || sim_fail "$name didn't start."
+      fi
+      mkdir -p "$sim_dir"; file=$(sim_file)
+      jq -n --arg root "$(sim_root)" --arg udid "$udid" --arg name "$name" '{root: $root, udid: $udid, name: $name}' > "$file.new" && mv "$file.new" "$file"
+      echo "Attached $name. Its screen shows in the Simulator pane (Tools)." ;;
+    shot)
+      udid=$(sim_current) || exit 1
+      file=${1:-"${TMPDIR:-/tmp}/tellurion-sim-$(date +%s).png"}
+      sim_ctl io "$udid" screenshot --type=png "$file" >/dev/null 2>&1 || sim_fail "The screen couldn't be read. Is the simulator running? (tellurion sim attach starts it)"
+      printf '%s\n' "$file" ;;
+    open)
+      udid=$(sim_current) || exit 1
+      case "${1:-}" in [A-Za-z]*:*) ;; *) sim_fail "Usage: tellurion sim open <url>" ;; esac
+      sim_ctl openurl "$udid" "$1" || sim_fail "The link couldn't be opened." ;;
+    install)
+      udid=$(sim_current) || exit 1
+      [ -d "${1:-}" ] || sim_fail "Usage: tellurion sim install <path to a built .app>"
+      sim_ctl install "$udid" "$1" || sim_fail "The app couldn't be installed." ;;
+    launch|stop)
+      udid=$(sim_current) || exit 1
+      case "${1:-}" in ""|*[!A-Za-z0-9.-]*) sim_fail "Usage: tellurion sim $action <bundle id>" ;; esac
+      if [ "$action" = launch ]; then sim_ctl launch "$udid" "$1"; else sim_ctl terminate "$udid" "$1"; fi ;;
+    appearance)
+      udid=$(sim_current) || exit 1
+      case "${1:-}" in light|dark) sim_ctl ui "$udid" appearance "$1" ;; *) sim_fail "Usage: tellurion sim appearance light|dark" ;; esac ;;
+    shutdown)
+      udid=$(sim_current) || exit 1
+      sim_ctl shutdown "$udid" >/dev/null 2>&1 || true; echo "Shut down." ;;
+    detach)
+      rm -f "$(sim_file)"; echo "Detached." ;;
+    tap|swipe|type|button|ui)
+      udid=$(sim_current) || exit 1
+      sim_touch "$action" "$udid" "$@" || sim_fail "The simulator didn't take that. Is it running? (tellurion sim attach starts it)" ;;
+    *)
+      sed -n '/^# The iOS Simulator/,/^#   tellurion sim ui/p' "$0" | sed 's/^# \{0,1\}//' >&2; exit 2 ;;
+  esac
+}
+
 case "${1:-doctor}" in
   doctor) doctor ;;
+  sim) shift; sim "$@" ;;
+  task)
+    case "${2:-}" in
+      create) shift 2; control_start task "$@" ;;
+      status) shift 2; control_status "$@" ;;
+      *) printf 'Usage: tellurion task create [--agent claude|codex|hermes|opencode|goose|terminal] [--worktree] "prompt"\n       tellurion task status [--json]\n' >&2; exit 2 ;;
+    esac ;;
+  session)
+    case "${2:-}" in
+      start) shift 2; control_start session "$@" ;;
+      read) shift 2; control_read "$@" ;;
+      send) shift 2; control_send "$@" ;;
+      wait) shift 2; control_wait "$@" ;;
+      list) shift 2; control_status "$@" ;;
+      *) printf 'Usage: tellurion session start [--agent claude|codex|hermes|opencode|goose|terminal] "prompt"\n       tellurion session read <id> [lines]\n       tellurion session send <id> "text"\n       tellurion session wait <id> [seconds]\n' >&2; exit 2 ;;
+    esac ;;
+  note) shift; control_note "$@" ;;
+  ask) shift; control_ask "$@" ;;
+  remember) shift; control_remember "$@" ;;
+
   local) shift; local_model "$@" ;;
   venice) shift; venice "$@" ;;
   phone)
@@ -694,11 +1067,11 @@ case "${1:-doctor}" in
       *) printf 'Usage: tellurion phone [status|setup]\n' >&2; exit 2 ;;
     esac ;;
   -h|--help|help)
-    sed -n '2,15p' "$0" | sed 's/^# \{0,1\}//'
+    sed -n '2,46p' "$0" | sed 's/^# \{0,1\}//'
     ;;
   *)
     printf 'Unknown command: %s\n' "$1" >&2
-    sed -n '2,15p' "$0" | sed 's/^# \{0,1\}//' >&2
+    sed -n '2,23p' "$0" | sed 's/^# \{0,1\}//' >&2
     exit 2
     ;;
 esac

@@ -50,15 +50,15 @@ struct BoardOrchestratorComposer: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            Text("New orchestrator").font(Tellurion.font(15, weight: .semibold)).foregroundColor(Tellurion.text)
+            Text("New orchestrator").font(Tellurion.font(.heading, weight: .semibold)).foregroundColor(Tellurion.text)
             Text("An orchestrator card runs the agents wired to it: give it a command and it splits the work, hands it out, reads what each agent answers, and follows up until it's done.")
-                .font(Tellurion.font(11.5)).foregroundColor(Tellurion.muted).fixedSize(horizontal: false, vertical: true)
+                .font(Tellurion.font(.label)).foregroundColor(Tellurion.muted).fixedSize(horizontal: false, vertical: true)
 
             VStack(alignment: .leading, spacing: 6) {
                 TellurionSectionLabel("Folder")
                 HStack {
                     Text(folder.isEmpty ? "Home" : (folder as NSString).abbreviatingWithTildeInPath)
-                        .font(Tellurion.mono(11.5)).foregroundColor(Tellurion.text).lineLimit(1).truncationMode(.middle)
+                        .font(Tellurion.mono(.label)).foregroundColor(Tellurion.text).lineLimit(1).truncationMode(.middle)
                     Spacer()
                     Button("Choose…", action: chooseFolder)
                 }
@@ -69,7 +69,7 @@ struct BoardOrchestratorComposer: View {
             if let installed {
                 if installed.isEmpty {
                     Text("No agent CLIs found on your PATH. Install Claude Code or Codex, then try again.")
-                        .font(Tellurion.font(11.5)).foregroundColor(Tellurion.muted)
+                        .font(Tellurion.font(.label)).foregroundColor(Tellurion.muted)
                 } else {
                     VStack(alignment: .leading, spacing: 6) {
                         TellurionSectionLabel("Agents")
@@ -95,23 +95,23 @@ struct BoardOrchestratorComposer: View {
                     }
                 }
             } else {
-                Text("Looking for agents…").font(Tellurion.font(11.5)).foregroundColor(Tellurion.dim)
+                Text("Looking for agents…").font(Tellurion.font(.label)).foregroundColor(Tellurion.dim)
             }
 
             VStack(alignment: .leading, spacing: 6) {
                 TellurionSectionLabel("First command (optional)")
                 TextEditor(text: $goal)
-                    .font(Tellurion.font(12))
+                    .font(Tellurion.font(.label))
                     .frame(height: 64)
                     .scrollContentBackground(.hidden)
                     .padding(6)
-                    .background(RoundedRectangle(cornerRadius: 7).fill(Tellurion.raised))
+                    .background(RoundedRectangle(cornerRadius: Tellurion.Radius.control).fill(Tellurion.raised))
                 Text("It starts on this once the agents are up. Or give it commands on its card later.")
-                    .font(Tellurion.font(10.5)).foregroundColor(Tellurion.dim)
+                    .font(Tellurion.font(.caption)).foregroundColor(Tellurion.dim)
             }
 
             HStack {
-                Text("\(members.count) of \(Self.limit) agents").font(Tellurion.font(11)).foregroundColor(Tellurion.muted)
+                Text("\(members.count) of \(Self.limit) agents").font(Tellurion.font(.caption)).foregroundColor(Tellurion.muted)
                 Spacer()
                 Button("Cancel") { isPresented = false }
                     .keyboardShortcut(.cancelAction)
