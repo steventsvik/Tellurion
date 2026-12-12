@@ -6,6 +6,10 @@ What changed in each Tellurion (formerly GhosttyEXTREME) release. Work in progre
 
 ## Unreleased
 
+- **A calmer sidebar.** A tab with one session is now one row instead of a card inside a card: its name and how long it has been at it on the first line, what it is doing on the second. The agent's name and "Finished · Done" are no longer said twice. When every tab of a project is on the same branch, the branch is said once, under the project's name. Only what waits on you is gold; working, done, branches, pull request numbers and line counts are grey, and the sidebar's labels are in one typeface (the terminal keeps its own). The selected tab has a single thin outline.
+- **One status line at the bottom of the sidebar.** The Orchestrator, Ports, Local models and Usage sections, and the "stale in the background" and setup banners, are now one line: an icon and a count each, and each subscription's fullest limit as a percentage. Click one to open what the section used to show. The list of tabs gets the room back.
+- **The sidebar shows the app's real version.** It said "2.0" whatever the version was.
+- **A plain terminal is one line in the sidebar.** A terminal sitting at its prompt used to show its folder's path twice, on two lines. It now shows the folder's name once; the full path is in the tooltip, and a running command still shows as the row's title.
 - **Side panes open without a wobble.** The Review, Simulator and Visual Fix panes used to slide past their place and settle back, re-wrapping the terminal's text both ways, and the terminal's size badge flashed while they moved. They now land in one move, a little quicker, and the badge only shows when you resize the terminal yourself.
 
 ## 2.2.0

@@ -219,7 +219,7 @@ struct VerticalTabsSidebar: View {
                     StandingAgentsSection(folder: owner.focusedSurface?.pwd)
                     TellurionSectionLabel("Projects") {
                         Text("\(model.tabs.count - localhostTabs.count)")
-                            .font(Tellurion.mono(.caption)).foregroundColor(Tellurion.muted)
+                            .font(Tellurion.font(.caption)).monospacedDigit().foregroundColor(Tellurion.muted)
                     }
                     .padding(.horizontal, 14)
                     .padding(.top, 12)
@@ -236,11 +236,12 @@ struct VerticalTabsSidebar: View {
                                 group: group,
                                 controllers: members.compactMap(\.1.controller),
                                 owner: owner
-                            ) {
+                            ) { branchInHeader in
                                 VStack(spacing: 2) {
                                     ForEach(members, id: \.1.id) { index, entry in
                                         if let controller = entry.controller {
-                                            tabGroup(controller, entry: entry, index: index, palette: palette, inProject: true)
+                                            tabGroup(controller, entry: entry, index: index, palette: palette,
+                                                     inProject: true, branchInProjectHeader: branchInHeader)
                                         }
                                     }
                                 }
@@ -254,40 +255,15 @@ struct VerticalTabsSidebar: View {
                 .animation(Motion.settle, value: groupLayout)
             }
 
-            // One command for the project's agents.
-            if settings.isOn(.orchestrator) {
-                OrchestratorSidebarSection(owner: owner)
-            }
-
-            // What's listening on which port (only when something is).
-            if settings.isOn(.ports) {
-                PortsSidebarSection(owner: owner)
-            }
-
-            // Models on this Mac, to open or drag under a chat (only when Ollama has some).
-            if settings.isOn(.localModels) {
-                LocalModelsSidebarSection(owner: owner)
-            }
-
             // Localhost sessions stay in view, whatever else is open.
             if !localhostTabs.isEmpty {
                 Rectangle().fill(Tellurion.line).frame(height: 1)
                 LocalhostSidebarSection(entries: localhostTabs, owner: owner)
             }
 
-            // Agent status needs setting up, or a live test just passed (only then).
-            SetupSidebarChip().padding(.horizontal, 8).padding(.bottom, 6)
-
-            // Things left running in the background that look finished (only when there are some).
-            if settings.isOn(.background) {
-                HousekeepingChip().padding(.horizontal, 8).padding(.bottom, 6)
-            }
-
-            // Bottom left: live usage of the user's AI subscriptions.
-            if settings.isOn(.usage) {
-                Rectangle().fill(Tellurion.line).frame(height: 1)
-                UsagePanel(palette: palette)
-            }
+            // Everything else that used to stack up here is one line.
+            Rectangle().fill(Tellurion.line).frame(height: 1)
+            SidebarStatusLine(owner: owner, palette: palette)
         }
         .background(sidebarBackground)
         .onAppear { Tellurion.registerFonts() }
@@ -330,7 +306,8 @@ struct VerticalTabsSidebar: View {
     }
 
     private func tabGroup(_ controller: TerminalController, entry: VerticalTabEntry, index: Int,
-                          palette: VerticalTabsPalette, inProject: Bool = false) -> some View {
+                          palette: VerticalTabsPalette, inProject: Bool = false,
+                          branchInProjectHeader: Bool = false) -> some View {
         VerticalTabGroup(
             controller: controller,
             owner: owner,
@@ -340,6 +317,7 @@ struct VerticalTabsSidebar: View {
             collapsed: collapse.collapsed.contains(entry.id),
             palette: palette,
             inProject: inProject,
+            branchInProjectHeader: branchInProjectHeader,
             onToggleCollapse: { collapse.toggle(entry.id) })
     }
 
@@ -361,7 +339,7 @@ struct VerticalTabsSidebar: View {
                     .font(Tellurion.font(.body, weight: .semibold))
                     .foregroundColor(Tellurion.text)
                 Text(TellurionRelease.name)
-                    .font(Tellurion.mono(.caption))
+                    .font(Tellurion.font(.caption)).monospacedDigit()
                     .foregroundColor(Tellurion.muted)
                     .help("Tellurion \(TellurionRelease.name)")
                 Spacer(minLength: 0)
@@ -522,15 +500,15 @@ private struct VerticalTabKindLabel: View {
                 // Shortened in the middle when long (a local model's "publisher/model:tag"),
                 // so the row never grows wider than the sidebar.
                 Text(agent.name)
-                    .foregroundColor(agent.kind == .claude && agent.localModel == nil ? Tellurion.claude : Tellurion.text.opacity(0.8))
+                    .foregroundColor(Tellurion.text.opacity(0.8))
                     .lineLimit(1)
                     .truncationMode(.middle)
                     .layoutPriority(1)
                 if agent.activity != .ready {
                     Text("·").fixedSize()
                     Text(agent.activity.label)
-                        .foregroundColor(agent.activity.badge == .none
-                            ? Tellurion.muted : agent.activity.badge.color(palette))
+                        .foregroundColor(agent.activity == .needsPermission || agent.activity == .needsInput
+                            ? Tellurion.gold : Tellurion.muted)
                         .fixedSize()
                 }
                 if detailShown, place == nil, let detail = agent.detail ?? (agent.activity == .working ? agent.lastAction : nil), !detail.isEmpty {
@@ -542,11 +520,10 @@ private struct VerticalTabKindLabel: View {
                 }
                 if let place {
                     Text("·").fixedSize()
-                    Text(place).font(Tellurion.mono(.caption)).lineLimit(1).truncationMode(.head).layoutPriority(-2)
+                    Text(place).lineLimit(1).truncationMode(.head).layoutPriority(-2)
                 }
             } else {
                 Text(place ?? "Terminal")
-                    .font(Tellurion.mono(.caption))
                     .truncationMode(.head)
             }
         }
@@ -568,6 +545,8 @@ private struct VerticalTabGroup: View {
     let palette: VerticalTabsPalette
     /// Inside a project bracket, which already provides the side margin.
     var inProject = false
+    /// The project's header already says the branch (every tab of the project is on it).
+    var branchInProjectHeader = false
     let onToggleCollapse: () -> Void
 
     @State private var snapshot: VerticalTabSnapshot = .empty
@@ -575,30 +554,50 @@ private struct VerticalTabGroup: View {
 
     private var isSelected: Bool { controller === owner }
 
+    /// The tab's only session, when it has just one.
+    private var sole: VerticalTabPaneSnapshot? { snapshot.panes.count == 1 ? snapshot.panes.first : nil }
+
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: Tellurion.Radius.card, style: .continuous)
         VStack(alignment: .leading, spacing: 2) {
-            header
-            if !collapsed {
-                VStack(spacing: 1) {
-                    ForEach(snapshot.panes) { pane in
-                        VerticalTabPaneRow(
-                            pane: pane,
-                            controller: controller,
-                            tabTitle: snapshot.title,
-                            tabPwd: named?.pwd,
-                            taskInHeader: namedForTask && pane.id == named?.id,
-                            tabColor: tabColor,
-                            isSelected: isSelected && pane.isFocused,
-                            condensed: condensed,
-                            palette: palette)
+            if let pane = sole {
+                // One session: the tab and its session are the same thing, so they are one row.
+                VerticalTabPaneRow(
+                    pane: pane,
+                    controller: controller,
+                    tabTitle: snapshot.title,
+                    tabPwd: pane.pwd,
+                    taskInHeader: namedForTask,
+                    tabColor: tabColor,
+                    isSelected: isSelected,
+                    condensed: condensed,
+                    palette: palette,
+                    sole: .init(title: displayTitle, badge: snapshot.badge, unseen: snapshot.hasUnseen,
+                                pinned: pins.isPinned(controller), index: index, showsBranch: !inProject || !branchInProjectHeader))
+                    .contextMenu { contextMenu }
+            } else {
+                header
+                if !collapsed {
+                    VStack(spacing: 1) {
+                        ForEach(snapshot.panes) { pane in
+                            VerticalTabPaneRow(
+                                pane: pane,
+                                controller: controller,
+                                tabTitle: snapshot.title,
+                                tabPwd: named?.pwd,
+                                taskInHeader: namedForTask && pane.id == named?.id,
+                                tabColor: tabColor,
+                                isSelected: isSelected && pane.isFocused,
+                                condensed: condensed,
+                                palette: palette)
+                        }
                     }
                 }
             }
         }
-        .padding(4)
-        // The selected task is a card one step lighter; the rest sit flat on the sidebar.
-        .background(shape.fill(isSelected ? Tellurion.raised : Color.clear))
+        .padding(sole == nil ? 4 : 2)
+        // The selected task has one thin outline; the rest sit flat on the sidebar.
+        .background(shape.fill(isSelected ? Tellurion.raised.opacity(0.7) : Color.clear))
         .overlay(shape.strokeBorder(isSelected ? Tellurion.lineStrong : Color.clear, lineWidth: 1))
         .overlay(alignment: .leading) { colorCard }
         .padding(.horizontal, 8)
@@ -633,7 +632,7 @@ private struct VerticalTabGroup: View {
                 Spacer(minLength: 4)
                 if index <= 9 {
                     Text("⌘\(index)")
-                        .font(Tellurion.mono(.micro))
+                        .font(Tellurion.font(.micro))
                         .foregroundColor(Tellurion.dim)
                         .fixedSize()
                 }
@@ -645,8 +644,8 @@ private struct VerticalTabGroup: View {
                 .buttonStyle(.plain)
                 .help(collapsed ? "Show this tab's sessions" : "Fold this tab's sessions")
             }
-            if let pane = named {
-                TaskBranchLine(pane: pane, controller: controller)
+            if let pane = named, !inProject || !branchInProjectHeader {
+                TaskBranchLine(pwd: pane.pwd, controller: controller)
                     .padding(.leading, 21)
             }
         }
@@ -770,7 +769,8 @@ private struct SessionDrag: ViewModifier {
 // MARK: - Task state and branch
 
 /// What a task needs from you, at a glance: an arc while it works, a gold mark when it waits
-/// on you, a tick when it's done. Each state has its own shape, so color isn't the only cue.
+/// on you, a tick when it's done. Each state has its own shape, and only what waits on you (or
+/// failed) has a color: a list of tasks reads as grey with the few that need you standing out.
 struct TaskStateMark: View {
     let badge: VerticalTabBadge
     let palette: VerticalTabsPalette
@@ -779,7 +779,7 @@ struct TaskStateMark: View {
         Group {
             switch badge {
             case .working:
-                PixelSpinner(color: Tellurion.gold, pixel: 3.4)
+                PixelSpinner(color: Tellurion.text.opacity(0.7), pixel: 3.4)
             case .permission, .input:
                 Image(systemName: badge == .permission ? "hand.raised.circle.fill" : "questionmark.circle.fill")
                     .font(.system(size: 11, weight: .semibold))
@@ -787,7 +787,7 @@ struct TaskStateMark: View {
             case .done:
                 Image(systemName: "checkmark.circle.fill")
                     .font(.system(size: 11, weight: .semibold))
-                    .foregroundColor(Tellurion.live)
+                    .foregroundColor(Tellurion.muted)
             case .error:
                 Image(systemName: "exclamationmark.triangle.fill")
                     .font(.system(size: 10, weight: .semibold))
@@ -795,7 +795,7 @@ struct TaskStateMark: View {
             case .bell:
                 Image(systemName: "bell.fill")
                     .font(.system(size: 9, weight: .semibold))
-                    .foregroundColor(Tellurion.warn)
+                    .foregroundColor(Tellurion.gold)
             case .none:
                 Circle().strokeBorder(Tellurion.dim, lineWidth: 1.2).frame(width: 8, height: 8)
             }
@@ -807,8 +807,8 @@ struct TaskStateMark: View {
 }
 
 /// The task's branch, how far it is from its remote, and its pull request. Opens the Git panel.
-private struct TaskBranchLine: View {
-    let pane: VerticalTabPaneSnapshot
+struct TaskBranchLine: View {
+    let pwd: String?
     let controller: TerminalController
 
     @ObservedObject private var git = VerticalTabsGit.shared
@@ -820,8 +820,8 @@ private struct TaskBranchLine: View {
 
     var body: some View {
         Group {
-            if let info = git.info(for: pane.pwd) {
-                if settings.isOn(.git), let pwd = pane.pwd, let root = git.root(for: pwd) {
+            if let info = git.info(for: pwd) {
+                if settings.isOn(.git), let pwd = pwd, let root = git.root(for: pwd) {
                     Button {
                         overlay.dismissAll()
                         overlay.git = .init(controller: controller, pwd: pwd, root: root,
@@ -831,7 +831,7 @@ private struct TaskBranchLine: View {
                             branch(info)
                             AheadBehindLabel(info: info)
                             if let pull = pulls.pull(root: root, branch: info.branch) {
-                                PullRequestBadge(pull: pull)
+                                PullRequestBadge(pull: pull, quiet: true)
                             }
                         }
                         .contentShape(Rectangle())
@@ -853,14 +853,14 @@ private struct TaskBranchLine: View {
             })
         // Tracked here as well as by the rows, so a folded task still knows its branch.
         .onAppear {
-            trackedPwd = pane.pwd
-            git.track(pane.pwd)
+            trackedPwd = pwd
+            git.track(pwd)
         }
         .onDisappear {
             git.untrack(trackedPwd)
             trackedPwd = nil
         }
-        .onChange(of: pane.pwd) { newValue in
+        .onChange(of: pwd) { newValue in
             git.untrack(trackedPwd)
             trackedPwd = newValue
             git.track(newValue)
@@ -869,7 +869,7 @@ private struct TaskBranchLine: View {
 
     private func branch(_ info: VerticalTabsGitInfo) -> some View {
         Text(info.branch)
-            .font(Tellurion.mono(.caption))
+            .font(Tellurion.font(.caption))
             .foregroundColor(Tellurion.muted)
             .lineLimit(1)
             .truncationMode(.middle)
@@ -890,6 +890,19 @@ private struct VerticalTabPaneRow: View {
     let isSelected: Bool
     let condensed: Bool
     let palette: VerticalTabsPalette
+    /// Set when this session is its tab's only one: the row then speaks for the tab as well.
+    var sole: Sole?
+
+    /// What a tab's header would have said, for a row that stands in for it.
+    struct Sole: Equatable {
+        let title: String
+        let badge: VerticalTabBadge
+        let unseen: Bool
+        let pinned: Bool
+        let index: Int
+        /// False when the project's header already names the branch.
+        let showsBranch: Bool
+    }
 
     @ObservedObject private var git = VerticalTabsGit.shared
     @State private var trackedPwd: String?
@@ -901,14 +914,14 @@ private struct VerticalTabPaneRow: View {
 
     var body: some View {
         Group {
-            if condensed { condensedBody } else { expandedBody }
+            if let sole { soleBody(sole) } else if condensed { condensedBody } else { expandedBody }
         }
-        .padding(.leading, 21)
+        .padding(.leading, sole == nil ? 21 : 6)
         .padding(.trailing, 6)
         .padding(.vertical, condensed ? 4 : 5)
         .background(
             RoundedRectangle(cornerRadius: Tellurion.Radius.control, style: .continuous)
-                .fill(isSelected ? Tellurion.lineStrong : (hovering ? Tellurion.lineStrong.opacity(0.45) : Color.clear)))
+                .fill(rowFill))
         .animation(Motion.quick, value: hovering)
         .animation(Motion.quick, value: isSelected)
         .overlay(alignment: .topTrailing) {
@@ -961,6 +974,86 @@ private struct VerticalTabPaneRow: View {
             trackedPwd = newValue
             git.track(newValue)
         }
+    }
+
+    /// A sole row's tab is already outlined when selected; a session among several is marked
+    /// by a light fill, never by a second box.
+    private var rowFill: Color {
+        if sole != nil { return hovering && !isSelected ? Tellurion.text.opacity(0.05) : .clear }
+        return isSelected ? Tellurion.text.opacity(0.09) : hovering ? Tellurion.text.opacity(0.05) : .clear
+    }
+
+    /// The tab and its one session as a single row: what it is, then what it is doing.
+    private func soleBody(_ sole: Sole) -> some View {
+        HStack(alignment: .top, spacing: 7) {
+            TaskStateMark(badge: sole.badge, palette: palette).padding(.top, 1)
+            VStack(alignment: .leading, spacing: 3) {
+                HStack(spacing: 6) {
+                    if sole.pinned { PixelIconView(icon: .pin, color: Tellurion.muted, pixel: 1) }
+                    Text(sole.title)
+                        .font(Tellurion.font(.body, weight: isSelected ? .semibold : .medium))
+                        .foregroundColor(Tellurion.text.opacity(isSelected ? 1 : 0.9))
+                        .lineLimit(1)
+                        .truncationMode(.tail)
+                        .help(sole.index <= 9 ? "\(tabTitle) · ⌘\(sole.index)" : tabTitle)
+                    if sole.unseen {
+                        PixelDot(color: Tellurion.live, size: 5).help("Agent finished while you were away")
+                    }
+                    Spacer(minLength: 4)
+                    if let agent = pane.agent, agent.activity != .ready {
+                        Text(Self.elapsed(since: agent.since))
+                            .font(Tellurion.font(.caption)).monospacedDigit()
+                            .foregroundColor(Tellurion.muted)
+                            .fixedSize()
+                    }
+                }
+                if !condensed {
+                    let subtitle = soleSubtitle(sole)
+                    if subtitle != nil || pane.agent != nil {
+                        HStack(spacing: 6) {
+                            if let agent = pane.agent {
+                                AgentSprite(kind: agent.kind, pixel: 1).frame(width: 14, height: 12).opacity(0.85)
+                                    .help(agent.name)
+                            }
+                            if let subtitle {
+                                Text(subtitle)
+                                    .font(Tellurion.font(.caption))
+                                    .foregroundColor(needsYou ? Tellurion.gold : Tellurion.muted)
+                                    .lineLimit(1)
+                                    .truncationMode(.tail)
+                            }
+                            ProjectCheckMark(surface: pane.surface, activity: pane.agent?.activity, compact: true)
+                            OrchestratorWireMark(surface: pane.surface)
+                            Spacer(minLength: 4)
+                            ReviewOrDiffChip(surface: pane.surface) { diffChip }
+                        }
+                    }
+                    if sole.showsBranch { TaskBranchLine(pwd: pane.pwd, controller: controller) }
+                    if let surface = pane.surface { AgentMessagesLine(surface: surface, compact: true) }
+                    if let surface = pane.surface { AgentConflictLine(surface: surface, compact: true) }
+                    if let surface = pane.surface { AgentBudgetLine(surface: surface, compact: true) }
+                }
+            }
+        }
+    }
+
+    private var needsYou: Bool {
+        pane.agent?.activity == .needsPermission || pane.agent?.activity == .needsInput
+    }
+
+    /// The line under a sole row's title: what the agent is at, or its task when the title is
+    /// only a folder. Never the title again, and nothing for a terminal at its prompt.
+    private func soleSubtitle(_ sole: Sole) -> String? {
+        guard let agent = pane.agent else {
+            if folderIsTheTitle { return nil }
+            let title = VerticalTabGroup.cleanTitle(pane.title)
+            return title == sole.title ? nil : title
+        }
+        let now = Self.now(agent)
+        let elsewhere = agent.veniceModel != nil || agent.localCodex != nil || agent.localModel != nil || agent.isCloudChat
+        if taskInHeader || (agent.task == nil && !elsewhere) { return now }
+        let doing = Self.doing(agent, title: pane.title)
+        return doing == sole.title ? now : doing
     }
 
     /// The floating ⋮ / × controls shown on the hovered row.
@@ -1020,7 +1113,9 @@ private struct VerticalTabPaneRow: View {
             VStack(alignment: .leading, spacing: 2) {
                 primaryLine
                 HStack(spacing: 6) {
-                    VerticalTabKindLabel(agent: pane.agent, palette: palette, place: place, detailShown: !taskInHeader)
+                    if !folderIsTheTitle {
+                        VerticalTabKindLabel(agent: pane.agent, palette: palette, place: place, detailShown: !taskInHeader)
+                    }
                     ProjectCheckMark(surface: pane.surface, activity: pane.agent?.activity, compact: true)
                     OrchestratorWireMark(surface: pane.surface)
                     Spacer(minLength: 4)
@@ -1028,7 +1123,7 @@ private struct VerticalTabPaneRow: View {
                     ReviewOrDiffChip(surface: pane.surface) { diffChip }
                     if let agent = pane.agent, agent.activity != .ready {
                         Text(Self.elapsed(since: agent.since))
-                            .font(Tellurion.mono(.micro))
+                            .font(Tellurion.font(.micro)).monospacedDigit()
                             .foregroundColor(Tellurion.muted)
                             .fixedSize()
                     }
@@ -1050,6 +1145,25 @@ private struct VerticalTabPaneRow: View {
             Spacer(minLength: 4)
             diffChip
         }
+    }
+
+    /// A plain terminal at its prompt is titled with its folder: saying the folder again on a
+    /// second line adds nothing, so the row is the folder's name alone.
+    private var folderIsTheTitle: Bool {
+        pane.agent == nil && Self.isFolder(title: pane.title)
+    }
+
+    static func isFolder(title: String) -> Bool {
+        let title = title.trimmingCharacters(in: .whitespaces)
+        return title.isEmpty || title.hasPrefix("/") || title.hasPrefix("~") || title.hasPrefix("…")
+    }
+
+    /// The folder's own name, for a row that is only its folder.
+    static func folderName(_ pwd: String?) -> String {
+        guard let pwd, !pwd.isEmpty else { return "Terminal" }
+        if pwd == FileManager.default.homeDirectoryForCurrentUser.path { return "~" }
+        let name = (pwd as NSString).lastPathComponent
+        return name.isEmpty ? "/" : name
     }
 
     /// Where the session is, when that isn't where its tab is: a plain terminal's folder, or
@@ -1101,7 +1215,8 @@ private struct VerticalTabPaneRow: View {
                 .lineLimit(1)
                 .truncationMode(.tail)
         } else {
-            Text(pane.title.isEmpty ? "Terminal" : pane.title)
+            Text(folderIsTheTitle ? Self.folderName(pane.pwd) : pane.title)
+                .help(pane.pwd.map(Self.abbreviate) ?? pane.title)
                 .font(Tellurion.font(.label))
                 .foregroundColor(Tellurion.text.opacity(isSelected ? 1 : 0.88))
                 .lineLimit(1)
@@ -1113,10 +1228,12 @@ private struct VerticalTabPaneRow: View {
     private var diffChip: some View {
         if let gitInfo, gitInfo.added > 0 || gitInfo.removed > 0 {
             HStack(spacing: 3) {
-                if gitInfo.added > 0 { Text("+\(gitInfo.added)").foregroundColor(Tellurion.live) }
-                if gitInfo.removed > 0 { Text("-\(gitInfo.removed)").foregroundColor(Tellurion.danger) }
+                if gitInfo.added > 0 { Text("+\(gitInfo.added)") }
+                if gitInfo.removed > 0 { Text("−\(gitInfo.removed)") }
             }
-            .font(Tellurion.mono(.micro))
+            .font(Tellurion.font(.micro)).monospacedDigit()
+            .foregroundColor(Tellurion.muted)
+            .help("Lines added and removed, not yet committed")
             .fixedSize()
         }
     }
