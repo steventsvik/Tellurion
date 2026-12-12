@@ -21,8 +21,8 @@
 
 import { agentById, isAgent, needsYou, pendingPrompts, promptPending, sidebarRows } from "./model.js";
 import {
-  BOX_LINES, FULL_LINES, FULL_WIDTH, OS_MENU, ORCH_ACTIONS, currentRow, logLines, menuItems, orchestratorRows, outputPages, pageRows,
-  shownPrompt, terminalLines, toolList, toolPage, topScreen, visible,
+  FULL_LINES, OS_MENU, ORCH_ACTIONS, currentRow, logLines, menuItems, orchestratorRows, outputPages, pageRows,
+  screenLines, shownPrompt, terminalRoom, toolList, toolPage, topScreen, visible,
 } from "./screens.js";
 
 /// How long a prompt that just came into view ignores taps.
@@ -304,20 +304,37 @@ function act(ui, model, pane, action, now, out, fx) {
   return ui;
 }
 
-/// A swipe in a terminal: a page of what's there, then further back from the Mac.
+/// A swipe in a terminal: a page of what's there, then further back from the Mac. A box
+/// at the end (a prompt, a question) covers some lines; a swipe never steps over a line
+/// that hasn't been on show, and one swipe up always lets the box go.
 function scroll(ui, model, screen, up) {
-  const found = terminalLines(model, screen.id, screen.before, FULL_WIDTH);
-  const lines = shownPrompt(ui, model) ? FULL_LINES - BOX_LINES : FULL_LINES;
-  const { most, at } = visible(found.lines, screen.off, lines);
-  const page = Math.max(1, lines - 1);
-  const here = at === screen.off ? ui : withTop(ui, { off: at });
+  const asking = shownPrompt(ui, model);
+  // The lines showing now. Off the end there's no box, so that's all of them.
+  const room = terminalRoom(ui, model, screen);
+  const found = screenLines(ui, model, screen);
+  const { most } = visible(found.lines, screen.off, FULL_LINES);
+  // With a box up, one step back is always there to take: it shows what the box covers.
+  const reach = room < FULL_LINES && found.lines.length > room ? Math.max(most, 1) : most;
+  const at = Math.min(Math.max(0, screen.off), reach);
   if (up) {
-    if (at < most) return withTop(ui, { off: Math.min(most, at + page) });
+    // A swipe at a prompt puts it off, whether or not there's anything to read back.
+    const base = asking ? withTop(ui, { later: asking.prompt }) : ui;
+    if (at < reach) return withTop(base, { off: Math.min(reach, at + Math.max(1, room - 1)) });
+    const here = at === screen.off ? base : withTop(base, { off: at });
     if (!found.more || !found.raw || screen.before + found.raw > MAX_BEFORE) return here;
-    return withTop(ui, { before: screen.before + found.raw, off: 0, trail: [...screen.trail, screen.before] });
+    return withTop(base, { before: screen.before + found.raw, off: 0, trail: [...screen.trail, screen.before] });
   }
-  if (at > 0) return withTop(ui, { off: Math.max(0, at - page) });
-  if (!screen.trail.length) return here;
+  if (at > 0) {
+    let next = Math.max(0, at - (FULL_LINES - 1));
+    if (next === 0 && !screen.before) {
+      // The end may have a box again: not all the way there if that would hide unread lines.
+      const rest = { ...screen, off: 0, later: null };
+      if (at > terminalRoom(withTop(ui, rest), model, rest) - 1) next = 1;
+    }
+    return withTop(ui, { off: next });
+  }
+  if (screen.off !== 0 && !screen.trail.length) return withTop(ui, { off: 0 });
+  if (!screen.trail.length) return ui;
   // Down into the newer lines: from their top, where the older ones left off.
   return withTop(ui, { before: screen.trail[screen.trail.length - 1], off: Infinity, trail: screen.trail.slice(0, -1) });
 }
@@ -345,7 +362,7 @@ function stepTerminal(ui, model, screen, event, now, out, fx) {
   }
   switch (event.type) {
     // A swipe at a prompt puts it off, whether or not there's anything to read back.
-    case "up": return scroll(asking ? withTop(ui, { later: asking.prompt }) : ui, model, asking ? { ...screen, later: asking.prompt } : screen, true);
+    case "up": return scroll(ui, model, screen, true);
     case "down": {
       const read = scroll(ui, model, screen, false);
       // At the end again: a prompt put off is back in view.
