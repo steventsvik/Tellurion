@@ -62,6 +62,8 @@ import IOSurface
 ///     artex <action> […]      what the ARTEX Pentest window's buttons do (see `ArtexPentestTestHooks.swift`)
 ///     labshot <page> <file>   draw one of the lab's pages (model, examples, train, result) into a PNG
 ///     snap <folder>           draw every visible window into <folder>/<title>.png
+///     film <seconds> <folder> film the app's own windows as the screen shows them, 60 frames a
+///                             second, into <folder>/f-<milliseconds>.jpg (see `DemoFilm`)
 ///     scroll <n> <points>     scroll tab n as a trackpad would, by that many points (positive
 ///                             shows earlier lines); `scroll <n> <steps> wheel` turns a mouse
 ///                             wheel that many steps instead
@@ -338,6 +340,8 @@ enum DemoDirector {
         case "updateprepare":
             ResumeAfterUpdate.prepare()
             note("updateprepare \(ResumeAfterUpdate.entries().map { "\($0.kind.rawValue):\($0.value.prefix(8))" })")
+        case "film":
+            DemoFilm.start(seconds: Double(arg) ?? 0, folder: rest)
         case "snap":
             for (index, window) in NSApp.windows.enumerated() where window.isVisible {
                 guard let view = window.contentView?.superview ?? window.contentView,
