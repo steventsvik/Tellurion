@@ -7,8 +7,13 @@ import SwiftUI
 enum TellurionSettingsWindow {
     static let windowID = "extreme-settings"
 
-    static func show() {
-        AgentToolWindows.show(id: windowID, title: "Tellurion Settings", size: NSSize(width: 620, height: 720)) {
+    /// Opens Settings where it was left.
+    static func show() { show(page: nil) }
+
+    /// `page`: the page to open on (a `SettingsPage` id).
+    static func show(page: String?) {
+        if let page, !page.isEmpty { UserDefaults.standard.set(SettingsPage(id: page).id, forKey: SettingsPage.key) }
+        AgentToolWindows.show(id: windowID, title: "Tellurion Settings", size: NSSize(width: 800, height: 640)) {
             TellurionSettingsView()
         }
     }
@@ -20,74 +25,167 @@ private struct TellurionSettingsView: View {
     @AppStorage(AgentAurora.enabledKey) private var aurora = false
     @AppStorage(VerticalTabs.widthKey) private var sidebarWidth: Double = VerticalTabs.defaultWidth
     @AppStorage(VerticalTabs.condensedKey) private var condensed = false
+    @AppStorage(SettingsPage.key) private var pageID = SettingsPage.general.id
+    @State private var query = ""
+
+    private var page: SettingsPage { SettingsPage(id: pageID) }
+    private var searching: Bool { !query.trimmingCharacters(in: .whitespaces).isEmpty }
 
     var body: some View {
-        VStack(spacing: 0) {
-            HStack {
-                TellurionWindowTitle(icon: nil, title: "Settings", subtitle: "Tellurion's features and look", sigil: true)
-                Spacer()
-            }
-            .padding(.horizontal, 16).padding(.top, 30).padding(.bottom, 12)
-            Rectangle().fill(Tellurion.line).frame(height: 1)
+        HStack(spacing: 0) {
+            list.frame(width: 232)
+            Rectangle().fill(Tellurion.line).frame(width: 1)
             ScrollView {
-                VStack(alignment: .leading, spacing: 22) {
-                    VStack(alignment: .leading, spacing: 10) {
-                        TellurionSectionLabel("Edition")
-                        EditionPicker()
-                        Text("Decides what a new window is. Switching to Board opens a board; your open windows stay.")
-                            .font(Tellurion.font(.caption)).foregroundColor(Tellurion.muted)
-                    }
-                    VStack(alignment: .leading, spacing: 10) {
-                        TellurionSectionLabel("Features")
-                        FeaturePresetPicker()
-                        FeatureToggleList()
-                    }
-                    SmallJobsSettingsBlock()
-                    VStack(alignment: .leading, spacing: 10) {
-                        TellurionSectionLabel("Look")
-                        settingRow("Design", designDetail) {
-                            Button("Open Design…") { DesignWindow.show() }
-                        }
-                        settingRow("Animation", "Status only keeps spinners and status lights, and stops the decoration") {
-                            Picker("", selection: Binding(get: { settings.motion }, set: { settings.motion = $0 })) {
-                                ForEach(TellurionMotionLevel.allCases) { Text($0.title).tag($0) }
-                            }
-                            .pickerStyle(.segmented)
-                            .frame(width: 200)
-                            .accessibilityLabel("Animation")
-                        }
-                        settingRow("Aurora", "Light behind the terminal that follows the tab's agents") {
-                            Toggle("", isOn: $aurora).toggleStyle(.switch).accessibilityLabel("Aurora")
-                        }
-                        settingRow("Compact rows", "One line per pane in the sidebar") {
-                            Toggle("", isOn: $condensed).toggleStyle(.switch).accessibilityLabel("Compact rows")
-                        }
-                        settingRow("Sidebar width", "\(Int(sidebarWidth)) points; you can also drag its edge") {
-                            Slider(value: $sidebarWidth, in: VerticalTabs.widthRange, step: 10).frame(width: 200)
-                                .accessibilityLabel("Sidebar width")
-                        }
-                    }
-                    VStack(alignment: .leading, spacing: 10) {
-                        TellurionSectionLabel("Agents")
-                        settingRow(agentTitle, "Hooks that let Claude Code and Codex report their status") {
-                            HStack(spacing: 8) {
-                                Button("Check Setup…") { SetupCheckWindow.show() }
-                                Button("Remove…") { HookRemoval.confirm() }
-                            }
-                        }
-                    }
-                    VStack(alignment: .leading, spacing: 10) {
-                        TellurionSectionLabel("Shortcuts")
-                        settingRow("Every shortcut", "Hold ⌃⌘ for a moment, or press ⌃⌘/") {
-                            Button("Show") { ShortcutSheet.shared.show(sticky: true) }
-                        }
-                    }
+                VStack(alignment: .leading, spacing: 18) {
+                    if searching { results } else { content }
                 }
-                .padding(16)
+                .padding(.horizontal, 20).padding(.top, 34).padding(.bottom, 20)
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
         }
         .tellurionWindow()
         .onAppear { setup.refreshIfStale(60) }
+    }
+
+    // MARK: The list of pages
+
+    private var list: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text("Settings").font(Tellurion.font(.heading, weight: .semibold)).foregroundColor(Tellurion.text)
+                .padding(.horizontal, 8).padding(.bottom, 8)
+            TextField("Find a feature", text: $query)
+                .textFieldStyle(.plain).font(Tellurion.font(.label))
+                .padding(.horizontal, 8).frame(height: 26)
+                .background(RoundedRectangle(cornerRadius: Tellurion.Radius.control, style: .continuous).fill(Tellurion.panel))
+                .overlay(RoundedRectangle(cornerRadius: Tellurion.Radius.control, style: .continuous).strokeBorder(Tellurion.line, lineWidth: 1))
+                .padding(.bottom, 8)
+            pageRow(.general)
+            pageRow(.look)
+            Text("Features").font(Tellurion.font(.caption, weight: .semibold)).foregroundColor(Tellurion.dim)
+                .padding(.horizontal, 8).padding(.top, 12).padding(.bottom, 2)
+            ForEach(FeatureGroup.allCases) { pageRow(.features($0)) }
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, 10).padding(.top, 34).padding(.bottom, 12)
+    }
+
+    private func pageRow(_ item: SettingsPage) -> some View {
+        let selected = !searching && item == page
+        return Button {
+            query = ""
+            pageID = item.id
+        } label: {
+            HStack(spacing: 8) {
+                Image(systemName: item.symbol).font(.system(size: 12, weight: .medium)).frame(width: 18)
+                    .foregroundColor(selected ? Tellurion.gold : Tellurion.muted)
+                Text(item.title).font(Tellurion.font(.label, weight: selected ? .semibold : .medium))
+                    .foregroundColor(selected ? Tellurion.text : Tellurion.text.opacity(0.85)).lineLimit(1)
+                Spacer(minLength: 4)
+                if case .features(let group) = item {
+                    Text("\(group.features.filter(settings.isOn).count)/\(group.features.count)")
+                        .font(Tellurion.font(.caption)).monospacedDigit().foregroundColor(Tellurion.dim)
+                        .accessibilityLabel("\(group.features.filter(settings.isOn).count) of \(group.features.count) on")
+                }
+            }
+            .padding(.horizontal, 8).frame(height: 28)
+            .background(RoundedRectangle(cornerRadius: Tellurion.Radius.control, style: .continuous).fill(selected ? Tellurion.raised : Color.clear))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(selected ? .isSelected : [])
+    }
+
+    // MARK: A page
+
+    private func heading(_ title: String, _ detail: String) -> some View {
+        VStack(alignment: .leading, spacing: 3) {
+            Text(title).font(Tellurion.font(.large, weight: .semibold)).foregroundColor(Tellurion.text)
+            Text(detail).font(Tellurion.font(.label)).foregroundColor(Tellurion.muted).fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
+    @ViewBuilder private var content: some View {
+        heading(page.title, page.detail)
+        switch page {
+        case .general: general
+        case .look: look
+        case .features(let group):
+            FeatureToggleList(features: group.features)
+            if group == .models { SmallJobsSettingsBlock() }
+        }
+    }
+
+    @ViewBuilder private var results: some View {
+        let found = TellurionFeature.matching(query)
+        heading("Features with \u{201C}\(query.trimmingCharacters(in: .whitespaces))\u{201D}", found.isEmpty ? "None. Try another word." : "\(found.count) found")
+        ForEach(FeatureGroup.allCases.filter { group in found.contains { $0.group == group } }) { group in
+            VStack(alignment: .leading, spacing: 8) {
+                TellurionSectionLabel(group.title)
+                FeatureToggleList(features: found.filter { $0.group == group })
+            }
+        }
+    }
+
+    @ViewBuilder private var general: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            TellurionSectionLabel("Edition")
+            EditionPicker()
+            Text("Decides what a new window is. Switching to Board opens a board; your open windows stay.")
+                .font(Tellurion.font(.caption)).foregroundColor(Tellurion.muted)
+        }
+        VStack(alignment: .leading, spacing: 10) {
+            TellurionSectionLabel("Start from")
+            FeaturePresetPicker()
+            Text("Sets every feature at once. Each one has its own switch under Features.")
+                .font(Tellurion.font(.caption)).foregroundColor(Tellurion.muted)
+        }
+        VStack(alignment: .leading, spacing: 10) {
+            TellurionSectionLabel("Agent setup")
+            settingRow(agentTitle, "Hooks that let Claude Code and Codex report their status") {
+                HStack(spacing: 8) {
+                    Button("Check Setup…") { SetupCheckWindow.show() }
+                    Button("Remove…") { HookRemoval.confirm() }
+                }
+            }
+        }
+        VStack(alignment: .leading, spacing: 10) {
+            TellurionSectionLabel("Shortcuts")
+            settingRow("Every shortcut", "Hold ⌃⌘ for a moment, or press ⌃⌘/") {
+                Button("Show") { ShortcutSheet.shared.show(sticky: true) }
+            }
+        }
+    }
+
+    @ViewBuilder private var look: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            TellurionSectionLabel("Design")
+            settingRow("Design", designDetail) {
+                Button("Open Design…") { DesignWindow.show() }
+            }
+            settingRow("Animation", "Status only keeps spinners and status lights, and stops the decoration") {
+                Picker("", selection: Binding(get: { settings.motion }, set: { settings.motion = $0 })) {
+                    ForEach(TellurionMotionLevel.allCases) { Text($0.title).tag($0) }
+                }
+                .pickerStyle(.segmented)
+                .frame(width: 200)
+                .accessibilityLabel("Animation")
+            }
+            settingRow("Aurora", "Light behind the terminal that follows the tab's agents") {
+                Toggle("", isOn: $aurora).toggleStyle(.switch).accessibilityLabel("Aurora")
+            }
+        }
+        VStack(alignment: .leading, spacing: 10) {
+            TellurionSectionLabel("Sidebar")
+            settingRow("Compact rows", "One line per pane in the sidebar") {
+                Toggle("", isOn: $condensed).toggleStyle(.switch).accessibilityLabel("Compact rows")
+            }
+            settingRow("Sidebar width", "\(Int(sidebarWidth)) points; you can also drag its edge") {
+                Slider(value: $sidebarWidth, in: VerticalTabs.widthRange, step: 10).frame(width: 200)
+                    .accessibilityLabel("Sidebar width")
+            }
+            Text("Right-click a project in the sidebar to give it its own icon and color.")
+                .font(Tellurion.font(.caption)).foregroundColor(Tellurion.muted)
+        }
     }
 
     private var designDetail: String {
@@ -149,10 +247,11 @@ struct FeaturePresetPicker: View {
 /// A switch per feature, with what it does and its shortcut.
 struct FeatureToggleList: View {
     @ObservedObject private var settings = TellurionSettings.shared
+    var features = TellurionFeature.allCases
 
     var body: some View {
         VStack(spacing: 0) {
-            ForEach(Array(TellurionFeature.allCases.enumerated()), id: \.element) { index, feature in
+            ForEach(Array(features.enumerated()), id: \.element) { index, feature in
                 if index > 0 { Rectangle().fill(Tellurion.line.opacity(0.6)).frame(height: 1) }
                 HStack(spacing: 12) {
                     VStack(alignment: .leading, spacing: 2) {

@@ -217,6 +217,8 @@ enum DemoDirector {
             }
         case "journal":
             JournalWindow.show()
+        case "settings":
+            TellurionSettingsWindow.show(page: arg)
         case "agentchat":
             if let agent = ScheduledTasks.shared.tasks.first(where: { $0.isAgent && (arg.isEmpty || $0.name.lowercased() == arg.lowercased()) }) {
                 ScheduledTasks.shared.chat(agent.id)
