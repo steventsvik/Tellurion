@@ -8,6 +8,8 @@ struct ToolsButton: View {
     @Binding var condensed: Bool
     /// In the sidebar's rail: an icon like the rail's others, in place of the worded button.
     var rail = false
+    /// In the window's title bar: worded and quiet, like the chips beside it.
+    var titleBar = false
     @State private var open = false
     @State private var hovering = false
 
@@ -15,7 +17,17 @@ struct ToolsButton: View {
         let shape = RoundedRectangle(cornerRadius: Tellurion.Radius.control, style: .continuous)
         let lit = open || hovering
         Button { open.toggle() } label: {
-            if rail {
+            if titleBar {
+                HStack(spacing: 4) {
+                    Text("Tools").font(Tellurion.font(.caption, weight: .medium))
+                    Image(systemName: "chevron.down").font(.system(size: 7, weight: .bold))
+                }
+                .foregroundColor(lit ? Tellurion.text : Tellurion.muted)
+                .padding(.horizontal, 8)
+                .frame(height: 22)
+                .background(shape.fill(open ? Tellurion.text.opacity(0.1) : hovering ? Tellurion.text.opacity(0.05) : .clear))
+                .contentShape(Rectangle())
+            } else if rail {
                 Image(systemName: "ellipsis")
                     .font(.system(size: 14, weight: .regular))
                     .foregroundColor(lit ? Tellurion.text : Tellurion.muted)
@@ -40,10 +52,11 @@ struct ToolsButton: View {
         .buttonStyle(.plain)
         .onHover { hovering = $0 }
         .animation(Motion.quick, value: lit)
-        .help(rail ? "Every tool, with its shortcut, and the sidebar's options" : "Every tool, with its shortcut")
+        .help(rail || titleBar ? "Every tool, with its shortcut, and the sidebar's options" : "Every tool, with its shortcut")
+        .accessibilityLabel("Tools")
 #if TELLURION_TEST_HOOKS
         .onReceive(NotificationCenter.default.publisher(for: VerticalTabsTestSupport.showOverlay)) { _ in
-            if VerticalTabsTestSupport.overlayMode == "tools", owner.window?.isKeyWindow ?? false { open = true }
+            if VerticalTabsTestSupport.overlayMode == (titleBar ? "titletools" : "tools"), owner.window?.isKeyWindow ?? false { open = true }
         }
 #endif
         .popover(isPresented: $open, arrowEdge: rail ? .trailing : .bottom) {
