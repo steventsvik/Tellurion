@@ -57,7 +57,7 @@ enum LinearInbox {
 
     /// "ENG-123": a team's letters and a number. It names a branch, so nothing else passes.
     static func isIdentifier(_ text: String) -> Bool {
-        text.range(of: #"^[A-Za-z][A-Za-z0-9]{0,9}-[0-9]{1,7}$"#, options: .regularExpression) != nil
+        text.range(of: #"^[A-Za-z][A-Za-z0-9]{0,9}-[0-9]{1,7}\z"#, options: .regularExpression) != nil
     }
 
     /// Linear's own address for an issue, or nothing.

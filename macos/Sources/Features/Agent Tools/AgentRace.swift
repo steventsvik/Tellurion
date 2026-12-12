@@ -45,7 +45,7 @@ struct AgentRace: Codable, Identifiable, Equatable {
         return contestants.allSatisfy { contestant in
             AgentWorktrees.isCommit(contestant.baseline) && AgentWorktrees.isValidBranch(contestant.branch)
                 && AgentWorktrees.isInside(contestant.worktree, home)
-                && contestant.id.range(of: #"^[a-z0-9]+-[0-9]{1,3}$"#, options: .regularExpression) != nil
+                && contestant.id.range(of: #"^[a-z0-9]+-[0-9]{1,3}\z"#, options: .regularExpression) != nil
         }
     }
 }

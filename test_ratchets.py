@@ -44,6 +44,56 @@ class Ratchets(unittest.TestCase):
         self.write("A.swift", "// No repeatForever here, and no TimelineView(.animation).\n/// TimelineView { }\n")
         self.assertEqual(self.run_main()[0], 0)
 
+    def test_what_is_said_in_comments_and_strings_is_not_a_case(self):
+        for text in ("let a = 1 // no repeatForever here\n",
+                     "/* never repeatForever\n   /* nor TimelineView(.animation) */ still a comment: repeatForever */\n",
+                     'let hint = "avoid repeatForever, and TimelineView(.animation)"\n',
+                     'let hint = """\n  repeatForever\n  """\n',
+                     'let hint = #"a "quoted" repeatForever"#\n',
+                     'let hint = "an escaped \\" then repeatForever"\n'):
+            self.write("A.swift", text)
+            self.assertEqual(self.run_main()[0], 0, text)
+
+    def test_code_beside_a_comment_or_a_string_is_still_a_case(self):
+        for text in ('let u = "http://x"; a.repeatForever()\n',
+                     "/* a note */ a.repeatForever() // why\n",
+                     'let s = "one"; let t = "two"; a.repeatForever()\n',
+                     'let s = """\n  text\n  """\na.repeatForever()\n',
+                     "TimelineView\n    (.animation) { _ in }\n"):
+            self.write("A.swift", text)
+            self.assertEqual(self.run_main()[0], 1, text)
+
+    def test_lines_are_counted_whether_or_not_the_last_one_ends(self):
+        self.write("A.swift", "\n".join(["let a = 1"] * (ratchets.LINE_LIMIT + 1)))
+        self.assertEqual(self.run_main()[0], 1)
+        self.write("A.swift", "\n".join(["let a = 1"] * ratchets.LINE_LIMIT))
+        self.assertEqual(self.run_main()[0], 0)
+
+    def test_a_broken_baseline_is_said_plainly(self):
+        self.write("A.swift", "struct A {}\n")
+        for text in ("{not json", '["a list"]', '{"repeat-forever": ["a"]}', '{"repeat-forever": {"a.swift": "many"}}',
+                     '{"repeat-forever": {"a.swift": 0}}', '{"repeat-forever": {"a.swift": true}}'):
+            with open(os.path.join(self.root, ratchets.BASELINE), "w") as out:
+                out.write(text)
+            status, said = self.run_main()
+            self.assertEqual(status, 2, text)
+            self.assertIn(ratchets.BASELINE, said)
+
+    def test_nothing_to_read_is_a_failure_not_a_pass(self):
+        status, said = self.run_main()
+        self.assertEqual(status, 2)
+        self.assertIn("No Swift files", said)
+        os.symlink("/nonexistent", os.path.join(self.root, ratchets.SOURCES, "Features", "Dead.swift"))
+        self.assertEqual(self.run_main()[0], 2)
+        self.write("A.swift", "struct A {}\n")
+        self.assertEqual(self.run_main()[0], 0)
+
+    def test_an_unknown_option_is_refused(self):
+        self.write("A.swift", "struct A {}\n")
+        status, said = self.run_main("--frobnicate")
+        self.assertEqual(status, 2)
+        self.assertIn("--update", said)
+
     def test_an_accepted_case_passes_but_one_more_does_not(self):
         path = os.path.join(self.root, ratchets.SOURCES, "Features", "A.swift")
         self.write("A.swift", "TimelineView(.periodic(from: .now, by: 1)) { _ in }\n")
@@ -76,6 +126,22 @@ class Ratchets(unittest.TestCase):
         self.write("A.swift", "layer.shadowOpacity = 0.4\nlayer.shadowRadius = 8\n")
         self.assertEqual(self.run_main()[0], 1)
         self.write("A.swift", "layer.shadowOpacity = 0.4\nlayer.shadowPath = CGPath(rect: bounds, transform: nil)\n")
+        self.assertEqual(self.run_main()[0], 0)
+        self.write("A.swift", "a.shadowOpacity = 0.4\na.shadowPath = path\nb.shadowOpacity = 0.4\n")
+        status, said = self.run_main()
+        self.assertEqual(status, 1, "one path doesn't cover a second shadow")
+        self.assertIn("has 1", said)
+        self.write("A.swift", "if a.shadowOpacity == 0.4 { a.shadowRadius = 2 }\n")
+        self.assertEqual(self.run_main()[0], 0, "reading the opacity isn't setting it")
+
+    def test_a_pattern_must_end_strictly(self):
+        self.write("A.swift", 'id.range(of: #"^tc-[0-9]+$"#, options: .regularExpression) != nil\n')
+        status, said = self.run_main()
+        self.assertEqual(status, 1)
+        self.assertIn("pattern-ends-loosely", said)
+        self.write("A.swift", 'id.range(of: "^[a-z]+$", options: .regularExpression) != nil\n')
+        self.assertEqual(self.run_main()[0], 1)
+        self.write("A.swift", 'id.range(of: #"^tc-[0-9]+\\z"#, options: .regularExpression) != nil\nlet price = "$"\n')
         self.assertEqual(self.run_main()[0], 0)
 
     def test_a_long_file_is_a_case(self):

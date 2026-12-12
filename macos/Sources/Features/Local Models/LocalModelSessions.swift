@@ -105,7 +105,7 @@ enum LocalCodex {
     /// Model names as Ollama and LM Studio write them ("publisher/model:tag"). A name from a
     /// file isn't typed into a shell unchecked.
     static func isValidName(_ name: String) -> Bool {
-        name.range(of: #"^[A-Za-z0-9_.][A-Za-z0-9_.:/-]{0,199}$"#, options: .regularExpression) != nil
+        name.range(of: #"^[A-Za-z0-9_.][A-Za-z0-9_.:/-]{0,199}\z"#, options: .regularExpression) != nil
     }
 
     private static var cli: String { AgentTools.shellQuote(HookInstaller.binFolder.appendingPathComponent("tellurion").path) }

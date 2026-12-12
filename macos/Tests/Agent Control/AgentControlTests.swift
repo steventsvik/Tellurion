@@ -75,6 +75,39 @@ struct AgentControlTests {
         #expect(try request(#""target": "932a9b61", "text": "\#(long)""#).problem?.contains("too long") == true)
     }
 
+    @Test func aMessagesEdges() throws {
+        func problem(_ text: String) throws -> String? {
+            let body: [String: Any] = ["id": "tc-1-1000", "action": "send", "cwd": "/w", "target": "932a9b61", "text": text]
+            return try JSONDecoder().decode(AgentControlRequest.self, from: JSONSerialization.data(withJSONObject: body)).problem
+        }
+        // Text as people write it, to the last character allowed.
+        #expect(try problem("tabs\tand\nlines, é, 日本語, 👩‍💻") == nil)
+        #expect(try problem(String(repeating: "x", count: AgentControlRequest.promptLimit)) == nil)
+        // A return would send the half-pasted prompt; the terminal's other control characters
+        // come in a second, higher range too, where one of them also ends a paste.
+        #expect(try problem("a\rb")?.contains("control characters") == true)
+        #expect(try problem("a\u{9B}201~b")?.contains("control characters") == true)
+        #expect(try problem("a\u{85}b")?.contains("control characters") == true)
+        #expect(try problem("a\u{2028}b")?.contains("control characters") == true)
+        #expect(try problem("a\u{7F}b") != nil)
+        // Length is what is pasted, not what it looks like: one letter can carry any number of marks.
+        #expect(try problem("a" + String(repeating: "\u{301}", count: AgentControlRequest.promptLimit))?.contains("too long") == true)
+        #expect(try problem("\n\t ")?.contains("empty") == true)
+    }
+
+    @Test func theMessageLimitHoldsAtItsEdgesAndWhenTheClockMoves() {
+        var limit = AgentSendLimit(perWindow: 1, window: 60)
+        let start = Date(timeIntervalSince1970: 1000)
+        #expect(limit.take(now: start) == nil)
+        #expect(limit.take(now: start.addingTimeInterval(59.9)) != nil)
+        #expect(limit.take(now: start.addingTimeInterval(60)) == nil)
+        // The clock set back doesn't hand out more, and doesn't lock sending for good.
+        #expect(limit.take(now: start.addingTimeInterval(-3600)) != nil)
+        #expect(limit.take(now: start.addingTimeInterval(121)) == nil)
+        var none = AgentSendLimit(perWindow: 0, window: 60)
+        #expect(none.take(now: start) != nil)
+    }
+
     @Test func messagesAreLimited() {
         var limit = AgentSendLimit(perWindow: 2, window: 60)
         let start = Date(timeIntervalSince1970: 1000)

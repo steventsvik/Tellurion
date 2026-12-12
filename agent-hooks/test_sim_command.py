@@ -167,7 +167,7 @@ class Sim(unittest.TestCase):
         self.assertEqual(self.run_sim("tap", "1", "0")[0], 0)
         self.assertEqual(self.run_sim("swipe", "0.5", "0.8", "0.5", ".2")[0], 0)
         self.assertEqual(self.calls(), [
-            "axe tap -x 197 -y 426 --udid " + NEW, "axe tap -x 393 -y 0 --udid " + NEW,
+            "axe tap -x 197 -y 426 --udid " + NEW, "axe tap -x 392 -y 0 --udid " + NEW,
             "axe swipe --start-x 197 --start-y 682 --end-x 197 --end-y 170 --udid " + NEW])
 
     def test_touch_by_name_typing_buttons_and_the_tree(self):
@@ -188,9 +188,49 @@ class Sim(unittest.TestCase):
         self.helper()
         self.run_sim("attach", "iPhone 16", SIM_STATE="Booted")
         for args in (["tap", "200", "400"], ["tap", "0.5"], ["tap", "-0.1", "0.5"], ["tap", "0.5", "1.5"],
-                     ["swipe", "0.5", "0.5", "0.5"], ["button", "power; rm"], ["type"], ["tap", "--label"]):
+                     ["swipe", "0.5", "0.5", "0.5"], ["button", "power; rm"], ["type"], ["tap", "--label"],
+                     ["tap", "0.5\n", "0.5"], ["tap", "1e-1", "0.5"], ["tap", "$(id)", "0.5"], ["tap", "0.5", "0.5", "0.9"],
+                     ["swipe", "0", "0", "1", "1", "1"], ["button", "home", "lock"], ["ui", "--point", "1,1"], ["type", ""],
+                     # A name the helper would read as one of its own options.
+                     ["tap", "--label", "--udid=OTHER"], ["tap", "--id", "-x"], ["tap", "--label", "a", "b"]):
             self.assertEqual(self.run_sim(*args)[0], 1, args)
         self.assertEqual(self.calls(), [])
+
+    def test_the_far_corner_is_on_the_screen(self):
+        self.helper()
+        self.run_sim("attach", "iPhone 16", SIM_STATE="Booted")
+        self.assertEqual(self.run_sim("tap", "1", "1")[0], 0)
+        self.assertEqual(self.run_sim("swipe", "0", "0", "1.0", "1.00")[0], 0)
+        self.assertEqual(self.calls(), ["axe tap -x 392 -y 851 --udid " + NEW,
+                                        "axe swipe --start-x 0 --start-y 0 --end-x 392 --end-y 851 --udid " + NEW])
+
+    def test_text_is_typed_as_given(self):
+        self.helper()
+        self.run_sim("attach", "iPhone 16", SIM_STATE="Booted")
+        for text in ("-n", "--stdin", "two\nlines", "x" * 5000):
+            self.assertEqual(self.run_sim("type", text)[0], 0)
+        with open(self.log) as source:
+            said = source.read()
+        self.assertEqual(said, "".join("axe type --stdin --udid %s <%s>\n" % (NEW, text)
+                                       for text in ("-n", "--stdin", "two\nlines", "x" * 5000)))
+
+    def test_a_device_that_is_gone_or_a_helper_that_fails_is_said(self):
+        self.helper()
+        self.run_sim("attach", "iPhone 16", SIM_STATE="Booted")
+        status, _, err = self.run_sim("tap", "0.5", "0.5", SIM_EMPTY="1")
+        self.assertEqual(status, 1)
+        self.assertIn("simulator is gone", err)
+        os.remove(os.path.join(self.kind, "Contents", "Resources", "capabilities.plist"))
+        status, _, err = self.run_sim("tap", "0.5", "0.5")
+        self.assertEqual(status, 1)
+        self.assertIn("screen size", err)
+        self.assertEqual(self.run_sim("tap", "--label", "OK")[0], 0, "a tap by name needs no screen size")
+        with open(os.path.join(self.bin, "axe"), "w") as out:
+            out.write('#!/bin/bash\necho "Error: notBooted" >&2\nexit 3\n')
+        status, _, err = self.run_sim("button", "home")
+        self.assertEqual(status, 1)
+        self.assertIn("notBooted", err)
+        self.assertIn("tellurion sim attach", err)
 
     def test_detach_forgets_the_device(self):
         self.run_sim("attach", "iPhone 16", SIM_STATE="Booted")

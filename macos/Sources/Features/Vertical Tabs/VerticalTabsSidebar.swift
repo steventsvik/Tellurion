@@ -52,6 +52,7 @@ struct VerticalTabsLayout<Content: View>: View {
         }
         // "Status only" in Settings stops the decorative motion everywhere.
         .environment(\.tellurionMotion, motion.active && settings.motion == .full)
+        .environment(\.tellurionOnScreen, motion.active || TestHooks.drawsHidden)
         .onAppear { motion.attach(controller.window) }
         .onReceive(NotificationCenter.default.publisher(for: NSWindow.didBecomeKeyNotification)) { _ in motion.attach(controller.window) }
     }

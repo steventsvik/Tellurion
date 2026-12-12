@@ -62,7 +62,7 @@ enum APIPricing {
         if key.hasPrefix("claude-") { key.removeFirst(7) }
         if let bracket = key.firstIndex(of: "[") { key = String(key[..<bracket]) }
         // Drop a trailing release date.
-        if let range = key.range(of: #"-\d{8}$"#, options: .regularExpression) { key.removeSubrange(range) }
+        if let range = key.range(of: #"-\d{8}\z"#, options: .regularExpression) { key.removeSubrange(range) }
         return key
     }
 

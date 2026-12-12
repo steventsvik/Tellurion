@@ -21,11 +21,11 @@ struct AboutView: View {
 
         init(version: String?) {
             guard let version else { self = .none; return }
-            if version.range(of: #"^\d+\.\d+\.\d+$"#, options: .regularExpression) != nil {
+            if version.range(of: #"^\d+\.\d+\.\d+\z"#, options: .regularExpression) != nil {
                 self = .stable(version: version)
                 return
             }
-            if version.range(of: #"^[0-9a-f]{7,40}$"#, options: .regularExpression) != nil {
+            if version.range(of: #"^[0-9a-f]{7,40}\z"#, options: .regularExpression) != nil {
                 self = .tip(commit: version)
                 return
             }

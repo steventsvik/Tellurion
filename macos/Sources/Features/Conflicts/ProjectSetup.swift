@@ -21,18 +21,30 @@ struct ProjectSetup: Equatable {
     /// The largest file that is copied.
     static let copyLimit = 5 * 1024 * 1024
 
-    /// A path inside the repository: relative, with no `..`, and not git's own folder.
+    /// Whether text has characters that don't show as themselves: control characters, line
+    /// breaks, and the invisible ones that reorder or hide what's around them. With those, a
+    /// command could read as one thing on the card and run as another.
+    static func hidesSomething(_ text: String) -> Bool {
+        text.unicodeScalars.contains {
+            switch $0.properties.generalCategory {
+            case .control, .format, .lineSeparator, .paragraphSeparator, .surrogate, .privateUse, .unassigned: return true
+            default: return false
+            }
+        }
+    }
+
+    /// A path inside the repository: relative, with no `..`, and not git's own folder
+    /// (under any capitals: the disk doesn't tell `.GIT` from `.git`).
     static func isSafe(_ path: String) -> Bool {
-        guard !path.isEmpty, path.count <= 200, !path.hasPrefix("/"), !path.hasPrefix("~"),
-              !path.unicodeScalars.contains(where: { $0.value < 32 || $0.value == 127 }) else { return false }
+        guard !path.isEmpty, path.count <= 200, !path.hasPrefix("/"), !path.hasPrefix("~"), !hidesSomething(path) else { return false }
         let parts = path.split(separator: "/", omittingEmptySubsequences: false)
-        return !parts.contains { $0.isEmpty || $0 == "." || $0 == ".." || $0 == ".git" }
+        return !parts.contains { $0.isEmpty || $0 == "." || $0 == ".." || $0.lowercased() == ".git" }
     }
 
     /// One line a shell can be given, or nil.
     static func command(_ text: String?) -> String? {
         guard let line = text?.trimmingCharacters(in: .whitespaces), !line.isEmpty, line.count <= commandLimit,
-              !line.unicodeScalars.contains(where: { $0.value < 32 || $0.value == 127 }) else { return nil }
+              !hidesSomething(line) else { return nil }
         return line
     }
 
@@ -49,7 +61,7 @@ struct ProjectSetup: Equatable {
     }
 
     /// Copies and links what the project asks for into a new worktree. Nothing already there
-    /// is replaced, and nothing is followed out of the repository. Returns what it did.
+    /// is replaced, and nothing is followed out of the repository or the worktree. Returns what it did.
     @discardableResult
     func apply(to worktree: String, from root: String) -> [String] {
         let files = FileManager.default
@@ -61,7 +73,12 @@ struct ProjectSetup: Equatable {
         }
         func destination(_ path: String) -> String? {
             let target = worktree + "/" + path
-            guard !files.fileExists(atPath: target) else { return nil }
+            guard !files.fileExists(atPath: target), let top = ConflictPaths.real(worktree) else { return nil }
+            // The worktree is a checkout, so a folder on the way can be a link out of it:
+            // the nearest folder that exists has to really be inside the worktree.
+            var folder = (target as NSString).deletingLastPathComponent
+            while !files.fileExists(atPath: folder), folder.count > worktree.count { folder = (folder as NSString).deletingLastPathComponent }
+            guard let real = ConflictPaths.real(folder), real == top || real.hasPrefix(top + "/") else { return nil }
             try? files.createDirectory(atPath: (target as NSString).deletingLastPathComponent, withIntermediateDirectories: true)
             return target
         }
