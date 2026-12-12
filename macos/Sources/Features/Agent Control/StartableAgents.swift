@@ -27,10 +27,29 @@ struct StartableAgent: Identifiable, Equatable {
     static func named(_ id: String) -> StartableAgent? { all.first { $0.id == id } }
 
     /// The line typed into the new session's shell. A leading space keeps it out of history.
+    /// For a short prompt of one line; see `line(starting:write:)` for any other.
     func line(prompt: String?) -> String {
         let prompt = (prompt ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
         return " " + (prompt.isEmpty ? alone : withPrompt + AgentTools.shellQuote(prompt)) + "\n"
     }
+
+    /// The same with the prompt read from a file by the shell, for one that is long or has
+    /// more than one line. Typed whole, such a prompt doesn't survive: a terminal takes about
+    /// a thousand characters of a line before the shell is reading, and drops the rest.
+    func line(promptFile: URL) -> String {
+        " " + withPrompt + "\"$(cat " + AgentTools.shellQuote(promptFile.path) + ")\"\n"
+    }
+
+    /// The line for `prompt`: typed as it is when it's one short line, from a file otherwise.
+    /// `write` saves the prompt and returns its file, or nil when it couldn't.
+    func line(starting prompt: String, write: (String) -> URL?) -> String {
+        let text = prompt.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard text.count > Self.typedWhole || text.contains(where: \.isNewline), let file = write(text) else { return line(prompt: text) }
+        return line(promptFile: file)
+    }
+
+    /// The longest prompt typed as it is.
+    static let typedWhole = 400
 
     // MARK: Which are on this Mac
 

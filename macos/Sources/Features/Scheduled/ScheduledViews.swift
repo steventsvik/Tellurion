@@ -138,7 +138,7 @@ private struct ScheduledTaskRow: View {
                     .font(Tellurion.font(.body, weight: .semibold))
                     .foregroundColor(task.enabled ? Tellurion.text : Tellurion.muted)
                     .lineLimit(1)
-                Text("\(task.trigger.summary()) in \(task.project), with \(task.agent == "codex" ? "Codex" : "Claude Code")")
+                Text("\(task.trigger.summary()) in \(task.project), with \(StartableAgent.named(task.agent)?.title ?? "a plain terminal")")
                     .font(Tellurion.font(.label)).foregroundColor(Tellurion.muted).lineLimit(1)
                 Text(Self.next(task))
                     .font(Tellurion.font(.caption)).foregroundColor(Tellurion.dim).lineLimit(1)

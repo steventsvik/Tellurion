@@ -24,7 +24,7 @@ enum AgentLauncher {
             return
         }
         guard worktree else {
-            done(open(name: name, line: AgentControl.line(agent: agent, prompt: prompt), folder: folder, branch: nil, dollars: dollars))
+            done(open(name: name, line: line(agent: agent, prompt: prompt), folder: folder, branch: nil, dollars: dollars))
             return
         }
         let group = AgentWorktrees.slug(String(name.prefix(40)), fallback: "task")
@@ -43,10 +43,21 @@ enum AgentLauncher {
                     AgentWorktreeList.shared.add(records)
                     // The project's setup command first, if the user allowed it.
                     let line = ProjectSetup.line(setup: ProjectSetupApprovals.shared.command(for: record.root),
-                                                 then: AgentControl.line(agent: agent, prompt: prompt))
+                                                 then: line(agent: agent, prompt: prompt))
                     done(open(name: name, line: line, folder: record.start ?? record.path, branch: record.branch, dollars: dollars))
                 }
             }
+        }
+    }
+
+    /// Where a prompt too long to type is kept until the agent's shell has read it.
+    static let promptFolder = "agent-prompts"
+
+    /// The line typed to start `agent` on `prompt`. Only a known agent's own command is ever
+    /// typed; a long prompt, or one of several lines, is read from a file.
+    static func line(agent: String, prompt: String) -> String? {
+        StartableAgent.named(agent)?.line(starting: prompt) { text in
+            AgentTools.writePrompt(text, folder: promptFolder, name: UUID().uuidString + ".md")
         }
     }
 

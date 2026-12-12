@@ -193,7 +193,7 @@ enum AgentTools {
 
     /// The folders prompts are saved in to be read once, as an agent starts. Nothing reads
     /// one again, so after a while they're only clutter (and they hold what was asked).
-    static let promptFolders = ["board-prompts", "board", "handoffs", "fixes", "visual-fix", "night-shift/prompts"]
+    static let promptFolders = ["board-prompts", "board", "handoffs", "fixes", "visual-fix", "night-shift/prompts", AgentLauncher.promptFolder]
     static let promptsKeptFor: TimeInterval = 14 * 24 * 3600
 
     /// Removes prompt files older than two weeks. Off the main thread, once at launch.
