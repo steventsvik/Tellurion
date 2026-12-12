@@ -24,13 +24,17 @@ extension OrchestratorStatus.Tone {
 /// sidebar's tick, only while it's open and its window is on screen.
 struct OrchestratorSidebarSection: View {
     let owner: TerminalController
-    @AppStorage("OrchestratorSectionCollapsed") private var collapsed = false
+    /// Shown by itself (the status line's popover): always open, no rule above it.
+    var embedded = false
+    @AppStorage("OrchestratorSectionCollapsed") private var folded = false
     @State private var glance = OrchestratorGlance()
     @State private var text = ""
 
+    private var collapsed: Bool { folded && !embedded }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
-            Rectangle().fill(Tellurion.line).frame(height: 1).padding(.bottom, 4)
+            if !embedded { Rectangle().fill(Tellurion.line).frame(height: 1).padding(.bottom, 4) }
             header
             if !collapsed {
                 goalLine
@@ -44,7 +48,7 @@ struct OrchestratorSidebarSection: View {
         // Keeps its height in a short window; the tab list above scrolls instead.
         .fixedSize(horizontal: false, vertical: true)
         .onAppear(perform: update)
-        .onChange(of: collapsed) { if !$0 { update() } }
+        .onChange(of: folded) { if !$0 { update() } }
         .onReceive(VerticalTabsTicker.shared.publisher) {
             guard !collapsed, owner.window?.occlusionState.contains(.visible) == true else { return }
             update()
@@ -57,10 +61,12 @@ struct OrchestratorSidebarSection: View {
 
     private var header: some View {
         HStack(spacing: 6) {
-            Button { collapsed.toggle() } label: {
+            Button { folded.toggle() } label: {
                 HStack(spacing: 6) {
-                    Image(systemName: collapsed ? "chevron.right" : "chevron.down")
-                        .font(.system(size: 8, weight: .bold)).foregroundColor(Tellurion.dim).frame(width: 8)
+                    if !embedded {
+                        Image(systemName: collapsed ? "chevron.right" : "chevron.down")
+                            .font(.system(size: 8, weight: .bold)).foregroundColor(Tellurion.dim).frame(width: 8)
+                    }
                     Text("Orchestrator").font(Tellurion.font(.caption, weight: .semibold)).foregroundColor(Tellurion.muted)
                         .fixedSize()
                     // Which project this tab's commands go to.

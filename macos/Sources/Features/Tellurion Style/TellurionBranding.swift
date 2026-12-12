@@ -112,7 +112,12 @@ struct NewTabSplash: View {
 
 /// Which release this is, as it's shown beside the logo.
 enum TellurionRelease {
-    static let name = "2.0"
+    /// The app's own version, to its first two numbers ("2.2").
+    static let name: String = {
+        let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? ""
+        let parts = version.split(separator: ".").prefix(2)
+        return parts.count == 2 && parts.allSatisfy({ $0.allSatisfy(\.isNumber) }) ? parts.joined(separator: ".") : "2"
+    }()
 }
 
 /// Digits and a point as pixel art, five wide and seven tall, filled in a scattered order as
