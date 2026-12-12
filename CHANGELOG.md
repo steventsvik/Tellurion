@@ -6,6 +6,7 @@ What changed in each Tellurion (formerly GhosttyEXTREME) release. Work in progre
 
 ## Unreleased
 
+- **A plain terminal is one line in the sidebar.** A terminal sitting at its prompt used to show its folder's path twice, on two lines. It now shows the folder's name once; the full path is in the tooltip, and a running command still shows as the row's title.
 - **Side panes open without a wobble.** The Review, Simulator and Visual Fix panes used to slide past their place and settle back, re-wrapping the terminal's text both ways, and the terminal's size badge flashed while they moved. They now land in one move, a little quicker, and the badge only shows when you resize the terminal yourself.
 
 ## 2.2.0

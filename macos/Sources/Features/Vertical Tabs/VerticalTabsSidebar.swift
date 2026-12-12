@@ -1020,7 +1020,9 @@ private struct VerticalTabPaneRow: View {
             VStack(alignment: .leading, spacing: 2) {
                 primaryLine
                 HStack(spacing: 6) {
-                    VerticalTabKindLabel(agent: pane.agent, palette: palette, place: place, detailShown: !taskInHeader)
+                    if !folderIsTheTitle {
+                        VerticalTabKindLabel(agent: pane.agent, palette: palette, place: place, detailShown: !taskInHeader)
+                    }
                     ProjectCheckMark(surface: pane.surface, activity: pane.agent?.activity, compact: true)
                     OrchestratorWireMark(surface: pane.surface)
                     Spacer(minLength: 4)
@@ -1050,6 +1052,25 @@ private struct VerticalTabPaneRow: View {
             Spacer(minLength: 4)
             diffChip
         }
+    }
+
+    /// A plain terminal at its prompt is titled with its folder: saying the folder again on a
+    /// second line adds nothing, so the row is the folder's name alone.
+    private var folderIsTheTitle: Bool {
+        pane.agent == nil && Self.isFolder(title: pane.title)
+    }
+
+    static func isFolder(title: String) -> Bool {
+        let title = title.trimmingCharacters(in: .whitespaces)
+        return title.isEmpty || title.hasPrefix("/") || title.hasPrefix("~") || title.hasPrefix("…")
+    }
+
+    /// The folder's own name, for a row that is only its folder.
+    static func folderName(_ pwd: String?) -> String {
+        guard let pwd, !pwd.isEmpty else { return "Terminal" }
+        if pwd == FileManager.default.homeDirectoryForCurrentUser.path { return "~" }
+        let name = (pwd as NSString).lastPathComponent
+        return name.isEmpty ? "/" : name
     }
 
     /// Where the session is, when that isn't where its tab is: a plain terminal's folder, or
@@ -1101,7 +1122,8 @@ private struct VerticalTabPaneRow: View {
                 .lineLimit(1)
                 .truncationMode(.tail)
         } else {
-            Text(pane.title.isEmpty ? "Terminal" : pane.title)
+            Text(folderIsTheTitle ? Self.folderName(pane.pwd) : pane.title)
+                .help(pane.pwd.map(Self.abbreviate) ?? pane.title)
                 .font(Tellurion.font(.label))
                 .foregroundColor(Tellurion.text.opacity(isSelected ? 1 : 0.88))
                 .lineLimit(1)
