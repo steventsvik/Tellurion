@@ -160,6 +160,11 @@ struct ScheduledTask: Codable, Identifiable, Equatable {
     var connected: String?
 
     var isAgent: Bool { character != nil }
+    /// Whether it has something to do by itself. A plain task always does; an agent is somebody
+    /// to talk to first, and its automation is there once it has been given one.
+    var hasAutomation: Bool { !isAgent || !prompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+    /// Where its chat and its runs work: its project, or for an agent without one, its own folder.
+    var workFolder: String { folder.isEmpty && isAgent ? StandingAgents.folder(for: self).path : folder }
     var look: AgentCharacter { character.flatMap(AgentCharacter.init(rawValue:)) ?? .scout }
 
     init(name: String, folder: String, prompt: String) {
@@ -199,16 +204,18 @@ struct ScheduledTask: Codable, Identifiable, Equatable {
         connected = try container.decodeIfPresent(String.self, forKey: .connected)
     }
 
-    var project: String { (folder as NSString).lastPathComponent }
+    var project: String { folder.isEmpty && isAgent ? name : (folder as NSString).lastPathComponent }
 
     /// Why it can't be saved or run as it stands, or nil.
     var problem: String? {
         if name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { return "Give it a name." }
         let prompt = prompt.trimmingCharacters(in: .whitespacesAndNewlines)
-        if prompt.isEmpty { return "Write what the agent should do." }
+        // An agent needs only its name: what it's for and what it does by itself can come later, in its chat.
+        if prompt.isEmpty, !isAgent { return "Write what the agent should do." }
         if prompt.count > Self.promptLimit { return "The prompt is longer than \(Self.promptLimit) characters." }
-        if !folder.hasPrefix("/") { return "Choose the project's folder." }
-        if isAgent, purpose.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { return "Say what the agent is for." }
+        if !folder.hasPrefix("/"), !(isAgent && folder.isEmpty && !hasAutomation) {
+            return isAgent && folder.isEmpty ? "Choose the project its automation works in." : "Choose the project's folder."
+        }
         if purpose.count > StandingAgents.purposeLimit { return "The purpose is longer than \(StandingAgents.purposeLimit) characters." }
         if !Self.runnable.contains(agent) { return "Choose an agent." }
         if trigger.kind == .issue, !ScheduledGitHub.isLabel(trigger.label) {
@@ -231,13 +238,13 @@ struct ScheduledTask: Codable, Identifiable, Equatable {
     }
 
     func clock(now: Date, calendar: Calendar = .current) -> Clock {
-        guard enabled, !trigger.kind.isGitHub, let at = trigger.next(after: anchor, calendar: calendar), at <= now else { return .wait }
+        guard enabled, hasAutomation, !trigger.kind.isGitHub, let at = trigger.next(after: anchor, calendar: calendar), at <= now else { return .wait }
         return now.timeIntervalSince(at) <= Self.catchUp ? .run : .skip
     }
 
     /// When it next runs by the clock, for the list.
     func nextRun(calendar: Calendar = .current) -> Date? {
-        enabled ? trigger.next(after: anchor, calendar: calendar) : nil
+        enabled && hasAutomation ? trigger.next(after: anchor, calendar: calendar) : nil
     }
 
     /// The prompt for a run that `item` set off: what was written, then what happened, with

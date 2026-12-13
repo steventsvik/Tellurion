@@ -70,6 +70,8 @@ final class ScheduledTasks: ObservableObject {
     func save(_ task: ScheduledTask) {
         var task = task
         task.name = task.name.trimmingCharacters(in: .whitespacesAndNewlines)
+        // Nothing to run by itself: it can't be on.
+        if !task.hasAutomation { task.enabled = false }
         if let index = tasks.firstIndex(where: { $0.id == task.id }) {
             let old = tasks[index]
             // A changed time counts from now, and a changed GitHub question starts over.
@@ -115,7 +117,9 @@ final class ScheduledTasks: ObservableObject {
         }
         guard let task = tasks.first(where: { $0.id == id }), task.isAgent else { return }
         chatProblem = nil
-        AgentLauncher.start(name: task.name, agent: task.agent, prompt: StandingAgents.chatPrompt(for: task), folder: task.folder,
+        // Its folder, with its purpose and memory files, is where a chat without a project works.
+        StandingAgents.prepare(task)
+        AgentLauncher.start(name: task.name, agent: task.agent, prompt: StandingAgents.chatPrompt(for: task), folder: task.workFolder,
                             worktree: false, dollars: task.dollars, profile: task.profile) { [weak self] result in
             guard let self else { return }
             switch result {
@@ -132,7 +136,7 @@ final class ScheduledTasks: ObservableObject {
     }
 
     func setEnabled(_ enabled: Bool, for id: UUID) {
-        guard var task = tasks.first(where: { $0.id == id }), task.enabled != enabled else { return }
+        guard var task = tasks.first(where: { $0.id == id }), task.enabled != enabled, task.hasAutomation || !enabled else { return }
         task.enabled = enabled
         save(task)
     }
@@ -166,7 +170,7 @@ final class ScheduledTasks: ObservableObject {
 
     /// Starts it now, whatever its schedule says.
     func runNow(_ id: UUID) {
-        guard let task = tasks.first(where: { $0.id == id }) else { return }
+        guard let task = tasks.first(where: { $0.id == id }), task.hasAutomation else { return }
         begin(task, why: "Run now", item: nil)
     }
 
