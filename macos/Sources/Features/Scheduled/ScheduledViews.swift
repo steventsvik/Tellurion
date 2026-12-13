@@ -229,6 +229,13 @@ struct ScheduledEditor: View {
     @State private var capped = true
     @State private var dollars = "5"
     @State private var tried = false
+    /// An agent's automation, shown once it has one or you ask for one.
+    @State private var automated = false
+    /// The template a new agent starts from, or "" for none.
+    @State private var template = ""
+
+    /// The fields of something that runs by itself: every plain task, and an agent given an automation.
+    private var showsRun: Bool { !task.isAgent || automated }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -262,12 +269,32 @@ struct ScheduledEditor: View {
                     field("Name") {
                         TextField(task.isAgent ? "Scout" : "Morning dependency check", text: $task.name).textFieldStyle(.roundedBorder)
                     }
-                    if task.isAgent {
-                        field("What it's for") {
-                            TextField("Watches CI on this project and fixes what breaks", text: $task.purpose)
-                                .textFieldStyle(.roundedBorder)
+                    if task.isAgent, isNew, task.connected == nil {
+                        field("Start from") {
+                            Picker("", selection: $template) {
+                                Text("Scratch").tag("")
+                                Divider()
+                                ForEach(AgentTemplate.allCases) { Text($0.title).tag($0.rawValue) }
+                            }
+                            .labelsHidden().pickerStyle(.menu).fixedSize()
+                            .onChange(of: template) { chosen in
+                                // A template writes what it's for; what you typed yourself is kept.
+                                let written = task.purpose.trimmingCharacters(in: .whitespacesAndNewlines)
+                                guard written.isEmpty || AgentTemplate.allCases.contains(where: { $0.purpose == written }) else { return }
+                                task.purpose = AgentTemplate(rawValue: chosen)?.purpose ?? ""
+                            }
                         }
                     }
+                    if task.isAgent {
+                        field("Who it is and what it does") {
+                            TextField("Optional. You can also tell it in its first chat", text: $task.purpose, axis: .vertical)
+                                .lineLimit(1...4).textFieldStyle(.roundedBorder)
+                        }
+                        field("Runs on") { agentPicker }
+                        Toggle("Does something by itself, on a schedule or when something happens on GitHub", isOn: $automated)
+                            .toggleStyle(.checkbox).font(Tellurion.font(.label))
+                    }
+                    if showsRun {
                     field("Project") {
                         HStack(spacing: 8) {
                             Text(task.folder.isEmpty ? "No folder chosen" : ProjectPath.displayName(task.folder))
@@ -292,15 +319,7 @@ struct ScheduledEditor: View {
                             when
                         }
                     }
-                    field("Agent") {
-                        // The agents on this Mac, and the task's own choice even if it has gone.
-                        Picker("", selection: $task.agent) {
-                            ForEach(StartableAgent.offered(keeping: task.agent)) { agent in
-                                Text(agent.title).tag(agent.id)
-                            }
-                        }
-                        .labelsHidden().pickerStyle(.menu).fixedSize()
-                    }
+                    if !task.isAgent { field("Agent") { agentPicker } }
                     field("Each run") {
                         VStack(alignment: .leading, spacing: 8) {
                             Toggle("Gets its own branch and worktree", isOn: $task.worktree).toggleStyle(.checkbox)
@@ -315,6 +334,7 @@ struct ScheduledEditor: View {
                                 .fixedSize(horizontal: false, vertical: true)
                         }
                     }
+                    }
                 }
                 .padding(16)
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -327,7 +347,7 @@ struct ScheduledEditor: View {
                 }
                 Spacer()
                 Button("Cancel", action: cancel).buttonStyle(TellurionButtonStyle()).keyboardShortcut(.cancelAction)
-                Button(isNew ? (task.isAgent ? "Add Agent" : "Add Task") : "Save") {
+                Button(isNew ? (task.isAgent ? "Create" : "Add Task") : "Save") {
                     tried = true
                     let task = prepared
                     if task.problem == nil { save(task) }
@@ -338,6 +358,7 @@ struct ScheduledEditor: View {
             .padding(12)
         }
         .onAppear {
+            automated = task.isAgent && task.hasAutomation
             capped = (task.dollars ?? 0) > 0 || isNew
             if let dollars = task.dollars, dollars > 0 { self.dollars = Self.plain(dollars) }
         }
@@ -350,7 +371,19 @@ struct ScheduledEditor: View {
         task.dollars = capped && amount > 0 ? amount : nil
         task.trigger.label = task.trigger.label.trimmingCharacters(in: .whitespaces)
         task.trigger.branch = task.trigger.branch.trimmingCharacters(in: .whitespaces)
+        // An agent whose automation was taken away keeps its project, and does nothing by itself.
+        if task.isAgent, !automated { task.prompt = "" }
         return task
+    }
+
+    /// The agents on this Mac, and the task's own choice even if it has gone.
+    private var agentPicker: some View {
+        Picker("", selection: $task.agent) {
+            ForEach(StartableAgent.offered(keeping: task.agent)) { agent in
+                Text(agent.title).tag(agent.id)
+            }
+        }
+        .labelsHidden().pickerStyle(.menu).fixedSize()
     }
 
     private static func plain(_ dollars: Double) -> String {

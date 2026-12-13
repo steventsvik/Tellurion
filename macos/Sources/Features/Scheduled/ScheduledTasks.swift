@@ -30,6 +30,15 @@ final class ScheduledTasks: ObservableObject {
     private var surfaces: [UUID: Weak<Ghostty.SurfaceView>] = [:]
     /// The tab each standing agent's chat is in, by the agent.
     private var chats: [UUID: Weak<Ghostty.SurfaceView>] = [:]
+    /// A session an agent started from its chat or one of its runs, while it's open.
+    struct Worker: Identifiable {
+        let id = UUID()
+        let surface: Weak<Ghostty.SurfaceView>
+        let title: String
+    }
+    private var workers: [UUID: [Worker]] = [:]
+    /// The automation each agent asked for in its chat, until the user approves or dismisses it.
+    @Published private(set) var proposals: [UUID: AutomationProposal] = [:]
     /// Why the last chat couldn't be started, and whose it was.
     @Published private(set) var chatProblem: (agent: UUID, message: String)?
     private var lookedAt: [UUID: Date] = [:]
@@ -70,6 +79,8 @@ final class ScheduledTasks: ObservableObject {
     func save(_ task: ScheduledTask) {
         var task = task
         task.name = task.name.trimmingCharacters(in: .whitespacesAndNewlines)
+        // Nothing to run by itself: it can't be on.
+        if !task.hasAutomation { task.enabled = false }
         if let index = tasks.firstIndex(where: { $0.id == task.id }) {
             let old = tasks[index]
             // A changed time counts from now, and a changed GitHub question starts over.
@@ -84,9 +95,39 @@ final class ScheduledTasks: ObservableObject {
             task.anchor = Date()
             tasks.append(task)
         }
+        // Saved with an automation: what it asked for is settled, one way or the other.
+        if task.hasAutomation { proposals[task.id] = nil }
         persist()
         StandingAgents.prepare(task)
         start()
+    }
+
+    // MARK: Proposals
+
+    /// The standing agent whose chat is in `surface`.
+    func agent(chattingIn surface: Ghostty.SurfaceView) -> ScheduledTask? {
+        guard let id = chats.first(where: { $0.value.value === surface })?.key else { return nil }
+        return tasks.first { $0.id == id && $0.isAgent }
+    }
+
+    /// Keeps what an agent asked for, in place of anything it asked for before.
+    func propose(_ proposal: AutomationProposal) {
+        guard tasks.contains(where: { $0.id == proposal.agent && $0.isAgent }) else { return }
+        proposals[proposal.agent] = proposal
+    }
+
+    func dismissProposal(of agent: UUID) {
+        proposals[agent] = nil
+    }
+
+    /// The user approved it. With a project to work in it is saved and on; without one, the
+    /// agent comes back as it would be, for the form, where the user chooses the project.
+    func approveProposal(of agent: UUID) -> ScheduledTask? {
+        guard let proposal = proposals[agent], let task = tasks.first(where: { $0.id == agent }) else { return nil }
+        let applied = proposal.applied(to: task)
+        guard applied.problem == nil else { return applied }
+        save(applied)
+        return nil
     }
 
     /// The task whose run is in `surface`, while that run is going.
@@ -95,6 +136,19 @@ final class ScheduledTasks: ObservableObject {
         guard let id = surfaces.first(where: { $0.value.value === surface })?.key,
               let run = runs.first(where: { $0.id == id }) else { return nil }
         return tasks.first { $0.id == run.task }
+    }
+
+    // MARK: Workers
+
+    /// A session `agent` just started is one of its workers until its tab closes.
+    func addWorker(_ surface: Ghostty.SurfaceView, title: String, of agent: UUID) {
+        workers[agent, default: []].append(Worker(surface: Weak(surface), title: title))
+        objectWillChange.send()
+    }
+
+    /// The agent's workers that are still open, oldest first.
+    func workers(of agent: UUID) -> [Worker] {
+        (workers[agent] ?? []).filter { worker in worker.surface.value.map { TerminalWindows.controller(for: $0) != nil } ?? false }
     }
 
     // MARK: Chats
@@ -115,8 +169,10 @@ final class ScheduledTasks: ObservableObject {
         }
         guard let task = tasks.first(where: { $0.id == id }), task.isAgent else { return }
         chatProblem = nil
-        AgentLauncher.start(name: task.name, agent: task.agent, prompt: StandingAgents.chatPrompt(for: task), folder: task.folder,
-                            worktree: false, dollars: task.dollars, profile: task.profile) { [weak self] result in
+        // Its folder, with its purpose and memory files, is where a chat without a project works.
+        StandingAgents.prepare(task)
+        AgentLauncher.start(name: task.name, agent: task.agent, prompt: StandingAgents.chatPrompt(for: task), folder: task.workFolder,
+                            worktree: false, dollars: task.dollars, profile: task.ownProfile) { [weak self] result in
             guard let self else { return }
             switch result {
             case .failure(let refusal):
@@ -132,7 +188,7 @@ final class ScheduledTasks: ObservableObject {
     }
 
     func setEnabled(_ enabled: Bool, for id: UUID) {
-        guard var task = tasks.first(where: { $0.id == id }), task.enabled != enabled else { return }
+        guard var task = tasks.first(where: { $0.id == id }), task.enabled != enabled, task.hasAutomation || !enabled else { return }
         task.enabled = enabled
         save(task)
     }
@@ -155,6 +211,7 @@ final class ScheduledTasks: ObservableObject {
         tasks.removeAll { $0.id == id }
         lookedAt[id] = nil
         chats[id] = nil
+        proposals[id] = nil
         persist()
         start()
     }
@@ -166,7 +223,7 @@ final class ScheduledTasks: ObservableObject {
 
     /// Starts it now, whatever its schedule says.
     func runNow(_ id: UUID) {
-        guard let task = tasks.first(where: { $0.id == id }) else { return }
+        guard let task = tasks.first(where: { $0.id == id }), task.hasAutomation else { return }
         begin(task, why: "Run now", item: nil)
     }
 
@@ -227,6 +284,11 @@ final class ScheduledTasks: ObservableObject {
             gone.forEach { chats[$0] = nil }
             objectWillChange.send()
         }
+        // Workers whose tabs have closed.
+        let before = workers.values.reduce(0) { $0 + $1.count }
+        for agent in workers.keys { workers[agent] = workers(of: agent) }
+        workers = workers.filter { !$0.value.isEmpty }
+        if workers.values.reduce(0, { $0 + $1.count }) != before { objectWillChange.send() }
     }
 
     // MARK: GitHub
@@ -290,7 +352,7 @@ final class ScheduledTasks: ObservableObject {
             return
         }
         AgentLauncher.start(name: task.name, agent: task.agent, prompt: StandingAgents.prompt(for: task, item: item), folder: task.folder,
-                            worktree: task.worktree, dollars: task.dollars, profile: task.profile) { [weak self] result in
+                            worktree: task.worktree, dollars: task.dollars, profile: task.ownProfile) { [weak self] result in
             guard let self else { return }
             switch result {
             case .failure(let refusal):
@@ -320,6 +382,8 @@ final class ScheduledTasks: ObservableObject {
     private func agentChanged(_ surface: Ghostty.SurfaceView) {
         // A chat's state is shown beside its agent.
         if chats.contains(where: { $0.value.value === surface }) { objectWillChange.send() }
+        // And a worker's under it.
+        if workers.values.contains(where: { $0.contains { $0.surface.value === surface } }) { objectWillChange.send() }
         guard let id = surfaces.first(where: { $0.value.value === surface })?.key,
               let index = runs.firstIndex(where: { $0.id == id }), runs[index].state == .started,
               let info = VerticalTabsAgents.shared.info(for: surface) else { return }

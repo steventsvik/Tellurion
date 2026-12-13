@@ -29,6 +29,10 @@ import IOSurface
 ///     pick <k>                answer the first waiting question with its k-th answer
 ///     agents <n>              the Agents window, on tab n's project's first agent
 ///     agentchat [name]        goes to a standing agent's chat, starting it if there is none
+///     agentworker <n> <title> tab n's session under the first agent, as a session it started
+///     agentpropose <when>|<prompt>  the first agent proposes an automation ("weekdays 09:00|Check CI")
+///     agentnew                the Agents page, on the form for a new agent
+///     agentimport <folder>    the Agents page, on the import plan for the Hermes agent in that folder
 ///     journal                 the Journal window
 ///     schedule <n> <name>     a scheduled task in tab n's project, run at once in a plain terminal
 ///     scheduled <n>           the Scheduled Tasks window, for tab n's project
@@ -231,6 +235,31 @@ enum DemoDirector {
         case "agentchat":
             if let agent = ScheduledTasks.shared.tasks.first(where: { $0.isAgent && (arg.isEmpty || $0.name.lowercased() == arg.lowercased()) }) {
                 ScheduledTasks.shared.chat(agent.id)
+            }
+        case "agentworker":
+            // Tab n's session as a worker of the first agent, as if that agent had started it.
+            if let agent = ScheduledTasks.shared.tasks.first(where: \.isAgent), let surface = target?.focusedSurface {
+                ScheduledTasks.shared.addWorker(surface, title: StandingAgents.workerTitle(rest, agent: "claude"), of: agent.id)
+            }
+        case "agentpropose":
+            // As if the first agent had asked for it in its chat.
+            let parts = rest.isEmpty ? [arg] : (arg + " " + rest).components(separatedBy: "|")
+            if let agent = ScheduledTasks.shared.tasks.first(where: \.isAgent), parts.count == 2,
+               let trigger = AutomationProposal.trigger(from: parts[0]) {
+                ScheduledTasks.shared.propose(AutomationProposal(agent: agent.id, prompt: parts[1], trigger: trigger))
+            }
+        case "agentnew":
+            StandingAgentsWindow.show(folder: nil)
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) {
+                NotificationCenter.default.post(name: StandingAgentsWindow.creating, object: nil)
+            }
+        case "agentimport":
+            // The import plan for the agent in a Hermes folder made for the test.
+            if let found = AgentImports.hermes(in: URL(fileURLWithPath: arg)).first {
+                StandingAgentsWindow.show(folder: nil)
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) {
+                    NotificationCenter.default.post(name: StandingAgentsWindow.importing, object: found)
+                }
             }
         case "agents":
             StandingAgentsWindow.show(folder: target?.focusedSurface?.pwd, agent: ScheduledTasks.shared.tasks.first(where: \.isAgent)?.id)

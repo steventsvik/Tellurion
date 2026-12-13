@@ -80,14 +80,26 @@ enum StandingAgents {
 
     static func purposeFile(for task: ScheduledTask) -> URL { folder(for: task).appendingPathComponent("purpose.md") }
     static func memoryFile(for task: ScheduledTask) -> URL { folder(for: task).appendingPathComponent("memory.md") }
+    /// The voice of an agent brought over from another app, in its own words.
+    static func personaFile(for task: ScheduledTask) -> URL { folder(for: task).appendingPathComponent("persona.md") }
+
+    /// The line that sends an agent to its persona, when it has one.
+    static func personaLine(for task: ScheduledTask) -> String {
+        let file = personaFile(for: task)
+        guard FileManager.default.fileExists(atPath: file.path) else { return "" }
+        return "\nYour voice, from the agent you were before, is in \(file.path): read it first and keep to it."
+    }
 
     /// Writes the purpose where the user can read it, and makes the memory file if there's none.
     static func prepare(_ task: ScheduledTask) {
         guard task.character != nil else { return }
         let folder = folder(for: task)
         try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        StoredFile.write(Data((task.purpose.trimmingCharacters(in: .whitespacesAndNewlines) + "\n").utf8),
-                         to: purposeFile(for: task), what: "an agent's purpose", log: log)
+        // An agent made without a purpose writes its own, in its first chat: that isn't wiped.
+        let purpose = task.purpose.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !purpose.isEmpty || !FileManager.default.fileExists(atPath: purposeFile(for: task).path) {
+            StoredFile.write(Data((purpose + "\n").utf8), to: purposeFile(for: task), what: "an agent's purpose", log: log)
+        }
         let memory = memoryFile(for: task)
         if !FileManager.default.fileExists(atPath: memory.path) {
             StoredFile.write(Data("# What \(task.name) remembers\n\n".utf8), to: memory, what: "an agent's memory", log: log)
@@ -135,6 +147,7 @@ enum StandingAgents {
         let purpose = (purpose ?? Self.purpose(of: task)).trimmingCharacters(in: .whitespacesAndNewlines)
         var text = "You are \(task.name), a standing agent in Tellurion: you are started on a schedule to do one job, and this is one run of it."
         if !purpose.isEmpty { text += "\nYour purpose, in the user's words: \(purpose)" }
+        text += personaLine(for: task)
         text += """
 
             When you need a decision from the user, run `tellurion ask "question" "first answer" "second answer"` and wait: it prints the answer they picked. When you learn something the next run should know, run `tellurion remember "one line"`. Before you finish, run `tellurion note "what you found or did"`.
@@ -151,9 +164,22 @@ enum StandingAgents {
         let purpose = (purpose ?? Self.purpose(of: task)).trimmingCharacters(in: .whitespacesAndNewlines)
         var text = "You are \(task.name), a standing agent in Tellurion. This terminal is your chat with the user: they talk to you here, and you stay until they close it."
         if !purpose.isEmpty { text += "\nYour purpose, in the user's words: \(purpose)" }
+        text += personaLine(for: task)
+        if task.folder.isEmpty {
+            text += "\nThis folder is your own: purpose.md is what you are for and memory.md is what you remember. You have no project of your own; work in the folders the user names."
+        }
+        // Nobody has said what it's for yet: its first chat is where that is settled.
+        guard !purpose.isEmpty else {
+            text += """
+
+
+                This is your first chat. Greet the user in one line and ask what they would like you to work on first. When they tell you, do one small, real piece of it right away and show the result. Then write what you are for, in a sentence or two, into purpose.md in your own folder (\(folder(for: task).path)), and tell the user you did. Hand a real piece of work to a worker with `tellurion task create --worktree "what to do"`; ask before anything destructive.
+                """
+            return String(text.prefix(ScheduledTask.promptLimit))
+        }
         text += """
 
-            How you work: answer questions and do small things yourself. Hand a real piece of work to a worker with `tellurion task create --worktree "what to do"` (it gets its own tab and branch), see where your workers stand with `tellurion task status`, and read one with `tellurion session read <id>`. When you need a decision, run `tellurion ask "question" "first answer" "second answer"`: it prints the answer they picked. When you learn something worth keeping, run `tellurion remember "one line"`; your scheduled runs and later chats start with those notes.
+            How you work: answer questions and do small things yourself. Hand a real piece of work to a worker with `tellurion task create --worktree "what to do"` (it gets its own tab and branch), see where your workers stand with `tellurion task status`, and read one with `tellurion session read <id>`. When you need a decision, run `tellurion ask "question" "first answer" "second answer"`: it prints the answer they picked. When you learn something worth keeping, run `tellurion remember "one line"`; your scheduled runs and later chats start with those notes. When the user wants something done on a schedule, run `tellurion automation propose --weekdays 09:00 "what to do each time"` (or `--daily HH:MM`, or `--every <hours>`): they approve it in Tellurion, and nothing is scheduled until they do.
 
             Begin with one or two lines: what you are for and anything your notes say is waiting. Then wait for the user.
             """
@@ -186,11 +212,30 @@ enum StandingAgents {
         }
     }
 
+    /// What a worker is called under its agent: the first line of what it was asked to do.
+    static func workerTitle(_ prompt: String?, agent: String) -> String {
+        let line = (prompt ?? "").split(whereSeparator: \.isNewline).first.map { $0.trimmingCharacters(in: .whitespaces) } ?? ""
+        guard !line.isEmpty else { return StartableAgent.named(agent)?.title ?? "Session" }
+        return line.count > 60 ? String(line.prefix(59)).trimmingCharacters(in: .whitespaces) + "…" : line
+    }
+
+    /// How a worker stands, beside its title.
+    static func workerStatus(_ activity: VerticalTabAgentActivity?) -> (text: String, needsYou: Bool) {
+        switch activity {
+        case .working: return ("Working", false)
+        case .needsPermission, .needsInput: return ("Needs you", true)
+        case .failed: return ("Stopped", false)
+        case .done: return ("Done", false)
+        case .ready, nil: return ("Open", false)
+        }
+    }
+
     /// What the sidebar says after an agent's name.
     static func status(of task: ScheduledTask, runs: [ScheduledRun], now: Date = Date()) -> String {
         let mine = runs.filter { $0.task == task.id }
         let open = mine.filter { $0.state == .started }.count
         if open > 0 { return "\(open) open" }
+        guard task.hasAutomation else { return "" }
         guard task.enabled else { return "Off" }
         guard let last = mine.first(where: { $0.state != .notStarted }) else { return "Not run yet" }
         let formatter = RelativeDateTimeFormatter()

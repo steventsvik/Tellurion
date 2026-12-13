@@ -3,7 +3,8 @@ import AppKit
 import Foundation
 
 /// What the `tellurion` command asks the app to do for an agent: start a task or a session,
-/// list its project's sessions, read one, or leave the user a note.
+/// list its project's sessions, read one, leave the user a note, or (a standing agent's chat)
+/// propose an automation of its own for the user to approve.
 ///
 /// A request is a small file in `~/.ghostty-extreme/control/`, announced by a
 /// `ghostty-extreme://control` event carrying this launch's token (see `EventToken`), so only
@@ -14,7 +15,7 @@ import Foundation
 /// rules or budgets, or act outside the project it runs in. Sessions it starts are ordinary
 /// ones: the user's flight rules, budgets and checks apply to them as to any other.
 struct AgentControlRequest: Decodable, Equatable {
-    enum Action: String, Decodable { case task, session, sessions, read, send, note, ask, remember }
+    enum Action: String, Decodable { case task, session, sessions, read, send, note, ask, remember, propose }
 
     let id: String
     let action: Action
@@ -34,6 +35,8 @@ struct AgentControlRequest: Decodable, Equatable {
     var text: String?
     /// The answers a question offers.
     var options: [String]?
+    /// When a proposed automation would run: "daily 09:00", "weekdays 09:00" or "every 6".
+    var when: String?
 
     static let promptLimit = 4000
     static let noteLimit = 500
@@ -90,6 +93,8 @@ struct AgentControlRequest: Decodable, Equatable {
         case .remember:
             guard let text, !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return "There is nothing to remember." }
             if text.count > Self.noteLimit { return "That is too long to remember (the most is \(Self.noteLimit) characters)." }
+        case .propose:
+            return AutomationProposal.problem(prompt: prompt, when: when)
         case .sessions:
             break
         }
@@ -239,6 +244,7 @@ final class AgentControl: ObservableObject {
         case .note: note(request, from: surface)
         case .ask: ask(request, from: surface)
         case .remember: remember(request, from: surface)
+        case .propose: propose(request, from: surface)
         case .task, .session: start(request, from: surface)
         }
     }
@@ -384,6 +390,20 @@ final class AgentControl: ObservableObject {
         reply(request.id, ok: saved, message: saved ? "Remembered for \(task.name)'s next run." : "Tellurion couldn't write the memory file.")
     }
 
+    /// A standing agent, in its chat, asks for an automation of its own. It is shown to the
+    /// user, who approves it or not: nothing here schedules anything.
+    private func propose(_ request: AgentControlRequest, from caller: Ghostty.SurfaceView) {
+        guard let task = ScheduledTasks.shared.agent(chattingIn: caller),
+              let when = request.when, let trigger = AutomationProposal.trigger(from: when) else {
+            reply(request.id, ok: false, message: "Only a standing agent, in its chat with the user, can propose an automation.")
+            return
+        }
+        let prompt = (request.prompt ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        ScheduledTasks.shared.propose(AutomationProposal(agent: task.id, prompt: prompt, trigger: trigger))
+        leave("Proposes an automation (\(trigger.summary().lowercased())). Approve it on its page.", agent: task.name, project: task.project, surface: caller)
+        reply(request.id, ok: true, message: "Proposed. Nothing is scheduled yet: the user approves it on \(task.name)'s page in Tellurion.")
+    }
+
     /// A note from Tellurion itself, such as a scheduled task that finished.
     func leave(_ text: String, agent: String, project: String, surface: Ghostty.SurfaceView?) {
         Journal.record(.note, project: project, "\(agent): \(text)")
@@ -516,6 +536,10 @@ final class AgentControl: ObservableObject {
             return
         }
         started.append(Weak(surface))
+        // Started by a standing agent, from its chat or a run: it is that agent's worker.
+        if let boss = ScheduledTasks.shared.task(in: caller), boss.isAgent {
+            ScheduledTasks.shared.addWorker(surface, title: StandingAgents.workerTitle(request.prompt, agent: agent), of: boss.id)
+        }
         VerticalTabs.setNeedsRefresh()
         Self.log.notice("An agent started a \(request.action.rawValue, privacy: .public) (\(agent, privacy: .public))")
         var extra: [String: Any] = ["session": Self.handle(of: surface), "folder": folder]
