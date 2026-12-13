@@ -112,4 +112,10 @@ struct AgentImportPlanTests {
         #expect(!FileManager.default.fileExists(atPath: into.appendingPathComponent("big").path))
         #expect(AgentImports.isSecretFile(".env.local") && AgentImports.isSecretFile("id_rsa") && !AgentImports.isSecretFile("SKILL.md"))
     }
+
+    @Test func anImportedAgentRunsOnItsOwnAppWhenItIsHere() {
+        let found = AgentImports.Found(app: "Hermes", profile: "muse", name: "Muse", purpose: "", notes: [], aboutYou: 0, soul: "", skills: [])
+        #expect(AgentImports.engine(for: found, installed: { _ in true }) == "hermes")
+        #expect(AgentImports.engine(for: found, installed: { _ in false }) == "claude")
+    }
 }

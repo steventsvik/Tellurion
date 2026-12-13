@@ -205,6 +205,13 @@ enum AgentImports {
         return task
     }
 
+    /// What an imported agent runs on unless the user says otherwise: the app it comes from,
+    /// when that is installed, so it works as it does there; else Claude Code.
+    static func engine(for found: Found, installed: (StartableAgent) -> Bool = { $0.isInstalled }) -> String {
+        if let own = StartableAgent.named(found.app.lowercased()), installed(own) { return own.id }
+        return "claude"
+    }
+
     // MARK: The plan
 
     /// One line of the plan: something that can come over, to tick or leave.

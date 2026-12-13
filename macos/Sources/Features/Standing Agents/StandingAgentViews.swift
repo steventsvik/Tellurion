@@ -334,7 +334,8 @@ private struct StandingAgentsView: View {
         let seed = blank()
         var draft = AgentImports.draft(source, folder: "", character: seed.look, takenNames: agents.map(\.name))
         draft.connected = source.app
-        draft.agent = StartableAgent.offered(keeping: "claude").first?.id ?? "claude"
+        // As its maker meant it: on its own app when that is on this Mac. "Runs on" in the plan changes it.
+        draft.agent = AgentImports.engine(for: source)
         return AgentImportPlanView(source: source, task: draft, cancel: { planning = nil }, done: { saved, chosen in
             planning = nil
             model.save(saved)
