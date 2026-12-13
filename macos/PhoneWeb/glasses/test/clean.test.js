@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { cleanScreen, isFurniture, readable, stripControl, tidyLine } from "../clean.js";
+import { withoutChoices } from "../clean.js";
 import { elided, textWidth, wrap } from "../fit.js";
 
 // Claude Code, working: output, a spinner, the input box and its status bar.
@@ -158,4 +159,15 @@ test("a long path loses its middle; other long words break after a separator", (
   for (const piece of pieces) assert.ok(textWidth(piece) <= 300);
   // No separator in reach: wherever it has to.
   for (const piece of wrap("x".repeat(200), 300)) assert.ok(textWidth(piece) <= 300);
+});
+
+test("an agent's list of answers is only taken for one when it is one", () => {
+  assert.deepEqual(withoutChoices(["Edit app.js", "", "Do you want to make this edit?", "> 1. Yes", "  2. No"]), ["Edit app.js"]);
+  // A numbered list that doesn't start at 1, a single item, or nothing above it: left alone.
+  assert.deepEqual(withoutChoices(["Steps:", "3. Build", "4. Ship"]), ["Steps:", "3. Build", "4. Ship"]);
+  assert.deepEqual(withoutChoices(["Done.", "1. Only one"]), ["Done.", "1. Only one"]);
+  assert.deepEqual(withoutChoices(["1. Yes", "2. No"]), ["1. Yes", "2. No"]);
+  // What's above the list stays, numbered or not.
+  assert.deepEqual(withoutChoices(["1. Read the file", "Run it?", "1. Yes", "2. No"]), ["1. Read the file"]);
+  assert.deepEqual(withoutChoices([]), []);
 });

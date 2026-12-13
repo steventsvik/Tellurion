@@ -11,6 +11,12 @@ enum StandingAgentsWindow {
     static func show(folder: String?, agent: UUID? = nil) {
         guard TellurionSettings.isOn(.scheduled) else { return }
         opening = agent
+        // In a window of tabs the agents are a page.
+        if let tabs = SidebarPages.frontTabs, !AgentToolWindows.isOpen(windowID) {
+            SidebarPages.shared.open(.agents, section: "standing", over: tabs.window)
+            NotificationCenter.default.post(name: select, object: agent)
+            return
+        }
         AgentToolWindows.show(id: windowID, title: "Agents", size: NSSize(width: 640, height: 720)) {
             StandingAgentsView(folder: folder)
         }
@@ -62,7 +68,11 @@ struct StandingAgentsSection: View {
                     }
                     .padding(.horizontal, 14).padding(.top, 10).padding(.bottom, 2)
                     ForEach(agents) { agent in
-                        Button { StandingAgentsWindow.show(folder: folder, agent: agent.id) } label: {
+                        let chat = model.chatSurface(for: agent.id).map { StandingAgents.chatStatus(VerticalTabsAgents.shared.info(for: $0)?.activity) }
+                        Button {
+                            // Its chat when one is open; otherwise its home, where one is started.
+                            if chat != nil { model.chat(agent.id) } else { StandingAgentsWindow.show(folder: folder, agent: agent.id) }
+                        } label: {
                             HStack(spacing: 8) {
                                 AgentCharacterView(character: agent.look, pixel: 2).opacity(agent.enabled ? 1 : 0.45)
                                 VStack(alignment: .leading, spacing: 1) {
@@ -72,15 +82,18 @@ struct StandingAgentsSection: View {
                                         .lineLimit(1)
                                 }
                                 Spacer(minLength: 4)
-                                let status = StandingAgents.status(of: agent, runs: model.runs)
+                                let status = chat?.text ?? StandingAgents.status(of: agent, runs: model.runs)
                                 Text(status).font(Tellurion.font(.caption))
-                                    .foregroundColor(status.hasSuffix("open") ? Tellurion.gold : Tellurion.muted).lineLimit(1)
+                                    .foregroundColor(chat?.needsYou == true || status.hasSuffix("open") ? Tellurion.gold
+                                                     : chat != nil ? Tellurion.text.opacity(0.85) : Tellurion.muted)
+                                    .lineLimit(1)
                                     .layoutPriority(1)
                             }
                             .padding(.horizontal, 14).padding(.vertical, 5)
                             .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
+                        .help(chat != nil ? "Go to your chat with \(agent.name)" : "\(agent.name): open to chat, or see its runs and memory")
                         .accessibilityLabel("\(agent.name): \(agent.purpose)")
                     }
                 }
@@ -99,15 +112,113 @@ struct StandingAgentsSection: View {
     }
 }
 
+extension StandingAgentsWindow {
+    /// The agents as a page in the terminal window.
+    static func page(folder: String?) -> some View { StandingAgentsView(folder: folder, page: true) }
+}
+
 private struct StandingAgentsView: View {
     let folder: String?
+    /// As a page: the agents down the left, the picked one's home beside them.
+    var page = false
     @ObservedObject private var model = ScheduledTasks.shared
     @State private var selected: UUID? = StandingAgentsWindow.opening
     @State private var editing: ScheduledTask?
+    /// Agents in other apps on this Mac that aren't connected yet, and the one being connected.
+    @State private var found: [AgentImports.Found] = []
+    @State private var connecting: (draft: UUID, found: AgentImports.Found)?
 
     private var agents: [ScheduledTask] { model.tasks.filter(\.isAgent) }
 
     var body: some View {
+        Group { if page { wide } else { window } }
+            .onAppear(perform: look)
+    }
+
+    // MARK: The page
+
+    private var wide: some View {
+        HStack(spacing: 0) {
+            if !agents.isEmpty {
+                roster.frame(width: 240)
+                Rectangle().fill(Tellurion.line).frame(width: 1)
+            }
+            Group {
+                if let task = editing {
+                    ScheduledEditor(task: task, isNew: !model.tasks.contains { $0.id == task.id }, cancel: { editing = nil }, save: { saved in
+                        model.save(saved)
+                        connect(saved)
+                        selected = saved.id
+                        editing = nil
+                    })
+                } else if let agent = agents.first(where: { $0.id == selected }) {
+                    StandingAgentProfile(agent: agent, wide: true, edit: { editing = agent }, removed: { selected = nil })
+                        .id(agent.id)
+                } else {
+                    home
+                }
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        }
+        .onAppear(perform: pickFirst)
+        .onChange(of: agents.map(\.id)) { _ in pickFirst() }
+        .onReceive(NotificationCenter.default.publisher(for: StandingAgentsWindow.select)) { note in
+            guard let id = note.object as? UUID else { return }
+            editing = nil
+            selected = id
+        }
+    }
+
+    /// The page always shows somebody: the one with a run open, else the first.
+    private func pickFirst() {
+        guard !agents.contains(where: { $0.id == selected }) else { return }
+        let open = Set(model.runs.filter { $0.state == .started }.map(\.task))
+        selected = (agents.first { open.contains($0.id) } ?? agents.first)?.id
+    }
+
+    /// Its chat's state while one is open, else how its runs stand.
+    private func rosterStatus(_ agent: ScheduledTask) -> String {
+        guard let surface = model.chatSurface(for: agent.id) else { return StandingAgents.status(of: agent, runs: model.runs) }
+        return StandingAgents.chatStatus(VerticalTabsAgents.shared.info(for: surface)?.activity).text
+    }
+
+    private var roster: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            ScrollView {
+                VStack(spacing: 2) {
+                    ForEach(agents) { agent in
+                        StandingAgentRosterRow(agent: agent, status: rosterStatus(agent),
+                                               selected: editing == nil && agent.id == selected) {
+                            editing = nil
+                            selected = agent.id
+                        }
+                    }
+                }
+                .padding(6)
+            }
+            Rectangle().fill(Tellurion.line).frame(height: 1)
+            Button { editing = blank() } label: {
+                Label("New Agent", systemImage: "plus").font(Tellurion.font(.label, weight: .medium)).foregroundColor(Tellurion.muted)
+                    .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 14).frame(height: 36)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            ForEach(waiting) { agent in
+                Button { begin(agent) } label: {
+                    Label("Connect \(agent.name)", systemImage: "link").font(Tellurion.font(.label, weight: .medium)).foregroundColor(Tellurion.muted)
+                        .lineLimit(1).frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 14).frame(height: 30)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .help("Your \(agent.app) agent, as a standing agent here: it runs on \(agent.app) with its own persona, memory and skills")
+            }
+        }
+        .background(Tellurion.panel.opacity(0.4))
+    }
+
+    // MARK: The window
+
+    private var window: some View {
         VStack(spacing: 0) {
             HStack {
                 TellurionWindowTitle(icon: .target, title: "Agents",
@@ -123,6 +234,7 @@ private struct StandingAgentsView: View {
             if let task = editing {
                 ScheduledEditor(task: task, isNew: !model.tasks.contains { $0.id == task.id }, cancel: { editing = nil }, save: { saved in
                     model.save(saved)
+                    connect(saved)
                     selected = saved.id
                     editing = nil
                 })
@@ -138,6 +250,33 @@ private struct StandingAgentsView: View {
             editing = nil
             selected = id
         }
+    }
+
+    /// The agents found that have no standing agent here yet.
+    private var waiting: [AgentImports.Found] { found.filter { !AgentImports.isConnected($0, in: model.tasks) } }
+
+    private func look() {
+        DispatchQueue.global(qos: .utility).async {
+            let agents = AgentImports.hermes()
+            DispatchQueue.main.async { found = agents }
+        }
+    }
+
+    /// Opens the editor on a standing agent for `agent`, to look over before it's added.
+    private func begin(_ agent: AgentImports.Found) {
+        let seed = blank()
+        var draft = AgentImports.draft(agent, folder: seed.folder, character: seed.look, takenNames: agents.map(\.name))
+        draft.connected = agent.app
+        connecting = (draft.id, agent)
+        editing = draft
+    }
+
+    /// The agent just saved was one being connected: its notes come into its memory.
+    private func connect(_ saved: ScheduledTask) {
+        guard let pending = connecting, pending.draft == saved.id else { return }
+        connecting = nil
+        let found = pending.found
+        DispatchQueue.global(qos: .utility).async { AgentImports.bring(found, into: saved) }
     }
 
     private func blank() -> ScheduledTask {
@@ -161,7 +300,14 @@ private struct StandingAgentsView: View {
                             .padding(.top, 6)
                         Text("A standing agent has one job it comes back to: watching CI, triaging new issues, checking dependencies every morning. It runs on a schedule or when something happens on GitHub, starts each run knowing what its earlier runs noted, asks you when it needs a decision, and leaves a note with what it found. Each run is an ordinary session under your flight rules and budgets.")
                             .font(Tellurion.font(.body)).foregroundColor(Tellurion.muted).fixedSize(horizontal: false, vertical: true)
-                        Button("New Agent") { editing = blank() }.buttonStyle(TellurionButtonStyle(prominent: true)).padding(.top, 4)
+                        HStack(spacing: 8) {
+                            Button("New Agent") { editing = blank() }.buttonStyle(TellurionButtonStyle(prominent: true))
+                            ForEach(waiting) { agent in
+                                Button("Connect \(agent.name)") { begin(agent) }.buttonStyle(TellurionButtonStyle())
+                                    .help("Your \(agent.app) agent, as a standing agent here: it runs on \(agent.app) with its own persona, memory and skills")
+                            }
+                        }
+                        .padding(.top, 4)
                     }
                     .padding(.top, 20)
                     .frame(maxWidth: 480, alignment: .leading)
@@ -198,67 +344,64 @@ private struct StandingAgentsView: View {
 /// One agent's card: who it is, what it's for, when it runs, what it remembers, what it did.
 private struct StandingAgentProfile: View {
     let agent: ScheduledTask
+    /// On the page: its runs and its memory side by side.
+    var wide = false
     let edit: () -> Void
     let removed: () -> Void
     @ObservedObject private var model = ScheduledTasks.shared
+    @ObservedObject private var care = StandingAgentCare.shared
     @State private var memory: [String] = []
     @State private var confirming = false
+
+    /// "Next run tomorrow at 09:00", when it's on and runs on a clock.
+    private var nextRun: String? {
+        guard agent.enabled, let next = agent.nextRun() else { return nil }
+        let formatter = DateFormatter()
+        formatter.doesRelativeDateFormatting = true
+        formatter.dateStyle = .medium
+        formatter.timeStyle = .short
+        return "Next run " + formatter.string(from: next).lowercased()
+    }
 
     var body: some View {
         let runs = model.runs.filter { $0.task == agent.id }
         ScrollView {
-            VStack(alignment: .leading, spacing: 18) {
-                HStack(alignment: .top, spacing: 14) {
-                    AgentCharacterView(character: agent.look, pixel: 6)
-                        .padding(10)
-                        .background(RoundedRectangle(cornerRadius: Tellurion.Radius.sheet, style: .continuous).fill(Tellurion.raised))
-                        .overlay(RoundedRectangle(cornerRadius: Tellurion.Radius.sheet, style: .continuous).strokeBorder(Tellurion.line, lineWidth: 1))
-                    VStack(alignment: .leading, spacing: 5) {
-                        Text(agent.name).font(Tellurion.font(.large, weight: .semibold)).foregroundColor(Tellurion.text)
-                        Text(agent.purpose).font(Tellurion.font(.body)).foregroundColor(Tellurion.text.opacity(0.85))
-                            .fixedSize(horizontal: false, vertical: true)
-                        Text("\(agent.trigger.summary()) in \(agent.project), with \(agent.agent == "codex" ? "Codex" : "Claude Code")")
-                            .font(Tellurion.font(.label)).foregroundColor(Tellurion.muted)
-                        HStack(spacing: 8) {
-                            Toggle("On", isOn: Binding(get: { agent.enabled }, set: { model.setEnabled($0, for: agent.id) }))
-                                .toggleStyle(.switch).controlSize(.small).font(Tellurion.font(.label))
-                            Button("Run Now") { model.runNow(agent.id) }.buttonStyle(TellurionButtonStyle())
-                            Button("Edit", action: edit).buttonStyle(TellurionButtonStyle())
-                            Button("Delete") { confirming = true }.buttonStyle(TellurionButtonStyle())
+            if wide {
+                VStack(alignment: .leading, spacing: 20) {
+                    identity
+                    HStack(alignment: .top, spacing: 24) {
+                        VStack(alignment: .leading, spacing: 18) {
+                            suggestionsList
+                            let open = runs.filter { $0.state == .started }
+                            if !open.isEmpty {
+                                VStack(alignment: .leading, spacing: 6) {
+                                    TellurionSectionLabel("Running now")
+                                    ForEach(open) { run in ScheduledRunRow(run: run, surface: model.surface(for: run)) }
+                                }
+                            }
+                            runsList(runs.filter { $0.state != .started }, title: open.isEmpty ? "Runs" : "Earlier runs")
                         }
-                        .padding(.top, 4)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        memoryList.frame(width: 300, alignment: .leading)
                     }
                 }
-                VStack(alignment: .leading, spacing: 6) {
-                    TellurionSectionLabel("Memory") {
-                        Button("Open the File") { NSWorkspace.shared.open(StandingAgents.memoryFile(for: agent)) }.buttonStyle(.plain)
-                            .font(Tellurion.font(.caption)).foregroundColor(Tellurion.muted)
-                            .help("memory.md, next to purpose.md: plain files you can edit")
-                    }
-                    if memory.isEmpty {
-                        Text("Nothing yet. \(agent.name) adds a line when a run learns something the next one should know.")
-                            .font(Tellurion.font(.label)).foregroundColor(Tellurion.muted).fixedSize(horizontal: false, vertical: true)
-                    } else {
-                        ForEach(Array(memory.enumerated()), id: \.offset) { _, line in
-                            Text(line).font(Tellurion.font(.label)).foregroundColor(Tellurion.text.opacity(0.85))
-                                .fixedSize(horizontal: false, vertical: true)
-                        }
-                    }
+                .padding(20)
+                .frame(maxWidth: 980, alignment: .leading)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            } else {
+                VStack(alignment: .leading, spacing: 18) {
+                    identity
+                    suggestionsList
+                    memoryList
+                    runsList(runs, title: "Runs")
                 }
-                VStack(alignment: .leading, spacing: 6) {
-                    TellurionSectionLabel("Runs")
-                    if runs.isEmpty {
-                        Text("It hasn't run yet.").font(Tellurion.font(.label)).foregroundColor(Tellurion.muted)
-                    } else {
-                        ForEach(runs.prefix(20)) { run in ScheduledRunRow(run: run, surface: model.surface(for: run)) }
-                    }
-                }
+                .padding(16)
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
-            .padding(16)
-            .frame(maxWidth: .infinity, alignment: .leading)
         }
         .onAppear(perform: load)
         .onChange(of: model.runs) { _ in load() }
+        .onChange(of: care.tidied[agent.id]) { _ in load() }
         .alert("Delete \(agent.name)?", isPresented: $confirming) {
             Button("Delete", role: .destructive) {
                 model.remove(agent.id)
@@ -270,10 +413,185 @@ private struct StandingAgentProfile: View {
         }
     }
 
+    private var identity: some View {
+                HStack(alignment: .top, spacing: 14) {
+                    AgentCharacterView(character: agent.look, pixel: 6)
+                        .padding(10)
+                        .background(RoundedRectangle(cornerRadius: Tellurion.Radius.sheet, style: .continuous).fill(Tellurion.raised))
+                        .overlay(RoundedRectangle(cornerRadius: Tellurion.Radius.sheet, style: .continuous).strokeBorder(Tellurion.line, lineWidth: 1))
+                    VStack(alignment: .leading, spacing: 5) {
+                        Text(agent.name).font(Tellurion.font(.large, weight: .semibold)).foregroundColor(Tellurion.text)
+                        Text(agent.purpose).font(Tellurion.font(.body)).foregroundColor(Tellurion.text.opacity(0.85))
+                            .fixedSize(horizontal: false, vertical: true)
+                        Text("\(agent.trigger.summary()) in \(agent.project), with \(StartableAgent.named(agent.agent)?.title ?? "a plain terminal")")
+                            .font(Tellurion.font(.label)).foregroundColor(Tellurion.muted)
+                        if let app = agent.connected {
+                            Text("Connected to your \(app) agent\(agent.profile.map { " (\($0))" } ?? ""): its own persona, memory and skills come with every run and chat.")
+                                .font(Tellurion.font(.caption)).foregroundColor(Tellurion.dim).fixedSize(horizontal: false, vertical: true)
+                        }
+                        if let nextRun {
+                            Text(nextRun).font(Tellurion.font(.caption)).foregroundColor(Tellurion.dim)
+                        }
+                        HStack(spacing: 8) {
+                            Toggle("On", isOn: Binding(get: { agent.enabled }, set: { model.setEnabled($0, for: agent.id) }))
+                                .toggleStyle(.switch).controlSize(.small).font(Tellurion.font(.label))
+                            Button(model.chatSurface(for: agent.id) == nil ? "Chat" : "Go to Chat") { model.chat(agent.id) }
+                                .buttonStyle(TellurionButtonStyle(prominent: true))
+                                .help(model.chatSurface(for: agent.id) == nil
+                                      ? "Starts \(agent.name) in a terminal in \(agent.project): talk to it there, and it stays until you close the tab"
+                                      : "Your open chat with \(agent.name)")
+                            Button("Run Now") { model.runNow(agent.id) }.buttonStyle(TellurionButtonStyle())
+                            Button("Edit", action: edit).buttonStyle(TellurionButtonStyle())
+                            Button("Delete") { confirming = true }.buttonStyle(TellurionButtonStyle())
+                        }
+                        .padding(.top, 4)
+                        if let problem = model.chatProblem, problem.agent == agent.id {
+                            Text(verbatim: "The chat couldn't start. " + problem.message)
+                                .font(Tellurion.font(.caption)).foregroundColor(Tellurion.warn).fixedSize(horizontal: false, vertical: true)
+                        }
+                    }
+                }
+    }
+
+    private var memoryList: some View {
+                VStack(alignment: .leading, spacing: 6) {
+                    TellurionSectionLabel("Memory") {
+                        HStack(spacing: 12) {
+                            if care.busy[agent.id] == .tidying {
+                                Button("Tidying… Stop") { care.stop(agent.id) }.buttonStyle(.plain)
+                            } else {
+                                Button("Tidy Up") { care.tidy(agent) }.buttonStyle(.plain)
+                                    .disabled(care.busy[agent.id] != nil)
+                                    .help("Your own Claude Code or Codex, with no tools, merges notes that say the same thing and drops stale ones. It can only make the list shorter, and you can undo it.")
+                            }
+                            Button("Open the File") { NSWorkspace.shared.open(StandingAgents.memoryFile(for: agent)) }.buttonStyle(.plain)
+                                .help("memory.md, next to purpose.md: plain files you can edit")
+                        }
+                        .font(Tellurion.font(.caption)).foregroundColor(Tellurion.muted)
+                    }
+                    if let tidied = care.tidied[agent.id] {
+                        HStack(spacing: 8) {
+                            Text("Tidied: \(tidied.before) notes became \(tidied.after).").font(Tellurion.font(.caption)).foregroundColor(Tellurion.muted)
+                            if care.canUndoTidy(agent) {
+                                Button("Undo") {
+                                    care.undoTidy(agent)
+                                    load()
+                                }
+                                .buttonStyle(.plain).font(Tellurion.font(.caption, weight: .semibold)).foregroundColor(Tellurion.gold)
+                            }
+                        }
+                    }
+                    if memory.isEmpty {
+                        Text("Nothing yet. \(agent.name) adds a line when a run learns something the next one should know.")
+                            .font(Tellurion.font(.label)).foregroundColor(Tellurion.muted).fixedSize(horizontal: false, vertical: true)
+                    } else {
+                        ForEach(Array(memory.enumerated()), id: \.offset) { _, line in
+                            Text(line).font(Tellurion.font(.label)).foregroundColor(Tellurion.text.opacity(0.85))
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                    }
+                }
+    }
+
+    /// What it suggested on its last looks around, and the way to have it look again.
+    private var suggestionsList: some View {
+        let suggestions = care.suggestions(for: agent)
+        return VStack(alignment: .leading, spacing: 6) {
+            TellurionSectionLabel("Suggestions") {
+                Group {
+                    if care.busy[agent.id] == .looking {
+                        Button("Looking around… Stop") { care.stop(agent.id) }.buttonStyle(.plain)
+                    } else {
+                        Button("Look Around") { care.look(agent) }.buttonStyle(.plain)
+                            .disabled(care.busy[agent.id] != nil)
+                            .help("A read-only run of \(agent.name) in \(agent.project): it can look, not change anything, and suggests up to three next steps")
+                    }
+                }
+                .font(Tellurion.font(.caption)).foregroundColor(Tellurion.muted)
+            }
+            if suggestions.isEmpty {
+                Text("None waiting. \(agent.name) can look around \(agent.project), without changing anything, and suggest what to do next.")
+                    .font(Tellurion.font(.label)).foregroundColor(Tellurion.muted).fixedSize(horizontal: false, vertical: true)
+            } else {
+                ForEach(suggestions) { suggestion in
+                    HStack(alignment: .top, spacing: 10) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(verbatim: suggestion.text).font(Tellurion.font(.label, weight: .medium)).foregroundColor(Tellurion.text)
+                                .fixedSize(horizontal: false, vertical: true)
+                            if !suggestion.why.isEmpty {
+                                Text(verbatim: suggestion.why).font(Tellurion.font(.caption)).foregroundColor(Tellurion.muted)
+                                    .fixedSize(horizontal: false, vertical: true)
+                            }
+                        }
+                        Spacer(minLength: 8)
+                        Button("Start") { model.start(suggestion, of: agent.id) }.buttonStyle(TellurionButtonStyle())
+                            .help("Starts a run of \(agent.name) with this as its job")
+                        Button("Dismiss") { care.dismiss(suggestion, of: agent) }.buttonStyle(TellurionButtonStyle())
+                    }
+                    .padding(.vertical, 4)
+                }
+            }
+            if let problem = care.problems[agent.id] {
+                Text(verbatim: problem).font(Tellurion.font(.caption)).foregroundColor(Tellurion.muted).fixedSize(horizontal: false, vertical: true)
+            }
+            Toggle("Looks after itself: looks around once a day, and tidies its memory past \(StandingAgentCare.tidyAbove) notes",
+                   isOn: Binding(get: { agent.care }, set: { model.setCare($0, for: agent.id) }))
+                .toggleStyle(.checkbox).font(Tellurion.font(.caption)).foregroundColor(Tellurion.muted)
+                .help("Both use your own Claude Code or Codex, so they count against its usage. Off, they only happen when you ask.")
+                .padding(.top, 2)
+        }
+    }
+
+    private func runsList(_ runs: [ScheduledRun], title: String) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            TellurionSectionLabel(title)
+            if runs.isEmpty {
+                Text(title == "Runs" ? "It hasn't run yet." : "None before this one.").font(Tellurion.font(.label)).foregroundColor(Tellurion.muted)
+            } else {
+                ForEach(runs.prefix(20)) { run in ScheduledRunRow(run: run, surface: model.surface(for: run)) }
+            }
+        }
+    }
+
     /// The newest notes, newest first. The file is small, and read only when this card shows.
     private func load() {
         memory = StandingAgents.memory(of: agent).split(separator: "\n").filter { $0.hasPrefix("- ") }
             .suffix(12).reversed().map { String($0.dropFirst(2)) }
+    }
+}
+/// An agent in the page's list: its face, its name and how it stands.
+private struct StandingAgentRosterRow: View {
+    let agent: ScheduledTask
+    let status: String
+    let selected: Bool
+    let action: () -> Void
+    @State private var hovering = false
+
+    var body: some View {
+        let open = status.hasSuffix("open") || status == "Needs you"
+        Button(action: action) {
+            HStack(spacing: 9) {
+                AgentCharacterView(character: agent.look, pixel: 2).opacity(agent.enabled ? 1 : 0.45)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(agent.name).font(Tellurion.font(.body, weight: selected ? .semibold : .medium))
+                        .foregroundColor(agent.enabled ? Tellurion.text : Tellurion.muted).lineLimit(1)
+                    Text(status.hasSuffix("open") ? "Running now" : status).font(Tellurion.font(.caption))
+                        .foregroundColor(open ? Tellurion.gold : Tellurion.muted).lineLimit(1)
+                }
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, 8).padding(.vertical, 7)
+            .background(RoundedRectangle(cornerRadius: Tellurion.Radius.card, style: .continuous)
+                .fill(selected ? Tellurion.raised.opacity(0.7) : hovering ? Tellurion.text.opacity(0.05) : .clear))
+            .overlay(RoundedRectangle(cornerRadius: Tellurion.Radius.card, style: .continuous)
+                .strokeBorder(selected ? Tellurion.lineStrong : .clear, lineWidth: 1))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .onHover { hovering = $0 }
+        .help(agent.purpose)
+        .accessibilityLabel("\(agent.name): \(agent.purpose)")
+        .accessibilityAddTraits(selected ? .isSelected : [])
     }
 }
 #endif

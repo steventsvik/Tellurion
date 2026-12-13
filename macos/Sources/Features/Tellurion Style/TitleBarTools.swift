@@ -1,8 +1,8 @@
 #if os(macOS)
 import SwiftUI
 
-/// The window's title bar tools: where to go (the jump box), what's waiting for review, and
-/// Mission Control. Static: nothing in it animates or ticks, since every tab's window has one.
+/// The window's title bar tools: where to go (the jump box), what's waiting for review,
+/// Mission Control, and every other tool by name. Static: nothing in it animates or ticks, since every tab's window has one.
 struct TitleBarTools: View {
     /// `defaults write <bundle id> TellurionTitleBarTools -bool NO` takes them out.
     static let enabledKey = "TellurionTitleBarTools"
@@ -11,6 +11,7 @@ struct TitleBarTools: View {
     weak var controller: BaseTerminalController?
     @ObservedObject private var settings = TellurionSettings.shared
     @ObservedObject private var inbox = ReviewInbox.shared
+    @AppStorage(VerticalTabs.condensedKey) private var condensed = false
 
     var body: some View {
         HStack(spacing: 6) {
@@ -37,6 +38,8 @@ struct TitleBarTools: View {
             if settings.isOn(.missionControl) {
                 chip("Mission Control", count: 0, help: "Every agent at once (⌃⌘M)", action: MissionControl.toggle)
             }
+            // Every tool, whether or not it has a place on the rail.
+            if let controller { ToolsButton(owner: controller, condensed: $condensed, titleBar: true) }
         }
         .padding(.trailing, 10)
         .frame(height: 28)

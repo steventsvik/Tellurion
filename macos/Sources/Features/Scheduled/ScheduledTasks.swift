@@ -28,6 +28,10 @@ final class ScheduledTasks: ObservableObject {
     private var observer: NSObjectProtocol?
     /// The tab each running run is in.
     private var surfaces: [UUID: Weak<Ghostty.SurfaceView>] = [:]
+    /// The tab each standing agent's chat is in, by the agent.
+    private var chats: [UUID: Weak<Ghostty.SurfaceView>] = [:]
+    /// Why the last chat couldn't be started, and whose it was.
+    @Published private(set) var chatProblem: (agent: UUID, message: String)?
     private var lookedAt: [UUID: Date] = [:]
     private var looking: Set<UUID> = []
     private let queue = DispatchQueue(label: "com.steventsvik.ghostty-extreme.scheduled", qos: .utility)
@@ -87,9 +91,44 @@ final class ScheduledTasks: ObservableObject {
 
     /// The task whose run is in `surface`, while that run is going.
     func task(in surface: Ghostty.SurfaceView) -> ScheduledTask? {
+        if let agent = chats.first(where: { $0.value.value === surface })?.key { return tasks.first { $0.id == agent } }
         guard let id = surfaces.first(where: { $0.value.value === surface })?.key,
               let run = runs.first(where: { $0.id == id }) else { return nil }
         return tasks.first { $0.id == run.task }
+    }
+
+    // MARK: Chats
+
+    /// The tab a standing agent's chat is in, while it's open.
+    func chatSurface(for agent: UUID) -> Ghostty.SurfaceView? {
+        guard let surface = chats[agent]?.value, TerminalWindows.controller(for: surface) != nil else { return nil }
+        return surface
+    }
+
+    /// Goes to the agent's chat, starting it if there's none: a session of its own agent in
+    /// its project, told who it is and what it remembers. Only ever started by you, never on
+    /// a schedule, and it isn't one of the agent's runs.
+    func chat(_ id: UUID) {
+        if let surface = chatSurface(for: id) {
+            TerminalWindows.show(surface)
+            return
+        }
+        guard let task = tasks.first(where: { $0.id == id }), task.isAgent else { return }
+        chatProblem = nil
+        AgentLauncher.start(name: task.name, agent: task.agent, prompt: StandingAgents.chatPrompt(for: task), folder: task.folder,
+                            worktree: false, dollars: task.dollars, profile: task.profile) { [weak self] result in
+            guard let self else { return }
+            switch result {
+            case .failure(let refusal):
+                self.chatProblem = (id, refusal.message)
+            case .success(let started):
+                self.chats[id] = Weak(started.surface)
+                Journal.record(.chat, project: task.project, "You opened a chat with \(task.name)")
+                self.objectWillChange.send()
+                TerminalWindows.show(started.surface)
+                Self.log.notice("Started a standing agent's chat (\(task.agent, privacy: .public))")
+            }
+        }
     }
 
     func setEnabled(_ enabled: Bool, for id: UUID) {
@@ -98,9 +137,24 @@ final class ScheduledTasks: ObservableObject {
         save(task)
     }
 
+    func setCare(_ care: Bool, for id: UUID) {
+        guard var task = tasks.first(where: { $0.id == id }), task.care != care else { return }
+        task.care = care
+        save(task)
+    }
+
+    /// Starts a run of the agent on something it suggested: the suggestion is this run's job.
+    func start(_ suggestion: StandingAgentCare.Suggestion, of id: UUID) {
+        guard var task = tasks.first(where: { $0.id == id }) else { return }
+        task.prompt = suggestion.text
+        begin(task, why: "Suggestion", item: nil)
+        StandingAgentCare.shared.dismiss(suggestion, of: task)
+    }
+
     func remove(_ id: UUID) {
         tasks.removeAll { $0.id == id }
         lookedAt[id] = nil
+        chats[id] = nil
         persist()
         start()
     }
@@ -148,6 +202,7 @@ final class ScheduledTasks: ObservableObject {
                 begin(task, why: task.trigger.summary(), item: nil)
             }
         }
+        StandingAgentCare.shared.step(tasks, now: now)
     }
 
     private func moveOn(_ id: UUID, now: Date) {
@@ -167,6 +222,11 @@ final class ScheduledTasks: ObservableObject {
             }
         }
         if changed { persist() }
+        let gone = chats.filter { $0.value.value == nil || chatSurface(for: $0.key) == nil }.map(\.key)
+        if !gone.isEmpty {
+            gone.forEach { chats[$0] = nil }
+            objectWillChange.send()
+        }
     }
 
     // MARK: GitHub
@@ -230,7 +290,7 @@ final class ScheduledTasks: ObservableObject {
             return
         }
         AgentLauncher.start(name: task.name, agent: task.agent, prompt: StandingAgents.prompt(for: task, item: item), folder: task.folder,
-                            worktree: task.worktree, dollars: task.dollars) { [weak self] result in
+                            worktree: task.worktree, dollars: task.dollars, profile: task.profile) { [weak self] result in
             guard let self else { return }
             switch result {
             case .failure(let refusal):
@@ -239,6 +299,7 @@ final class ScheduledTasks: ObservableObject {
                 if let index = self.tasks.firstIndex(where: { $0.id == task.id }) { self.tasks[index].lastRun = Date() }
                 let run = self.record(task, why: why, state: .started, branch: started.branch, folder: started.folder)
                 self.surfaces[run.id] = Weak(started.surface)
+                Journal.record(.run, project: task.project, "\(task.name) started a run (\(why)): \(task.prompt)")
                 Self.log.notice("Started a scheduled task (\(task.agent, privacy: .public))")
             }
         }
@@ -257,17 +318,21 @@ final class ScheduledTasks: ObservableObject {
 
     /// A scheduled session's agent said something: its run is over when its turn is.
     private func agentChanged(_ surface: Ghostty.SurfaceView) {
+        // A chat's state is shown beside its agent.
+        if chats.contains(where: { $0.value.value === surface }) { objectWillChange.send() }
         guard let id = surfaces.first(where: { $0.value.value === surface })?.key,
               let index = runs.firstIndex(where: { $0.id == id }), runs[index].state == .started,
               let info = VerticalTabsAgents.shared.info(for: surface) else { return }
         switch info.activity {
         case .done:
             runs[index].state = .finished
+            Journal.record(.run, project: (runs[index].folder as NSString).lastPathComponent, "\(runs[index].name)'s run finished (\(runs[index].why))")
             AgentControl.shared.leave(Self.finished(runs[index]), agent: "Scheduled",
                                       project: (runs[index].folder as NSString).lastPathComponent, surface: surface)
         case .failed:
             runs[index].state = .failed
             runs[index].note = "Its agent reported an error."
+            Journal.record(.failed, project: (runs[index].folder as NSString).lastPathComponent, "\(runs[index].name)'s run stopped on an error (\(runs[index].why))")
         case .working, .ready, .needsPermission, .needsInput:
             return
         }

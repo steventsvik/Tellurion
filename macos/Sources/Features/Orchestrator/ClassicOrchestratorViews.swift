@@ -24,13 +24,17 @@ extension OrchestratorStatus.Tone {
 /// sidebar's tick, only while it's open and its window is on screen.
 struct OrchestratorSidebarSection: View {
     let owner: TerminalController
-    @AppStorage("OrchestratorSectionCollapsed") private var collapsed = false
+    /// Shown by itself (the status line's popover): always open, no rule above it.
+    var embedded = false
+    @AppStorage("OrchestratorSectionCollapsed") private var folded = false
     @State private var glance = OrchestratorGlance()
     @State private var text = ""
 
+    private var collapsed: Bool { folded && !embedded }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
-            Rectangle().fill(Tellurion.line).frame(height: 1).padding(.bottom, 4)
+            if !embedded { Rectangle().fill(Tellurion.line).frame(height: 1).padding(.bottom, 4) }
             header
             if !collapsed {
                 goalLine
@@ -44,7 +48,7 @@ struct OrchestratorSidebarSection: View {
         // Keeps its height in a short window; the tab list above scrolls instead.
         .fixedSize(horizontal: false, vertical: true)
         .onAppear(perform: update)
-        .onChange(of: collapsed) { if !$0 { update() } }
+        .onChange(of: folded) { if !$0 { update() } }
         .onReceive(VerticalTabsTicker.shared.publisher) {
             guard !collapsed, owner.window?.occlusionState.contains(.visible) == true else { return }
             update()
@@ -57,10 +61,12 @@ struct OrchestratorSidebarSection: View {
 
     private var header: some View {
         HStack(spacing: 6) {
-            Button { collapsed.toggle() } label: {
+            Button { folded.toggle() } label: {
                 HStack(spacing: 6) {
-                    Image(systemName: collapsed ? "chevron.right" : "chevron.down")
-                        .font(.system(size: 8, weight: .bold)).foregroundColor(Tellurion.dim).frame(width: 8)
+                    if !embedded {
+                        Image(systemName: collapsed ? "chevron.right" : "chevron.down")
+                            .font(.system(size: 8, weight: .bold)).foregroundColor(Tellurion.dim).frame(width: 8)
+                    }
                     Text("Orchestrator").font(Tellurion.font(.caption, weight: .semibold)).foregroundColor(Tellurion.muted)
                         .fixedSize()
                     // Which project this tab's commands go to.
@@ -207,6 +213,9 @@ struct OrchestratorWireMark: View {
 struct ClassicOrchestratorView: View {
     @ObservedObject var orchestrator: ClassicOrchestrator
     @ObservedObject var brain: OrchestratorBrain
+    /// Under the page's map, which already shows the orchestrator and its agents: only the
+    /// conversation, its controls and the command field.
+    var embedded = false
     @StateObject private var dictation = BoardDictation()
     @State private var text = ""
     @State private var spokenAfter: String?
@@ -227,11 +236,13 @@ struct ClassicOrchestratorView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            header
+            if embedded { controlsBar } else { header }
             Rectangle().fill(Tellurion.line).frame(height: 1)
             HStack(spacing: 0) {
-                wiredColumn.frame(width: 290)
-                Rectangle().fill(Tellurion.line).frame(width: 1)
+                if !embedded {
+                    wiredColumn.frame(width: 290)
+                    Rectangle().fill(Tellurion.line).frame(width: 1)
+                }
                 VStack(spacing: 0) {
                     runBar
                     conversation.frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -251,7 +262,7 @@ struct ClassicOrchestratorView: View {
                 }
             }
         }
-        .frame(minWidth: 720, minHeight: 440)
+        .frame(minWidth: embedded ? 300 : 720, minHeight: embedded ? 200 : 440)
         .onAppear(perform: refresh)
         .onAppear(perform: loadPastRuns)
         .onChange(of: brain.record?.id) { _ in loadPastRuns() }
@@ -285,21 +296,36 @@ struct ClassicOrchestratorView: View {
             .padding(.leading, 6)
             Spacer(minLength: 8)
             enginePicker
-            Menu("Up to \(brain.limit) turns") {
-                ForEach(ClassicOrchestratorRecord.turnChoices, id: \.self) { count in
-                    Button {
-                        orchestrator.setTurns(count)
-                    } label: {
-                        if brain.limit == count { Label("Up to \(count)", systemImage: "checkmark") } else { Text("Up to \(count)") }
-                    }
-                }
-            }
-            .fixedSize()
-            .help("How many turns it takes on its own per command")
+            turnsMenu
         }
         .padding(.horizontal, 16)
         .padding(.top, 30)
         .padding(.bottom, 12)
+    }
+
+    /// The page's slim version of the header.
+    private var controlsBar: some View {
+        HStack(spacing: 12) {
+            // What it thinks with and for how long is on the diagram beside this.
+            Text("Conversation").font(Tellurion.font(.label, weight: .semibold)).foregroundColor(Tellurion.muted)
+            Spacer(minLength: 8)
+        }
+        .padding(.horizontal, 14)
+        .frame(height: 34)
+    }
+
+    private var turnsMenu: some View {
+        Menu("Up to \(brain.limit) turns") {
+            ForEach(ClassicOrchestratorRecord.turnChoices, id: \.self) { count in
+                Button {
+                    orchestrator.setTurns(count)
+                } label: {
+                    if brain.limit == count { Label("Up to \(count)", systemImage: "checkmark") } else { Text("Up to \(count)") }
+                }
+            }
+        }
+        .fixedSize()
+        .help("How many turns it takes on its own per command")
     }
 
     /// What it thinks with, by name; a click opens its controls: the CLI, the model, and
@@ -474,7 +500,7 @@ struct ClassicOrchestratorView: View {
 
     @ViewBuilder
     private var conversation: some View {
-        if brain.log.isEmpty {
+        if brain.log.isEmpty, brain.live == nil {
             VStack(spacing: 10) {
                 BoardAssistantOrb(busy: false, listening: false).frame(width: 34, height: 34)
                 Text(orchestrator.team.goal == nil ? "Give it a command" : "Ready to carry on")
@@ -493,7 +519,7 @@ struct ClassicOrchestratorView: View {
         } else if showsTimeline, let run = brain.record {
             OrchestratorTimelineView(run: run, accent: accent)
         } else {
-            OrchestratorLogView(log: brain.log, accent: accent)
+            OrchestratorLogView(log: brain.log, live: brain.live, accent: accent)
         }
     }
 
@@ -548,6 +574,8 @@ struct ClassicOrchestratorView: View {
 
     private var commandArea: some View {
         HStack(spacing: 6) {
+            Text(verbatim: "❯").font(Tellurion.mono(.body)).foregroundColor(brain.busy ? Tellurion.dim : accent)
+                .padding(.trailing, 2).accessibilityHidden(true)
             BoardAssistantField(text: $text, placeholder: placeholder, controller: nil, mentions: [], names: mentionNames,
                                 onSubmit: submit, onRecall: recall, onHold: { $0 ? startDictation() : dictation.stop() })
                 .frame(height: 20)

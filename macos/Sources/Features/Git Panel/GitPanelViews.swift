@@ -49,13 +49,15 @@ extension PullRequestInfo.Check.Result {
 /// "#123 ✓" beside a tab's branch.
 struct PullRequestBadge: View {
     let pull: PullRequestInfo
+    /// In a list of tasks the number is enough; its state's color is for the Git panel.
+    var quiet = false
 
     var body: some View {
         HStack(spacing: 3) {
             Image(systemName: pull.symbol).font(.system(size: 8.5, weight: .bold))
-            Text("#\(String(pull.number))").font(Tellurion.mono(.micro))
+            Text("#\(String(pull.number))").font(quiet ? Tellurion.font(.micro) : Tellurion.mono(.micro))
         }
-        .foregroundColor(pull.color)
+        .foregroundColor(quiet ? Tellurion.muted : pull.color)
         .help("Pull request #\(pull.number): \(pull.title) · \(pull.summary)")
     }
 }

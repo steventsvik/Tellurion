@@ -25,6 +25,11 @@ enum NightShiftWindow {
     }
 }
 
+extension NightShiftWindow {
+    /// The night shift as part of the Agents page.
+    static func page(folder: String?) -> some View { NightShiftView(folder: folder) }
+}
+
 private struct NightShiftView: View {
     let folder: String?
     @ObservedObject private var runner = NightShiftRunner.shared

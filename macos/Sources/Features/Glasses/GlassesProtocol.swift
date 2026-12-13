@@ -580,7 +580,7 @@ enum GlassesRoutes {
 /// tool is named from the glasses: anything else is turned away.
 enum GlassesTool: String, CaseIterable {
     case editor, visualFix, commandHistory
-    case mission, orchestrator, races, scoreboard, review, checks, activity, search, budgets, conflicts, worktrees
+    case mission, orchestrator, agents, races, scoreboard, review, inbox, checks, activity, journal, search, budgets, conflicts, worktrees
     case localhost, ports, skills, memory, environment
     case usage, background, phone, localModels
     case layout, design, settings
@@ -593,6 +593,9 @@ enum GlassesTool: String, CaseIterable {
         case .commandHistory: return "Command history"
         case .mission: return "Mission Control"
         case .orchestrator: return "Orchestrator"
+        case .agents: return "Standing agents"
+        case .inbox: return "Inbox"
+        case .journal: return "Journal"
         case .races: return "Agent races"
         case .scoreboard: return "Race scoreboard"
         case .review: return "Review changes"
@@ -621,7 +624,9 @@ enum GlassesTool: String, CaseIterable {
     var section: String {
         switch self {
         case .editor, .visualFix, .commandHistory: return "This tab"
-        case .mission, .orchestrator, .races, .scoreboard, .review, .checks, .activity, .search, .budgets, .conflicts, .worktrees: return "Agents"
+        case .mission, .orchestrator, .agents, .races, .scoreboard, .review, .inbox, .checks, .activity, .journal, .search, .budgets,
+             .conflicts, .worktrees:
+            return "Agents"
         case .localhost, .ports, .skills, .memory, .environment: return "Project"
         case .usage, .background, .phone, .localModels: return "This Mac"
         case .layout, .design, .settings: return "View"
@@ -637,6 +642,9 @@ enum GlassesTool: String, CaseIterable {
         case .commandHistory: return .commandHistory
         case .mission: return .missionControl
         case .orchestrator: return .orchestrator
+        case .agents: return .scheduled
+        case .inbox: return .inbox
+        case .journal: return .journal
         case .races, .scoreboard: return .races
         case .review: return .review
         case .checks: return .checks
@@ -660,8 +668,8 @@ enum GlassesTool: String, CaseIterable {
     /// Whether it has a page of its own on the glasses. The rest open on the Mac.
     var hasPage: Bool {
         switch self {
-        case .mission, .orchestrator, .scoreboard, .review, .checks, .activity, .search, .budgets, .conflicts, .worktrees,
-             .localhost, .ports, .usage, .background, .ruler:
+        case .mission, .orchestrator, .agents, .scoreboard, .review, .inbox, .checks, .activity, .journal, .search, .budgets, .conflicts,
+             .worktrees, .localhost, .ports, .usage, .background, .ruler:
             return true
         case .editor, .visualFix, .commandHistory, .races, .skills, .memory, .environment, .phone, .localModels, .layout, .design, .settings:
             return false
@@ -680,6 +688,7 @@ enum GlassesTool: String, CaseIterable {
     var actions: Set<GlassesToolAction> {
         switch self {
         case .review: return [.feedback, .open]
+        case .agents: return [.run]
         case .checks: return [.run]
         case .budgets: return [.add, .remove]
         case .localhost: return [.stop, .restart]
@@ -691,6 +700,76 @@ enum GlassesTool: String, CaseIterable {
     /// The tools to list, in order: the ones whose switch is on.
     static func listed(isOn: (TellurionFeature) -> Bool) -> [GlassesTool] {
         allCases.filter { tool in tool.feature.map(isOn) ?? true }
+    }
+}
+
+/// A standing agent, the inbox and the journal as the glasses' pages word them. Nothing
+/// here reads the app's state, so each line can be checked on its own.
+enum GlassesPages {
+    /// A suggestion can be started from the glasses only when all of it is on show there:
+    /// what isn't read isn't agreed to.
+    static let suggestionShown = 96
+
+    /// Under a standing agent's name: when it next runs, and what it is for.
+    static func about(_ task: ScheduledTask, now: Date = Date(), calendar: Calendar = .current) -> String {
+        var parts: [String] = []
+        if !task.enabled {
+            parts.append("Off")
+        } else if let next = task.nextRun(calendar: calendar) {
+            let formatter = DateFormatter()
+            formatter.calendar = calendar
+            formatter.timeZone = calendar.timeZone
+            formatter.locale = Locale(identifier: "en_US_POSIX")
+            formatter.dateFormat = calendar.isDate(next, inSameDayAs: now) ? "HH:mm" : "MMM d, HH:mm"
+            parts.append("Next run " + formatter.string(from: next))
+        }
+        let purpose = task.purpose.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !purpose.isEmpty { parts.append(purpose) }
+        return parts.joined(separator: " · ")
+    }
+
+    /// A row for something an agent suggests, under its own row.
+    static func row(for suggestion: StandingAgentCare.Suggestion, of task: ScheduledTask) -> GlassesToolPage.Row {
+        var row = GlassesToolPage.Row(id: "s:\(task.id.uuidString):\(suggestion.id.uuidString)", text: "  Suggests: " + suggestion.text, sub: suggestion.why)
+        if suggestion.text.count <= suggestionShown {
+            row.actions = [.init(action: .run, label: "Start", ask: "Start \(task.name) on this?")]
+        } else {
+            row.sub = "Too long to show here. Start it on your Mac, where all of it can be read."
+        }
+        return row
+    }
+
+    /// The agent and suggestion a row's id names: ("<agent>", nil) for the agent's own row.
+    static func target(of row: String) -> (agent: UUID, suggestion: UUID?)? {
+        let parts = row.split(separator: ":", omittingEmptySubsequences: false).map(String.init)
+        if parts.count == 1, let agent = UUID(uuidString: parts[0]) { return (agent, nil) }
+        if parts.count == 3, parts[0] == "s", let agent = UUID(uuidString: parts[1]), let suggestion = UUID(uuidString: parts[2]) { return (agent, suggestion) }
+        return nil
+    }
+
+    /// What's waiting on GitHub or Linear, a row each. Their words are somebody else's:
+    /// one flattened line, shown and nothing more.
+    static func rows(inbox items: [InboxItem]) -> [GlassesToolPage.Row] {
+        items.prefix(GlassesToolPage.mostRows).enumerated().map { index, item in
+            let kind = item.kind == .pull ? "Pull request" : "Issue"
+            let about = [kind, item.project, item.reviewLine, item.checksLine].filter { !$0.isEmpty }.joined(separator: " · ")
+            return .init(id: "i\(index)", text: item.reference + " " + ScheduledGitHub.line(item.title, limit: 100), sub: about,
+                         bright: !item.failing.isEmpty)
+        }
+    }
+
+    /// The journal's newest lines: the time (the day too, before today), the project, what happened.
+    static func rows(journal entries: [Journal.Entry], now: Date = Date(), calendar: Calendar = .current) -> [GlassesToolPage.Row] {
+        let formatter = DateFormatter()
+        formatter.calendar = calendar
+        formatter.timeZone = calendar.timeZone
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        return entries.prefix(GlassesToolPage.mostRows).enumerated().map { index, entry in
+            formatter.dateFormat = calendar.isDate(entry.date, inSameDayAs: now) ? "HH:mm" : "MMM d HH:mm"
+            let place = entry.project.isEmpty ? "" : " · " + entry.project
+            return .init(id: "j\(index)", text: formatter.string(from: entry.date) + place + " · " + entry.text, sub: entry.text,
+                         bright: entry.kind == .failed)
+        }
     }
 }
 

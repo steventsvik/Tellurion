@@ -48,6 +48,7 @@ enum TellurionFeature: String, CaseIterable, Identifiable {
     case scheduled
     case inbox
     case simulator
+    case journal
 
     var id: String { rawValue }
 
@@ -94,6 +95,7 @@ enum TellurionFeature: String, CaseIterable, Identifiable {
         case .agentCommand: return "Agents start sessions"
         case .scheduled: return "Scheduled tasks"
         case .inbox: return "Inbox"
+        case .journal: return "Journal"
         case .simulator: return "iOS Simulator"
         }
     }
@@ -140,6 +142,7 @@ enum TellurionFeature: String, CaseIterable, Identifiable {
         case .agentCommand: return "Agents can start tasks and sessions in their own project, see what its other sessions are doing and leave you a note, with the tellurion command. You're asked the first time in each project"
         case .scheduled: return "Start an agent with a prompt you wrote by the clock, or when an issue is labeled or a run fails on GitHub, while Tellurion is open. Each run is an ordinary session, under your flight rules and budgets"
         case .simulator: return "Agents drive the iOS Simulator with tellurion sim, and its screen shows in a pane beside the terminal. Needs Xcode"
+        case .journal: return "One record of what happens across every project (what agents were asked and finished, orchestrator commands, standing agents' runs, notes and answers), written on this Mac by no model, and a briefing from it for any agent"
         case .inbox: return "GitHub issues assigned to you and reviews asked of you, for the projects you have open, read through your own gh. One click starts an agent on an issue in a branch named for it"
         case .pentest: return "Autonomous penetration tests of targets you're authorized to test, run by ARTEX in Docker on this Mac with a Venice model, from a window with its tasks, findings and recorded traffic"
         }
@@ -153,7 +156,7 @@ enum TellurionFeature: String, CaseIterable, Identifiable {
         case .missionControl: return "M"
         case .orchestrator: return "O"
         case .races: return "R"
-        case .nightShift, .modelLab: return nil
+        case .nightShift, .modelLab, .journal: return nil
         case .localhost: return "L"
         case .review: return "I"
         case .commandHistory: return "B"
@@ -378,6 +381,8 @@ final class TellurionSettings: ObservableObject {
         case .pentest:
             AgentToolWindows.close(id: ArtexPentestWindow.windowID)
             Task { @MainActor in ArtexPentestModel.shared.turnedOff() }
+        case .journal:
+            AgentToolWindows.close(id: JournalWindow.windowID)
         case .races, .undo, .usage, .git, .sharedMemory, .menuBar, .diagrams, .conflicts, .media, .smallJobs, .agentCommand:
             break
         }

@@ -28,6 +28,8 @@ import IOSurface
 ///     setupallow              allow the project setup command that is waiting in the sidebar
 ///     pick <k>                answer the first waiting question with its k-th answer
 ///     agents <n>              the Agents window, on tab n's project's first agent
+///     agentchat [name]        goes to a standing agent's chat, starting it if there is none
+///     journal                 the Journal window
 ///     schedule <n> <name>     a scheduled task in tab n's project, run at once in a plain terminal
 ///     scheduled <n>           the Scheduled Tasks window, for tab n's project
 ///     controlallow <n>        let agents start sessions in tab n's project, as the sheet's "Always" does
@@ -50,6 +52,7 @@ import IOSurface
 ///     orchwire <n>            wire tab n's focused pane to its project's orchestrator
 ///     orchcanned <n> <reply JSON>   that orchestrator's next turn answers this instead of running its engine
 ///     orchcmd <n> <text>      send that orchestrator a command
+///     orchlive <n> <text>     that orchestrator shows a turn in progress with this reasoning
 ///     orchmodel <n> <model>   the model that orchestrator thinks with, on the engine it has
 ///     orchplan <n> on|off     whether its commands start with a plan to approve
 ///     orchapprove <n> [steps JSON]  approve its waiting plan, as it is or as these steps
@@ -59,6 +62,7 @@ import IOSurface
 ///     toolspanel <n> <file>   draw tab n's Tools panel into a PNG, without opening it
 ///     lab <teach|blank> [size]  set the Model Lab up without opening it: what's on this Mac, the way to train, a blank model's size
 ///     labtext <path>          give the lab a file or folder of text to read
+///     page <name>             shows one of the rail's pages over the terminal (`inbox`, `artex`, …); `page none` closes it
 ///     artex <action> […]      what the ARTEX Pentest window's buttons do (see `ArtexPentestTestHooks.swift`)
 ///     labshot <page> <file>   draw one of the lab's pages (model, examples, train, result) into a PNG
 ///     snap <folder>           draw every visible window into <folder>/<title>.png
@@ -212,6 +216,22 @@ enum DemoDirector {
             if let question = AgentControl.shared.questions.first, let index = Int(arg), question.options.indices.contains(index - 1) {
                 AgentControl.shared.answer(question, with: question.options[index - 1])
             }
+        case "journal":
+            JournalWindow.show()
+        case "look":
+            // `look <project> <icon> <color>`: what its header's menu would set.
+            let words = rest.split(separator: " ").map(String.init)
+            if let group = VerticalTabsProjects.shared.groups.values.first(where: { $0.name.lowercased() == arg.lowercased() }) {
+                ProjectLooks.shared.setIcon(words.first, for: group.id)
+                ProjectLooks.shared.setTint(words.dropFirst().first.flatMap(ProjectLooks.Tint.init(rawValue:)), for: group.id)
+            }
+            note("look \(arg) \(ProjectLooks.shared.looks.count)")
+        case "settings":
+            TellurionSettingsWindow.show(page: arg)
+        case "agentchat":
+            if let agent = ScheduledTasks.shared.tasks.first(where: { $0.isAgent && (arg.isEmpty || $0.name.lowercased() == arg.lowercased()) }) {
+                ScheduledTasks.shared.chat(agent.id)
+            }
         case "agents":
             StandingAgentsWindow.show(folder: target?.focusedSurface?.pwd, agent: ScheduledTasks.shared.tasks.first(where: \.isAgent)?.id)
         case "schedule":
@@ -272,6 +292,10 @@ enum DemoDirector {
                 return
             }
             orchestrator.brain.canned.append(reply)
+        case "orchlive":
+            // `orchlive <n> <text>`: that orchestrator shows a turn in progress with this reasoning.
+            guard let target, let orchestrator = orchestrator(of: target) else { return }
+            orchestrator.brain.showLive(rest)
         case "orchcmd":
             guard let target, let orchestrator = orchestrator(of: target) else { return }
             orchestrator.command(rest)
@@ -337,6 +361,14 @@ enum DemoDirector {
                  + "steps=\(lab.settings.steps) tokens=\(lab.dataset.readingTokens) note=\(lab.importNote ?? "")")
         case "artex":
             ArtexPentestModel.shared.demo(arg, String(command.dropFirst("artex \(arg)".count)).trimmingCharacters(in: .whitespaces))
+        case "page":
+            // A page over the terminal; anything that isn't a page's name goes back to it.
+            if let page = SidebarPage(rawValue: arg) {
+                SidebarPages.shared.open(page, over: controller.window)
+            } else {
+                SidebarPages.shared.close()
+            }
+            note("page \(SidebarPages.shared.page?.rawValue ?? "none")")
         case "updateprepare":
             ResumeAfterUpdate.prepare()
             note("updateprepare \(ResumeAfterUpdate.entries().map { "\($0.kind.rawValue):\($0.value.prefix(8))" })")

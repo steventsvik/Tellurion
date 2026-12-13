@@ -167,13 +167,17 @@ private struct LocalCodexOptions: View {
 struct LocalModelsSidebarSection: View {
     let owner: BaseTerminalController
     @ObservedObject private var models = LocalModelsModel.shared
-    @AppStorage("LocalModelsSectionCollapsed") private var collapsed = false
+    /// Shown by itself (the status line's popover): always open, no rule above it.
+    var embedded = false
+    @AppStorage("LocalModelsSectionCollapsed") private var folded = false
+
+    private var collapsed: Bool { folded && !embedded }
 
     var body: some View {
         let list = models.models
         VStack(alignment: .leading, spacing: 4) {
             if !list.isEmpty {
-                Rectangle().fill(Tellurion.line).frame(height: 1).padding(.bottom, 4)
+                if !embedded { Rectangle().fill(Tellurion.line).frame(height: 1).padding(.bottom, 4) }
                 header(count: list.count)
                 if !collapsed {
                     ForEach(list) { LocalModelSidebarRow(item: $0, owner: owner) }
@@ -193,10 +197,12 @@ struct LocalModelsSidebarSection: View {
 
     private func header(count: Int) -> some View {
         HStack(spacing: 6) {
-            Button { collapsed.toggle() } label: {
+            Button { folded.toggle() } label: {
                 HStack(spacing: 6) {
-                    Image(systemName: collapsed ? "chevron.right" : "chevron.down")
-                        .font(.system(size: 8, weight: .bold)).foregroundColor(Tellurion.dim).frame(width: 8)
+                    if !embedded {
+                        Image(systemName: collapsed ? "chevron.right" : "chevron.down")
+                            .font(.system(size: 8, weight: .bold)).foregroundColor(Tellurion.dim).frame(width: 8)
+                    }
                     Text("Local models").font(Tellurion.font(.caption, weight: .semibold)).foregroundColor(Tellurion.muted)
                         .fixedSize()
                     Text("\(count)").font(Tellurion.font(.micro)).foregroundColor(Tellurion.dim).fixedSize()

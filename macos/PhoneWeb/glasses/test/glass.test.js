@@ -119,6 +119,14 @@ function fakeBridge(behaviour = {}) {
 }
 
 const idle = () => new Promise((resolve) => setTimeout(resolve, 60));
+/// Waits for something that takes a few timers, however slow the machine is.
+async function until(done, patience = 5000) {
+  const start = Date.now();
+  while (!done()) {
+    if (Date.now() - start > patience) throw new Error("It never happened");
+    await new Promise((resolve) => setTimeout(resolve, 5));
+  }
+}
 
 test("one call at a time, the newest page winning", async () => {
   const bridge = fakeBridge();
@@ -218,12 +226,12 @@ test("a call that throws is tried again later and doesn't block the next page", 
   const timers = { setTimeout: (work, ms) => setTimeout(work, Math.min(ms, 20)), clearTimeout };
   const glass = createGlass({ bridge, timers, onError: (error) => errors.push(error.message) });
   glass.show(page("a", "1"));
-  await idle();
+  await until(() => errors.length >= 1);
   assert.equal(glass.shown, null);
-  assert.ok(errors.length >= 1);
   fail = false;
   glass.show(page("a", "2"));
-  await idle();
+  // Shown once the wait after the failure is over, whenever the timers get to it.
+  await until(() => glass.shown?.containers[1].text === "2");
   assert.equal(glass.shown.containers[1].text, "2");
 });
 

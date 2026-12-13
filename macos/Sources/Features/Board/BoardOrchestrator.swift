@@ -174,7 +174,7 @@ private struct OrchestratorPanel: View {
                 if snapshot.wiring {
                     connectList
                 } else if showLog {
-                    OrchestratorLogView(log: brain.log, accent: accent)
+                    OrchestratorLogView(log: brain.log, live: brain.live, accent: accent)
                 } else if snapshot.agents == 0 {
                     emptyState
                 } else {

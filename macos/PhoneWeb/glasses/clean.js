@@ -95,6 +95,33 @@ export function cleanScreen(text) {
   return lines;
 }
 
+const CHOICE = /^\s*(?:[>\u203A\u276F]\s*)?(\d{1,2})\.\s+\S/;
+
+/// Cleaned lines without the agent's own list of answers at their end ("> 1. Yes",
+/// "2. No") and the question over it. For while the glasses ask in their own words: a tap
+/// there doesn't pick from that list, and what's being asked about gets the room. Left
+/// alone unless it really is such a list (two answers or more, counted from 1) with
+/// something to read above it.
+export function withoutChoices(lines) {
+  let at = lines.length;
+  let choices = 0;
+  let first = null;
+  while (at > 0) {
+    const line = lines[at - 1];
+    const choice = CHOICE.exec(line);
+    // An answer, an empty line, or the rest of a long answer under it.
+    if (choice) { choices += 1; first = Number(choice[1]); } else if (line.trim() && !/^\s{2,}\S/.test(line)) break;
+    at -= 1;
+  }
+  if (choices < 2 || first !== 1) return lines;
+  // Back down to the first answer: what was stepped over above it was something else.
+  while (at < lines.length && !CHOICE.test(lines[at])) at += 1;
+  while (at > 0 && !lines[at - 1].trim()) at -= 1;
+  if (at > 0 && /\?\s*$/.test(lines[at - 1])) at -= 1;
+  while (at > 0 && !lines[at - 1].trim()) at -= 1;
+  return at > 0 ? lines.slice(0, at) : lines;
+}
+
 /// What to show for a pane: its cleaned screen, or, when that's mostly furniture, the
 /// agent's own last words first and then what little the screen had.
 export function readable(screenText, lastAnswer = "", few = 3) {

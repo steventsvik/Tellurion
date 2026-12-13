@@ -18,6 +18,9 @@ private final class GlassesToolCache {
     var activity: [String] = []
     var activityAt = Date.distantPast
     var working = false
+    var journal: [Journal.Entry] = []
+    var journalAt = Date.distantPast
+    var readingJournal = false
 }
 
 /// The Mac's tools on the glasses: the list, a page for the ones worth a glance, and
@@ -36,6 +39,11 @@ extension GlassesServer {
         summaries[.mission] = needs > 0 ? (needs == 1 ? "1 needs you" : "\(needs) need you") : "\(agents.count) agents"
         if needs > 0 { bright.insert(.mission) }
         summaries[.orchestrator] = ClassicOrchestrators.shared.list.isEmpty ? "None started" : "\(ClassicOrchestrators.shared.list.count) started"
+        let standing = ScheduledTasks.shared.tasks.filter(\.isAgent)
+        summaries[.agents] = standing.isEmpty ? "None yet" : standing.count == 1 ? "1 agent" : "\(standing.count) agents"
+        let waiting = IssueInbox.shared.items.count
+        summaries[.inbox] = waiting > 0 ? "\(waiting) waiting on you" : "Nothing waiting"
+        summaries[.journal] = "What has happened, newest first"
         summaries[.review] = tools.review > 0 ? "\(tools.review) waiting" : "Nothing to review"
         summaries[.checks] = tools.failedChecks.isEmpty ? "None failed" : "\(tools.failedChecks.count) failed"
         if !tools.failedChecks.isEmpty { bright.insert(.checks) }
@@ -58,6 +66,8 @@ extension GlassesServer {
         case .ports: PortsMonitor.shared.refresh()
         case .background: Housekeeping.shared.refresh()
         case .activity: refreshActivity()
+        case .inbox: IssueInbox.shared.refresh()
+        case .journal: refreshJournal(force: true)
         default: break
         }
     }
@@ -88,6 +98,33 @@ extension GlassesServer {
                                        open: "o:" + Self.projectID(root)))
             }
             page.note = "No project has agents an orchestrator could run."
+        case .agents:
+            let model = ScheduledTasks.shared
+            for task in model.tasks where task.isAgent {
+                let chat = model.chatSurface(for: task.id)
+                let inChat = chat.map { StandingAgents.chatStatus(VerticalTabsAgents.shared.info(for: $0)?.activity) }
+                var row = GlassesToolPage.Row(id: task.id.uuidString,
+                                              text: [task.name, task.project, inChat?.text ?? StandingAgents.status(of: task, runs: model.runs)].joined(separator: " · "),
+                                              sub: GlassesPages.about(task), bright: inChat?.needsYou ?? false)
+                row.actions = [.init(action: .run, label: "Run now", ask: "Start a run of \(task.name) now?")]
+                page.rows.append(row)
+                // Its chat is a tab like any other: read and answered in its own terminal.
+                if let chat, panes.contains(where: { $0.id == chat.id }) {
+                    page.rows.append(.init(id: "c:" + task.id.uuidString, text: "  Chat with \(task.name)", sub: "Tap to read it and talk to it.",
+                                           bright: inChat?.needsYou ?? false, open: "p:" + chat.id.uuidString))
+                }
+                for suggestion in StandingAgentCare.shared.suggestions(for: task).prefix(3) {
+                    page.rows.append(GlassesPages.row(for: suggestion, of: task))
+                }
+            }
+            page.note = "No standing agents yet. Make one on your Mac."
+        case .inbox:
+            page.rows = GlassesPages.rows(inbox: IssueInbox.shared.items)
+            page.note = "Nothing is waiting on you."
+        case .journal:
+            refreshJournal()
+            page.rows = GlassesPages.rows(journal: GlassesToolCache.shared.journal)
+            page.note = GlassesToolCache.shared.journalAt == .distantPast ? "Reading..." : "Nothing in the journal yet."
         case .review:
             for item in ReviewInbox.shared.items {
                 let files = item.files.count == 1 ? "1 file" : "\(item.files.count) files"
@@ -248,6 +285,21 @@ extension GlassesServer {
         }
     }
 
+    /// The journal's newest lines, read off the main thread and kept for a few seconds.
+    private func refreshJournal(force: Bool = false) {
+        let cache = GlassesToolCache.shared
+        guard !cache.readingJournal, force || Date().timeIntervalSince(cache.journalAt) > 5 else { return }
+        cache.readingJournal = true
+        DispatchQueue.global(qos: .utility).async {
+            let entries = Array(Journal.load(months: 2).prefix(GlassesToolPage.mostRows))
+            DispatchQueue.main.async {
+                cache.journal = entries
+                cache.journalAt = Date()
+                cache.readingJournal = false
+            }
+        }
+    }
+
     // MARK: Opening a tool on the Mac
 
     /// Opens a tool's window the way its row in the Tools panel does.
@@ -264,6 +316,9 @@ extension GlassesServer {
                 if let owner { CommandBlocksPanel.shared.toggle(owner) } else { opened = false }
             case .mission: MissionControl.show()
             case .orchestrator: opened = ClassicOrchestrators.show(from: owner) != nil
+            case .agents: StandingAgentsWindow.show(folder: folder)
+            case .inbox: IssueInboxWindow.show()
+            case .journal: JournalWindow.show()
             case .races:
                 if let owner { AgentRaces.showSetup(from: owner) } else { opened = false }
             case .scoreboard: AgentRaceScores.showScoreboard()
@@ -313,6 +368,22 @@ extension GlassesServer {
                 } else {
                     AgentInbox.shared.deliver(text, to: target, label: "From your glasses")
                     (done, message) = (true, "Sent as feedback")
+                }
+            }
+        case (.agents, .run):
+            // The agent's own row runs it as it is set up; a suggestion's row runs it on that.
+            if let target = GlassesPages.target(of: row), let task = ScheduledTasks.shared.tasks.first(where: { $0.isAgent && $0.id == target.agent }) {
+                if let problem = task.problem {
+                    message = problem
+                } else if let wanted = target.suggestion {
+                    if let suggestion = StandingAgentCare.shared.suggestions(for: task).first(where: { $0.id == wanted }),
+                       suggestion.text.count <= GlassesPages.suggestionShown {
+                        ScheduledTasks.shared.start(suggestion, of: task.id)
+                        (done, message) = (true, "\(task.name) has started on it")
+                    }
+                } else {
+                    ScheduledTasks.shared.runNow(task.id)
+                    (done, message) = (true, "\(task.name) is starting a run")
                 }
             }
         case (.checks, .run):

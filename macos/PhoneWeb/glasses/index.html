@@ -10,10 +10,16 @@
 <body>
 <main>
   <h1>TELLURION</h1>
-  <p id="status">Starting…</p>
+  <p id="status" data-link="boot">Starting…</p>
   <p class="label">On your glasses</p>
   <pre id="mirror" aria-live="polite"></pre>
-  <p class="hint">Tap, double-tap and swipe on the glasses' temple or ring. Hold to talk.</p>
+  <p class="label">On the temple or the ring</p>
+  <dl class="gestures">
+    <dt>Swipe</dt><dd>Move, or read back</dd>
+    <dt>Tap</dt><dd>Open, choose, allow</dd>
+    <dt>Double-tap</dt><dd>Back, cancel, deny</dd>
+    <dt>Hold</dt><dd>Talk to an agent or the orchestrator</dd>
+  </dl>
 </main>
 <script type="module" src="app.js"></script>
 </body>

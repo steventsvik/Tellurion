@@ -281,6 +281,7 @@ final class ClassicOrchestrator: ObservableObject, Identifiable, OrchestratorHos
 
     /// Your command, once your CLIs have been found (the first one may come before that).
     func command(_ text: String) {
+        Journal.record(.orchestrator, project: projectName, "You told the orchestrator: \(text)")
         owner?.adopt(for: self)
         guard brain.engines == nil else { return brain.command(text) }
         // Finding them can take a few seconds the first time: say so instead of sitting silent.
@@ -795,6 +796,9 @@ final class ClassicOrchestrators: ObservableObject {
         guard let tab = TerminalWindows.front as? TerminalController ?? TerminalController.preferredParent else { return }
         if let existing = shared.orchestrator(root: shared.root(for: tab)), AgentToolWindows.isOpen(windowID(existing)) {
             AgentToolWindows.close(id: windowID(existing))
+        } else if SidebarPages.frontTabs === tab, TellurionSettings.isOn(.orchestrator) {
+            // In a window of tabs it's a page.
+            SidebarPages.shared.toggle(.orchestrator, section: "map", over: tab.window)
         } else {
             show(from: tab)
         }

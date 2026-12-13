@@ -155,15 +155,16 @@ struct VerticalTabsProjectGroupView<Content: View>: View {
     let group: VerticalTabsProjects.Group
     let controllers: [TerminalController]
     let owner: TerminalController
-    @ViewBuilder let content: () -> Content
+    /// The project's tabs; told whether the header already names the branch they share.
+    @ViewBuilder let content: (Bool) -> Content
 
     @AppStorage("VerticalTabsCollapsedProjects") private var collapsedList = ""
     @State private var summary = ProjectGroupSummary()
     @State private var hovering = false
     @ObservedObject private var localhost = LocalhostSessions.shared
+    @ObservedObject private var looks = ProjectLooks.shared
 
     private var collapsed: Bool { collapsedList.split(separator: "\n").contains { $0 == group.id } }
-    private var color: Color { LocalhostProject(folder: group.root).color }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
@@ -172,7 +173,7 @@ struct VerticalTabsProjectGroupView<Content: View>: View {
             header.padding(.horizontal, 14).padding(.bottom, 2)
             if !summary.overlaps.isEmpty { overlapWarning.padding(.horizontal, 14) }
             if !collapsed {
-                content()
+                content(summary.branch != nil)
                     .transition(.opacity.combined(with: .move(edge: .top)))
             }
         }
@@ -193,6 +194,10 @@ struct VerticalTabsProjectGroupView<Content: View>: View {
         VStack(alignment: .leading, spacing: 3) {
             headerRow
             statusLine.padding(.leading, 21)
+            // Said once here when every tab of the project is on the same branch.
+            if summary.branch != nil, let tab = controllers.first {
+                TaskBranchLine(pwd: summary.branchPwd, controller: tab).padding(.leading, 21)
+            }
         }
         .contentShape(Rectangle())
         .onHover { inside in withAnimation(Motion.quick) { hovering = inside } }
@@ -200,6 +205,8 @@ struct VerticalTabsProjectGroupView<Content: View>: View {
         .contextMenu {
             Button("Open \(group.name) in Code Editor") { EditorPanel.shared.show(from: owner, folder: group.root) }
             Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: group.root)]) }
+            Divider()
+            ProjectLookMenu(id: group.id)
             Divider()
             Button(collapsed ? "Show Tabs" : "Fold Tabs", action: toggleCollapse)
             Button("Don't Group \(group.name)") {
@@ -210,10 +217,7 @@ struct VerticalTabsProjectGroupView<Content: View>: View {
 
     private var headerRow: some View {
         HStack(spacing: 7) {
-            Image(systemName: "folder.fill")
-                .font(.system(size: 11, weight: .medium))
-                .foregroundColor(color)
-                .frame(width: 14)
+            ProjectIcon(look: looks.look(for: group.id))
             Text(group.name)
                 .font(Tellurion.font(.body, weight: .semibold))
                 .foregroundColor(Tellurion.text)
@@ -221,7 +225,7 @@ struct VerticalTabsProjectGroupView<Content: View>: View {
                 .truncationMode(.tail)
             if group.agents > 0 {
                 Text("\(group.agents)")
-                    .font(Tellurion.mono(.caption))
+                    .font(Tellurion.font(.caption)).monospacedDigit()
                     .foregroundColor(Tellurion.muted)
                     .help(group.agents == 1 ? "1 agent" : "\(group.agents) agents")
                     .fixedSize()
@@ -233,11 +237,11 @@ struct VerticalTabsProjectGroupView<Content: View>: View {
                 } label: {
                     HStack(spacing: 3) {
                         PixelDot(color: Tellurion.live, size: 4)
-                        Text(verbatim: ":\(url.port ?? 80)").font(Tellurion.mono(.micro)).foregroundColor(Tellurion.muted)
+                        Text(verbatim: ":\(url.port ?? 80)").font(Tellurion.font(.micro)).monospacedDigit().foregroundColor(Tellurion.muted)
                         PixelIconView(icon: .target, color: Tellurion.muted, pixel: 0.9)
                     }
                     .padding(.horizontal, 4).frame(height: 16)
-                    .clipShape(RoundedRectangle(cornerRadius: Tellurion.Radius.control, style: .continuous)).overlay(RoundedRectangle(cornerRadius: Tellurion.Radius.control, style: .continuous).strokeBorder(Tellurion.gold.opacity(0.45), lineWidth: 1))
+                    .clipShape(RoundedRectangle(cornerRadius: Tellurion.Radius.control, style: .continuous)).overlay(RoundedRectangle(cornerRadius: Tellurion.Radius.control, style: .continuous).strokeBorder(Tellurion.line, lineWidth: 1))
                 }
                 .buttonStyle(.plain)
                 .help("\(group.name) is live at \(LocalhostAddress.display(url)). Click to fix it visually")
@@ -264,7 +268,7 @@ struct VerticalTabsProjectGroupView<Content: View>: View {
         HStack(spacing: 8) {
             if summary.working > 0 {
                 HStack(spacing: 4) {
-                    PixelSpinner(color: Tellurion.gold, pixel: 1.5)
+                    PixelSpinner(color: Tellurion.muted, pixel: 1.5)
                     Text("\(summary.working) working")
                 }
             }
@@ -276,12 +280,12 @@ struct VerticalTabsProjectGroupView<Content: View>: View {
             }
             if summary.done > 0 {
                 HStack(spacing: 4) {
-                    PixelDot(color: Tellurion.live, size: 4)
+                    PixelDot(color: Tellurion.muted, size: 4)
                     Text("\(summary.done) done")
                 }
             }
             if summary.working + summary.waiting + summary.done == 0 {
-                Text((group.root as NSString).abbreviatingWithTildeInPath).font(Tellurion.mono(.caption)).lineLimit(1).truncationMode(.head)
+                Text((group.root as NSString).abbreviatingWithTildeInPath).lineLimit(1).truncationMode(.head)
             }
         }
         .font(Tellurion.font(.caption))
@@ -347,6 +351,13 @@ struct VerticalTabsProjectGroupView<Content: View>: View {
             }
         }
         next.overlaps = changedBy.filter { $0.value.count > 1 }.map(\.key).sorted()
+        // The branch, when every tab of the project is on the same one.
+        let folders = controllers.map { Array($0.surfaceTree).first?.pwd }
+        let branches = folders.map { VerticalTabsGit.shared.info(for: $0)?.branch }
+        if let first = branches.first ?? nil, branches.allSatisfy({ $0 == first }) {
+            next.branch = first
+            next.branchPwd = folders.first ?? nil
+        }
         if next != summary { summary = next }
     }
 }
@@ -359,6 +370,9 @@ struct ProjectGroupSummary: Equatable {
     var done = 0
     /// Files more than one of the project's agents changed.
     var overlaps: [String] = []
+    /// The branch every tab of the project is on, and a folder on it; nil when they differ.
+    var branch: String?
+    var branchPwd: String?
 
     var state: State { waiting > 0 ? .waiting : working > 0 ? .working : .idle }
 }

@@ -450,6 +450,8 @@ enum OrchestratorTimeline {
             switch entry.kind {
             case "user": row.asked.append(entry.text)
             case "say": row.said.append(entry.text)
+            // Its reasoning is the conversation's; the timeline is what was asked, said and done.
+            case "thought": break
             case "action": row.did.append(entry.text)
             case "error": row.problems.append(entry.text)
             default: row.heard.append(entry.text)

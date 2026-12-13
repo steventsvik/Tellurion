@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { KEYS, MAX_BEFORE, PROMPT_GUARD, createDebouncer, createUI, normalizeEvent, spokenCommand, step, subscriptions } from "../input.js";
 import { withLink, withMessage } from "../model.js";
-import { FULL_LINES, OS_MENU, render, topScreen } from "../screens.js";
+import { BOX_LINES, FULL_LINES, OS_MENU, plain, render, topScreen } from "../screens.js";
 import {
   ADA, CY, MISSION_PAGE, OTTO, REVIEW_PAGE, SEARCH_PAGE, TOOLS, ZSH, ada, agents, connected, cy, otto, part, screen, shopOrchestrator, zsh,
 } from "./helpers.js";
@@ -683,4 +683,60 @@ test("nothing is sent while the connection is down", () => {
     assert.deepEqual(result.out, []);
     assert.deepEqual(result.fx, []);
   }
+});
+
+// MARK: Reading past a box
+
+/// A screen of `count` numbered lines, and the numbers a page of it shows.
+const numbered = (count) => Array.from({ length: count }, (_, i) => "line " + (i + 1)).join("\n");
+const lineNumbers = (ui, model) => [...plain(render(ui, model, NOW)).matchAll(/^line (\d+)$/gm)].map((found) => Number(found[1]));
+
+test("swiping past a permission prompt never steps over a line", () => {
+  const model = screen(connected([ada()]), ADA, numbered(30));
+  let ui = run(on("p:" + ADA, { stack: [term(ADA)] }), model, [{ type: "model" }]).ui;
+  const seen = new Set(lineNumbers(ui, model));
+  assert.equal(seen.size, FULL_LINES - BOX_LINES, "the prompt's box covers the rest");
+  for (let swipes = 0; swipes < 8; swipes += 1) {
+    ui = run(ui, model, [up]).ui;
+    const shown = lineNumbers(ui, model);
+    assert.ok(shown.some((line) => seen.has(line)), "a line already read stays in view");
+    shown.forEach((line) => seen.add(line));
+  }
+  assert.equal(seen.size, 30, "everything was shown on the way up");
+  const again = new Set();
+  for (let swipes = 0; swipes < 9; swipes += 1) {
+    const shown = lineNumbers(ui, model);
+    if (again.size) assert.ok(shown.some((line) => again.has(line)), "and on the way back down");
+    shown.forEach((line) => again.add(line));
+    ui = run(ui, model, [down]).ui;
+  }
+  assert.equal(again.size, 30);
+  assert.equal(topScreen(ui).later, null, "at the end the prompt is back");
+  assert.match(plain(render(ui, model, NOW)), /Allow\?/);
+});
+
+test("a question's box lets go with one swipe, even when little is under it", () => {
+  const asks = ada({ act: "input", detail: "Which database?", prompt: undefined });
+  const model = screen(connected([asks]), ADA, numbered(6));
+  let ui = run(on("p:" + ADA, { stack: [term(ADA)] }), model, [{ type: "model" }]).ui;
+  assert.match(plain(render(ui, model, NOW)), /Asks: Which database\?/);
+  assert.deepEqual(lineNumbers(ui, model), [3, 4, 5, 6]);
+  ui = run(ui, model, [up]).ui;
+  assert.deepEqual(lineNumbers(ui, model), [1, 2, 3, 4, 5, 6]);
+  assert.doesNotMatch(plain(render(ui, model, NOW)), /Asks:/);
+  ui = run(ui, model, [down]).ui;
+  assert.match(plain(render(ui, model, NOW)), /Asks: Which database\?/);
+});
+
+test("with its prompt on show, an agent's own list of answers is left out", () => {
+  const text = "I'll clean the build folder.\n\nBash(rm -rf build)\n\nDo you want to proceed?\n\u276F 1. Yes\n  2. Yes, and don't ask again for rm\n     commands in ~/code/shop\n  3. No";
+  const model = screen(connected([ada()]), ADA, text);
+  let ui = run(on("p:" + ADA, { stack: [term(ADA)] }), model, [{ type: "model" }]).ui;
+  const asked = plain(render(ui, model, NOW));
+  assert.match(asked, /Bash\(rm -rf build\)/);
+  assert.match(asked, /Allow\?/);
+  assert.doesNotMatch(asked, /1\. Yes|3\. No|proceed/);
+  // Put off, the screen is the agent's own again.
+  ui = run(ui, model, [up]).ui;
+  assert.match(plain(render(ui, model, NOW)), /3\. No/);
 });

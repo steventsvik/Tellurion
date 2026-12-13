@@ -8,16 +8,20 @@ struct PortsSidebarSection: View {
     let owner: BaseTerminalController
     @ObservedObject private var monitor = PortsMonitor.shared
     @ObservedObject private var settings = TellurionSettings.shared
-    @AppStorage("PortsSectionCollapsed") private var collapsed = false
+    /// Shown by itself (the status line's popover): always open, no rule above it.
+    var embedded = false
+    @AppStorage("PortsSectionCollapsed") private var folded = false
     @State private var showOthers = false
+
+    private var collapsed: Bool { folded && !embedded }
 
     var body: some View {
         // Localhost sessions already have their own cards.
         let dev = monitor.devEntries.filter { $0.sessionID == nil || !settings.isOn(.localhost) }
         let others = monitor.entries.filter { $0.kind != .dev }
         VStack(alignment: .leading, spacing: 4) {
-            if !dev.isEmpty || monitor.conflict != nil || showOthers {
-                Rectangle().fill(Tellurion.line).frame(height: 1).padding(.bottom, 4)
+            if !dev.isEmpty || monitor.conflict != nil || showOthers || embedded {
+                if !embedded { Rectangle().fill(Tellurion.line).frame(height: 1).padding(.bottom, 4) }
                 header(count: dev.count, others: others.count)
                 if let conflict = monitor.conflict {
                     PortConflictBanner(conflict: conflict, holder: monitor.entries.first { $0.port == conflict.port })
@@ -43,10 +47,12 @@ struct PortsSidebarSection: View {
 
     private func header(count: Int, others: Int) -> some View {
         HStack(spacing: 6) {
-            Button { collapsed.toggle() } label: {
+            Button { folded.toggle() } label: {
                 HStack(spacing: 6) {
-                    Image(systemName: collapsed ? "chevron.right" : "chevron.down")
-                        .font(.system(size: 8, weight: .bold)).foregroundColor(Tellurion.dim).frame(width: 8)
+                    if !embedded {
+                        Image(systemName: collapsed ? "chevron.right" : "chevron.down")
+                            .font(.system(size: 8, weight: .bold)).foregroundColor(Tellurion.dim).frame(width: 8)
+                    }
                     Text("Ports").font(Tellurion.font(.caption, weight: .semibold)).foregroundColor(Tellurion.muted)
                     Text("\(count)").font(Tellurion.font(.micro)).foregroundColor(Tellurion.dim)
                 }

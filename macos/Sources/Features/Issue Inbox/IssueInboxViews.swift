@@ -25,6 +25,11 @@ enum IssueInboxWindow {
     }
 }
 
+extension IssueInboxWindow {
+    /// The inbox as a page in the terminal window.
+    static var page: some View { IssueInboxView() }
+}
+
 private struct IssueInboxView: View {
     @ObservedObject private var inbox = IssueInbox.shared
 

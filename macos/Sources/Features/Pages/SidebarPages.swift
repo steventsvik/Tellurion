@@ -1,0 +1,166 @@
+#if os(macOS)
+import AppKit
+import Combine
+import SwiftUI
+
+/// A big tool shown as a page: it takes the terminal's place in the window, beside the sidebar,
+/// until a session is picked again. The rail down the sidebar's edge is how you get to one.
+/// Only what is worked in gets a page; everything else stays a window under the rail's "…".
+enum SidebarPage: String, CaseIterable, Identifiable {
+    case orchestrator, agents, inbox, artex, modelLab
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .orchestrator: return "Orchestrator"
+        case .agents: return "Agents"
+        case .inbox: return "Inbox"
+        case .artex: return "ARTEX Pentest"
+        case .modelLab: return "Model Lab"
+        }
+    }
+
+    var detail: String {
+        switch self {
+        case .orchestrator: return "Each project's orchestrator and the agents it manages"
+        case .agents: return "Standing agents, scheduled tasks and the night shift"
+        case .inbox: return "Issues, pull requests and agents' finished changes waiting on you"
+        case .artex: return "Autonomous security tests of your own targets"
+        case .modelLab: return "Teach a model your examples, or train one from nothing"
+        }
+    }
+
+    var symbol: String {
+        switch self {
+        case .orchestrator: return "point.3.connected.trianglepath.dotted"
+        case .agents: return "person.2"
+        case .inbox: return "tray"
+        case .artex: return "shield.lefthalf.filled"
+        case .modelLab: return "flask"
+        }
+    }
+
+    /// The page is offered when any of these is on.
+    var features: [TellurionFeature] {
+        switch self {
+        case .orchestrator: return [.orchestrator, .missionControl]
+        case .agents: return [.scheduled, .nightShift]
+        case .inbox: return [.inbox, .review]
+        case .artex: return [.pentest]
+        case .modelLab: return [.modelLab]
+        }
+    }
+
+    /// What a page holds, when it gathers more than one tool: named in its bar, each offered
+    /// only while its own feature is on.
+    struct Section: Identifiable, Equatable {
+        let id: String
+        let title: String
+        let feature: TellurionFeature
+    }
+
+    var sections: [Section] {
+        switch self {
+        case .orchestrator:
+            return [Section(id: "map", title: "Projects", feature: .orchestrator),
+                    Section(id: "all", title: "Every agent", feature: .missionControl)]
+        case .agents:
+            return [Section(id: "standing", title: "Agents", feature: .scheduled),
+                    Section(id: "scheduled", title: "Scheduled", feature: .scheduled),
+                    Section(id: "night", title: "Night shift", feature: .nightShift)]
+        case .inbox:
+            return [Section(id: "issues", title: "Issues and pull requests", feature: .inbox),
+                    Section(id: "changes", title: "Agents' changes", feature: .review)]
+        case .artex, .modelLab:
+            return []
+        }
+    }
+
+    /// The least room the page's content is laid out in; in a smaller window it scrolls.
+    var floor: CGSize {
+        switch self {
+        case .artex: return CGSize(width: 900, height: 600)
+        case .orchestrator: return CGSize(width: 900, height: 520)
+        case .modelLab: return CGSize(width: 760, height: 520)
+        case .inbox, .agents: return CGSize(width: 560, height: 480)
+        }
+    }
+
+    /// The rail's groups: your agents and what waits on you, then the workshops.
+    static let groups: [[SidebarPage]] = [[.orchestrator, .agents, .inbox], [.artex, .modelLab]]
+}
+
+/// Which page is showing. One for the app: every tab is its own window, and a page stays put
+/// as they come and go. Picking a session, or moving to another tab, goes back to the terminal.
+final class SidebarPages: ObservableObject {
+    static let shared = SidebarPages()
+
+    @Published private(set) var page: SidebarPage?
+    /// The part of each page last looked at.
+    @Published private var chosen: [SidebarPage: String] = [:]
+    /// The terminal window the page was opened over.
+    private var home: ObjectIdentifier?
+    private var observer: NSObjectProtocol?
+    private var presenting: NSObjectProtocol?
+
+    private init() {
+        // "Show me this terminal" (an agent's card, a note's Open, a notification).
+        presenting = NotificationCenter.default.addObserver(
+            forName: Ghostty.Notification.ghosttyPresentTerminal, object: nil, queue: .main
+        ) { [weak self] _ in self?.close() }
+        observer = NotificationCenter.default.addObserver(
+            forName: NSWindow.didBecomeKeyNotification, object: nil, queue: .main
+        ) { [weak self] note in
+            // Another tab came forward (⌘2, a new tab): that's asking for its terminal.
+            guard let self, self.page != nil, let window = note.object as? NSWindow,
+                  TerminalWindows.controller(of: window) != nil else { return }
+            if let home = self.home, home != ObjectIdentifier(window) { self.close() }
+            self.home = ObjectIdentifier(window)
+        }
+    }
+
+    static func isOffered(_ page: SidebarPage) -> Bool { page.features.contains(where: TellurionSettings.isOn) }
+
+    /// The page's parts that are turned on.
+    static func sections(of page: SidebarPage) -> [SidebarPage.Section] {
+        page.sections.filter { TellurionSettings.isOn($0.feature) }
+    }
+
+    /// The part of `page` that's showing: the one last picked, if it's still offered.
+    func section(of page: SidebarPage) -> String? {
+        let offered = Self.sections(of: page)
+        return offered.first { $0.id == chosen[page] }?.id ?? offered.first?.id
+    }
+
+    func choose(_ section: String, of page: SidebarPage) {
+        chosen[page] = section
+    }
+
+    func open(_ page: SidebarPage, section: String? = nil, over window: NSWindow?) {
+        guard Self.isOffered(page) else { return }
+        home = window.map(ObjectIdentifier.init)
+        if let section { chosen[page] = section }
+        withAnimation(Motion.quick) { self.page = page }
+    }
+
+    func toggle(_ page: SidebarPage, section: String? = nil, over window: NSWindow?) {
+        if self.page == page, section == nil || section == self.section(of: page) {
+            close()
+        } else {
+            open(page, section: section, over: window)
+        }
+    }
+
+    func close() {
+        guard page != nil else { return }
+        withAnimation(Motion.quick) { page = nil }
+    }
+
+    /// The tabs window a shortcut or menu item would show a page in: the front window, when
+    /// it's a window of tabs (a board has no rail, so its tools stay windows).
+    static var frontTabs: TerminalController? {
+        TerminalWindows.controller(of: NSApp.keyWindow ?? NSApp.mainWindow) as? TerminalController
+    }
+}
+#endif

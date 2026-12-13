@@ -12,7 +12,7 @@ final class OrchestratorBrain: ObservableObject {
     typealias Engine = HeadlessAgent.Engine
 
     struct Entry: Identifiable, Equatable {
-        enum Kind { case user, say, action, event, error }
+        enum Kind { case user, thought, say, action, event, error }
         let id = UUID()
         let kind: Kind
         let text: String
@@ -43,7 +43,11 @@ final class OrchestratorBrain: ObservableObject {
     enum Ending { case stopped, done, interrupted }
 
     @Published private(set) var log: [Entry] = []
-    @Published private(set) var busy = false
+    @Published private(set) var busy = false {
+        didSet { if !busy, live != nil { live = nil } }
+    }
+    /// The turn being thought through, while there is one: what it's doing and its reasoning so far.
+    @Published private(set) var live: OrchestratorLiveTurn?
     /// Following up on its own after a command.
     @Published private(set) var running = false
     @Published private(set) var turn = 0
@@ -440,18 +444,22 @@ final class OrchestratorBrain: ObservableObject {
         self.pictures = []
         if !pictures.isEmpty { body += "\n\nThe user attached \(pictures.count) image\(pictures.count == 1 ? "" : "s") to this command." }
         DemoDirector.note("orchestrator turn \(turn): \(body.replacingOccurrences(of: "\n", with: " / "))")
+        live = OrchestratorLiveTurn()
         if !canned.isEmpty {
             let reply = canned.removeFirst()
             let began = Date(), turn = self.turn
+            if let thinking = reply.thinking { live = OrchestratorLiveTurn(phase: .writing, text: thinking, since: began) }
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in
                 self?.took(turn, since: began, usage: nil)
                 self?.busy = false
+                self?.live = nil
                 self?.apply(reply, handles: context.handles)
             }
             return
         }
         guard let engine, let tool else {
             busy = false
+            live = nil
             halt()
             add(.error, "Claude Code or Codex isn't available any more.")
             return
@@ -474,13 +482,20 @@ final class OrchestratorBrain: ObservableObject {
             // the files; for Claude Code the pictures go in its prompt and switch it to a stream.
             let files = ImageAttachment.save(pictures)
             let arguments = HeadlessAgent.arguments(engine, instructions: instructions,
-                                                    schema: OrchestratorPrompt.schema, session: session, images: files, model: model)
+                                                    schema: OrchestratorPrompt.schema, session: session, images: files, model: model, live: true)
             let input = HeadlessAgent.input(engine, prompt: prompt, images: pictures.map(\.png))
-            let result = HeadlessAgent.run(run, tool: tool, arguments: arguments, input: input)
+            let reader = OrchestratorLiveReader(engine: engine) { live in
+                DispatchQueue.main.async {
+                    guard let self, self.run === run else { return }
+                    self.live = OrchestratorLiveTurn(phase: live.phase, text: live.text, since: began)
+                }
+            }
+            let result = HeadlessAgent.run(run, tool: tool, arguments: arguments, input: input, watch: reader.take)
             DispatchQueue.main.async {
                 guard let self, self.run === run else { return }
                 self.run = nil
                 self.busy = false
+                self.live = nil
                 let parsed = HeadlessAgent.parse(result, engine: engine, model: model)
                 if let session = parsed.session { self.session = session }
                 self.took(turn, since: began, usage: parsed.usage)
@@ -509,6 +524,8 @@ final class OrchestratorBrain: ObservableObject {
     /// Does what the reply says (tests feed replies here directly).
     func apply(_ reply: OrchestratorReply, handles: [String: UUID]) {
         guard let host else { return }
+        let thinking = (reply.thinking ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        if !thinking.isEmpty { add(.thought, thinking) }
         let say = reply.say.trimmingCharacters(in: .whitespacesAndNewlines)
         if !say.isEmpty { add(.say, say) }
         if planning {
@@ -686,6 +703,11 @@ final class OrchestratorBrain: ObservableObject {
         }
     }
 
+    /// A turn in progress to look at, without one running (the demo script).
+    func showLive(_ text: String) {
+        live = OrchestratorLiveTurn(phase: .writing, text: text)
+    }
+
     func add(_ kind: Entry.Kind, _ text: String, images: Int = 0) {
         let entry = Entry(kind: kind, text: text, images: images, turn: turn)
         log.append(entry)
@@ -706,6 +728,7 @@ extension OrchestratorBrain {
     static func name(of kind: Entry.Kind) -> String {
         switch kind {
         case .user: return "user"
+        case .thought: return "thought"
         case .say: return "say"
         case .action: return "action"
         case .event: return "event"
@@ -716,6 +739,7 @@ extension OrchestratorBrain {
     static func kind(named name: String) -> Entry.Kind? {
         switch name {
         case "user": return .user
+        case "thought": return .thought
         case "say": return .say
         case "action": return .action
         case "event": return .event
@@ -727,6 +751,8 @@ extension OrchestratorBrain {
 
 /// What the brain answers: a few words for you, what to do, and whether the goal is met.
 struct OrchestratorReply: Codable {
+    /// Its reasoning for the turn, written before the rest and shown as it comes.
+    var thinking: String?
     var say: String
     var actions: [OrchestratorAction]
     var done: Bool?
@@ -768,7 +794,10 @@ enum OrchestratorPrompt {
         give two agents the same files at once. A "terminal" with no agent running can't take \
         messages: start an agent in it, or spawn one.
 
-        Reply with JSON only: {"say": "...", "actions": [...], "done": false}. "say" is one or \
+        Reply with JSON only: {"thinking": "...", "say": "...", "actions": [...], "done": false}. \
+        Write "thinking" first, before anything else: two to five short sentences of your \
+        reasoning this turn (where things stand, what you weighed, why each agent gets what it \
+        gets). The user reads it while you work. "say" is one or \
         two short, plain sentences for the user: what you just did or found. Set "done" to true \
         only when the user's command is complete (or can't be done), and say so in "say".
 
@@ -811,9 +840,9 @@ enum OrchestratorPrompt {
         let step: [String: Any] = ["type": "object", "properties": ["agent": ["type": "string"], "task": ["type": "string"]]]
         let schema: [String: Any] = [
             "type": "object",
-            "properties": ["say": ["type": "string"], "actions": ["type": "array", "items": action], "done": ["type": "boolean"],
-                           "plan": ["type": "array", "items": step]],
-            "required": ["say", "actions", "done"],
+            "properties": ["thinking": ["type": "string"], "say": ["type": "string"], "actions": ["type": "array", "items": action],
+                           "done": ["type": "boolean"], "plan": ["type": "array", "items": step]],
+            "required": ["thinking", "say", "actions", "done"],
         ]
         let data = (try? JSONSerialization.data(withJSONObject: schema, options: [.sortedKeys])) ?? Data()
         return String(bytes: data, encoding: .utf8) ?? "{}"
