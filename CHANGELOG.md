@@ -12,6 +12,7 @@ What changed in each Tellurion (formerly GhosttyEXTREME) release. Work in progre
 - **Templates for new agents.** New Agent has a **Start from** menu: Scratch, or a code reviewer, CI watcher, issue triager, dependency keeper, release notes writer or researcher. A template writes what the agent is for, which you can edit before and after creating it.
 - **An agent's items.** The top of an agent's page now lists what it has on its plate: what needs you first (its chat or a worker waiting on you), then what is in progress, what it suggests doing next, and the last few things it closed. Click one that has a tab to go there.
 - **Ask an agent for a schedule in its chat.** Tell an agent "check the open pull requests every weekday at nine" and it proposes that as its automation. The proposal waits on the agent's page, marked **Needs you**, with the exact prompt it would be given each time and when it would run: **Approve** schedules it, **Edit…** opens the form with it filled in, **Dismiss** drops it. Nothing runs by itself until you approve, an agent can only propose for itself, and it can't approve or switch anything on. An agent with no project yet gets the form on Approve, so you choose where it works.
+- **An imported agent runs on its own app.** Importing a Hermes agent now sets it to run on Hermes itself, on its own profile, so it keeps its persona, memory, skills and tools as they are there. **Runs on** in the import plan still lets you put it on Claude Code, Codex or another agent instead. It was Claude Code unless you changed it.
 
 ## 2.3.0
 
