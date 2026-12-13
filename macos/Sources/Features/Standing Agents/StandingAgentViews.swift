@@ -7,6 +7,8 @@ enum StandingAgentsWindow {
     /// The agent to open on, set just before the window is shown.
     fileprivate static var opening: UUID?
     static let select = Notification.Name("com.steventsvik.ghostty-extreme.standingAgentSelect")
+    /// Opens the import plan for the `AgentImports.Found` it carries.
+    static let importing = Notification.Name("com.steventsvik.ghostty-extreme.standingAgentImport")
 
     static func show(folder: String?, agent: UUID? = nil) {
         guard TellurionSettings.isOn(.scheduled) else { return }
@@ -135,7 +137,8 @@ private struct StandingAgentsView: View {
     @State private var editing: ScheduledTask?
     /// Agents in other apps on this Mac that aren't connected yet, and the one being connected.
     @State private var found: [AgentImports.Found] = []
-    @State private var connecting: (draft: UUID, found: AgentImports.Found)?
+    /// The agent whose import plan is open.
+    @State private var planning: AgentImports.Found?
 
     private var agents: [ScheduledTask] { model.tasks.filter(\.isAgent) }
 
@@ -153,11 +156,12 @@ private struct StandingAgentsView: View {
                 Rectangle().fill(Tellurion.line).frame(width: 1)
             }
             Group {
-                if let task = editing {
+                if let source = planning {
+                    plan(source)
+                } else if let task = editing {
                     ScheduledEditor(task: task, isNew: !model.tasks.contains { $0.id == task.id }, cancel: { editing = nil }, save: { saved in
                         let fresh = !model.tasks.contains { $0.id == saved.id }
                         model.save(saved)
-                        connect(saved)
                         // A new agent's first chat is where it finds out what it's for.
                         if fresh { model.chat(saved.id) }
                         selected = saved.id
@@ -174,9 +178,13 @@ private struct StandingAgentsView: View {
         }
         .onAppear(perform: pickFirst)
         .onChange(of: agents.map(\.id)) { _ in pickFirst() }
+        .onReceive(NotificationCenter.default.publisher(for: StandingAgentsWindow.importing)) { note in
+            if let agent = note.object as? AgentImports.Found { begin(agent) }
+        }
         .onReceive(NotificationCenter.default.publisher(for: StandingAgentsWindow.select)) { note in
             guard let id = note.object as? UUID else { return }
             editing = nil
+            planning = nil
             selected = id
         }
     }
@@ -217,12 +225,12 @@ private struct StandingAgentsView: View {
             .buttonStyle(.plain)
             ForEach(waiting) { agent in
                 Button { begin(agent) } label: {
-                    Label("Connect \(agent.name)", systemImage: "link").font(Tellurion.font(.label, weight: .medium)).foregroundColor(Tellurion.muted)
+                    Label("Import \(agent.name)…", systemImage: "square.and.arrow.down").font(Tellurion.font(.label, weight: .medium)).foregroundColor(Tellurion.muted)
                         .lineLimit(1).frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 14).frame(height: 30)
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .help("Your \(agent.app) agent, as a standing agent here: it runs on \(agent.app) with its own persona, memory and skills")
+                .help("Bring your \(agent.app) agent over: you see what comes and what stays behind before anything is made")
             }
         }
         .background(Tellurion.panel.opacity(0.4))
@@ -234,7 +242,7 @@ private struct StandingAgentsView: View {
         VStack(spacing: 0) {
             HStack {
                 TellurionWindowTitle(icon: .target, title: "Agents",
-                                     subtitle: "Each has a name, a purpose, a schedule and a memory of its earlier runs")
+                                     subtitle: "Each has a name, a purpose and a memory. Talk to one, or give it something to do by itself")
                 Spacer()
                 if editing == nil {
                     if selected != nil { Button("All Agents") { selected = nil }.buttonStyle(TellurionButtonStyle()) }
@@ -243,11 +251,12 @@ private struct StandingAgentsView: View {
             }
             .padding(.horizontal, 16).padding(.top, 30).padding(.bottom, 12)
             Rectangle().fill(Tellurion.line).frame(height: 1)
-            if let task = editing {
+            if let source = planning {
+                plan(source)
+            } else if let task = editing {
                 ScheduledEditor(task: task, isNew: !model.tasks.contains { $0.id == task.id }, cancel: { editing = nil }, save: { saved in
                     let fresh = !model.tasks.contains { $0.id == saved.id }
                     model.save(saved)
-                    connect(saved)
                     // A new agent's first chat is where it finds out what it's for.
                     if fresh { model.chat(saved.id) }
                     selected = saved.id
@@ -260,9 +269,13 @@ private struct StandingAgentsView: View {
             }
         }
         .frame(minWidth: 520, minHeight: 440)
+        .onReceive(NotificationCenter.default.publisher(for: StandingAgentsWindow.importing)) { note in
+            if let agent = note.object as? AgentImports.Found { begin(agent) }
+        }
         .onReceive(NotificationCenter.default.publisher(for: StandingAgentsWindow.select)) { note in
             guard let id = note.object as? UUID else { return }
             editing = nil
+            planning = nil
             selected = id
         }
     }
@@ -277,21 +290,28 @@ private struct StandingAgentsView: View {
         }
     }
 
-    /// Opens the editor on a standing agent for `agent`, to look over before it's added.
+    /// Opens the plan for bringing `agent` over: what comes, what stays, to look over first.
     private func begin(_ agent: AgentImports.Found) {
-        let seed = blank()
-        var draft = AgentImports.draft(agent, folder: seed.folder, character: seed.look, takenNames: agents.map(\.name))
-        draft.connected = agent.app
-        connecting = (draft.id, agent)
-        editing = draft
+        editing = nil
+        planning = agent
     }
 
-    /// The agent just saved was one being connected: its notes come into its memory.
-    private func connect(_ saved: ScheduledTask) {
-        guard let pending = connecting, pending.draft == saved.id else { return }
-        connecting = nil
-        let found = pending.found
-        DispatchQueue.global(qos: .utility).async { AgentImports.bring(found, into: saved) }
+    private func plan(_ source: AgentImports.Found) -> some View {
+        let seed = blank()
+        var draft = AgentImports.draft(source, folder: "", character: seed.look, takenNames: agents.map(\.name))
+        draft.connected = source.app
+        draft.agent = StartableAgent.offered(keeping: "claude").first?.id ?? "claude"
+        return AgentImportPlanView(source: source, task: draft, cancel: { planning = nil }, done: { saved, chosen in
+            planning = nil
+            model.save(saved)
+            selected = saved.id
+            // Its voice and notes are in place before its first chat reads them.
+            DispatchQueue.global(qos: .userInitiated).async {
+                AgentImports.carry(source, chosen: chosen, into: saved)
+                DispatchQueue.main.async { model.chat(saved.id) }
+            }
+        })
+        .id(source.id)
     }
 
     private func blank() -> ScheduledTask {
@@ -320,8 +340,8 @@ private struct StandingAgentsView: View {
                         HStack(spacing: 8) {
                             Button("New Agent") { editing = blank() }.buttonStyle(TellurionButtonStyle(prominent: true))
                             ForEach(waiting) { agent in
-                                Button("Connect \(agent.name)") { begin(agent) }.buttonStyle(TellurionButtonStyle())
-                                    .help("Your \(agent.app) agent, as a standing agent here: it runs on \(agent.app) with its own persona, memory and skills")
+                                Button("Import \(agent.name)…") { begin(agent) }.buttonStyle(TellurionButtonStyle())
+                                    .help("Bring your \(agent.app) agent over: you see what comes and what stays behind before anything is made")
                             }
                         }
                         .padding(.top, 4)
@@ -445,7 +465,9 @@ private struct StandingAgentProfile: View {
                              : "Runs on \(StartableAgent.named(agent.agent)?.title ?? "a plain terminal"). Nothing runs by itself yet: Edit gives it an automation.")
                             .font(Tellurion.font(.label)).foregroundColor(Tellurion.muted).fixedSize(horizontal: false, vertical: true)
                         if let app = agent.connected {
-                            Text("Connected to your \(app) agent\(agent.profile.map { " (\($0))" } ?? ""): its own persona, memory and skills come with every run and chat.")
+                            Text(agent.agent == "hermes"
+                                 ? "Runs on your \(app) agent\(agent.profile.map { " (\($0))" } ?? "") itself: its own persona, memory and skills come with every run and chat."
+                                 : "Brought over from \(app): its voice, notes and abilities are in its own folder here.")
                                 .font(Tellurion.font(.caption)).foregroundColor(Tellurion.dim).fixedSize(horizontal: false, vertical: true)
                         }
                         if let nextRun {

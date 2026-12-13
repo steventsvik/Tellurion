@@ -29,6 +29,7 @@ import IOSurface
 ///     pick <k>                answer the first waiting question with its k-th answer
 ///     agents <n>              the Agents window, on tab n's project's first agent
 ///     agentchat [name]        goes to a standing agent's chat, starting it if there is none
+///     agentimport <folder>    the Agents page, on the import plan for the Hermes agent in that folder
 ///     journal                 the Journal window
 ///     schedule <n> <name>     a scheduled task in tab n's project, run at once in a plain terminal
 ///     scheduled <n>           the Scheduled Tasks window, for tab n's project
@@ -231,6 +232,14 @@ enum DemoDirector {
         case "agentchat":
             if let agent = ScheduledTasks.shared.tasks.first(where: { $0.isAgent && (arg.isEmpty || $0.name.lowercased() == arg.lowercased()) }) {
                 ScheduledTasks.shared.chat(agent.id)
+            }
+        case "agentimport":
+            // The import plan for the agent in a Hermes folder made for the test.
+            if let found = AgentImports.hermes(in: URL(fileURLWithPath: arg)).first {
+                StandingAgentsWindow.show(folder: nil)
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) {
+                    NotificationCenter.default.post(name: StandingAgentsWindow.importing, object: found)
+                }
             }
         case "agents":
             StandingAgentsWindow.show(folder: target?.focusedSurface?.pwd, agent: ScheduledTasks.shared.tasks.first(where: \.isAgent)?.id)
