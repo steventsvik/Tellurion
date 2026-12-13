@@ -52,6 +52,7 @@ import IOSurface
 ///     orchwire <n>            wire tab n's focused pane to its project's orchestrator
 ///     orchcanned <n> <reply JSON>   that orchestrator's next turn answers this instead of running its engine
 ///     orchcmd <n> <text>      send that orchestrator a command
+///     orchlive <n> <text>     that orchestrator shows a turn in progress with this reasoning
 ///     orchmodel <n> <model>   the model that orchestrator thinks with, on the engine it has
 ///     orchplan <n> on|off     whether its commands start with a plan to approve
 ///     orchapprove <n> [steps JSON]  approve its waiting plan, as it is or as these steps
@@ -291,6 +292,10 @@ enum DemoDirector {
                 return
             }
             orchestrator.brain.canned.append(reply)
+        case "orchlive":
+            // `orchlive <n> <text>`: that orchestrator shows a turn in progress with this reasoning.
+            guard let target, let orchestrator = orchestrator(of: target) else { return }
+            orchestrator.brain.showLive(rest)
         case "orchcmd":
             guard let target, let orchestrator = orchestrator(of: target) else { return }
             orchestrator.command(rest)

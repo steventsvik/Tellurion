@@ -38,16 +38,20 @@ enum HeadlessAgent {
     /// Pictures (PNG files) go to Codex by path; Claude Code gets them inside its prompt (see
     /// `input`), which it only takes, and answers, as a stream. `model` nil is the usual one:
     /// Sonnet for Claude Code, and for Codex whatever its own settings say.
+    /// `live`: Claude Code answers as a stream of what it writes while it writes it (Codex's
+    /// output is a stream of events either way).
     static func arguments(_ engine: Engine, instructions: String, schema: String, session: String?,
-                          images: [URL] = [], model: String? = nil) -> [String] {
+                          images: [URL] = [], model: String? = nil, live: Bool = false) -> [String] {
         switch engine {
         case .claude:
             // No tools, MCP servers, hooks or settings: it can only answer, and the board acts.
-            let streamed = !images.isEmpty
+            let streamed = live || !images.isEmpty
             var arguments = ["-p", "--output-format", streamed ? "stream-json" : "json", "--model", model ?? "sonnet", "--tools", "",
                              "--strict-mcp-config", "--setting-sources", "",
                              "--system-prompt", instructions, "--json-schema", schema]
-            if streamed { arguments += ["--input-format", "stream-json", "--verbose"] }
+            if streamed { arguments += ["--verbose"] }
+            if !images.isEmpty { arguments += ["--input-format", "stream-json"] }
+            if live { arguments += ["--include-partial-messages"] }
             if let session { arguments += ["--resume", session] }
             return arguments
         case .codex:
@@ -102,7 +106,9 @@ enum HeadlessAgent {
     /// Call it off the main thread; `handle` stops it. One that takes longer than `limit` is
     /// ended and `handle.timedOut` says so; the handle isn't stopped by that, so a caller
     /// with another engine to try can go on with it.
-    static func run(_ handle: Run, tool: String, arguments: [String], input: Data, limit: TimeInterval = 120) -> AgentTools.Result {
+    /// `watch` gets each line of its output as it comes, on the calling thread.
+    static func run(_ handle: Run, tool: String, arguments: [String], input: Data, limit: TimeInterval = 120,
+                    watch: ((Data) -> Void)? = nil) -> AgentTools.Result {
         let folder = AgentTools.root.appendingPathComponent("board-agent", isDirectory: true)
         try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         let process = Process()
@@ -127,7 +133,22 @@ enum HeadlessAgent {
         var errData = Data()
         let reader = DispatchQueue(label: "board-agent-stderr")
         reader.async { errData = err.fileHandleForReading.readDataToEndOfFile() }
-        let outData = out.fileHandleForReading.readDataToEndOfFile()
+        var outData = Data()
+        if let watch {
+            var from = 0
+            while true {
+                let chunk = out.fileHandleForReading.availableData
+                if chunk.isEmpty { break }
+                outData.append(chunk)
+                while let newline = outData[from...].firstIndex(of: 0x0A) {
+                    // One record is one line; one too long to be a record isn't looked at.
+                    if newline - from <= lineLimit { watch(outData[from..<newline]) }
+                    from = newline + 1
+                }
+            }
+        } else {
+            outData = out.fileHandleForReading.readDataToEndOfFile()
+        }
         process.waitUntilExit()
         reader.sync {}
         timeout.cancel()

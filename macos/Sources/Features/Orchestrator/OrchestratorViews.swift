@@ -6,57 +6,134 @@ import SwiftUI
 /// project's orchestrator window: a log entry, the whole log, a wired agent's row and the
 /// command row's round buttons.
 
-/// One log entry: yours, what the orchestrator says, what it did, what happened, or an error.
-/// Always plain text, whatever an agent or the brain wrote.
+/// One line of the conversation, set as a terminal agent's transcript: your command after a
+/// prompt mark, its reasoning dimmed, what it says after a bullet, and what it did and
+/// heard hanging under that. Always plain text, whatever an agent or the brain wrote.
 struct OrchestratorEntryRow: View {
     let entry: OrchestratorBrain.Entry
     let accent: Color
 
     var body: some View {
-        HStack(alignment: .top, spacing: 6) {
-            Image(systemName: Self.symbol(entry.kind)).font(.system(size: 9, weight: .semibold))
-                .foregroundColor(entry.kind == .error ? .red : entry.kind == .say ? accent : Tellurion.dim)
-                .frame(width: 12).padding(.top, 2)
-            Text(verbatim: entry.text).font(Tellurion.font(.caption)).foregroundColor(entry.kind == .say ? Tellurion.text : Tellurion.muted)
+        HStack(alignment: .firstTextBaseline, spacing: 0) {
+            Text(verbatim: Self.mark(entry.kind)).foregroundColor(markColor)
+                .frame(width: Self.gutter(entry.kind), alignment: .leading)
+                .accessibilityHidden(true)
+            Text(verbatim: entry.text).foregroundColor(textColor).italic(entry.kind == .thought)
                 .fixedSize(horizontal: false, vertical: true)
                 .textSelection(.enabled)
             if entry.images > 0 {
                 Label("\(entry.images)", systemImage: "photo").font(Tellurion.font(.micro)).foregroundColor(Tellurion.dim)
-                    .padding(.top, 1)
+                    .padding(.leading, 6)
                     .help("\(entry.images) image\(entry.images == 1 ? "" : "s") went with it")
             }
+            Spacer(minLength: 0)
+        }
+        .font(Tellurion.mono(.label))
+        .lineSpacing(2)
+        .padding(.vertical, entry.kind == .user ? 5 : 0)
+        .padding(.horizontal, entry.kind == .user ? 8 : 0)
+        .background(RoundedRectangle(cornerRadius: Tellurion.Radius.small, style: .continuous)
+            .fill(entry.kind == .user ? Tellurion.raised : Color.clear))
+        .padding(.horizontal, entry.kind == .user ? -8 : 0)
+        .padding(.top, entry.kind == .user ? 8 : 0)
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel(Self.spoken(entry.kind) + entry.text)
+    }
+
+    private var markColor: Color {
+        switch entry.kind {
+        case .user: return accent
+        case .say: return accent
+        case .error: return Tellurion.danger
+        default: return Tellurion.dim
         }
     }
 
-    static func symbol(_ kind: OrchestratorBrain.Entry.Kind) -> String {
+    private var textColor: Color {
+        switch entry.kind {
+        case .user, .say: return Tellurion.text
+        case .error: return Tellurion.danger
+        case .thought: return Tellurion.dim
+        default: return Tellurion.muted
+        }
+    }
+
+    static func mark(_ kind: OrchestratorBrain.Entry.Kind) -> String {
         switch kind {
-        case .user: return "person.fill"
-        case .say: return "sparkle"
-        case .action: return "arrow.turn.down.right"
-        case .event: return "circle.fill"
-        case .error: return "exclamationmark.triangle.fill"
+        case .user: return "❯"
+        case .thought: return "✻"
+        case .say: return "⏺"
+        case .action: return "  ⎿"
+        case .event: return "  ·"
+        case .error: return "✗"
+        }
+    }
+
+    /// How far the text sits from the left: what it did and heard hangs under what it said.
+    static func gutter(_ kind: OrchestratorBrain.Entry.Kind) -> CGFloat {
+        kind == .action || kind == .event ? 38 : 20
+    }
+
+    static func spoken(_ kind: OrchestratorBrain.Entry.Kind) -> String {
+        switch kind {
+        case .user: return "You: "
+        case .thought: return "Its reasoning: "
+        case .say: return "Orchestrator: "
+        case .action: return "Did: "
+        case .event: return "Heard: "
+        case .error: return "Problem: "
         }
     }
 }
 
-/// Every entry since the orchestrator was last reset, newest at the bottom.
+/// The turn being thought through: what it's doing, for how long, and its reasoning as it's written.
+struct OrchestratorLiveRow: View {
+    let live: OrchestratorLiveTurn
+    let accent: Color
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            HStack(spacing: 8) {
+                PixelSpinner(color: accent, pixel: 2).frame(width: 12)
+                Text(verbatim: live.phase.title + "…").foregroundColor(accent)
+                // Counts by itself: nothing here is redrawn for it.
+                Text(live.since, style: .timer).monospacedDigit().foregroundColor(Tellurion.dim)
+            }
+            if !live.text.isEmpty {
+                Text(verbatim: live.text).italic().foregroundColor(Tellurion.muted)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.leading, 20)
+            }
+        }
+        .font(Tellurion.mono(.label))
+        .lineSpacing(2)
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel(live.phase.title + (live.text.isEmpty ? "" : ": " + live.text))
+    }
+}
+
+/// Every entry since the orchestrator was last reset, newest at the bottom, and under them
+/// the turn in progress.
 struct OrchestratorLogView: View {
     let log: [OrchestratorBrain.Entry]
+    var live: OrchestratorLiveTurn?
     let accent: Color
+    private static let end = "orchestrator-log-end"
 
     var body: some View {
         ScrollViewReader { proxy in
             ScrollView {
-                VStack(alignment: .leading, spacing: 8) {
+                VStack(alignment: .leading, spacing: 6) {
                     ForEach(log) { entry in OrchestratorEntryRow(entry: entry, accent: accent).id(entry.id) }
+                    if let live { OrchestratorLiveRow(live: live, accent: accent).padding(.top, 2) }
+                    Color.clear.frame(height: 1).id(Self.end)
                 }
-                .padding(12)
+                .padding(.horizontal, 16).padding(.vertical, 12)
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
-            .onAppear { if let last = log.last { proxy.scrollTo(last.id, anchor: .bottom) } }
-            .onChange(of: log.count) { _ in
-                if let last = log.last { withAnimation { proxy.scrollTo(last.id, anchor: .bottom) } }
-            }
+            .onAppear { proxy.scrollTo(Self.end, anchor: .bottom) }
+            .onChange(of: log.count) { _ in withAnimation(Motion.quick) { proxy.scrollTo(Self.end, anchor: .bottom) } }
+            .onChange(of: live?.text.count) { _ in proxy.scrollTo(Self.end, anchor: .bottom) }
         }
     }
 }
