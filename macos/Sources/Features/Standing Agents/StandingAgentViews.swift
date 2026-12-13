@@ -94,9 +94,10 @@ struct StandingAgentsSection: View {
                                     }
                                 }
                                 Spacer(minLength: 4)
-                                let status = chat?.text ?? StandingAgents.status(of: agent, runs: model.runs)
+                                let proposes = model.proposals[agent.id] != nil && chat?.needsYou != true
+                                let status = proposes ? "Proposes a schedule" : chat?.text ?? StandingAgents.status(of: agent, runs: model.runs)
                                 Text(status).font(Tellurion.font(.caption))
-                                    .foregroundColor(chat?.needsYou == true || status.hasSuffix("open") ? Tellurion.gold
+                                    .foregroundColor(proposes || chat?.needsYou == true || status.hasSuffix("open") ? Tellurion.gold
                                                      : chat != nil ? Tellurion.text.opacity(0.85) : Tellurion.muted)
                                     .lineLimit(1)
                                     .layoutPriority(1)
@@ -193,7 +194,7 @@ private struct StandingAgentsView: View {
                         editing = nil
                     })
                 } else if let agent = agents.first(where: { $0.id == selected }) {
-                    StandingAgentProfile(agent: agent, wide: true, edit: { editing = agent }, removed: { selected = nil })
+                    StandingAgentProfile(agent: agent, wide: true, edit: { editing = $0 }, removed: { selected = nil })
                         .id(agent.id)
                 } else {
                     home
@@ -292,7 +293,7 @@ private struct StandingAgentsView: View {
                     editing = nil
                 })
             } else if let agent = agents.first(where: { $0.id == selected }) {
-                StandingAgentProfile(agent: agent, edit: { editing = agent }, removed: { selected = nil })
+                StandingAgentProfile(agent: agent, edit: { editing = $0 }, removed: { selected = nil })
             } else {
                 home
             }
@@ -416,7 +417,7 @@ private struct StandingAgentProfile: View {
     let agent: ScheduledTask
     /// On the page: its runs and its memory side by side.
     var wide = false
-    let edit: () -> Void
+    let edit: (ScheduledTask) -> Void
     let removed: () -> Void
     @ObservedObject private var model = ScheduledTasks.shared
     @ObservedObject private var care = StandingAgentCare.shared
@@ -439,6 +440,7 @@ private struct StandingAgentProfile: View {
             if wide {
                 VStack(alignment: .leading, spacing: 20) {
                     identity
+                    proposalCard
                     HStack(alignment: .top, spacing: 24) {
                         VStack(alignment: .leading, spacing: 18) {
                             itemsList(runs)
@@ -462,6 +464,7 @@ private struct StandingAgentProfile: View {
             } else {
                 VStack(alignment: .leading, spacing: 18) {
                     identity
+                    proposalCard
                     itemsList(runs)
                     suggestionsList
                     memoryList
@@ -519,7 +522,7 @@ private struct StandingAgentProfile: View {
                                 Toggle("Automation on", isOn: Binding(get: { agent.enabled }, set: { model.setEnabled($0, for: agent.id) }))
                                     .toggleStyle(.switch).controlSize(.small).font(Tellurion.font(.label))
                             }
-                            Button("Edit", action: edit).buttonStyle(TellurionButtonStyle())
+                            Button("Edit") { edit(agent) }.buttonStyle(TellurionButtonStyle())
                             Button("Delete") { confirming = true }.buttonStyle(TellurionButtonStyle())
                         }
                         .padding(.top, 4)
@@ -569,6 +572,46 @@ private struct StandingAgentProfile: View {
                         }
                     }
                 }
+    }
+
+    /// The automation it asked for in chat, with the exact prompt, until approved or dismissed.
+    @ViewBuilder
+    private var proposalCard: some View {
+        if let proposal = model.proposals[agent.id] {
+            VStack(alignment: .leading, spacing: 8) {
+                HStack(spacing: 6) {
+                    Text("Needs you").font(Tellurion.font(.caption, weight: .semibold)).foregroundColor(Tellurion.gold)
+                    Text("\(agent.name) proposes an automation: \(proposal.trigger.summary().lowercased())")
+                        .font(Tellurion.font(.label, weight: .medium)).foregroundColor(Tellurion.text)
+                }
+                ScrollView {
+                    Text(verbatim: proposal.prompt).font(Tellurion.font(.label)).foregroundColor(Tellurion.text.opacity(0.9))
+                        .textSelection(.enabled)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                .frame(maxHeight: 120)
+                Text(agent.folder.isEmpty
+                     ? "This is what it would be told each time. Approve opens the form, to choose the project it works in."
+                     : agent.hasAutomation
+                        ? "This is what it would be told each time, in \(agent.project). It replaces the automation it has now."
+                        : "This is what it would be told each time, in \(agent.project). Nothing is scheduled until you approve.")
+                    .font(Tellurion.font(.caption)).foregroundColor(Tellurion.muted).fixedSize(horizontal: false, vertical: true)
+                HStack(spacing: 8) {
+                    Button(agent.folder.isEmpty ? "Approve…" : "Approve") {
+                        if let draft = model.approveProposal(of: agent.id) { edit(draft) }
+                    }
+                    .buttonStyle(TellurionButtonStyle(prominent: true))
+                    Button("Edit…") { edit(proposal.applied(to: agent)) }.buttonStyle(TellurionButtonStyle())
+                        .help("Opens the form with this filled in; nothing changes until you save")
+                    Button("Dismiss") { model.dismissProposal(of: agent.id) }.buttonStyle(TellurionButtonStyle())
+                }
+            }
+            .padding(12)
+            .frame(maxWidth: 640, alignment: .leading)
+            .background(RoundedRectangle(cornerRadius: 8).fill(Tellurion.gold.opacity(0.08)))
+            .overlay(RoundedRectangle(cornerRadius: 8).stroke(Tellurion.gold.opacity(0.35), lineWidth: 1))
+            .accessibilityElement(children: .contain)
+        }
     }
 
     /// What it suggested on its last looks around, and the way to have it look again.

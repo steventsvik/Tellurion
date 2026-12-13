@@ -26,6 +26,9 @@
 #   tellurion ask "question" "answer" "answer" [...]   ask the user to pick one of two to
 #                             four answers in the sidebar; prints the one they picked
 #   tellurion remember "text" (a standing agent's run) keep a line for its next run
+#   tellurion automation propose --daily HH:MM|--weekdays HH:MM|--every <hours> "prompt"
+#                             (a standing agent's chat) ask for an automation of its own;
+#                             nothing is scheduled until the user approves it in Tellurion
 #
 # The iOS Simulator (needs Xcode), one device attached per project:
 #   tellurion sim list [--json]      the simulators on this Mac; * marks this project's
@@ -868,6 +871,22 @@ control_remember() {
   control_say "$reply"
 }
 
+# control_propose --daily HH:MM|--weekdays HH:MM|--every <hours> <prompt>: only asks. The
+# user approves it in the app, or doesn't.
+control_propose() {
+  local when reply
+  case "${1:-}" in
+    --daily|--weekdays|--every) when="${1#--} ${2:-}" ;;
+    *) when= ;;
+  esac
+  if [ -z "$when" ] || [ $# -lt 3 ]; then
+    printf 'Usage: tellurion automation propose --daily HH:MM|--weekdays HH:MM|--every <hours> "what to do each time"\n' >&2; return 2
+  fi
+  shift 2
+  reply=$(control propose "$(jq -n --arg when "$when" --arg prompt "$*" '{when: $when, prompt: $prompt}')") || return $?
+  control_say "$reply"
+}
+
 # The iOS Simulator, through Xcode's simctl. One device is attached per project (the git
 # repository, or the folder), in ~/.ghostty-extreme/sim/, where the app's Simulator pane
 # finds it. These never open Simulator.app: a device runs without its window.
@@ -1057,6 +1076,11 @@ case "${1:-doctor}" in
   note) shift; control_note "$@" ;;
   ask) shift; control_ask "$@" ;;
   remember) shift; control_remember "$@" ;;
+  automation)
+    case "${2:-}" in
+      propose) shift 2; control_propose "$@" ;;
+      *) printf 'Usage: tellurion automation propose --daily HH:MM|--weekdays HH:MM|--every <hours> "what to do each time"\n' >&2; exit 2 ;;
+    esac ;;
 
   local) shift; local_model "$@" ;;
   venice) shift; venice "$@" ;;

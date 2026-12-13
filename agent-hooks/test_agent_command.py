@@ -211,6 +211,22 @@ class AgentCommand(unittest.TestCase):
         self.assertEqual((status, lines), (0, ["Remembered for Scout's next run."]))
         self.assertEqual((request["action"], request["text"]), ("remember", "CI needs Node 22."))
 
+    def test_an_automation_is_only_proposed(self):
+        status, lines, request, _ = run(["automation", "propose", "--weekdays", "09:00", "Check the open pull requests."],
+                                        reply=lambda r: {"ok": True, "message": "Proposed. Nothing is scheduled yet."})
+        self.assertEqual((status, lines), (0, ["Proposed. Nothing is scheduled yet."]))
+        self.assertEqual((request["action"], request["when"], request["prompt"]),
+                         ("propose", "weekdays 09:00", "Check the open pull requests."))
+        status, _, request, _ = run(["automation", "propose", "--every", "6", "Look", "at", "CI."],
+                                    reply=lambda r: {"ok": True, "message": ""})
+        self.assertEqual((status, request["when"], request["prompt"]), (0, "every 6", "Look at CI."))
+        # No time, no prompt, or anything but proposing: nothing is asked.
+        for args in (["automation", "propose", "Check things."], ["automation", "propose", "--daily", "09:00"],
+                     ["automation", "approve"], ["automation"]):
+            status, _, request, _ = run(args)
+            self.assertEqual(status, 2, args)
+            self.assertIsNone(request, args)
+
 
 if __name__ == "__main__":
     unittest.main()
