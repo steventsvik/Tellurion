@@ -516,6 +516,10 @@ final class AgentControl: ObservableObject {
             return
         }
         started.append(Weak(surface))
+        // Started by a standing agent, from its chat or a run: it is that agent's worker.
+        if let boss = ScheduledTasks.shared.task(in: caller), boss.isAgent {
+            ScheduledTasks.shared.addWorker(surface, title: StandingAgents.workerTitle(request.prompt, agent: agent), of: boss.id)
+        }
         VerticalTabs.setNeedsRefresh()
         Self.log.notice("An agent started a \(request.action.rawValue, privacy: .public) (\(agent, privacy: .public))")
         var extra: [String: Any] = ["session": Self.handle(of: surface), "folder": folder]

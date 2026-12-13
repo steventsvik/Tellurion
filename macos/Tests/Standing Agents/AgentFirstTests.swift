@@ -57,6 +57,18 @@ struct AgentFirstTests {
         #expect(!StandingAgents.chatPrompt(for: agent(folder: "/tmp/a"), purpose: "x", memory: "").contains("This folder is your own"))
     }
 
+    @Test func aWorkerIsCalledByWhatItWasAskedToDo() {
+        #expect(StandingAgents.workerTitle("  Fix the flaky cart test \nand report back", agent: "claude") == "Fix the flaky cart test")
+        #expect(StandingAgents.workerTitle(String(repeating: "word ", count: 30), agent: "claude").count == 60)
+        #expect(StandingAgents.workerTitle(String(repeating: "word ", count: 30), agent: "claude").hasSuffix("…"))
+        // Nothing asked: the agent it runs on.
+        #expect(StandingAgents.workerTitle(nil, agent: "codex") == StartableAgent.named("codex")?.title)
+        #expect(StandingAgents.workerTitle(" \n", agent: "nobody") == "Session")
+        #expect(StandingAgents.workerStatus(.needsPermission).needsYou && StandingAgents.workerStatus(.needsInput).text == "Needs you")
+        #expect(StandingAgents.workerStatus(.working).text == "Working" && StandingAgents.workerStatus(.done).text == "Done")
+        #expect(StandingAgents.workerStatus(nil).text == "Open" && !StandingAgents.workerStatus(.failed).needsYou)
+    }
+
     @Test func whatAnAgentWroteAboutItselfIsNotWiped() throws {
         let made = agent()
         defer { try? FileManager.default.removeItem(at: StandingAgents.folder(for: made)) }

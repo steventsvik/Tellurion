@@ -29,6 +29,7 @@ import IOSurface
 ///     pick <k>                answer the first waiting question with its k-th answer
 ///     agents <n>              the Agents window, on tab n's project's first agent
 ///     agentchat [name]        goes to a standing agent's chat, starting it if there is none
+///     agentworker <n> <title> tab n's session under the first agent, as a session it started
 ///     journal                 the Journal window
 ///     schedule <n> <name>     a scheduled task in tab n's project, run at once in a plain terminal
 ///     scheduled <n>           the Scheduled Tasks window, for tab n's project
@@ -231,6 +232,11 @@ enum DemoDirector {
         case "agentchat":
             if let agent = ScheduledTasks.shared.tasks.first(where: { $0.isAgent && (arg.isEmpty || $0.name.lowercased() == arg.lowercased()) }) {
                 ScheduledTasks.shared.chat(agent.id)
+            }
+        case "agentworker":
+            // Tab n's session as a worker of the first agent, as if that agent had started it.
+            if let agent = ScheduledTasks.shared.tasks.first(where: \.isAgent), let surface = target?.focusedSurface {
+                ScheduledTasks.shared.addWorker(surface, title: StandingAgents.workerTitle(rest, agent: "claude"), of: agent.id)
             }
         case "agents":
             StandingAgentsWindow.show(folder: target?.focusedSurface?.pwd, agent: ScheduledTasks.shared.tasks.first(where: \.isAgent)?.id)
