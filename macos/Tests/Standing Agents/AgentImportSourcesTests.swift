@@ -33,7 +33,7 @@ struct AgentImportSourcesTests {
     @Test func claudeCodeSubagentsAreFoundByTheirOwnName() throws {
         let root = try folder()
         defer { try? FileManager.default.removeItem(at: root) }
-        try Data("---\nname: code-reviewer\ndescription: Reviews a change for bugs.\n---\nYou review code.\napi_key: sk-ant-abcdefghijklmnopqrstuvwx\n".utf8)
+        try Data("---\nname: code-reviewer\ndescription: Reviews a change for bugs.\n---\nYou review code.\napi_key: made-up-for-this-test\n".utf8)
             .write(to: root.appendingPathComponent("reviewer.md"))
         try Data("---\nname: bad name; rm -rf ~\n---\nNo.".utf8).write(to: root.appendingPathComponent("bad.md"))
         try Data("Not an agent".utf8).write(to: root.appendingPathComponent("notes.txt"))
