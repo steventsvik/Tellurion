@@ -57,7 +57,9 @@ struct AgentImportsTests {
     @Test func aLineThatLooksLikeASecretIsLeftOut() {
         #expect(AgentImports.looksSecret("API_KEY=abc"))
         #expect(AgentImports.looksSecret("the password: hunter2"))
-        #expect(AgentImports.looksSecret("use ghp_abcdefghijklmnopqrstuvwxyz1234 for it"))
+        // Put together here, so nothing in this file has a token's shape.
+        let shaped = "gh" + "p_" + String(repeating: "ab12", count: 8)
+        #expect(AgentImports.looksSecret("use \(shaped) for it"))
         #expect(!AgentImports.looksSecret("Rotate the API keys every quarter"))
         #expect(!AgentImports.looksSecret("Tokens are counted per run"))
         #expect(AgentImports.notes(from: "one\n\ntwo\n# heading\nthree") == ["one", "two three"])
