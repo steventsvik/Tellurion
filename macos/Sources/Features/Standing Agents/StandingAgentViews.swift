@@ -9,6 +9,8 @@ enum StandingAgentsWindow {
     static let select = Notification.Name("com.steventsvik.ghostty-extreme.standingAgentSelect")
     /// Opens the import plan for the `AgentImports.Found` it carries.
     static let importing = Notification.Name("com.steventsvik.ghostty-extreme.standingAgentImport")
+    /// Opens the form for a new agent.
+    static let creating = Notification.Name("com.steventsvik.ghostty-extreme.standingAgentNew")
 
     static func show(folder: String?, agent: UUID? = nil) {
         guard TellurionSettings.isOn(.scheduled) else { return }
@@ -201,6 +203,10 @@ private struct StandingAgentsView: View {
         }
         .onAppear(perform: pickFirst)
         .onChange(of: agents.map(\.id)) { _ in pickFirst() }
+        .onReceive(NotificationCenter.default.publisher(for: StandingAgentsWindow.creating)) { _ in
+            planning = nil
+            editing = blank()
+        }
         .onReceive(NotificationCenter.default.publisher(for: StandingAgentsWindow.importing)) { note in
             if let agent = note.object as? AgentImports.Found { begin(agent) }
         }
@@ -292,6 +298,10 @@ private struct StandingAgentsView: View {
             }
         }
         .frame(minWidth: 520, minHeight: 440)
+        .onReceive(NotificationCenter.default.publisher(for: StandingAgentsWindow.creating)) { _ in
+            planning = nil
+            editing = blank()
+        }
         .onReceive(NotificationCenter.default.publisher(for: StandingAgentsWindow.importing)) { note in
             if let agent = note.object as? AgentImports.Found { begin(agent) }
         }
@@ -385,7 +395,7 @@ private struct StandingAgentsView: View {
     private func card(_ agent: ScheduledTask) -> some View {
         let shape = RoundedRectangle(cornerRadius: Tellurion.Radius.card, style: .continuous)
         return HStack(spacing: 12) {
-            AgentCharacterView(character: agent.look, pixel: 3).opacity(agent.enabled ? 1 : 0.45)
+            AgentCharacterView(character: agent.look, pixel: 3).opacity(agent.enabled || !agent.hasAutomation ? 1 : 0.45)
             VStack(alignment: .leading, spacing: 3) {
                 Text(agent.name).font(Tellurion.font(.body, weight: .semibold)).foregroundColor(Tellurion.text)
                 Text(agent.purpose).font(Tellurion.font(.label)).foregroundColor(Tellurion.muted).lineLimit(2)
@@ -650,10 +660,10 @@ private struct StandingAgentRosterRow: View {
         let open = status.hasSuffix("open") || status == "Needs you"
         Button(action: action) {
             HStack(spacing: 9) {
-                AgentCharacterView(character: agent.look, pixel: 2).opacity(agent.enabled ? 1 : 0.45)
+                AgentCharacterView(character: agent.look, pixel: 2).opacity(agent.enabled || !agent.hasAutomation ? 1 : 0.45)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(agent.name).font(Tellurion.font(.body, weight: selected ? .semibold : .medium))
-                        .foregroundColor(agent.enabled ? Tellurion.text : Tellurion.muted).lineLimit(1)
+                        .foregroundColor(agent.enabled || !agent.hasAutomation ? Tellurion.text : Tellurion.muted).lineLimit(1)
                     Text(status.hasSuffix("open") ? "Running now" : status).font(Tellurion.font(.caption))
                         .foregroundColor(open ? Tellurion.gold : Tellurion.muted).lineLimit(1)
                 }
