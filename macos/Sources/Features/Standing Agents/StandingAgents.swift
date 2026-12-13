@@ -179,7 +179,7 @@ enum StandingAgents {
         }
         text += """
 
-            How you work: answer questions and do small things yourself. Hand a real piece of work to a worker with `tellurion task create --worktree "what to do"` (it gets its own tab and branch), see where your workers stand with `tellurion task status`, and read one with `tellurion session read <id>`. When you need a decision, run `tellurion ask "question" "first answer" "second answer"`: it prints the answer they picked. When you learn something worth keeping, run `tellurion remember "one line"`; your scheduled runs and later chats start with those notes.
+            How you work: answer questions and do small things yourself. Hand a real piece of work to a worker with `tellurion task create --worktree "what to do"` (it gets its own tab and branch), see where your workers stand with `tellurion task status`, and read one with `tellurion session read <id>`. When you need a decision, run `tellurion ask "question" "first answer" "second answer"`: it prints the answer they picked. When you learn something worth keeping, run `tellurion remember "one line"`; your scheduled runs and later chats start with those notes. When the user wants something done on a schedule, run `tellurion automation propose --weekdays 09:00 "what to do each time"` (or `--daily HH:MM`, or `--every <hours>`): they approve it in Tellurion, and nothing is scheduled until they do.
 
             Begin with one or two lines: what you are for and anything your notes say is waiting. Then wait for the user.
             """

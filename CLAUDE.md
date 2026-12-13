@@ -105,10 +105,13 @@ The sidebar and chrome are in every tab's window, so small costs multiply.
   token (`EventToken.swift`). Any new event must be verified the same way.
 - What agents ask of the app with the `tellurion` command (`AgentControl.swift`) is a fixed
   list: start a task or session in their own project, list and read that project's sessions,
-  leave a note, ask the user to pick an answer, and (a standing agent's run or chat only) add a line
-  to its own memory. Never add a request that answers a permission prompt, changes flight rules or
-  budgets, or reaches outside the caller's project.
-- A scheduled task's prompt is the user's own. Text from GitHub (an issue's title, a commit
+  leave a note, ask the user to pick an answer, (a standing agent's run or chat only) add a line
+  to its own memory, and (a standing agent's chat only) propose an automation of its own, which
+  does nothing until the user approves it in the app (`AutomationProposal.swift`). Never add a
+  request that answers a permission prompt, changes flight rules or budgets, schedules or switches
+  on anything by itself, or reaches outside the caller's project.
+- A scheduled task's prompt is the user's own: written by them, or proposed by an agent and
+  approved by them with the exact text in front of them. Text from GitHub (an issue's title, a commit
   message) is added as one flattened line marked as information, issue tasks need a label,
   and whatever goes to `gh` is checked first (`ScheduledGitHub`). Keep all three.
 - The Linear key lives in the Keychain and is sent only to `api.linear.app`, to read the

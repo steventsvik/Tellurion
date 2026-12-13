@@ -37,6 +37,8 @@ final class ScheduledTasks: ObservableObject {
         let title: String
     }
     private var workers: [UUID: [Worker]] = [:]
+    /// The automation each agent asked for in its chat, until the user approves or dismisses it.
+    @Published private(set) var proposals: [UUID: AutomationProposal] = [:]
     /// Why the last chat couldn't be started, and whose it was.
     @Published private(set) var chatProblem: (agent: UUID, message: String)?
     private var lookedAt: [UUID: Date] = [:]
@@ -93,9 +95,39 @@ final class ScheduledTasks: ObservableObject {
             task.anchor = Date()
             tasks.append(task)
         }
+        // Saved with an automation: what it asked for is settled, one way or the other.
+        if task.hasAutomation { proposals[task.id] = nil }
         persist()
         StandingAgents.prepare(task)
         start()
+    }
+
+    // MARK: Proposals
+
+    /// The standing agent whose chat is in `surface`.
+    func agent(chattingIn surface: Ghostty.SurfaceView) -> ScheduledTask? {
+        guard let id = chats.first(where: { $0.value.value === surface })?.key else { return nil }
+        return tasks.first { $0.id == id && $0.isAgent }
+    }
+
+    /// Keeps what an agent asked for, in place of anything it asked for before.
+    func propose(_ proposal: AutomationProposal) {
+        guard tasks.contains(where: { $0.id == proposal.agent && $0.isAgent }) else { return }
+        proposals[proposal.agent] = proposal
+    }
+
+    func dismissProposal(of agent: UUID) {
+        proposals[agent] = nil
+    }
+
+    /// The user approved it. With a project to work in it is saved and on; without one, the
+    /// agent comes back as it would be, for the form, where the user chooses the project.
+    func approveProposal(of agent: UUID) -> ScheduledTask? {
+        guard let proposal = proposals[agent], let task = tasks.first(where: { $0.id == agent }) else { return nil }
+        let applied = proposal.applied(to: task)
+        guard applied.problem == nil else { return applied }
+        save(applied)
+        return nil
     }
 
     /// The task whose run is in `surface`, while that run is going.
@@ -179,6 +211,7 @@ final class ScheduledTasks: ObservableObject {
         tasks.removeAll { $0.id == id }
         lookedAt[id] = nil
         chats[id] = nil
+        proposals[id] = nil
         persist()
         start()
     }

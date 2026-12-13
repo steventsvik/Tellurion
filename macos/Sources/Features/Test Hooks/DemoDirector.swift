@@ -30,6 +30,7 @@ import IOSurface
 ///     agents <n>              the Agents window, on tab n's project's first agent
 ///     agentchat [name]        goes to a standing agent's chat, starting it if there is none
 ///     agentworker <n> <title> tab n's session under the first agent, as a session it started
+///     agentpropose <when>|<prompt>  the first agent proposes an automation ("weekdays 09:00|Check CI")
 ///     agentnew                the Agents page, on the form for a new agent
 ///     agentimport <folder>    the Agents page, on the import plan for the Hermes agent in that folder
 ///     journal                 the Journal window
@@ -239,6 +240,13 @@ enum DemoDirector {
             // Tab n's session as a worker of the first agent, as if that agent had started it.
             if let agent = ScheduledTasks.shared.tasks.first(where: \.isAgent), let surface = target?.focusedSurface {
                 ScheduledTasks.shared.addWorker(surface, title: StandingAgents.workerTitle(rest, agent: "claude"), of: agent.id)
+            }
+        case "agentpropose":
+            // As if the first agent had asked for it in its chat.
+            let parts = rest.isEmpty ? [arg] : (arg + " " + rest).components(separatedBy: "|")
+            if let agent = ScheduledTasks.shared.tasks.first(where: \.isAgent), parts.count == 2,
+               let trigger = AutomationProposal.trigger(from: parts[0]) {
+                ScheduledTasks.shared.propose(AutomationProposal(agent: agent.id, prompt: parts[1], trigger: trigger))
             }
         case "agentnew":
             StandingAgentsWindow.show(folder: nil)
