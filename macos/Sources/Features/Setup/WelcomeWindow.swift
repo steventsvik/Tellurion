@@ -264,7 +264,10 @@ private struct WelcomeView: View {
                 .font(Tellurion.font(.body, weight: .regular)).foregroundColor(Tellurion.text)
                 .fixedSize(horizontal: false, vertical: true)
             FeaturePresetPicker()
-            FeatureToggleList()
+            ForEach(FeatureGroup.allCases) { group in
+                TellurionSectionLabel(group.title).padding(.top, 4)
+                FeatureToggleList(features: group.features)
+            }
         }
     }
 
