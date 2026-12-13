@@ -30,6 +30,7 @@ import IOSurface
 ///     agents <n>              the Agents window, on tab n's project's first agent
 ///     agentchat [name]        goes to a standing agent's chat, starting it if there is none
 ///     agentworker <n> <title> tab n's session under the first agent, as a session it started
+///     agentnew                the Agents page, on the form for a new agent
 ///     agentimport <folder>    the Agents page, on the import plan for the Hermes agent in that folder
 ///     journal                 the Journal window
 ///     schedule <n> <name>     a scheduled task in tab n's project, run at once in a plain terminal
@@ -238,6 +239,11 @@ enum DemoDirector {
             // Tab n's session as a worker of the first agent, as if that agent had started it.
             if let agent = ScheduledTasks.shared.tasks.first(where: \.isAgent), let surface = target?.focusedSurface {
                 ScheduledTasks.shared.addWorker(surface, title: StandingAgents.workerTitle(rest, agent: "claude"), of: agent.id)
+            }
+        case "agentnew":
+            StandingAgentsWindow.show(folder: nil)
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) {
+                NotificationCenter.default.post(name: StandingAgentsWindow.creating, object: nil)
             }
         case "agentimport":
             // The import plan for the agent in a Hermes folder made for the test.

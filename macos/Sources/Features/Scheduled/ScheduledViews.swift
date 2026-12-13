@@ -231,6 +231,8 @@ struct ScheduledEditor: View {
     @State private var tried = false
     /// An agent's automation, shown once it has one or you ask for one.
     @State private var automated = false
+    /// The template a new agent starts from, or "" for none.
+    @State private var template = ""
 
     /// The fields of something that runs by itself: every plain task, and an agent given an automation.
     private var showsRun: Bool { !task.isAgent || automated }
@@ -267,10 +269,26 @@ struct ScheduledEditor: View {
                     field("Name") {
                         TextField(task.isAgent ? "Scout" : "Morning dependency check", text: $task.name).textFieldStyle(.roundedBorder)
                     }
+                    if task.isAgent, isNew, task.connected == nil {
+                        field("Start from") {
+                            Picker("", selection: $template) {
+                                Text("Scratch").tag("")
+                                Divider()
+                                ForEach(AgentTemplate.allCases) { Text($0.title).tag($0.rawValue) }
+                            }
+                            .labelsHidden().pickerStyle(.menu).fixedSize()
+                            .onChange(of: template) { chosen in
+                                // A template writes what it's for; what you typed yourself is kept.
+                                let written = task.purpose.trimmingCharacters(in: .whitespacesAndNewlines)
+                                guard written.isEmpty || AgentTemplate.allCases.contains(where: { $0.purpose == written }) else { return }
+                                task.purpose = AgentTemplate(rawValue: chosen)?.purpose ?? ""
+                            }
+                        }
+                    }
                     if task.isAgent {
                         field("Who it is and what it does") {
-                            TextField("Optional. You can also tell it in its first chat", text: $task.purpose)
-                                .textFieldStyle(.roundedBorder)
+                            TextField("Optional. You can also tell it in its first chat", text: $task.purpose, axis: .vertical)
+                                .lineLimit(1...4).textFieldStyle(.roundedBorder)
                         }
                         field("Runs on") { agentPicker }
                         Toggle("Does something by itself, on a schedule or when something happens on GitHub", isOn: $automated)

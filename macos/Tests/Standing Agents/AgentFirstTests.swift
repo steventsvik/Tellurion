@@ -57,6 +57,17 @@ struct AgentFirstTests {
         #expect(!StandingAgents.chatPrompt(for: agent(folder: "/tmp/a"), purpose: "x", memory: "").contains("This folder is your own"))
     }
 
+    @Test func everyTemplateMakesAnAgentThatCanBeSaved() {
+        #expect(Set(AgentTemplate.allCases.map(\.title)).count == AgentTemplate.allCases.count)
+        for template in AgentTemplate.allCases {
+            let made = agent(purpose: template.purpose)
+            #expect(made.problem == nil, "\(template.title)")
+            #expect(template.purpose.count <= StandingAgents.purposeLimit, "\(template.title)")
+            // It has a purpose, so its first chat doesn't ask what it's for.
+            #expect(!StandingAgents.chatPrompt(for: made, purpose: template.purpose, memory: "").contains("first chat"))
+        }
+    }
+
     @Test func aWorkerIsCalledByWhatItWasAskedToDo() {
         #expect(StandingAgents.workerTitle("  Fix the flaky cart test \nand report back", agent: "claude") == "Fix the flaky cart test")
         #expect(StandingAgents.workerTitle(String(repeating: "word ", count: 30), agent: "claude").count == 60)
