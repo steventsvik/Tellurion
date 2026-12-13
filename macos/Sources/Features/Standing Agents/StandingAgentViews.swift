@@ -253,7 +253,7 @@ private struct StandingAgentsView: View {
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            ForEach(waiting) { agent in
+            ForEach(waiting.prefix(Self.mostOffered)) { agent in
                 Button { begin(agent) } label: {
                     Label("Import \(agent.name)…", systemImage: "square.and.arrow.down").font(Tellurion.font(.label, weight: .medium)).foregroundColor(Tellurion.muted)
                         .lineLimit(1).frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 14).frame(height: 30)
@@ -261,6 +261,17 @@ private struct StandingAgentsView: View {
                 }
                 .buttonStyle(.plain)
                 .help("Bring your \(agent.app) agent over: you see what comes and what stays behind before anything is made")
+            }
+            if waiting.count > Self.mostOffered {
+                Menu {
+                    ForEach(waiting.dropFirst(Self.mostOffered)) { agent in
+                        Button("\(agent.name) (\(agent.app))") { begin(agent) }
+                    }
+                } label: {
+                    Label("\(waiting.count - Self.mostOffered) More to Import", systemImage: "ellipsis").font(Tellurion.font(.label, weight: .medium))
+                        .foregroundColor(Tellurion.muted)
+                }
+                .menuStyle(.borderlessButton).fixedSize().padding(.horizontal, 14).frame(height: 30)
             }
         }
         .background(Tellurion.panel.opacity(0.4))
@@ -314,12 +325,15 @@ private struct StandingAgentsView: View {
         }
     }
 
+    /// How many found agents get a button of their own; the rest are in a menu.
+    private static let mostOffered = 4
+
     /// The agents found that have no standing agent here yet.
     private var waiting: [AgentImports.Found] { found.filter { !AgentImports.isConnected($0, in: model.tasks) } }
 
     private func look() {
         DispatchQueue.global(qos: .utility).async {
-            let agents = AgentImports.hermes()
+            let agents = AgentImports.everything(project: folder)
             DispatchQueue.main.async { found = agents }
         }
     }
@@ -374,7 +388,7 @@ private struct StandingAgentsView: View {
                             .font(Tellurion.font(.body)).foregroundColor(Tellurion.muted).fixedSize(horizontal: false, vertical: true)
                         HStack(spacing: 8) {
                             Button("New Agent") { editing = blank() }.buttonStyle(TellurionButtonStyle(prominent: true))
-                            ForEach(waiting) { agent in
+                            ForEach(waiting.prefix(2)) { agent in
                                 Button("Import \(agent.name)…") { begin(agent) }.buttonStyle(TellurionButtonStyle())
                                     .help("Bring your \(agent.app) agent over: you see what comes and what stays behind before anything is made")
                             }
@@ -504,8 +518,8 @@ private struct StandingAgentProfile: View {
                              : "Runs on \(StartableAgent.named(agent.agent)?.title ?? "a plain terminal"). Nothing runs by itself yet: Edit gives it an automation.")
                             .font(Tellurion.font(.label)).foregroundColor(Tellurion.muted).fixedSize(horizontal: false, vertical: true)
                         if let app = agent.connected {
-                            Text(agent.agent == "hermes"
-                                 ? "Runs on your \(app) agent\(agent.profile.map { " (\($0))" } ?? "") itself: its own persona, memory and skills come with every run and chat."
+                            Text(agent.agent == (AgentImports.engineID(ofApp: app) ?? "hermes")
+                                 ? "Runs on your \(app) agent\(agent.profile.map { " (\($0))" } ?? "") itself: what it is there comes with every run and chat."
                                  : "Brought over from \(app): its voice, notes and abilities are in its own folder here.")
                                 .font(Tellurion.font(.caption)).foregroundColor(Tellurion.dim).fixedSize(horizontal: false, vertical: true)
                         }

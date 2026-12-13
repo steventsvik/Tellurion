@@ -45,8 +45,10 @@ struct AgentImportPlanView: View {
                             .labelsHidden().pickerStyle(.menu).fixedSize()
                         }
                     }
-                    if task.agent == "hermes" {
-                        Text("On \(source.app) itself it keeps its own persona, memory and skills in every chat, so only its notes are worth bringing.")
+                    if task.agent == AgentImports.engineID(ofApp: source.app) {
+                        Text(source.app == "Hermes"
+                             ? "On \(source.app) itself it keeps its own persona, memory and skills in every chat, so only its notes are worth bringing."
+                             : "On \(source.app) itself it starts as this agent, with the tools and model its own file gives it. On another agent, its instructions come over as its persona.")
                             .font(Tellurion.font(.caption)).foregroundColor(Tellurion.muted).fixedSize(horizontal: false, vertical: true)
                     }
                     VStack(alignment: .leading, spacing: 4) {

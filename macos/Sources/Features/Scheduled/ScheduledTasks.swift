@@ -172,7 +172,7 @@ final class ScheduledTasks: ObservableObject {
         // Its folder, with its purpose and memory files, is where a chat without a project works.
         StandingAgents.prepare(task)
         AgentLauncher.start(name: task.name, agent: task.agent, prompt: StandingAgents.chatPrompt(for: task), folder: task.workFolder,
-                            worktree: false, dollars: task.dollars, profile: task.profile) { [weak self] result in
+                            worktree: false, dollars: task.dollars, profile: task.ownProfile) { [weak self] result in
             guard let self else { return }
             switch result {
             case .failure(let refusal):
@@ -352,7 +352,7 @@ final class ScheduledTasks: ObservableObject {
             return
         }
         AgentLauncher.start(name: task.name, agent: task.agent, prompt: StandingAgents.prompt(for: task, item: item), folder: task.folder,
-                            worktree: task.worktree, dollars: task.dollars, profile: task.profile) { [weak self] result in
+                            worktree: task.worktree, dollars: task.dollars, profile: task.ownProfile) { [weak self] result in
             guard let self else { return }
             switch result {
             case .failure(let refusal):
