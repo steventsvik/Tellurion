@@ -80,6 +80,15 @@ enum StandingAgents {
 
     static func purposeFile(for task: ScheduledTask) -> URL { folder(for: task).appendingPathComponent("purpose.md") }
     static func memoryFile(for task: ScheduledTask) -> URL { folder(for: task).appendingPathComponent("memory.md") }
+    /// The voice of an agent brought over from another app, in its own words.
+    static func personaFile(for task: ScheduledTask) -> URL { folder(for: task).appendingPathComponent("persona.md") }
+
+    /// The line that sends an agent to its persona, when it has one.
+    static func personaLine(for task: ScheduledTask) -> String {
+        let file = personaFile(for: task)
+        guard FileManager.default.fileExists(atPath: file.path) else { return "" }
+        return "\nYour voice, from the agent you were before, is in \(file.path): read it first and keep to it."
+    }
 
     /// Writes the purpose where the user can read it, and makes the memory file if there's none.
     static func prepare(_ task: ScheduledTask) {
@@ -138,6 +147,7 @@ enum StandingAgents {
         let purpose = (purpose ?? Self.purpose(of: task)).trimmingCharacters(in: .whitespacesAndNewlines)
         var text = "You are \(task.name), a standing agent in Tellurion: you are started on a schedule to do one job, and this is one run of it."
         if !purpose.isEmpty { text += "\nYour purpose, in the user's words: \(purpose)" }
+        text += personaLine(for: task)
         text += """
 
             When you need a decision from the user, run `tellurion ask "question" "first answer" "second answer"` and wait: it prints the answer they picked. When you learn something the next run should know, run `tellurion remember "one line"`. Before you finish, run `tellurion note "what you found or did"`.
@@ -154,6 +164,7 @@ enum StandingAgents {
         let purpose = (purpose ?? Self.purpose(of: task)).trimmingCharacters(in: .whitespacesAndNewlines)
         var text = "You are \(task.name), a standing agent in Tellurion. This terminal is your chat with the user: they talk to you here, and you stay until they close it."
         if !purpose.isEmpty { text += "\nYour purpose, in the user's words: \(purpose)" }
+        text += personaLine(for: task)
         if task.folder.isEmpty {
             text += "\nThis folder is your own: purpose.md is what you are for and memory.md is what you remember. You have no project of your own; work in the folders the user names."
         }
