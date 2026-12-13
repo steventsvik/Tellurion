@@ -37,7 +37,7 @@ enum TerminalWindows {
     @discardableResult
     static func newTerminal(_ ghostty: Ghostty.App, from owner: BaseTerminalController?,
                             config: Ghostty.SurfaceConfiguration? = nil, title: String? = nil,
-                            near: Ghostty.SurfaceView? = nil) -> Ghostty.SurfaceView? {
+                            near: Ghostty.SurfaceView? = nil, behind: Bool = false) -> Ghostty.SurfaceView? {
         let owner = owner ?? front
         if let board = owner as? BoardController {
             guard let view = board.addTile(config: config, near: near) else { return nil }
@@ -45,7 +45,9 @@ enum TerminalWindows {
             board.show()
             return view
         }
-        guard let controller = TerminalController.newTab(ghostty, from: owner?.window, withBaseConfig: config) else { return nil }
+        // `behind`: the tab you're on stays the one shown.
+        guard let controller = (behind ? TerminalController.newBackgroundTab(ghostty, from: owner?.window, withBaseConfig: config) : nil)
+                ?? TerminalController.newTab(ghostty, from: owner?.window, withBaseConfig: config) else { return nil }
         if let title { controller.titleOverride = title }
         return controller.surfaceTree.root?.leftmostLeaf()
     }
