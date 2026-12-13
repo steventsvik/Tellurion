@@ -52,10 +52,10 @@ struct OrchestratorReplyTests {
     @Test func theSchemaAsksForExactlyTheseFields() throws {
         let schema = try #require(JSONSerialization.jsonObject(with: Data(OrchestratorPrompt.schema.utf8)) as? [String: Any])
         #expect(schema["type"] as? String == "object")
-        #expect(Set(schema["required"] as? [String] ?? []) == ["say", "actions", "done"])
+        #expect(Set(schema["required"] as? [String] ?? []) == ["thinking", "say", "actions", "done"])
         let properties = try #require(schema["properties"] as? [String: Any])
         // A plan is only asked for on a planning turn, so it isn't required.
-        #expect(Set(properties.keys) == ["say", "actions", "done", "plan"])
+        #expect(Set(properties.keys) == ["thinking", "say", "actions", "done", "plan"])
         let plan = try #require((properties["plan"] as? [String: Any])?["items"] as? [String: Any])
         #expect(Set((plan["properties"] as? [String: Any] ?? [:]).keys) == ["agent", "task"])
         let planned = try JSONDecoder().decode(OrchestratorReply.self, from: Data(#"{"say":"","actions":[],"done":false,"plan":[{"agent":"A1","task":"Fix it"}]}"#.utf8))

@@ -500,7 +500,7 @@ struct ClassicOrchestratorView: View {
 
     @ViewBuilder
     private var conversation: some View {
-        if brain.log.isEmpty {
+        if brain.log.isEmpty, brain.live == nil {
             VStack(spacing: 10) {
                 BoardAssistantOrb(busy: false, listening: false).frame(width: 34, height: 34)
                 Text(orchestrator.team.goal == nil ? "Give it a command" : "Ready to carry on")
@@ -519,7 +519,7 @@ struct ClassicOrchestratorView: View {
         } else if showsTimeline, let run = brain.record {
             OrchestratorTimelineView(run: run, accent: accent)
         } else {
-            OrchestratorLogView(log: brain.log, accent: accent)
+            OrchestratorLogView(log: brain.log, live: brain.live, accent: accent)
         }
     }
 
@@ -574,6 +574,8 @@ struct ClassicOrchestratorView: View {
 
     private var commandArea: some View {
         HStack(spacing: 6) {
+            Text(verbatim: "❯").font(Tellurion.mono(.body)).foregroundColor(brain.busy ? Tellurion.dim : accent)
+                .padding(.trailing, 2).accessibilityHidden(true)
             BoardAssistantField(text: $text, placeholder: placeholder, controller: nil, mentions: [], names: mentionNames,
                                 onSubmit: submit, onRecall: recall, onHold: { $0 ? startDictation() : dictation.stop() })
                 .frame(height: 20)
