@@ -77,7 +77,10 @@ struct AgentImportsTests {
         #expect(hermes.on(profile: "coder").line(prompt: "hi") == " hermes -p coder chat --query='hi'\n")
         #expect(hermes.on(profile: "x; rm -rf ~").line(prompt: "hi") == hermes.line(prompt: "hi"))
         #expect(hermes.on(profile: nil).line(prompt: nil) == " hermes\n")
-        #expect(try #require(StartableAgent.named("claude")).on(profile: "coder").line(prompt: nil) == " claude\n")
+        #expect(try #require(StartableAgent.named("claude")).on(profile: "coder").line(prompt: nil) == " claude --agent coder\n")
+        #expect(try #require(StartableAgent.named("opencode")).on(profile: "coder").line(prompt: "hi") == " opencode --agent coder --prompt 'hi'\n")
+        #expect(try #require(StartableAgent.named("codex")).on(profile: "coder").line(prompt: nil) == " codex\n")
+        #expect(try #require(StartableAgent.named("claude")).on(profile: "x; rm -rf ~").line(prompt: nil) == " claude\n")
         #expect(AgentLauncher.line(agent: "hermes", prompt: "hi", profile: "coder") == " hermes -p coder chat --query='hi'\n")
         #expect(!AgentImports.isProfileName("-p") && !AgentImports.isProfileName("") && AgentImports.isProfileName("urban-supply_2"))
     }

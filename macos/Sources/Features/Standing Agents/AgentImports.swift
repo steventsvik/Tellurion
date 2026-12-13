@@ -2,7 +2,8 @@
 import Foundation
 
 /// An agent you already have in another app, found on this Mac, to connect as a standing
-/// agent here. For now that is Hermes: its own folder and each of its profiles.
+/// agent here: Hermes (its own folder and each of its profiles) and, in
+/// `AgentImportSources.swift`, Claude Code's subagents and OpenCode's agents.
 ///
 /// Connecting doesn't copy the agent. The standing agent runs on Hermes itself (on the same
 /// profile), so its persona, memory and skills come with every run and chat as they are.
@@ -90,7 +91,7 @@ enum AgentImports {
             || manager.fileExists(atPath: folder.appendingPathComponent("config.yaml").path)
     }
 
-    private static func text(_ file: URL) -> String {
+    static func text(_ file: URL) -> String {
         guard let handle = try? FileHandle(forReadingFrom: file) else { return "" }
         defer { try? handle.close() }
         return String(decoding: (try? handle.read(upToCount: mostRead)) ?? Data(), as: UTF8.self)
@@ -198,7 +199,7 @@ enum AgentImports {
     static func draft(_ found: Found, folder: String, character: AgentCharacter, takenNames: [String] = []) -> ScheduledTask {
         var task = ScheduledTask(name: takenNames.contains(found.name) ? "" : found.name, folder: folder, prompt: "")
         task.character = character.rawValue
-        task.agent = "hermes"
+        task.agent = engineID(ofApp: found.app) ?? "claude"
         task.profile = found.profile
         task.purpose = found.purpose
         task.enabled = false
@@ -208,7 +209,7 @@ enum AgentImports {
     /// What an imported agent runs on unless the user says otherwise: the app it comes from,
     /// when that is installed, so it works as it does there; else Claude Code.
     static func engine(for found: Found, installed: (StartableAgent) -> Bool = { $0.isInstalled }) -> String {
-        if let own = StartableAgent.named(found.app.lowercased()), installed(own) { return own.id }
+        if let own = engineID(ofApp: found.app).flatMap(StartableAgent.named), installed(own) { return own.id }
         return "claude"
     }
 

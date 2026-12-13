@@ -160,6 +160,13 @@ struct ScheduledTask: Codable, Identifiable, Equatable {
     var connected: String?
 
     var isAgent: Bool { character != nil }
+    /// The named agent it starts as, while it runs on the app it was brought over from. Moved
+    /// to another agent, the name means nothing there. One connected before sources were
+    /// kept is a Hermes profile.
+    var ownProfile: String? {
+        guard let profile else { return nil }
+        return (AgentImports.engineID(ofApp: connected) ?? "hermes") == agent ? profile : nil
+    }
     /// Whether it has something to do by itself. A plain task always does; an agent is somebody
     /// to talk to first, and its automation is there once it has been given one.
     var hasAutomation: Bool { !isAgent || !prompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
