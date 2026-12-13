@@ -30,6 +30,13 @@ final class ScheduledTasks: ObservableObject {
     private var surfaces: [UUID: Weak<Ghostty.SurfaceView>] = [:]
     /// The tab each standing agent's chat is in, by the agent.
     private var chats: [UUID: Weak<Ghostty.SurfaceView>] = [:]
+    /// A session an agent started from its chat or one of its runs, while it's open.
+    struct Worker: Identifiable {
+        let id = UUID()
+        let surface: Weak<Ghostty.SurfaceView>
+        let title: String
+    }
+    private var workers: [UUID: [Worker]] = [:]
     /// Why the last chat couldn't be started, and whose it was.
     @Published private(set) var chatProblem: (agent: UUID, message: String)?
     private var lookedAt: [UUID: Date] = [:]
@@ -97,6 +104,19 @@ final class ScheduledTasks: ObservableObject {
         guard let id = surfaces.first(where: { $0.value.value === surface })?.key,
               let run = runs.first(where: { $0.id == id }) else { return nil }
         return tasks.first { $0.id == run.task }
+    }
+
+    // MARK: Workers
+
+    /// A session `agent` just started is one of its workers until its tab closes.
+    func addWorker(_ surface: Ghostty.SurfaceView, title: String, of agent: UUID) {
+        workers[agent, default: []].append(Worker(surface: Weak(surface), title: title))
+        objectWillChange.send()
+    }
+
+    /// The agent's workers that are still open, oldest first.
+    func workers(of agent: UUID) -> [Worker] {
+        (workers[agent] ?? []).filter { worker in worker.surface.value.map { TerminalWindows.controller(for: $0) != nil } ?? false }
     }
 
     // MARK: Chats
@@ -231,6 +251,11 @@ final class ScheduledTasks: ObservableObject {
             gone.forEach { chats[$0] = nil }
             objectWillChange.send()
         }
+        // Workers whose tabs have closed.
+        let before = workers.values.reduce(0) { $0 + $1.count }
+        for agent in workers.keys { workers[agent] = workers(of: agent) }
+        workers = workers.filter { !$0.value.isEmpty }
+        if workers.values.reduce(0, { $0 + $1.count }) != before { objectWillChange.send() }
     }
 
     // MARK: GitHub
@@ -324,6 +349,8 @@ final class ScheduledTasks: ObservableObject {
     private func agentChanged(_ surface: Ghostty.SurfaceView) {
         // A chat's state is shown beside its agent.
         if chats.contains(where: { $0.value.value === surface }) { objectWillChange.send() }
+        // And a worker's under it.
+        if workers.values.contains(where: { $0.contains { $0.surface.value === surface } }) { objectWillChange.send() }
         guard let id = surfaces.first(where: { $0.value.value === surface })?.key,
               let index = runs.firstIndex(where: { $0.id == id }), runs[index].state == .started,
               let info = VerticalTabsAgents.shared.info(for: surface) else { return }

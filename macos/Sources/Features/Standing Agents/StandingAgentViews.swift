@@ -86,8 +86,10 @@ struct StandingAgentsSection: View {
                                 VStack(alignment: .leading, spacing: 1) {
                                     Text(agent.name).font(Tellurion.font(.label, weight: .semibold))
                                         .foregroundColor(Tellurion.text).lineLimit(1)
-                                    Text(agent.purpose).font(Tellurion.font(.caption)).foregroundColor(Tellurion.muted)
-                                        .lineLimit(1)
+                                    if !agent.purpose.isEmpty {
+                                        Text(agent.purpose).font(Tellurion.font(.caption)).foregroundColor(Tellurion.muted)
+                                            .lineLimit(1)
+                                    }
                                 }
                                 Spacer(minLength: 4)
                                 let status = chat?.text ?? StandingAgents.status(of: agent, runs: model.runs)
@@ -106,6 +108,27 @@ struct StandingAgentsSection: View {
                             Button("Its Automations, Memory and Runs") { StandingAgentsWindow.show(folder: folder, agent: agent.id) }
                         }
                         .accessibilityLabel("\(agent.name): \(agent.purpose)")
+                        // The sessions it started, under it.
+                        ForEach(model.workers(of: agent.id)) { worker in
+                            let state = StandingAgents.workerStatus(worker.surface.value.flatMap { VerticalTabsAgents.shared.info(for: $0)?.activity })
+                            Button {
+                                if let surface = worker.surface.value { TerminalWindows.show(surface) }
+                            } label: {
+                                HStack(spacing: 6) {
+                                    Image(systemName: "arrow.turn.down.right").font(.system(size: 8, weight: .semibold))
+                                        .foregroundColor(Tellurion.muted).frame(width: 12)
+                                    Text(verbatim: worker.title).font(Tellurion.font(.caption)).foregroundColor(Tellurion.text.opacity(0.85)).lineLimit(1)
+                                    Spacer(minLength: 4)
+                                    Text(state.text).font(Tellurion.font(.caption))
+                                        .foregroundColor(state.needsYou ? Tellurion.gold : Tellurion.muted).lineLimit(1).layoutPriority(1)
+                                }
+                                .padding(.leading, 34).padding(.trailing, 14).padding(.vertical, 3)
+                                .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
+                            .help("A session \(agent.name) started: \(worker.title)")
+                            .accessibilityLabel("\(agent.name)'s worker: \(worker.title), \(state.text)")
+                        }
                     }
                 }
             }

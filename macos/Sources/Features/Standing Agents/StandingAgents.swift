@@ -212,6 +212,24 @@ enum StandingAgents {
         }
     }
 
+    /// What a worker is called under its agent: the first line of what it was asked to do.
+    static func workerTitle(_ prompt: String?, agent: String) -> String {
+        let line = (prompt ?? "").split(whereSeparator: \.isNewline).first.map { $0.trimmingCharacters(in: .whitespaces) } ?? ""
+        guard !line.isEmpty else { return StartableAgent.named(agent)?.title ?? "Session" }
+        return line.count > 60 ? String(line.prefix(59)).trimmingCharacters(in: .whitespaces) + "…" : line
+    }
+
+    /// How a worker stands, beside its title.
+    static func workerStatus(_ activity: VerticalTabAgentActivity?) -> (text: String, needsYou: Bool) {
+        switch activity {
+        case .working: return ("Working", false)
+        case .needsPermission, .needsInput: return ("Needs you", true)
+        case .failed: return ("Stopped", false)
+        case .done: return ("Done", false)
+        case .ready, nil: return ("Open", false)
+        }
+    }
+
     /// What the sidebar says after an agent's name.
     static func status(of task: ScheduledTask, runs: [ScheduledRun], now: Date = Date()) -> String {
         let mine = runs.filter { $0.task == task.id }
