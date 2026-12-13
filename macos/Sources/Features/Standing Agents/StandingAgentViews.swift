@@ -441,6 +441,7 @@ private struct StandingAgentProfile: View {
                     identity
                     HStack(alignment: .top, spacing: 24) {
                         VStack(alignment: .leading, spacing: 18) {
+                            itemsList(runs)
                             suggestionsList
                             let open = runs.filter { $0.state == .started }
                             if !open.isEmpty {
@@ -461,6 +462,7 @@ private struct StandingAgentProfile: View {
             } else {
                 VStack(alignment: .leading, spacing: 18) {
                     identity
+                    itemsList(runs)
                     suggestionsList
                     memoryList
                     runsList(runs, title: "Runs")
@@ -618,6 +620,60 @@ private struct StandingAgentProfile: View {
                 .toggleStyle(.checkbox).font(Tellurion.font(.caption)).foregroundColor(Tellurion.muted)
                 .help("Both use your own Claude Code or Codex, so they count against its usage. Off, they only happen when you ask.")
                 .padding(.top, 2)
+            }
+        }
+    }
+
+    /// What it has on its plate, needs-you first. Nothing is shown while there is nothing.
+    @ViewBuilder
+    private func itemsList(_ runs: [ScheduledRun]) -> some View {
+        let workers = model.workers(of: agent.id)
+        let chat = model.chatSurface(for: agent.id)
+        let items = AgentItem.items(
+            chat: chat.map { VerticalTabsAgents.shared.info(for: $0)?.activity },
+            workers: workers.map { worker in
+                AgentItem.Worker(id: worker.id, title: worker.title, activity: worker.surface.value.flatMap { VerticalTabsAgents.shared.info(for: $0)?.activity })
+            },
+            runs: runs, suggestions: care.suggestions(for: agent))
+        if !items.isEmpty {
+            VStack(alignment: .leading, spacing: 4) {
+                TellurionSectionLabel("Items") {
+                    Text("\(items.count)").font(Tellurion.mono(.caption)).foregroundColor(Tellurion.muted)
+                }
+                ForEach(items) { item in
+                    let surface: Ghostty.SurfaceView? = {
+                        switch item.source {
+                        case .chat: return chat
+                        case .worker(let id): return workers.first { $0.id == id }?.surface.value
+                        case .run(let id): return runs.first { $0.id == id }.flatMap { model.surface(for: $0) }
+                        case .suggestion: return nil
+                        }
+                    }()
+                    Button {
+                        if let surface { TerminalWindows.show(surface) }
+                    } label: {
+                        HStack(alignment: .firstTextBaseline, spacing: 8) {
+                            Text(item.state.title).font(Tellurion.font(.caption, weight: .semibold))
+                                .foregroundColor(item.state == .needsYou ? Tellurion.gold : Tellurion.muted)
+                                .frame(width: 78, alignment: .leading)
+                            VStack(alignment: .leading, spacing: 1) {
+                                Text(verbatim: item.title).font(Tellurion.font(.label)).lineLimit(1)
+                                    .foregroundColor(item.state == .closed ? Tellurion.muted : Tellurion.text)
+                                Text(verbatim: item.detail).font(Tellurion.font(.caption)).foregroundColor(Tellurion.muted).lineLimit(1)
+                            }
+                            Spacer(minLength: 4)
+                            if surface != nil {
+                                Image(systemName: "arrow.up.forward").font(.system(size: 9, weight: .semibold)).foregroundColor(Tellurion.muted)
+                            }
+                        }
+                        .padding(.vertical, 3)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(surface == nil)
+                    .help(surface != nil ? "Go to its tab" : item.detail)
+                    .accessibilityLabel("\(item.state.title): \(item.title)")
+                }
             }
         }
     }
