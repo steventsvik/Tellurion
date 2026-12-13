@@ -4,7 +4,7 @@ What changed in each Tellurion (formerly GhosttyEXTREME) release. Work in progre
 **Unreleased**; at release time that heading becomes the version number, and
 `./release.sh` uses the section as the release notes.
 
-## Unreleased
+## 2.3.0
 
 - **The orchestrator reads like a terminal agent, and you can watch it think.** Its conversation was a list of small chat lines, and a turn showed nothing until it was over. Now it's a transcript in the terminal's own type: your command after a ❯, what it says after a bullet, and what it sent and heard hanging under that. While a turn runs there's a live line saying what it's doing (thinking, reasoning, deciding what to do) with a running clock, and its reasoning appears under it as it's written. When the turn ends the reasoning stays in the transcript, dimmed, above what it said. The command field has the same ❯. A board's orchestrator card shows the same. The reasoning is a few sentences the orchestrator now writes at the start of every answer, so a turn uses a little more of your Claude Code or Codex plan than before.
 - **Your own icon and color for a project.** Right-click a project's name in the sidebar: **Icon** offers two dozen (a shop, a phone app, a server, a database, a game and so on) and **Color** eight, with a tick on what it has now, and **Reset Icon and Color** puts the plain folder back. The color is also the one the project's localhost sessions are marked with.
