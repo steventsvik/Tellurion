@@ -21,9 +21,10 @@ struct StandingAgentTests {
         #expect(AgentCharacter.scout.name == "Scout")
     }
 
-    @Test func anAgentNeedsAPurpose() {
+    @Test func anAgentsPurposeIsOptionalAndHasALimit() {
         #expect(agent().problem == nil)
-        #expect(agent { $0.purpose = "  " }.problem != nil)
+        // What it's for can be settled in its first chat.
+        #expect(agent { $0.purpose = "  " }.problem == nil)
         #expect(agent { $0.purpose = String(repeating: "a", count: StandingAgents.purposeLimit + 1) }.problem != nil)
         // A plain scheduled task has none and needs none.
         #expect(ScheduledTask(name: "Deps", folder: "/work/shop", prompt: "Check.").problem == nil)

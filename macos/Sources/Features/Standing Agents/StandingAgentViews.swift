@@ -64,20 +64,26 @@ struct StandingAgentsSection: View {
                 }
                 if !agents.isEmpty {
                     TellurionSectionLabel("Agents") {
-                        Text("\(agents.count)").font(Tellurion.mono(.caption)).foregroundColor(Tellurion.muted)
+                        Button { StandingAgentsWindow.show(folder: folder) } label: {
+                            Image(systemName: "ellipsis").font(.system(size: 10, weight: .semibold)).foregroundColor(Tellurion.muted)
+                                .frame(width: 18, height: 14).contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .help("Every agent: its automations, memory and runs, and New Agent")
+                        .accessibilityLabel("All agents")
                     }
                     .padding(.horizontal, 14).padding(.top, 10).padding(.bottom, 2)
                     ForEach(agents) { agent in
                         let chat = model.chatSurface(for: agent.id).map { StandingAgents.chatStatus(VerticalTabsAgents.shared.info(for: $0)?.activity) }
                         Button {
-                            // Its chat when one is open; otherwise its home, where one is started.
-                            if chat != nil { model.chat(agent.id) } else { StandingAgentsWindow.show(folder: folder, agent: agent.id) }
+                            // Its chat: the one that's open, or a new one.
+                            model.chat(agent.id)
                         } label: {
                             HStack(spacing: 8) {
-                                AgentCharacterView(character: agent.look, pixel: 2).opacity(agent.enabled ? 1 : 0.45)
+                                AgentCharacterView(character: agent.look, pixel: 2)
                                 VStack(alignment: .leading, spacing: 1) {
                                     Text(agent.name).font(Tellurion.font(.label, weight: .semibold))
-                                        .foregroundColor(agent.enabled ? Tellurion.text : Tellurion.muted).lineLimit(1)
+                                        .foregroundColor(Tellurion.text).lineLimit(1)
                                     Text(agent.purpose).font(Tellurion.font(.caption)).foregroundColor(Tellurion.muted)
                                         .lineLimit(1)
                                 }
@@ -93,7 +99,10 @@ struct StandingAgentsSection: View {
                             .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
-                        .help(chat != nil ? "Go to your chat with \(agent.name)" : "\(agent.name): open to chat, or see its runs and memory")
+                        .help(chat != nil ? "Go to your chat with \(agent.name)" : "Chat with \(agent.name)")
+                        .contextMenu {
+                            Button("Its Automations, Memory and Runs") { StandingAgentsWindow.show(folder: folder, agent: agent.id) }
+                        }
                         .accessibilityLabel("\(agent.name): \(agent.purpose)")
                     }
                 }
@@ -146,8 +155,11 @@ private struct StandingAgentsView: View {
             Group {
                 if let task = editing {
                     ScheduledEditor(task: task, isNew: !model.tasks.contains { $0.id == task.id }, cancel: { editing = nil }, save: { saved in
+                        let fresh = !model.tasks.contains { $0.id == saved.id }
                         model.save(saved)
                         connect(saved)
+                        // A new agent's first chat is where it finds out what it's for.
+                        if fresh { model.chat(saved.id) }
                         selected = saved.id
                         editing = nil
                     })
@@ -233,8 +245,11 @@ private struct StandingAgentsView: View {
             Rectangle().fill(Tellurion.line).frame(height: 1)
             if let task = editing {
                 ScheduledEditor(task: task, isNew: !model.tasks.contains { $0.id == task.id }, cancel: { editing = nil }, save: { saved in
+                    let fresh = !model.tasks.contains { $0.id == saved.id }
                     model.save(saved)
                     connect(saved)
+                    // A new agent's first chat is where it finds out what it's for.
+                    if fresh { model.chat(saved.id) }
                     selected = saved.id
                     editing = nil
                 })
@@ -280,7 +295,9 @@ private struct StandingAgentsView: View {
     }
 
     private func blank() -> ScheduledTask {
-        var task = ScheduledTask(name: "", folder: folder.map { LocalhostProject(folder: $0).root } ?? "", prompt: "")
+        // No project and nothing to run: somebody to talk to, in a folder of its own.
+        var task = ScheduledTask(name: "", folder: "", prompt: "")
+        task.enabled = false
         // The first character nobody wears yet.
         let free = AgentCharacter.allCases.first { character in !agents.contains { $0.character == character.rawValue } } ?? .scout
         task.character = free.rawValue
@@ -423,8 +440,10 @@ private struct StandingAgentProfile: View {
                         Text(agent.name).font(Tellurion.font(.large, weight: .semibold)).foregroundColor(Tellurion.text)
                         Text(agent.purpose).font(Tellurion.font(.body)).foregroundColor(Tellurion.text.opacity(0.85))
                             .fixedSize(horizontal: false, vertical: true)
-                        Text("\(agent.trigger.summary()) in \(agent.project), with \(StartableAgent.named(agent.agent)?.title ?? "a plain terminal")")
-                            .font(Tellurion.font(.label)).foregroundColor(Tellurion.muted)
+                        Text(agent.hasAutomation
+                             ? "\(agent.trigger.summary()) in \(agent.project), with \(StartableAgent.named(agent.agent)?.title ?? "a plain terminal")"
+                             : "Runs on \(StartableAgent.named(agent.agent)?.title ?? "a plain terminal"). Nothing runs by itself yet: Edit gives it an automation.")
+                            .font(Tellurion.font(.label)).foregroundColor(Tellurion.muted).fixedSize(horizontal: false, vertical: true)
                         if let app = agent.connected {
                             Text("Connected to your \(app) agent\(agent.profile.map { " (\($0))" } ?? ""): its own persona, memory and skills come with every run and chat.")
                                 .font(Tellurion.font(.caption)).foregroundColor(Tellurion.dim).fixedSize(horizontal: false, vertical: true)
@@ -433,14 +452,16 @@ private struct StandingAgentProfile: View {
                             Text(nextRun).font(Tellurion.font(.caption)).foregroundColor(Tellurion.dim)
                         }
                         HStack(spacing: 8) {
-                            Toggle("On", isOn: Binding(get: { agent.enabled }, set: { model.setEnabled($0, for: agent.id) }))
-                                .toggleStyle(.switch).controlSize(.small).font(Tellurion.font(.label))
                             Button(model.chatSurface(for: agent.id) == nil ? "Chat" : "Go to Chat") { model.chat(agent.id) }
                                 .buttonStyle(TellurionButtonStyle(prominent: true))
                                 .help(model.chatSurface(for: agent.id) == nil
-                                      ? "Starts \(agent.name) in a terminal in \(agent.project): talk to it there, and it stays until you close the tab"
+                                      ? "Starts \(agent.name) in a terminal: talk to it there, and it stays until you close the tab"
                                       : "Your open chat with \(agent.name)")
-                            Button("Run Now") { model.runNow(agent.id) }.buttonStyle(TellurionButtonStyle())
+                            if agent.hasAutomation {
+                                Button("Run Now") { model.runNow(agent.id) }.buttonStyle(TellurionButtonStyle())
+                                Toggle("Automation on", isOn: Binding(get: { agent.enabled }, set: { model.setEnabled($0, for: agent.id) }))
+                                    .toggleStyle(.switch).controlSize(.small).font(Tellurion.font(.label))
+                            }
                             Button("Edit", action: edit).buttonStyle(TellurionButtonStyle())
                             Button("Delete") { confirming = true }.buttonStyle(TellurionButtonStyle())
                         }
@@ -501,7 +522,7 @@ private struct StandingAgentProfile: View {
                 Group {
                     if care.busy[agent.id] == .looking {
                         Button("Looking around… Stop") { care.stop(agent.id) }.buttonStyle(.plain)
-                    } else {
+                    } else if !agent.folder.isEmpty {
                         Button("Look Around") { care.look(agent) }.buttonStyle(.plain)
                             .disabled(care.busy[agent.id] != nil)
                             .help("A read-only run of \(agent.name) in \(agent.project): it can look, not change anything, and suggests up to three next steps")
@@ -510,7 +531,9 @@ private struct StandingAgentProfile: View {
                 .font(Tellurion.font(.caption)).foregroundColor(Tellurion.muted)
             }
             if suggestions.isEmpty {
-                Text("None waiting. \(agent.name) can look around \(agent.project), without changing anything, and suggest what to do next.")
+                Text(agent.folder.isEmpty
+                     ? "None yet. Once \(agent.name) has a project (Edit), it can look around it, without changing anything, and suggest what to do next."
+                     : "None waiting. \(agent.name) can look around \(agent.project), without changing anything, and suggest what to do next.")
                     .font(Tellurion.font(.label)).foregroundColor(Tellurion.muted).fixedSize(horizontal: false, vertical: true)
             } else {
                 ForEach(suggestions) { suggestion in
@@ -534,11 +557,13 @@ private struct StandingAgentProfile: View {
             if let problem = care.problems[agent.id] {
                 Text(verbatim: problem).font(Tellurion.font(.caption)).foregroundColor(Tellurion.muted).fixedSize(horizontal: false, vertical: true)
             }
+            if !agent.folder.isEmpty {
             Toggle("Looks after itself: looks around once a day, and tidies its memory past \(StandingAgentCare.tidyAbove) notes",
                    isOn: Binding(get: { agent.care }, set: { model.setCare($0, for: agent.id) }))
                 .toggleStyle(.checkbox).font(Tellurion.font(.caption)).foregroundColor(Tellurion.muted)
                 .help("Both use your own Claude Code or Codex, so they count against its usage. Off, they only happen when you ask.")
                 .padding(.top, 2)
+            }
         }
     }
 
@@ -555,6 +580,15 @@ private struct StandingAgentProfile: View {
 
     /// The newest notes, newest first. The file is small, and read only when this card shows.
     private func load() {
+        // What it wrote for itself in its first chat becomes what the page says it's for.
+        if agent.purpose.isEmpty {
+            let written = StandingAgents.purpose(of: agent)
+            if !written.isEmpty {
+                var updated = agent
+                updated.purpose = written
+                model.save(updated)
+            }
+        }
         memory = StandingAgents.memory(of: agent).split(separator: "\n").filter { $0.hasPrefix("- ") }
             .suffix(12).reversed().map { String($0.dropFirst(2)) }
     }

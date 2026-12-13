@@ -86,8 +86,11 @@ enum StandingAgents {
         guard task.character != nil else { return }
         let folder = folder(for: task)
         try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        StoredFile.write(Data((task.purpose.trimmingCharacters(in: .whitespacesAndNewlines) + "\n").utf8),
-                         to: purposeFile(for: task), what: "an agent's purpose", log: log)
+        // An agent made without a purpose writes its own, in its first chat: that isn't wiped.
+        let purpose = task.purpose.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !purpose.isEmpty || !FileManager.default.fileExists(atPath: purposeFile(for: task).path) {
+            StoredFile.write(Data((purpose + "\n").utf8), to: purposeFile(for: task), what: "an agent's purpose", log: log)
+        }
         let memory = memoryFile(for: task)
         if !FileManager.default.fileExists(atPath: memory.path) {
             StoredFile.write(Data("# What \(task.name) remembers\n\n".utf8), to: memory, what: "an agent's memory", log: log)
@@ -151,6 +154,18 @@ enum StandingAgents {
         let purpose = (purpose ?? Self.purpose(of: task)).trimmingCharacters(in: .whitespacesAndNewlines)
         var text = "You are \(task.name), a standing agent in Tellurion. This terminal is your chat with the user: they talk to you here, and you stay until they close it."
         if !purpose.isEmpty { text += "\nYour purpose, in the user's words: \(purpose)" }
+        if task.folder.isEmpty {
+            text += "\nThis folder is your own: purpose.md is what you are for and memory.md is what you remember. You have no project of your own; work in the folders the user names."
+        }
+        // Nobody has said what it's for yet: its first chat is where that is settled.
+        guard !purpose.isEmpty else {
+            text += """
+
+
+                This is your first chat. Greet the user in one line and ask what they would like you to work on first. When they tell you, do one small, real piece of it right away and show the result. Then write what you are for, in a sentence or two, into purpose.md in your own folder (\(folder(for: task).path)), and tell the user you did. Hand a real piece of work to a worker with `tellurion task create --worktree "what to do"`; ask before anything destructive.
+                """
+            return String(text.prefix(ScheduledTask.promptLimit))
+        }
         text += """
 
             How you work: answer questions and do small things yourself. Hand a real piece of work to a worker with `tellurion task create --worktree "what to do"` (it gets its own tab and branch), see where your workers stand with `tellurion task status`, and read one with `tellurion session read <id>`. When you need a decision, run `tellurion ask "question" "first answer" "second answer"`: it prints the answer they picked. When you learn something worth keeping, run `tellurion remember "one line"`; your scheduled runs and later chats start with those notes.
@@ -191,6 +206,7 @@ enum StandingAgents {
         let mine = runs.filter { $0.task == task.id }
         let open = mine.filter { $0.state == .started }.count
         if open > 0 { return "\(open) open" }
+        guard task.hasAutomation else { return "" }
         guard task.enabled else { return "Off" }
         guard let last = mine.first(where: { $0.state != .notStarted }) else { return "Not run yet" }
         let formatter = RelativeDateTimeFormatter()

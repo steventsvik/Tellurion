@@ -127,11 +127,10 @@ enum AgentImports {
 
     // MARK: Connecting
 
-    /// A standing agent for `found`, to be looked over before it is saved. It arrives off:
-    /// the agent may still be running its own schedule in the other app.
+    /// A standing agent for `found`, to be looked over before it is saved: somebody to chat
+    /// with, with no automation of its own (the agent may still run its schedule in the other app).
     static func draft(_ found: Found, folder: String, character: AgentCharacter, takenNames: [String] = []) -> ScheduledTask {
-        var task = ScheduledTask(name: takenNames.contains(found.name) ? "" : found.name, folder: folder,
-                                 prompt: "Look at where this project stands and do what your purpose calls for. Finish with what you did and what needs me.")
+        var task = ScheduledTask(name: takenNames.contains(found.name) ? "" : found.name, folder: folder, prompt: "")
         task.character = character.rawValue
         task.agent = "hermes"
         task.profile = found.profile
