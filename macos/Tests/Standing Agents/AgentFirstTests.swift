@@ -68,6 +68,31 @@ struct AgentFirstTests {
         }
     }
 
+    @Test func itemsPutWhatNeedsYouFirst() {
+        let task = UUID()
+        func run(_ why: String, _ state: ScheduledRun.State, note: String = "") -> ScheduledRun {
+            ScheduledRun(task: task, name: "Scout", date: Date(), why: why, state: state, folder: "/tmp/a", note: note)
+        }
+        let waiting = UUID(), busy = UUID(), finished = UUID()
+        let items = AgentItem.items(
+            chat: .some(.working),
+            workers: [.init(id: busy, title: "Add coupons", activity: .working), .init(id: waiting, title: "Fix the test", activity: .needsPermission),
+                      .init(id: finished, title: "Bump deps", activity: .done)],
+            runs: [run("09:00", .started), run("Run now", .finished), run("Issue #4", .failed, note: "Tests failed"), run("x", .notStarted)],
+            suggestions: [.init(date: Date(), text: "Update the lockfile", why: "It is a month old")])
+        #expect(items.map(\.state) == [.needsYou, .inProgress, .inProgress, .inProgress, .planned, .closed, .closed, .closed])
+        #expect(items.map(\.title) == ["Fix the test", "Your chat with it", "Add coupons", "09:00", "Update the lockfile", "Bump deps", "Run now", "Issue #4"])
+        #expect(items.last?.detail == "Tests failed")
+        #expect(Set(items.map(\.id)).count == items.count)
+        // No chat, or one that is only open, is not an item; nothing at all gives nothing.
+        #expect(AgentItem.items(chat: nil, workers: [], runs: [], suggestions: []).isEmpty)
+        #expect(AgentItem.items(chat: .some(.ready), workers: [], runs: [], suggestions: []).isEmpty)
+        #expect(AgentItem.items(chat: .some(.needsInput), workers: [], runs: [], suggestions: []).first?.state == .needsYou)
+        // Only the newest few closed runs are kept.
+        let many = (0..<9).map { run("r\($0)", .finished) }
+        #expect(AgentItem.items(chat: nil, workers: [], runs: many, suggestions: []).count == AgentItem.mostClosed)
+    }
+
     @Test func aWorkerIsCalledByWhatItWasAskedToDo() {
         #expect(StandingAgents.workerTitle("  Fix the flaky cart test \nand report back", agent: "claude") == "Fix the flaky cart test")
         #expect(StandingAgents.workerTitle(String(repeating: "word ", count: 30), agent: "claude").count == 60)
