@@ -286,4 +286,24 @@ struct GlassesToolsTests {
         #expect(rows[0].actions.isEmpty && rows[0].open == nil)
         #expect(!GlassesTool.inbox.actions.contains(.run) && GlassesTool.journal.actions.isEmpty)
     }
+
+    @Test func anAgentsWindowChatShowsUnderItOnTheGlasses() {
+        let id = UUID()
+        #expect(GlassesPages.chatRow(agent: id, name: "Scout", last: nil, yours: false, working: false, unread: false) == nil)
+        #expect(GlassesPages.chatRow(agent: id, name: "Scout", last: "  ", yours: false, working: false, unread: false) == nil)
+        let reply = GlassesPages.chatRow(agent: id, name: "Scout", last: "## Last five runs\n\nFour passed. **lint** failed on `main`.", yours: false, working: false, unread: true)
+        #expect(reply?.id == "r:" + id.uuidString)
+        #expect(reply?.text == "  Scout: Last five runs Four passed. lint failed on main.")
+        #expect(reply?.bright == true)
+        #expect(reply?.actions.isEmpty == true)
+        #expect(GlassesPages.chatRow(agent: id, name: "Scout", last: "Check CI", yours: true, working: false, unread: false)?.text == "  You: Check CI")
+        #expect(GlassesPages.chatRow(agent: id, name: "Scout", last: "Check CI", yours: true, working: true, unread: false)?.text == "  Scout is working on it...")
+        #expect(GlassesPages.askedMessage(name: "Scout", working: false) == "Asked Scout")
+        #expect(GlassesPages.askedMessage(name: "Scout", working: true).contains("when it has answered"))
+        // A row of what was said isn't an agent's own row: nothing can be run or asked from it.
+        #expect(GlassesPages.target(of: "r:" + id.uuidString) == nil)
+        // Asking is by voice, with what was heard shown before its own tap sends it.
+        #expect(GlassesTool.agents.actions == [.run, .feedback])
+        #expect(GlassesToolAction.feedback.takesText)
+    }
 }
