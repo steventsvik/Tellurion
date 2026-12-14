@@ -75,8 +75,7 @@ enum VerticalTabsActions {
 
     static func select(_ controller: TerminalController) {
         guard let window = controller.window else { return }
-        window.tabGroup?.selectedWindow = window
-        window.makeKeyAndOrderFront(nil)
+        window.showAsSelectedTab()
     }
 
     static func copy(_ string: String) {

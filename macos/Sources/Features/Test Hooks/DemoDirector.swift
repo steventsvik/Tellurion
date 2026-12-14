@@ -141,6 +141,13 @@ enum DemoDirector {
             controller.window?.setFrame(NSRect(x: n[0], y: top - n[1] - n[3], width: n[2], height: n[3]), display: true)
         case "tab":
             if let target { VerticalTabsActions.select(target) }
+        case "fullscreen":
+            controller.window?.tabGroup?.selectedWindow?.toggleFullScreen(nil)
+        case "tabstate":
+            for window in controller.window?.tabGroup?.windows ?? [] {
+                note("tabstate \(arg) \(window.title) \(Int(window.frame.width))x\(Int(window.frame.height)) full=\(window.styleMask.contains(.fullScreen))"
+                     + " visible=\(window.isVisible) selected=\(window.tabGroup?.selectedWindow === window)")
+            }
         case "type", "send":
             guard let model = target?.focusedSurface?.surfaceModel else { return }
             model.sendText(rest)

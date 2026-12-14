@@ -408,6 +408,35 @@ class TerminalController: BaseTerminalController, TabGroupCloseCoordinator.Contr
         return c
     }
 
+    /// Tellurion: a tab added behind the one shown, for what the app starts by itself (a
+    /// scheduled run, a task from the inbox). Nothing is selected, shown or activated: doing
+    /// that to a window whose tab group is in full screen, and then switching back, leaves the
+    /// new tab half way into full screen, and it comes up black when it's opened later.
+    /// Returns nil when `parent` can't take a tab, so the caller opens one the usual way.
+    static func newBackgroundTab(
+        _ ghostty: Ghostty.App,
+        from parent: NSWindow?,
+        withBaseConfig baseConfig: Ghostty.SurfaceConfiguration? = nil
+    ) -> TerminalController? {
+        guard let parent, let parentController = parent.windowController as? TerminalController,
+              parent.tabbingMode != .disallowed, !parent.isMiniaturized else { return nil }
+        if let style = parentController.fullscreenStyle, style.isFullscreen, !style.supportsTabs { return nil }
+
+        let controller = TerminalController.init(ghostty, withBaseConfig: baseConfig)
+        controller.isBackgroundOpaque = parentController.isBackgroundOpaque
+        guard let window = controller.window else { return controller }
+        let last = parent.tabGroup?.windows.last ?? parent
+        if window.tabbingMode == .disallowed || !last.addTabbedWindowSafely(window, ordered: .above) {
+            // It couldn't join the tabs, so it's a window of its own.
+            controller.showWindowSafely(self)
+            return controller
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
+            controller.relabelTabs()
+        }
+        return controller
+    }
+
     static func newTab(
         _ ghostty: Ghostty.App,
         from parent: NSWindow? = nil,
@@ -1662,6 +1691,7 @@ class TerminalController: BaseTerminalController, TabGroupCloseCoordinator.Contr
 
         guard finalIndex >= 0 else { return }
         let targetWindow = tabbedWindows[finalIndex]
+        targetWindow.rejoinFullScreenTabs()
         targetWindow.makeKeyAndOrderFront(nil)
     }
 

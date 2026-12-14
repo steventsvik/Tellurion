@@ -578,8 +578,7 @@ final class VisualFixPanel: ObservableObject {
         // Opened from a tool window (like the Localhost manager): bring the tab forward so the
         // panel is seen.
         if let window = controller.window {
-            window.tabGroup?.selectedWindow = window
-            window.makeKeyAndOrderFront(nil)
+            window.showAsSelectedTab()
             window.makeFirstResponder(session.webView)
         }
     }

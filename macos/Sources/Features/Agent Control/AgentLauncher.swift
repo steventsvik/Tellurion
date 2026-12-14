@@ -69,9 +69,9 @@ enum AgentLauncher {
         config.workingDirectory = folder
         config.initialInput = line
         let key = NSApp.keyWindow
-        let owner = TerminalWindows.all.first { $0.window === key } ?? TerminalWindows.all.first
+        let owner = TerminalWindows.all.first { $0.window === key } ?? TerminalWindows.front ?? TerminalWindows.all.first
         let shown = owner?.window?.tabGroup?.selectedWindow ?? owner?.window
-        guard let surface = TerminalWindows.newTerminal(ghostty, from: owner, config: config, title: name) else {
+        guard let surface = TerminalWindows.newTerminal(ghostty, from: owner, config: config, title: name, behind: true) else {
             return .failure(Refusal(message: "Tellurion couldn't open a tab."))
         }
         // The tab you were looking at stays the one shown, and the keyboard stays where it was.

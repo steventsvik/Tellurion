@@ -248,8 +248,7 @@ private struct NeedsYouCard: View {
     private func open() {
         SidebarPages.shared.close()
         guard let window = item.controller.value?.window else { return }
-        window.tabGroup?.selectedWindow = window
-        window.makeKeyAndOrderFront(nil)
+        window.showAsSelectedTab()
         if let surface = item.surface.value { Ghostty.moveFocus(to: surface) }
     }
 }
