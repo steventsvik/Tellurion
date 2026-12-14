@@ -256,12 +256,23 @@ enum StandingAgents {
         }
     }
 
+    /// How long ago, in as few letters as a narrow sidebar has room for: "now", "5m", "3h", "2d".
+    static func ago(_ date: Date, now: Date = Date()) -> String {
+        let seconds = max(0, now.timeIntervalSince(date))
+        if seconds < 60 { return "now" }
+        if seconds < 3600 { return "\(Int(seconds / 60))m" }
+        if seconds < 86400 { return "\(Int(seconds / 3600))h" }
+        return "\(Int(seconds / 86400))d"
+    }
+
     /// What the sidebar says after an agent's name.
-    static func status(of task: ScheduledTask, runs: [ScheduledRun], now: Date = Date()) -> String {
+    /// `said`: when something was last said in its chat, which is what an agent with nothing
+    /// to run by itself has to show.
+    static func status(of task: ScheduledTask, runs: [ScheduledRun], now: Date = Date(), said: Date? = nil) -> String {
         let mine = runs.filter { $0.task == task.id }
         let open = mine.filter { $0.state == .started }.count
         if open > 0 { return "\(open) open" }
-        guard task.hasAutomation else { return "" }
+        guard task.hasAutomation else { return said.map { ago($0, now: now) } ?? "" }
         guard task.enabled else { return "Off" }
         guard let last = mine.first(where: { $0.state != .notStarted }) else { return "Not run yet" }
         let formatter = RelativeDateTimeFormatter()

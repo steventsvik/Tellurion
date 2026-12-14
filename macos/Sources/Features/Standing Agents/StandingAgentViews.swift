@@ -80,6 +80,7 @@ struct StandingAgentsSection: View {
                     .padding(.horizontal, 14).padding(.top, 10).padding(.bottom, 2)
                     ForEach(agents) { agent in
                         let chat = model.chatSurface(for: agent.id).map { StandingAgents.chatStatus(VerticalTabsAgents.shared.info(for: $0)?.activity) }
+                        let pane = panes.status(of: agent), said = panes.preview(of: agent)
                         // Its chat: in the window, or the terminal one that's open.
                         Button { model.chat(agent.id) } label: {
                             HStack(spacing: 8) {
@@ -87,15 +88,14 @@ struct StandingAgentsSection: View {
                                 VStack(alignment: .leading, spacing: 1) {
                                     Text(agent.name).font(Tellurion.font(.label, weight: .semibold))
                                         .foregroundColor(Tellurion.text).lineLimit(1)
-                                    if !agent.purpose.isEmpty {
-                                        Text(agent.purpose).font(Tellurion.font(.caption)).foregroundColor(Tellurion.muted)
+                                    if let line = said?.text ?? (agent.purpose.isEmpty ? nil : agent.purpose) {
+                                        Text(verbatim: line).font(Tellurion.font(.caption)).foregroundColor(Tellurion.muted)
                                             .lineLimit(1)
                                     }
                                 }
                                 Spacer(minLength: 4)
                                 let proposes = model.proposals[agent.id] != nil && chat?.needsYou != true
-                                let pane = panes.status(of: agent)
-                                let status = proposes ? "Proposes a schedule" : chat?.text ?? pane ?? StandingAgents.status(of: agent, runs: model.runs)
+                                let status = proposes ? "Proposes a schedule" : chat?.text ?? pane ?? StandingAgents.status(of: agent, runs: model.runs, said: said?.date)
                                 Text(status).font(Tellurion.font(.caption))
                                     .foregroundColor(proposes || chat?.needsYou == true || status.hasSuffix("open") ? Tellurion.gold
                                                      : chat != nil || pane != nil ? Tellurion.text.opacity(0.85) : Tellurion.muted)

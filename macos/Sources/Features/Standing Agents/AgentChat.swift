@@ -466,6 +466,28 @@ final class AgentChats: ObservableObject {
         return chat.busy ? "Working" : showing == task.id && SidebarPages.shared.page == .chat ? "In chat" : nil
     }
 
+    /// The last thing said in the agent's chat in the window, on one line, and when.
+    func preview(of task: ScheduledTask) -> (text: String, date: Date)? {
+        guard Self.inPane(task), let last = chat(for: task).messages.last(where: { !$0.text.isEmpty }) else { return nil }
+        return ((last.role == .you ? "You: " : "") + Self.plain(last.text), last.date)
+    }
+
+    /// A message as one line of plain words: its first lines without the marks of a heading,
+    /// a list, emphasis or code, which a one-line preview can't show.
+    static func plain(_ text: String, limit: Int = 120) -> String {
+        var words: [String] = []
+        for line in text.split(separator: "\n") {
+            var line = line.trimmingCharacters(in: .whitespaces)
+            if line.hasPrefix("```") || line.allSatisfy({ $0 == "-" || $0 == "*" }) { continue }
+            line = String(line.drop { $0 == "#" || $0 == ">" }).trimmingCharacters(in: .whitespaces)
+            for mark in ["- ", "* ", "• "] where line.hasPrefix(mark) { line = String(line.dropFirst(2)) }
+            line = line.replacingOccurrences(of: "**", with: "").replacingOccurrences(of: "`", with: "")
+            if !line.isEmpty { words.append(line) }
+            if words.joined(separator: " ").count >= limit { break }
+        }
+        return ScheduledGitHub.line(words.joined(separator: " "), limit: limit)
+    }
+
     /// Shows the agent's chat in the window. An agent nobody has said anything to yet, with
     /// no purpose, opens the conversation itself.
     func open(_ task: ScheduledTask, over window: NSWindow?) {
