@@ -698,6 +698,18 @@ final class AgentChats: ObservableObject {
     private var chats: [UUID: AgentChat] = [:]
     private var watching: [UUID: AnyCancellable] = [:]
 
+    private init() {
+        // A turn's program is the app's own child with no terminal to hold it: it ends with the app.
+        NotificationCenter.default.addObserver(forName: NSApplication.willTerminateNotification, object: nil, queue: .main) { [weak self] _ in
+            self?.stopAll()
+        }
+    }
+
+    /// Stops every turn that is running.
+    func stopAll() {
+        for chat in chats.values where chat.busy { chat.stop() }
+    }
+
     /// Whether the agent chats in the window (its program can run a turn without a terminal).
     static func inPane(_ task: ScheduledTask) -> Bool {
         task.isAgent && AgentChatEngine(rawValue: task.agent) != nil
