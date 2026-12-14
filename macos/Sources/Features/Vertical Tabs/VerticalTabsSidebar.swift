@@ -689,8 +689,7 @@ private struct VerticalTabGroup: View {
     private func select() {
         SidebarPages.shared.close()
         guard let window = controller.window else { return }
-        window.tabGroup?.selectedWindow = window
-        window.makeKeyAndOrderFront(nil)
+        window.showAsSelectedTab()
     }
 
     /// Agents prefix titles with activity glyphs (e.g. "✳ "); drop them for the header.
@@ -1230,8 +1229,7 @@ private struct VerticalTabPaneRow: View {
     private func focus() {
         SidebarPages.shared.close()
         guard let window = controller.window else { return }
-        window.tabGroup?.selectedWindow = window
-        window.makeKeyAndOrderFront(nil)
+        window.showAsSelectedTab()
         if let surface = pane.surface { Ghostty.moveFocus(to: surface) }
     }
 
