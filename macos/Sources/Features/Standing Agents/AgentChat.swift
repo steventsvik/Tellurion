@@ -352,6 +352,23 @@ final class AgentChat: ObservableObject {
     @Published var model: String? { didSet { if model != oldValue { save() } } }
     @Published var problem: String?
     @Published private(set) var earlier: [Earlier] = []
+    /// What you wrote while it was working: sent as your next message when the turn ends.
+    @Published private(set) var queued: String?
+
+    /// Adds to what is waiting to be sent; with nothing running there is nothing to wait for.
+    func queue(_ text: String) {
+        guard busy else { return }
+        queued = Self.queued(queued, adding: text)
+    }
+
+    func unqueue() { queued = nil }
+
+    static func queued(_ waiting: String?, adding text: String) -> String? {
+        let text = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !text.isEmpty else { return waiting }
+        return waiting.map { $0 + "\n\n" + text } ?? text
+    }
+
     /// It answered while you were somewhere else, and you haven't looked yet.
     @Published private(set) var unread = false
 
@@ -566,6 +583,12 @@ final class AgentChat: ObservableObject {
         save()
         if !message.text.isEmpty {
             Journal.record(.chat, project: task.project, "\(task.name) answered: \(ScheduledGitHub.line(message.text, limit: 160))")
+        }
+        // What you wrote meanwhile goes next, unless you stopped it or it failed: then it
+        // waits in the message box's place for you to send or drop.
+        if let next = queued, !stopped, turn.failure == nil, error == nil {
+            queued = nil
+            send(next, to: task)
         }
     }
 

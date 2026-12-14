@@ -251,4 +251,11 @@ struct AgentChatTests {
         // Its template's first job leads, and there are never more than three.
         #expect(offered == [AgentTemplate.ciWatcher.first, "Look around shop and tell me what needs attention.", "What did your last runs find?"])
     }
+
+    @Test func whatYouWriteMeanwhileWaitsAsOneMessage() {
+        #expect(AgentChat.queued(nil, adding: "  And the tests?  ") == "And the tests?")
+        #expect(AgentChat.queued("And the tests?", adding: "Also lint.") == "And the tests?\n\nAlso lint.")
+        #expect(AgentChat.queued("And the tests?", adding: "  ") == "And the tests?")
+        #expect(AgentChat.queued(nil, adding: "") == nil)
+    }
 }
