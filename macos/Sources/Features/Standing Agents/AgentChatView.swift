@@ -38,7 +38,7 @@ private struct AgentChatPane: View {
                 conversation
                 if panel && geometry.size.width >= Self.roomForPanel {
                     Rectangle().fill(Tellurion.line).frame(width: 1)
-                    AgentChatPanel(task: task)
+                    AgentChatPanel(task: task, chat: chat)
                 }
             }
         }

@@ -6,6 +6,7 @@ import SwiftUI
 /// remembers, and the files in its folder.
 struct AgentChatPanel: View {
     let task: ScheduledTask
+    @ObservedObject var chat: AgentChat
     @ObservedObject private var model = ScheduledTasks.shared
     @ObservedObject private var care = StandingAgentCare.shared
     @AppStorage("ExtremeAgentChatPanelTab") private var tab = Tab.home.rawValue
@@ -15,13 +16,14 @@ struct AgentChatPanel: View {
     static let width: CGFloat = 300
 
     enum Tab: String, CaseIterable, Identifiable {
-        case home, memory, files
+        case home, chats, memory, files
 
         var id: String { rawValue }
         var title: String { rawValue.prefix(1).uppercased() + rawValue.dropFirst() }
         var symbol: String {
             switch self {
             case .home: return "house"
+            case .chats: return "bubble.left.and.bubble.right"
             case .memory: return "bookmark"
             case .files: return "folder"
             }
@@ -66,6 +68,7 @@ struct AgentChatPanel: View {
                 VStack(alignment: .leading, spacing: 18) {
                     switch shown {
                     case .home: home
+                    case .chats: chats
                     case .memory: memory
                     case .files: folder
                     }
@@ -209,6 +212,49 @@ struct AgentChatPanel: View {
         .buttonStyle(.plain)
         .disabled(disabled)
         .help(help)
+    }
+
+    // MARK: Chats
+
+    @ViewBuilder
+    private var chats: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            TellurionSectionLabel("Chats") {
+                Button("New Chat") { chat.clear() }.buttonStyle(.plain)
+                    .font(Tellurion.font(.caption)).foregroundColor(Tellurion.muted)
+                    .disabled(chat.busy || chat.messages.isEmpty)
+                    .help("Puts this chat away here and starts a new one")
+            }
+            if !chat.messages.isEmpty {
+                chatRow(AgentChat.title(of: chat.messages), "Open now", current: true)
+            }
+            ForEach(chat.earlier) { old in
+                Button { chat.resume(old) } label: {
+                    chatRow(old.title, "\(StandingAgents.ago(old.date)) · \(old.count) messages", current: false)
+                }
+                .buttonStyle(.plain)
+                .disabled(chat.busy)
+                .help("Go back to this chat")
+                .contextMenu {
+                    Button("Delete This Chat", role: .destructive) { chat.delete(old) }
+                }
+            }
+            if chat.earlier.isEmpty {
+                Text(chat.messages.isEmpty ? "No chats yet." : "New Chat puts this one away here, where you can come back to it.")
+                    .font(Tellurion.font(.caption)).foregroundColor(Tellurion.dim).fixedSize(horizontal: false, vertical: true)
+            }
+        }
+    }
+
+    private func chatRow(_ title: String, _ detail: String, current: Bool) -> some View {
+        VStack(alignment: .leading, spacing: 1) {
+            Text(verbatim: title).font(Tellurion.font(.label, weight: current ? .semibold : .regular)).foregroundColor(Tellurion.text).lineLimit(2)
+                .multilineTextAlignment(.leading)
+            Text(detail).font(Tellurion.font(.caption)).foregroundColor(current ? Tellurion.gold : Tellurion.dim)
+        }
+        .padding(.vertical, 4)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .contentShape(Rectangle())
     }
 
     // MARK: Memory

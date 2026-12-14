@@ -294,7 +294,18 @@ final class AgentChat: ObservableObject {
         var dollars: Double?
     }
 
+    /// A chat put away by New Chat, kept in the agent's folder under `chats`.
+    struct Earlier: Identifiable, Equatable {
+        let url: URL
+        let title: String
+        let date: Date
+        let count: Int
+        var id: String { url.lastPathComponent }
+    }
+
     static let kept = 300
+    /// How many earlier chats an agent keeps; the oldest go first.
+    static let shelved = 30
     private static let log = StoredFile.logger("Agents")
 
     let agent: UUID
@@ -305,6 +316,7 @@ final class AgentChat: ObservableObject {
     @Published var access: AgentChatEngine.Access { didSet { if access != oldValue { save() } } }
     @Published private(set) var dollars: Double = 0
     @Published var problem: String?
+    @Published private(set) var earlier: [Earlier] = []
 
     private var session: String?
     private var process: Process?
@@ -327,6 +339,64 @@ final class AgentChat: ObservableObject {
         dollars = stored.dollars ?? 0
         // In a folder of its own it may write its notes; in a project it looks until you say more.
         access = stored.access ?? (task.folder.isEmpty ? .edits : .looks)
+        earlier = Self.earlier(in: shelf)
+    }
+
+    private var shelf: URL { file.deletingLastPathComponent().appendingPathComponent("chats", isDirectory: true) }
+
+    /// What a chat is called in a list: the first thing you said in it.
+    static func title(of messages: [AgentChatMessage]) -> String {
+        let first = messages.first { $0.role == .you && !$0.text.isEmpty } ?? messages.first { !$0.text.isEmpty }
+        let title = AgentChats.plain(first?.text ?? "", limit: 80)
+        return title.isEmpty ? "Chat" : title
+    }
+
+    /// Puts a chat away in `shelf` and drops the oldest past `keep`. Nothing is written for
+    /// a chat nobody said anything in.
+    @discardableResult
+    static func shelve(_ stored: Stored, in shelf: URL, keep: Int = shelved) -> URL? {
+        guard let last = stored.messages.last else { return nil }
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.dateFormat = "yyyyMMdd-HHmmss"
+        let url = shelf.appendingPathComponent("\(formatter.string(from: last.date))-\(UUID().uuidString.prefix(6)).json")
+        do {
+            try FileManager.default.createDirectory(at: shelf, withIntermediateDirectories: true)
+            try JSONEncoder().encode(stored).write(to: url, options: .atomic)
+        } catch {
+            return nil
+        }
+        for old in earlier(in: shelf).dropFirst(keep) { try? FileManager.default.removeItem(at: old.url) }
+        return url
+    }
+
+    /// The chats in `shelf`, newest first.
+    static func earlier(in shelf: URL) -> [Earlier] {
+        let files = (try? FileManager.default.contentsOfDirectory(at: shelf, includingPropertiesForKeys: nil)) ?? []
+        return files.filter { $0.pathExtension == "json" }.compactMap { url -> Earlier? in
+            guard let data = try? Data(contentsOf: url), let stored = try? JSONDecoder().decode(Stored.self, from: data),
+                  let last = stored.messages.last else { return nil }
+            return Earlier(url: url, title: title(of: stored.messages), date: last.date, count: stored.messages.count)
+        }
+        .sorted { $0.date > $1.date }
+    }
+
+    /// Goes back to an earlier chat; the one that was open is put away in its place.
+    func resume(_ chat: Earlier) {
+        guard !busy, let data = try? Data(contentsOf: chat.url), let stored = try? JSONDecoder().decode(Stored.self, from: data) else { return }
+        Self.shelve(Stored(session: session, messages: messages, access: access, dollars: dollars), in: shelf)
+        try? FileManager.default.removeItem(at: chat.url)
+        session = stored.session
+        messages = stored.messages
+        dollars = stored.dollars ?? 0
+        problem = nil
+        save()
+        earlier = Self.earlier(in: shelf)
+    }
+
+    func delete(_ chat: Earlier) {
+        try? FileManager.default.removeItem(at: chat.url)
+        earlier = Self.earlier(in: shelf)
     }
 
     private func save() {
@@ -334,13 +404,17 @@ final class AgentChat: ObservableObject {
         StoredFile.write(json: stored, to: file, what: "an agent's chat", log: Self.log)
     }
 
-    /// Starts over: the next message begins a new conversation. What was said stays in the journal.
+    /// Starts over: the next message begins a new conversation, with its own budget. The
+    /// one that was open is put away with the agent's earlier chats.
     func clear() {
         guard !busy else { return }
+        Self.shelve(Stored(session: session, messages: messages, access: access, dollars: dollars), in: shelf)
         session = nil
         messages = []
+        dollars = 0
         problem = nil
         save()
+        earlier = Self.earlier(in: shelf)
     }
 
     func stop() {

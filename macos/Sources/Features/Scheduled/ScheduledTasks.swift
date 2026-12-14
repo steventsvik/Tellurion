@@ -446,6 +446,8 @@ final class ScheduledTasks: ObservableObject {
             save(task)
         }
         AgentChats.shared.open(task, over: SidebarPages.frontTabs?.window ?? TerminalWindows.front?.window)
+        // "new" alone starts a new chat, as the menu does.
+        if text == "new" { return AgentChats.shared.chat(for: task).clear() }
         if !text.isEmpty { AgentChats.shared.chat(for: task).send(text, to: task) }
     }
     #endif

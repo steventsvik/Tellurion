@@ -138,4 +138,25 @@ struct AgentChatTests {
         #expect(AutomationProposal.problem(prompt: "x", when: AgentChatTurn.proposal(in: "PROPOSE: every 900 | x").when) != nil)
         #expect(AgentChatTurn.shown("Hi.\nREMEMBER: a\nPROPOSE: every 6 | b") == "Hi.")
     }
+
+    @Test func aChatPutAwayCanBeFoundAgain() throws {
+        let shelf = FileManager.default.temporaryDirectory.appendingPathComponent("agent-chats-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: shelf) }
+        #expect(AgentChat.shelve(AgentChat.Stored(), in: shelf) == nil)
+        #expect(AgentChat.earlier(in: shelf).isEmpty)
+        for day in 1...4 {
+            let date = Date(timeIntervalSinceReferenceDate: Double(day) * 86400)
+            let messages = [AgentChatMessage(role: .agent, text: "Hello.", date: date), AgentChatMessage(role: .you, text: "## Day \(day)\nmore", date: date)]
+            #expect(AgentChat.shelve(AgentChat.Stored(session: "s\(day)", messages: messages, dollars: 0.5), in: shelf, keep: 3) != nil)
+        }
+        try Data("not a chat".utf8).write(to: shelf.appendingPathComponent("broken.json"))
+        let found = AgentChat.earlier(in: shelf)
+        // Newest first, the oldest dropped, each called by the first thing you said.
+        #expect(found.map(\.title) == ["Day 4 more", "Day 3 more", "Day 2 more"])
+        #expect(found.first?.count == 2)
+        let stored = try JSONDecoder().decode(AgentChat.Stored.self, from: Data(contentsOf: #require(found.first).url))
+        #expect(stored.session == "s4" && stored.dollars == 0.5)
+        #expect(AgentChat.title(of: []) == "Chat")
+        #expect(AgentChat.title(of: [AgentChatMessage(role: .agent, text: "Only me.")]) == "Only me.")
+    }
 }
