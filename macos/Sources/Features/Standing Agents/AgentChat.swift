@@ -533,13 +533,20 @@ final class AgentChats: ObservableObject {
         return ScheduledGitHub.line(words.joined(separator: " "), limit: limit)
     }
 
+    /// What an agent made from a template is asked first, until its chat opens.
+    var firstJobs: [UUID: String] = [:]
+
     /// Shows the agent's chat in the window. An agent nobody has said anything to yet, with
     /// no purpose, opens the conversation itself.
     func open(_ task: ScheduledTask, over window: NSWindow?) {
         showing = task.id
         let chat = chat(for: task)
         SidebarPages.shared.open(.chat, over: window)
-        if chat.messages.isEmpty, !chat.busy, StandingAgents.purpose(of: task).isEmpty {
+        guard chat.messages.isEmpty, !chat.busy else { return }
+        if let job = firstJobs.removeValue(forKey: task.id) {
+            // Shown as the user's message: it is what the agent was asked.
+            chat.send(job, to: task)
+        } else if StandingAgents.purpose(of: task).isEmpty {
             chat.send("The chat was just opened. Begin.", to: task, opening: true)
         }
     }
