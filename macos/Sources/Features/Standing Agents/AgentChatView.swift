@@ -61,7 +61,9 @@ private struct AgentChatPane: View {
                     LazyVStack(alignment: .leading, spacing: 18) {
                         if chat.messages.isEmpty && !chat.busy { empty }
                         ForEach(chat.messages) { message in
-                            AgentChatRow(message: message, task: task)
+                            AgentChatRow(message: message, task: task,
+                                         retry: AgentChat.canRetry(chat.messages, busy: chat.busy) && message.id == chat.messages.last?.id
+                                            ? { chat.retry(to: task) } : nil)
                         }
                         if let turn = chat.turn { AgentChatLiveRow(turn: turn, task: task, started: chat.started) }
                         Color.clear.frame(height: 1).id(Self.bottom)
@@ -253,6 +255,9 @@ private struct AgentChatPane: View {
 private struct AgentChatRow: View {
     let message: AgentChatMessage
     let task: ScheduledTask
+    /// Asks again what the last message asked, when this reply stopped short.
+    var retry: (() -> Void)?
+    @State private var copied = false
 
     var body: some View {
         if message.role == .you {
@@ -282,6 +287,24 @@ private struct AgentChatRow: View {
                     Text(problem).font(Tellurion.font(.caption)).foregroundColor(Tellurion.warn)
                         .fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
                 }
+                HStack(spacing: 12) {
+                    if !message.text.isEmpty {
+                        Button {
+                            NSPasteboard.general.clearContents()
+                            NSPasteboard.general.setString(message.text, forType: .string)
+                            copied = true
+                        } label: {
+                            Label(copied ? "Copied" : "Copy", systemImage: copied ? "checkmark" : "doc.on.doc")
+                        }
+                        .help("Copy this reply as Markdown")
+                    }
+                    if let retry {
+                        Button(action: retry) { Label("Try Again", systemImage: "arrow.clockwise") }
+                            .help("Asks \(task.name) the same thing again, in place of this reply")
+                    }
+                }
+                .buttonStyle(.plain).labelStyle(.titleAndIcon)
+                .font(Tellurion.font(.caption)).foregroundColor(Tellurion.dim)
             }
         }
     }
