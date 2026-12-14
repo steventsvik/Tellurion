@@ -94,8 +94,7 @@ private struct AgentChatPane: View {
                                         Text(chat.busy ? "Goes when \(task.name) has answered" : "Not sent").foregroundColor(Tellurion.dim)
                                         if !chat.busy {
                                             Button("Send Now") {
-                                                chat.unqueue()
-                                                chat.send(queued, to: task)
+                                                chat.sendQueued(to: task)
                                             }
                                             .buttonStyle(.plain).foregroundColor(Tellurion.gold)
                                         }
@@ -290,15 +289,22 @@ private struct AgentChatPane: View {
         guard !text.isEmpty || !attached.isEmpty else { return }
         if chat.busy {
             // It is working: what you wrote goes when it has answered.
-            chat.queue(AgentChatTurn.message(text, files: attached))
-            draft = ""
-            attached = []
+            chat.queue(AgentChatTurn.message(text, files: attached), files: attached)
+            clearDraft()
             return
         }
         let files = attached
+        clearDraft()
+        chat.send(text, to: task, files: files)
+    }
+
+    /// Empties the message box, and the chat's copy of it at once: the chat is saved as the
+    /// message goes, before the box's change reaches it.
+    private func clearDraft() {
         draft = ""
         attached = []
-        chat.send(text, to: task, files: files)
+        chat.draft = ""
+        chat.draftFiles = []
     }
 
     private func attach() {
