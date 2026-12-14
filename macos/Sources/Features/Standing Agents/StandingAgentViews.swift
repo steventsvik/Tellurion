@@ -45,6 +45,7 @@ enum StandingAgentsWindow {
 struct StandingAgentsSection: View {
     let folder: String?
     @ObservedObject private var model = ScheduledTasks.shared
+    @ObservedObject private var panes = AgentChats.shared
 
     var body: some View {
         let agents = model.tasks.filter(\.isAgent)
@@ -79,10 +80,8 @@ struct StandingAgentsSection: View {
                     .padding(.horizontal, 14).padding(.top, 10).padding(.bottom, 2)
                     ForEach(agents) { agent in
                         let chat = model.chatSurface(for: agent.id).map { StandingAgents.chatStatus(VerticalTabsAgents.shared.info(for: $0)?.activity) }
-                        Button {
-                            // Its chat: the one that's open, or a new one.
-                            model.chat(agent.id)
-                        } label: {
+                        // Its chat: in the window, or the terminal one that's open.
+                        Button { model.chat(agent.id) } label: {
                             HStack(spacing: 8) {
                                 AgentCharacterView(character: agent.look, pixel: 2)
                                 VStack(alignment: .leading, spacing: 1) {
@@ -95,10 +94,11 @@ struct StandingAgentsSection: View {
                                 }
                                 Spacer(minLength: 4)
                                 let proposes = model.proposals[agent.id] != nil && chat?.needsYou != true
-                                let status = proposes ? "Proposes a schedule" : chat?.text ?? StandingAgents.status(of: agent, runs: model.runs)
+                                let pane = panes.status(of: agent)
+                                let status = proposes ? "Proposes a schedule" : chat?.text ?? pane ?? StandingAgents.status(of: agent, runs: model.runs)
                                 Text(status).font(Tellurion.font(.caption))
                                     .foregroundColor(proposes || chat?.needsYou == true || status.hasSuffix("open") ? Tellurion.gold
-                                                     : chat != nil ? Tellurion.text.opacity(0.85) : Tellurion.muted)
+                                                     : chat != nil || pane != nil ? Tellurion.text.opacity(0.85) : Tellurion.muted)
                                     .lineLimit(1)
                                     .layoutPriority(1)
                             }
