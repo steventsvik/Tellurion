@@ -46,7 +46,10 @@ private struct AgentChatPane: View {
             }
         }
         .background(Tellurion.ink)
-        .onAppear { writing = true }
+        .onAppear {
+            writing = true
+            chat.read()
+        }
     }
 
     private var conversation: some View {
