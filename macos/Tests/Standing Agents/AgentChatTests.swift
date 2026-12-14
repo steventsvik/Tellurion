@@ -225,4 +225,18 @@ struct AgentChatTests {
         let off = AgentRowMenu.items(for: scheduled, inPane: false, talked: false)
         #expect(off.contains(.resume) && off.contains(.runNow) && !off.contains(.pause))
     }
+
+    @Test func aReplyThatStoppedShortCanBeAskedAgain() {
+        let asked = AgentChatMessage(role: .you, text: "Check CI.")
+        var failed = AgentChatMessage(role: .agent, text: "")
+        failed.problem = "Stopped."
+        #expect(AgentChat.canRetry([asked, failed], busy: false))
+        #expect(!AgentChat.canRetry([asked, failed], busy: true))
+        #expect(!AgentChat.canRetry([asked, AgentChatMessage(role: .agent, text: "All green.")], busy: false))
+        // Not for the chat's own opening turn, which nobody asked, nor over a proposal that was kept.
+        #expect(!AgentChat.canRetry([failed], busy: false))
+        failed.proposal = UUID()
+        #expect(!AgentChat.canRetry([asked, failed], busy: false))
+        #expect(!AgentChat.canRetry([], busy: false))
+    }
 }

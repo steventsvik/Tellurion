@@ -463,6 +463,20 @@ final class AgentChat: ObservableObject {
         earlier = Self.earlier(in: shelf)
     }
 
+    /// Whether the last reply stopped short of an answer and there is a message to ask again.
+    static func canRetry(_ messages: [AgentChatMessage], busy: Bool) -> Bool {
+        guard !busy, let last = messages.last, last.role == .agent, last.problem != nil, last.proposal == nil else { return false }
+        return messages.dropLast().last?.role == .you
+    }
+
+    /// Asks the last message again; the reply that stopped short goes.
+    func retry(to task: ScheduledTask) {
+        guard Self.canRetry(messages, busy: busy) else { return }
+        messages.removeLast()
+        guard let asked = messages.last?.text else { return }
+        send(asked, to: task, opening: true)
+    }
+
     func stop() {
         stopped = true
         process?.terminate()
