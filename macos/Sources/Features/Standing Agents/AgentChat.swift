@@ -463,6 +463,18 @@ final class AgentChat: ObservableObject {
         earlier = Self.earlier(in: shelf)
     }
 
+    /// Things to say first, offered in an empty chat: its template's first job when it was
+    /// made from one, then what fits what it has (a project, an automation, notes).
+    static func starters(for task: ScheduledTask, purpose: String, remembers: Bool) -> [String] {
+        var starters: [String] = []
+        let purpose = purpose.trimmingCharacters(in: .whitespacesAndNewlines)
+        if let template = AgentTemplate.allCases.first(where: { $0.purpose == purpose }) { starters.append(template.first) }
+        starters.append(task.folder.isEmpty ? "What can you help me with?" : "Look around \(task.project) and tell me what needs attention.")
+        starters.append(task.hasAutomation ? "What did your last runs find?" : "What would be worth doing on a schedule?")
+        if remembers { starters.append("What do you remember so far?") }
+        return Array(starters.prefix(3))
+    }
+
     /// Whether the last reply stopped short of an answer and there is a message to ask again.
     static func canRetry(_ messages: [AgentChatMessage], busy: Bool) -> Bool {
         guard !busy, let last = messages.last, last.role == .agent, last.problem != nil, last.proposal == nil else { return false }
