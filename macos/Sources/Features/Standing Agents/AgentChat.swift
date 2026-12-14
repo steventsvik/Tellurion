@@ -496,6 +496,17 @@ final class AgentChat: ObservableObject {
         }
     }
 
+    /// What a turn's program is started with: your login shell's PATH, and Tellurion's hook
+    /// switched on for an agent with no terminal, which is what applies your flight rules to
+    /// what it does (Claude Code; Hermes has no such hook).
+    static func environment(inherited: [String: String] = ProcessInfo.processInfo.environment) -> [String: String] {
+        var environment = HeadlessAgent.environment()
+        environment["GHOSTTY_EXTREME_AGENT_EVENTS"] = "1"
+        environment["TELLURION_NO_TERMINAL"] = "1"
+        environment["TELLURION_TEST_HOME"] = inherited["TELLURION_TEST_HOME"]
+        return environment
+    }
+
     /// Runs one turn and reads it as it comes. Your login shell's PATH and nothing else from
     /// Tellurion's environment. Called off the main thread.
     private static func run(_ engine: AgentChatEngine, arguments: [String], input: Data, folder: String,
@@ -507,7 +518,7 @@ final class AgentChat: ObservableObject {
         process.executableURL = URL(fileURLWithPath: tool)
         process.arguments = arguments
         process.currentDirectoryURL = URL(fileURLWithPath: folder)
-        process.environment = HeadlessAgent.environment()
+        process.environment = environment()
         let stdin = Pipe(), out = Pipe(), err = Pipe()
         process.standardInput = stdin
         process.standardOutput = out
