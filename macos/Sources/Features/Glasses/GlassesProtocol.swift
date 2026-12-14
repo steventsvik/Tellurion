@@ -708,7 +708,7 @@ enum GlassesTool: String, CaseIterable {
     var actions: Set<GlassesToolAction> {
         switch self {
         case .review: return [.feedback, .open]
-        case .agents: return [.run]
+        case .agents: return [.run, .feedback]
         case .checks: return [.run]
         case .budgets: return [.add, .remove]
         case .localhost: return [.stop, .restart]
@@ -760,6 +760,21 @@ enum GlassesPages {
     }
 
     /// The agent and suggestion a row's id names: ("<agent>", nil) for the agent's own row.
+    /// The row under an agent that chats in the window: the last thing said there, whole
+    /// enough to read when the row is chosen. Nil when nothing has been said yet.
+    static func chatRow(agent: UUID, name: String, last: String?, yours: Bool, working: Bool, unread: Bool) -> GlassesToolPage.Row? {
+        let said = (last ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        guard working || !said.isEmpty else { return nil }
+        let line = AgentChats.plain(said, limit: GlassesToolPage.textLength)
+        let text = working ? "  \(name) is working on it..." : "  " + (yours ? "You: " : "\(name): ") + line
+        return .init(id: "r:" + agent.uuidString, text: text, sub: AgentChats.plain(said, limit: GlassesToolPage.subLength), bright: unread)
+    }
+
+    /// What the glasses are told when something was said to an agent's chat in the window.
+    static func askedMessage(name: String, working: Bool) -> String {
+        working ? "\(name) is working: it goes when it has answered" : "Asked \(name)"
+    }
+
     static func target(of row: String) -> (agent: UUID, suggestion: UUID?)? {
         let parts = row.split(separator: ":", omittingEmptySubsequences: false).map(String.init)
         if parts.count == 1, let agent = UUID(uuidString: parts[0]) { return (agent, nil) }
