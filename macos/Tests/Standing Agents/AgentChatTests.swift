@@ -177,4 +177,15 @@ struct AgentChatTests {
         // Nothing else of the app's own environment goes along.
         #expect(environment["GHOSTTY_EXTREME_EVENT_TOKEN"] == nil)
     }
+
+    @Test func aChatsModelIsOneTheProgramKnows() {
+        let chosen = AgentChatEngine.claude.arguments(session: "s1", profile: nil, access: .looks, intro: "i", model: "haiku")
+        #expect(chosen.contains("--model") && chosen[chosen.firstIndex(of: "--model")! + 1] == "haiku")
+        #expect(chosen.suffix(2) == ["--resume", "s1"])
+        // Anything else is left out, whatever a stored file says.
+        #expect(!AgentChatEngine.claude.arguments(session: nil, profile: nil, access: .looks, intro: "i", model: "haiku --dangerously").contains("--model"))
+        #expect(!AgentChatEngine.claude.arguments(session: nil, profile: nil, access: .looks, intro: "i").contains("--model"))
+        #expect(AgentChatEngine.hermes.models.isEmpty)
+        #expect(!AgentChatEngine.hermes.arguments(session: nil, profile: nil, access: .looks, intro: "i", model: "haiku").contains("haiku"))
+    }
 }

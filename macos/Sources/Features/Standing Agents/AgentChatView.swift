@@ -152,7 +152,23 @@ private struct AgentChatPane: View {
                     }
                     .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
                     .help(chat.access.detail)
-                    Text(engine).font(Tellurion.font(.caption)).foregroundColor(Tellurion.dim)
+                    let models = AgentChatEngine(rawValue: task.agent)?.models ?? []
+                    if models.isEmpty {
+                        Text(engine).font(Tellurion.font(.caption)).foregroundColor(Tellurion.dim)
+                    } else {
+                        Menu {
+                            Button(chat.model == nil ? "✓ \(engine)'s own choice" : "\(engine)'s own choice") { chat.model = nil }
+                            Divider()
+                            ForEach(models, id: \.id) { model in
+                                Button(chat.model == model.id ? "✓ \(model.title)" : model.title) { chat.model = model.id }
+                            }
+                        } label: {
+                            Text(models.first { $0.id == chat.model }.map { "\(engine) · \($0.title)" } ?? engine)
+                                .font(Tellurion.font(.caption)).foregroundColor(Tellurion.muted)
+                        }
+                        .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
+                        .help("The model \(task.name) answers with in its chats. It takes effect with your next message.")
+                    }
                     if chat.dollars >= 0.005 {
                         Text(String(format: "$%.2f so far", chat.dollars)).font(Tellurion.font(.caption)).foregroundColor(Tellurion.dim)
                             .help("What this chat has used, at API prices")
