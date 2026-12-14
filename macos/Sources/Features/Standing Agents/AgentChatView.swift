@@ -491,6 +491,8 @@ struct AgentChatText: View {
 
     enum Block: Equatable {
         case paragraph(String), heading(String, Int), item(String, String), code(String), rule
+        /// Rows of cells, the heading row first; and a quoted passage.
+        case table([[String]]), quote(String)
     }
 
     var body: some View {
@@ -520,6 +522,29 @@ struct AgentChatText: View {
                     .overlay(RoundedRectangle(cornerRadius: Tellurion.Radius.control, style: .continuous).stroke(Tellurion.line, lineWidth: 1))
                 case .rule:
                     Rectangle().fill(Tellurion.line).frame(height: 1)
+                case .quote(let text):
+                    Self.inline(text).font(Tellurion.font(.body, weight: .regular)).foregroundColor(Tellurion.text.opacity(0.8))
+                        .lineSpacing(3).fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
+                        .padding(.leading, 10)
+                        .overlay(alignment: .leading) { Rectangle().fill(Tellurion.lineStrong).frame(width: 2) }
+                case .table(let rows):
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        Grid(alignment: .topLeading, horizontalSpacing: 18, verticalSpacing: 6) {
+                            ForEach(Array(rows.enumerated()), id: \.offset) { index, row in
+                                GridRow {
+                                    ForEach(Array(row.enumerated()), id: \.offset) { _, cell in
+                                        Self.inline(cell).font(Tellurion.font(.label, weight: index == 0 ? .semibold : .regular))
+                                            .foregroundColor(index == 0 ? Tellurion.muted : Tellurion.text)
+                                            .frame(maxWidth: 320, alignment: .leading)
+                                            .fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
+                                    }
+                                }
+                                if index == 0 { Rectangle().fill(Tellurion.line).frame(height: 1) }
+                            }
+                        }
+                        .padding(10)
+                    }
+                    .overlay(RoundedRectangle(cornerRadius: Tellurion.Radius.control, style: .continuous).stroke(Tellurion.line, lineWidth: 1))
                 }
             }
         }
@@ -536,9 +561,15 @@ struct AgentChatText: View {
         var blocks: [Block] = []
         var paragraph: [String] = []
         var code: [String]?
+        var table: [[String]] = []
+        var quote: [String] = []
         func flush() {
             if !paragraph.isEmpty { blocks.append(.paragraph(paragraph.joined(separator: "\n"))) }
+            if !table.isEmpty { blocks.append(.table(table)) }
+            if !quote.isEmpty { blocks.append(.quote(quote.joined(separator: "\n"))) }
             paragraph = []
+            table = []
+            quote = []
         }
         for raw in text.split(separator: "\n", omittingEmptySubsequences: false) {
             let line = String(raw)
@@ -555,6 +586,21 @@ struct AgentChatText: View {
             }
             if code != nil { code?.append(line); continue }
             if trimmed.isEmpty { flush(); continue }
+            // A table: lines that begin with a bar. The line of dashes under the heading isn't a row.
+            if trimmed.hasPrefix("|"), trimmed.count > 1 {
+                if table.isEmpty { flush() }
+                var cells = trimmed.dropFirst().split(separator: "|", omittingEmptySubsequences: false).map { $0.trimmingCharacters(in: .whitespaces) }
+                if trimmed.hasSuffix("|") { cells.removeLast() }
+                let dashes = !cells.isEmpty && cells.allSatisfy { !$0.isEmpty && $0.allSatisfy { $0 == "-" || $0 == ":" } }
+                if !dashes { table.append(cells) }
+                continue
+            }
+            if trimmed.hasPrefix(">") {
+                if quote.isEmpty { flush() }
+                quote.append(trimmed.dropFirst().trimmingCharacters(in: .whitespaces))
+                continue
+            }
+            if !table.isEmpty || !quote.isEmpty { flush() }
             if trimmed == "---" || trimmed == "***" { flush(); blocks.append(.rule); continue }
             let hashes = trimmed.prefix { $0 == "#" }.count
             if (1...6).contains(hashes), trimmed.dropFirst(hashes).hasPrefix(" ") {

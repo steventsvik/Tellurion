@@ -258,4 +258,12 @@ struct AgentChatTests {
         #expect(AgentChat.queued("And the tests?", adding: "  ") == "And the tests?")
         #expect(AgentChat.queued(nil, adding: "") == nil)
     }
+
+    @Test func aReplysTablesAndQuotesAreLaidOut() {
+        let blocks = AgentChatText.blocks(of: "Runs:\n| Run | Result |\n|:---|---:|\n| lint | **failed** |\n| test | passed\nAfter.\n> first\n> second\n\n|\n```\n| not | a table |\n```")
+        #expect(blocks == [.paragraph("Runs:"), .table([["Run", "Result"], ["lint", "**failed**"], ["test", "passed"]]), .paragraph("After."),
+                           .quote("first\nsecond"), .paragraph("|"), .code("| not | a table |")])
+        // An empty cell keeps its place.
+        #expect(AgentChatText.blocks(of: "| a |  | c |") == [.table([["a", "", "c"]])])
+    }
 }
