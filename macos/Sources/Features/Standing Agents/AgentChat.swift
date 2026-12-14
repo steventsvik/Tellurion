@@ -84,6 +84,9 @@ struct AgentChatMessage: Codable, Equatable, Identifiable {
     var noted: [String] = []
     /// Why the turn stopped short, when it did.
     var problem: String?
+    /// The automation it proposed in this reply, and when that would run, in words.
+    var proposal: UUID?
+    var proposed: String?
 }
 
 /// One turn as it comes in, a line of the program's output at a time.
@@ -251,6 +254,34 @@ struct AgentChatTurn: Equatable {
         }
         return (kept.joined(separator: "\n").trimmingCharacters(in: .whitespacesAndNewlines), notes)
     }
+
+    /// The reply with its `PROPOSE:` lines taken out, and the first one's two halves:
+    /// `PROPOSE: daily 09:00 | what to do each time`. Whether they make a proposal is
+    /// `AutomationProposal`'s to say.
+    static func proposal(in text: String) -> (text: String, when: String?, prompt: String?) {
+        var kept: [Substring] = []
+        var found: (when: String, prompt: String)?
+        var fenced = false
+        for line in text.split(separator: "\n", omittingEmptySubsequences: false) {
+            let trimmed = line.trimmingCharacters(in: .whitespaces)
+            if trimmed.hasPrefix("```") { fenced.toggle() }
+            if !fenced, trimmed.hasPrefix("PROPOSE:") {
+                let parts = trimmed.dropFirst("PROPOSE:".count).split(separator: "|", maxSplits: 1, omittingEmptySubsequences: false)
+                if found == nil {
+                    found = (parts[0].split(separator: " ").joined(separator: " ").lowercased(),
+                             parts.count > 1 ? parts[1].trimmingCharacters(in: .whitespaces) : "")
+                }
+                continue
+            }
+            kept.append(line)
+        }
+        return (kept.joined(separator: "\n").trimmingCharacters(in: .whitespacesAndNewlines), found?.when, found?.prompt)
+    }
+
+    /// What of a reply is shown: without the lines that are for Tellurion.
+    static func shown(_ text: String) -> String {
+        proposal(in: notes(in: text).text).text
+    }
 }
 
 /// A standing agent's chat in the window: what was said, kept in the agent's folder, and
@@ -357,9 +388,23 @@ final class AgentChat: ObservableObject {
         if let id = turn.session { session = id }
         if let spent = turn.dollars { dollars += spent }
         let taken = AgentChatTurn.notes(in: turn.text)
-        var message = AgentChatMessage(role: .agent, text: taken.text, work: turn.work, seconds: Date().timeIntervalSince(begun))
+        let asked = AgentChatTurn.proposal(in: taken.text)
+        var message = AgentChatMessage(role: .agent, text: asked.text, work: turn.work, seconds: Date().timeIntervalSince(begun))
         for note in taken.notes where StandingAgents.remember(note, for: task) {
             message.noted.append(ScheduledGitHub.line(note, limit: AgentControlRequest.noteLimit))
+        }
+        // An automation it asks for is the same proposal its `tellurion` command makes from
+        // a terminal chat: checked the same way, and nothing until the user approves it.
+        if !stopped, let when = asked.when {
+            if AutomationProposal.problem(prompt: asked.prompt, when: when) == nil, let trigger = AutomationProposal.trigger(from: when) {
+                let proposal = AutomationProposal(agent: task.id, prompt: (asked.prompt ?? "").trimmingCharacters(in: .whitespacesAndNewlines), trigger: trigger)
+                ScheduledTasks.shared.propose(proposal)
+                message.proposal = proposal.id
+                message.proposed = trigger.summary()
+                Journal.record(.chat, project: task.project, "\(task.name) proposes an automation (\(trigger.summary().lowercased())).")
+            } else {
+                message.problem = "\(task.name) proposed an automation Tellurion couldn't read, so nothing was proposed. Ask it to propose it again."
+            }
         }
         if stopped {
             message.problem = "Stopped."
@@ -368,7 +413,7 @@ final class AgentChat: ObservableObject {
         } else if !turn.denied.isEmpty {
             message.problem = "Turned down for want of your approval: \(turn.denied.joined(separator: ", ")). Give \(task.name) more access below to allow it."
         }
-        if message.text.isEmpty, message.problem == nil, message.work.isEmpty { message.problem = "\(engine.title) didn't answer." }
+        if message.text.isEmpty, message.problem == nil, message.work.isEmpty, message.proposal == nil { message.problem = "\(engine.title) didn't answer." }
         messages.append(message)
         if messages.count > Self.kept { messages.removeFirst(messages.count - Self.kept) }
         save()

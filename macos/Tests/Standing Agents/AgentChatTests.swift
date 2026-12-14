@@ -122,4 +122,20 @@ struct AgentChatTests {
         #expect(AgentChats.plain(String(repeating: "word ", count: 80)).count <= 121)
         #expect(AgentChats.plain("") == "")
     }
+
+    @Test func aProposalIsTakenOutOfTheReply() {
+        let asked = AgentChatTurn.proposal(in: "I can do that.\nPROPOSE:  Weekdays   09:00 | Check CI and say what broke | briefly\n```\nPROPOSE: every 2 | not this\n```\nPROPOSE: every 6 | nor this second one")
+        #expect(asked.when == "weekdays 09:00")
+        #expect(asked.prompt == "Check CI and say what broke | briefly")
+        #expect(asked.text == "I can do that.\n```\nPROPOSE: every 2 | not this\n```")
+        #expect(AutomationProposal.problem(prompt: asked.prompt, when: asked.when) == nil)
+        let none = AgentChatTurn.proposal(in: "Nothing to propose.")
+        #expect(none.when == nil && none.text == "Nothing to propose.")
+        // Half a proposal is taken out of the reply and is nothing AutomationProposal accepts.
+        let half = AgentChatTurn.proposal(in: "PROPOSE: whenever")
+        #expect(half.text.isEmpty && half.prompt == "")
+        #expect(AutomationProposal.problem(prompt: half.prompt, when: half.when) != nil)
+        #expect(AutomationProposal.problem(prompt: "x", when: AgentChatTurn.proposal(in: "PROPOSE: every 900 | x").when) != nil)
+        #expect(AgentChatTurn.shown("Hi.\nREMEMBER: a\nPROPOSE: every 6 | b") == "Hi.")
+    }
 }
