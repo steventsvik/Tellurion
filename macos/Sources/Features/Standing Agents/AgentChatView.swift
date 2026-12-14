@@ -66,6 +66,29 @@ private struct AgentChatPane: View {
                                             ? { chat.retry(to: task) } : nil)
                         }
                         if let turn = chat.turn { AgentChatLiveRow(turn: turn, task: task, started: chat.started) }
+                        if let queued = chat.queued {
+                            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                                Spacer(minLength: 60)
+                                VStack(alignment: .trailing, spacing: 3) {
+                                    Text(queued).font(Tellurion.font(.body, weight: .regular)).foregroundColor(Tellurion.muted)
+                                        .padding(.horizontal, 12).padding(.vertical, 8)
+                                        .overlay(RoundedRectangle(cornerRadius: Tellurion.Radius.card, style: .continuous)
+                                            .strokeBorder(Tellurion.line, style: StrokeStyle(lineWidth: 1, dash: [4, 3])))
+                                    HStack(spacing: 8) {
+                                        Text(chat.busy ? "Goes when \(task.name) has answered" : "Not sent").foregroundColor(Tellurion.dim)
+                                        if !chat.busy {
+                                            Button("Send Now") {
+                                                chat.unqueue()
+                                                chat.send(queued, to: task)
+                                            }
+                                            .buttonStyle(.plain).foregroundColor(Tellurion.gold)
+                                        }
+                                        Button("Drop") { chat.unqueue() }.buttonStyle(.plain).foregroundColor(Tellurion.muted)
+                                    }
+                                    .font(Tellurion.font(.caption))
+                                }
+                            }
+                        }
                         Color.clear.frame(height: 1).id(Self.bottom)
                     }
                     .frame(maxWidth: Self.column, alignment: .leading)
@@ -229,9 +252,10 @@ private struct AgentChatPane: View {
                     if chat.busy {
                         Button("Stop") { chat.stop() }.buttonStyle(TellurionButtonStyle())
                             .keyboardShortcut(".", modifiers: .command)
+                            .help("Stops this turn. Return sends what you write as your next message when it has answered.")
                     } else {
                         Button("Send", action: send).buttonStyle(TellurionButtonStyle(prominent: true))
-                            .disabled(draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                            .disabled(draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && attached.isEmpty)
                     }
                 }
             }
@@ -247,7 +271,14 @@ private struct AgentChatPane: View {
 
     private func send() {
         let text = draft.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !text.isEmpty || !attached.isEmpty, !chat.busy else { return }
+        guard !text.isEmpty || !attached.isEmpty else { return }
+        if chat.busy {
+            // It is working: what you wrote goes when it has answered.
+            chat.queue(AgentChatTurn.message(text, files: attached))
+            draft = ""
+            attached = []
+            return
+        }
         let files = attached
         draft = ""
         attached = []
