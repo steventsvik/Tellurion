@@ -519,11 +519,9 @@ private struct StandingAgentProfile: View {
                             Text(nextRun).font(Tellurion.font(.caption)).foregroundColor(Tellurion.dim)
                         }
                         HStack(spacing: 8) {
-                            Button(model.chatSurface(for: agent.id) == nil ? "Chat" : "Go to Chat") { model.chat(agent.id) }
+                            Button(StandingAgents.chatButton(inWindow: AgentChats.inPane(agent), open: model.chatSurface(for: agent.id) != nil).title) { model.chat(agent.id) }
                                 .buttonStyle(TellurionButtonStyle(prominent: true))
-                                .help(model.chatSurface(for: agent.id) == nil
-                                      ? "Starts \(agent.name) in a terminal: talk to it there, and it stays until you close the tab"
-                                      : "Your open chat with \(agent.name)")
+                                .help(StandingAgents.chatButton(inWindow: AgentChats.inPane(agent), open: model.chatSurface(for: agent.id) != nil, name: agent.name).help)
                             if agent.hasAutomation {
                                 Button("Run Now") { model.runNow(agent.id) }.buttonStyle(TellurionButtonStyle())
                                 Toggle("Automation on", isOn: Binding(get: { agent.enabled }, set: { model.setEnabled($0, for: agent.id) }))
