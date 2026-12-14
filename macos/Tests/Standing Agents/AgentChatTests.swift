@@ -188,4 +188,18 @@ struct AgentChatTests {
         #expect(AgentChatEngine.hermes.models.isEmpty)
         #expect(!AgentChatEngine.hermes.arguments(session: nil, profile: nil, access: .looks, intro: "i", model: "haiku").contains("haiku"))
     }
+
+    @Test func attachedFilesGoWithTheMessage() {
+        let files = [URL(fileURLWithPath: "/tmp/a/one.txt"), URL(fileURLWithPath: "/tmp/a/two.txt"), URL(fileURLWithPath: "/tmp/b", isDirectory: true)]
+        #expect(AgentChatTurn.message("Compare these.", files: files) == "Compare these.\n\nAttached files:\n- /tmp/a/one.txt\n- /tmp/a/two.txt\n- /tmp/b")
+        #expect(AgentChatTurn.message("", files: [files[0]]) == "Attached file:\n- /tmp/a/one.txt")
+        #expect(AgentChatTurn.message("Hi.", files: []) == "Hi.")
+        #expect(AgentChatTurn.folders(of: files) == ["/tmp/a", "/tmp/b"])
+        let many = (1...20).map { URL(fileURLWithPath: "/tmp/f\($0)/x") }
+        #expect(AgentChatTurn.folders(of: many).count == AgentChatTurn.mostFiles)
+        // Claude Code may read those folders; a folder's name is one argument whatever it is called.
+        let arguments = AgentChatEngine.claude.arguments(session: "s", profile: nil, access: .looks, intro: "i", folders: ["/tmp/a", "/tmp/--weird name"])
+        #expect(arguments.suffix(2) == ["--add-dir=/tmp/a", "--add-dir=/tmp/--weird name"])
+        #expect(!AgentChatEngine.hermes.arguments(session: nil, profile: nil, access: .looks, intro: "i", folders: ["/tmp/a"]).contains { $0.contains("/tmp/a") })
+    }
 }

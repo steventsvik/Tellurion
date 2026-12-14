@@ -1,4 +1,5 @@
 #if os(macOS)
+import AppKit
 import SwiftUI
 
 /// A standing agent's chat as a page of the window: who it is, what was said, and where you
@@ -23,6 +24,8 @@ private struct AgentChatPane: View {
     let task: ScheduledTask
     @ObservedObject var chat: AgentChat
     @State private var draft = ""
+    /// Files and folders that go with the next message.
+    @State private var attached: [URL] = []
     @FocusState private var writing: Bool
     @AppStorage("ExtremeAgentChatPanel") private var panel = true
 
@@ -124,6 +127,24 @@ private struct AgentChatPane: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
             VStack(alignment: .leading, spacing: 8) {
+                if !attached.isEmpty {
+                    HStack(spacing: 6) {
+                        ForEach(attached, id: \.self) { file in
+                            HStack(spacing: 4) {
+                                Image(systemName: file.hasDirectoryPath ? "folder" : "doc").font(.system(size: 9))
+                                Text(verbatim: file.lastPathComponent).lineLimit(1)
+                                Button { attached.removeAll { $0 == file } } label: {
+                                    Image(systemName: "xmark").font(.system(size: 8, weight: .bold))
+                                }
+                                .buttonStyle(.plain).accessibilityLabel("Remove \(file.lastPathComponent)")
+                            }
+                            .font(Tellurion.font(.caption)).foregroundColor(Tellurion.muted)
+                            .padding(.horizontal, 7).frame(height: 20)
+                            .background(Capsule().fill(Tellurion.raised))
+                            .help(file.path)
+                        }
+                    }
+                }
                 TextField("Ask \(task.name) anything", text: $draft, axis: .vertical)
                     .textFieldStyle(.plain)
                     .font(Tellurion.font(.body, weight: .regular))
@@ -133,6 +154,14 @@ private struct AgentChatPane: View {
                     .onSubmit(send)
                     .accessibilityLabel("Message to \(task.name)")
                 HStack(spacing: 10) {
+                    Button(action: attach) {
+                        Image(systemName: "paperclip").font(.system(size: 11)).foregroundColor(Tellurion.muted)
+                            .frame(width: 18, height: 18).contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(attached.count >= AgentChatTurn.mostFiles)
+                    .help("Attach files or folders: \(task.name) is told where they are and may read them.")
+                    .accessibilityLabel("Attach files")
                     Menu {
                         ForEach(AgentChatEngine.Access.allCases) { access in
                             Button {
@@ -195,9 +224,25 @@ private struct AgentChatPane: View {
 
     private func send() {
         let text = draft.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !text.isEmpty, !chat.busy else { return }
+        guard !text.isEmpty || !attached.isEmpty, !chat.busy else { return }
+        let files = attached
         draft = ""
-        chat.send(text, to: task)
+        attached = []
+        chat.send(text, to: task, files: files)
+    }
+
+    private func attach() {
+        let panel = NSOpenPanel()
+        panel.canChooseFiles = true
+        panel.canChooseDirectories = true
+        panel.allowsMultipleSelection = true
+        panel.prompt = "Attach"
+        guard panel.runModal() == .OK else { return }
+        add(panel.urls)
+    }
+
+    private func add(_ files: [URL]) {
+        for file in files where !attached.contains(file) && attached.count < AgentChatTurn.mostFiles { attached.append(file) }
     }
 }
 

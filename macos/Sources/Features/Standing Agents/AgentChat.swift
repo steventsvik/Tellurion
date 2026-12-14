@@ -37,7 +37,7 @@ enum AgentChatEngine: String {
     /// The arguments for one turn; the message goes in on stdin. `intro` says who the agent
     /// is: Claude Code takes it beside its own system prompt on every turn, Hermes reads it
     /// at the top of the first message (see `input`).
-    func arguments(session: String?, profile: String?, access: Access, intro: String, model: String? = nil) -> [String] {
+    func arguments(session: String?, profile: String?, access: Access, intro: String, model: String? = nil, folders: [String] = []) -> [String] {
         let profile = profile.flatMap { AgentImports.isProfileName($0) ? $0 : nil }
         switch self {
         case .claude:
@@ -47,6 +47,9 @@ enum AgentChatEngine: String {
             if let profile { arguments += ["--agent", profile] }
             if let model, models.contains(where: { $0.id == model }) { arguments += ["--model", model] }
             if let session { arguments += ["--resume", session] }
+            // The folders of what you attached, which it may then read without asking. Last,
+            // and as one flag each, so a folder's name is never taken for anything else.
+            for folder in folders { arguments.append("--add-dir=" + folder) }
             return arguments
         case .hermes:
             var arguments = profile.map { ["-p", $0] } ?? []
@@ -244,6 +247,27 @@ struct AgentChatTurn: Equatable {
         }
     }
 
+    /// How many files one message can carry.
+    static let mostFiles = 8
+
+    /// A message with the files you attached listed under it, as the agent reads it.
+    static func message(_ text: String, files: [URL]) -> String {
+        let paths = files.prefix(mostFiles).map(\.path)
+        guard !paths.isEmpty else { return text }
+        let list = (paths.count == 1 ? "Attached file:" : "Attached files:") + paths.map { "\n- " + $0 }.joined()
+        return text.isEmpty ? list : text + "\n\n" + list
+    }
+
+    /// The folders those files are in (a folder is its own), each once.
+    static func folders(of files: [URL]) -> [String] {
+        var seen: [String] = []
+        for file in files.prefix(mostFiles) {
+            let folder = (file.hasDirectoryPath ? file : file.deletingLastPathComponent()).standardizedFileURL.path
+            if !seen.contains(folder) { seen.append(folder) }
+        }
+        return seen
+    }
+
     /// The reply with its `REMEMBER:` lines taken out, and those lines' notes.
     static func notes(in text: String, limit: Int = 3) -> (text: String, notes: [String]) {
         var kept: [Substring] = []
@@ -435,8 +459,8 @@ final class AgentChat: ObservableObject {
 
     /// Sends `text` as your message and runs the agent's turn. `opening`: the chat's first
     /// turn, which nobody typed.
-    func send(_ text: String, to task: ScheduledTask, opening: Bool = false) {
-        let text = text.trimmingCharacters(in: .whitespacesAndNewlines)
+    func send(_ text: String, to task: ScheduledTask, opening: Bool = false, files: [URL] = []) {
+        let text = AgentChatTurn.message(text.trimmingCharacters(in: .whitespacesAndNewlines), files: files)
         guard !busy, !text.isEmpty, let engine = AgentChatEngine(rawValue: task.agent) else { return }
         if let limit = task.dollars, limit > 0, TellurionSettings.isOn(.budgets), dollars >= limit {
             problem = String(format: "This chat has used its $%.2f budget. Raise it in the agent's settings, or start a new chat.", limit)
@@ -447,7 +471,7 @@ final class AgentChat: ObservableObject {
         StandingAgents.prepare(task)
         let intro = StandingAgents.panePrompt(for: task)
         let session = session, access = access
-        let arguments = engine.arguments(session: session, profile: task.ownProfile, access: access, intro: intro, model: model)
+        let arguments = engine.arguments(session: session, profile: task.ownProfile, access: access, intro: intro, model: model, folders: AgentChatTurn.folders(of: files))
         let input = engine.input(text, session: session, intro: intro)
         let folder = task.workFolder
         let begun = Date()
