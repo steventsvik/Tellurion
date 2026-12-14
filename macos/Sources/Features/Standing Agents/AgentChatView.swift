@@ -24,11 +24,29 @@ private struct AgentChatPane: View {
     @ObservedObject var chat: AgentChat
     @State private var draft = ""
     @FocusState private var writing: Bool
+    @AppStorage("ExtremeAgentChatPanel") private var panel = true
 
     private static let column: CGFloat = 760
     private static let bottom = "bottom"
 
+    /// The narrowest page the panel still fits beside the chat in.
+    private static let roomForPanel: CGFloat = 780
+
     var body: some View {
+        GeometryReader { geometry in
+            HStack(spacing: 0) {
+                conversation
+                if panel && geometry.size.width >= Self.roomForPanel {
+                    Rectangle().fill(Tellurion.line).frame(width: 1)
+                    AgentChatPanel(task: task)
+                }
+            }
+        }
+        .background(Tellurion.ink)
+        .onAppear { writing = true }
+    }
+
+    private var conversation: some View {
         VStack(spacing: 0) {
             header
             Rectangle().fill(Tellurion.line).frame(height: 1)
@@ -52,8 +70,6 @@ private struct AgentChatPane: View {
             }
             composer
         }
-        .background(Tellurion.ink)
-        .onAppear { writing = true }
     }
 
     private var header: some View {
@@ -78,6 +94,13 @@ private struct AgentChatPane: View {
             .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
             .help("New chat, a terminal chat, and the agent's page")
             .accessibilityLabel("More")
+            Button { panel.toggle() } label: {
+                Image(systemName: "sidebar.right").font(.system(size: 12)).foregroundColor(panel ? Tellurion.text : Tellurion.muted)
+                    .frame(width: 26, height: 22).contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .help(panel ? "Hide what \(task.name) is doing, its memory and its files" : "Show what \(task.name) is doing, its memory and its files")
+            .accessibilityLabel(panel ? "Hide the side panel" : "Show the side panel")
         }
         .padding(.horizontal, 16).padding(.vertical, 9)
     }

@@ -91,4 +91,18 @@ struct AgentChatTests {
         #expect(blocks == [.heading("Runs", 2), .paragraph("Four passed.\nOne failed."), .item("•", "lint"), .item("1.", "Wrap it"),
                            .code("swiftlint\n# not a heading"), .rule, .paragraph("open fence:"), .code("code")])
     }
+
+    @Test func theFolderIsListedFoldersFirstWithoutHiddenFiles() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("agent-chat-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: folder.appendingPathComponent("skills"), withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        for name in ["memory.md", "Purpose.md", ".secret", "chat.json"] {
+            try Data().write(to: folder.appendingPathComponent(name))
+        }
+        let entries = AgentChatPanel.entries(in: folder)
+        #expect(entries.map(\.url.lastPathComponent) == ["skills", "chat.json", "memory.md", "Purpose.md"])
+        #expect(entries.map(\.isFolder) == [true, false, false, false])
+        #expect(AgentChatPanel.entries(in: folder, limit: 2).count == 2)
+        #expect(AgentChatPanel.entries(in: folder.appendingPathComponent("missing")).isEmpty)
+    }
 }
