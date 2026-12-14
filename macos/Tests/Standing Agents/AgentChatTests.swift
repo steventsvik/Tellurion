@@ -239,4 +239,16 @@ struct AgentChatTests {
         #expect(!AgentChat.canRetry([asked, failed], busy: false))
         #expect(!AgentChat.canRetry([], busy: false))
     }
+
+    @Test func anEmptyChatOffersThingsToSay() {
+        var own = ScheduledTask(name: "Scout", folder: "", prompt: "")
+        own.character = AgentCharacter.scout.rawValue
+        #expect(AgentChat.starters(for: own, purpose: "", remembers: false) == ["What can you help me with?", "What would be worth doing on a schedule?"])
+        #expect(AgentChat.starters(for: own, purpose: "", remembers: true).last == "What do you remember so far?")
+        var scheduled = ScheduledTask(name: "Scout", folder: "/tmp/shop", prompt: "Check CI.")
+        scheduled.character = AgentCharacter.scout.rawValue
+        let offered = AgentChat.starters(for: scheduled, purpose: AgentTemplate.ciWatcher.purpose + "\n", remembers: true)
+        // Its template's first job leads, and there are never more than three.
+        #expect(offered == [AgentTemplate.ciWatcher.first, "Look around shop and tell me what needs attention.", "What did your last runs find?"])
+    }
 }

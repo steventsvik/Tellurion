@@ -121,6 +121,24 @@ private struct AgentChatPane: View {
             Text("It answers here, on your \(engine). What it does along the way is listed with each answer, and it keeps notes for next time.")
                 .font(Tellurion.font(.body, weight: .regular)).foregroundColor(Tellurion.muted)
                 .fixedSize(horizontal: false, vertical: true)
+            VStack(alignment: .leading, spacing: 6) {
+                ForEach(AgentChat.starters(for: task, purpose: StandingAgents.purpose(of: task),
+                                           remembers: !StandingAgentCare.notes(in: StandingAgents.memory(of: task)).isEmpty), id: \.self) { starter in
+                    Button { chat.send(starter, to: task) } label: {
+                        HStack(alignment: .firstTextBaseline, spacing: 8) {
+                            Image(systemName: "arrow.up.right").font(.system(size: 9, weight: .semibold)).foregroundColor(Tellurion.gold)
+                            Text(starter).font(Tellurion.font(.label, weight: .regular)).foregroundColor(Tellurion.text)
+                                .multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
+                        }
+                        .padding(.horizontal, 10).padding(.vertical, 7)
+                        .background(RoundedRectangle(cornerRadius: Tellurion.Radius.card, style: .continuous).fill(Tellurion.raised))
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .help("Send this to \(task.name)")
+                }
+            }
+            .padding(.top, 10)
         }
         .padding(.top, 24)
     }
