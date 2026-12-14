@@ -8,6 +8,8 @@ import SwiftUI
 /// Only what is worked in gets a page; everything else stays a window under the rail's "…".
 enum SidebarPage: String, CaseIterable, Identifiable {
     case orchestrator, agents, inbox, artex, modelLab
+    /// A standing agent's chat. Reached from the agent, not from the rail.
+    case chat
 
     var id: String { rawValue }
 
@@ -18,6 +20,7 @@ enum SidebarPage: String, CaseIterable, Identifiable {
         case .inbox: return "Inbox"
         case .artex: return "ARTEX Pentest"
         case .modelLab: return "Model Lab"
+        case .chat: return "Chat"
         }
     }
 
@@ -28,6 +31,7 @@ enum SidebarPage: String, CaseIterable, Identifiable {
         case .inbox: return "Issues, pull requests and agents' finished changes waiting on you"
         case .artex: return "Autonomous security tests of your own targets"
         case .modelLab: return "Teach a model your examples, or train one from nothing"
+        case .chat: return "Your chat with a standing agent"
         }
     }
 
@@ -38,6 +42,7 @@ enum SidebarPage: String, CaseIterable, Identifiable {
         case .inbox: return "tray"
         case .artex: return "shield.lefthalf.filled"
         case .modelLab: return "flask"
+        case .chat: return "bubble.left"
         }
     }
 
@@ -49,6 +54,7 @@ enum SidebarPage: String, CaseIterable, Identifiable {
         case .inbox: return [.inbox, .review]
         case .artex: return [.pentest]
         case .modelLab: return [.modelLab]
+        case .chat: return [.scheduled]
         }
     }
 
@@ -72,7 +78,7 @@ enum SidebarPage: String, CaseIterable, Identifiable {
         case .inbox:
             return [Section(id: "issues", title: "Issues and pull requests", feature: .inbox),
                     Section(id: "changes", title: "Agents' changes", feature: .review)]
-        case .artex, .modelLab:
+        case .artex, .modelLab, .chat:
             return []
         }
     }
@@ -84,6 +90,7 @@ enum SidebarPage: String, CaseIterable, Identifiable {
         case .orchestrator: return CGSize(width: 900, height: 520)
         case .modelLab: return CGSize(width: 760, height: 520)
         case .inbox, .agents: return CGSize(width: 560, height: 480)
+        case .chat: return CGSize(width: 420, height: 360)
         }
     }
 

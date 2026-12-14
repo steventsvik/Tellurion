@@ -186,6 +186,32 @@ enum StandingAgents {
         return withNotes(text, memory: memory ?? Self.memory(of: task))
     }
 
+    /// What a chat in the window starts with. There is no terminal behind it, so nothing here
+    /// sends the agent to the `tellurion` command: it asks in its reply, and a note for its
+    /// memory is a line of the reply that Tellurion takes out and keeps.
+    static func panePrompt(for task: ScheduledTask, purpose: String? = nil, memory: String? = nil) -> String {
+        let purpose = (purpose ?? Self.purpose(of: task)).trimmingCharacters(in: .whitespacesAndNewlines)
+        var text = "You are \(task.name), a standing agent in Tellurion. This is your chat with the user, in a pane of the app: each message of theirs is one turn of yours, and what you write is shown to them as Markdown."
+        if !purpose.isEmpty { text += "\nYour purpose, in the user's words: \(purpose)" }
+        text += personaLine(for: task)
+        if task.folder.isEmpty {
+            text += "\nThis folder is your own: purpose.md is what you are for and memory.md is what you remember. You have no project of your own; work in the folders the user names."
+        }
+        text += """
+
+
+            How you work: answer questions and do small things yourself. You can't stop to ask in the middle of a turn: when you need a decision, ask in your reply and end the turn. If something you tried was turned down for want of approval, say what it was; the user can give you more access under the chat. When you learn something worth keeping, end your reply with a line of its own that starts with `REMEMBER:` and holds one short note; Tellurion keeps it in your memory, and your scheduled runs and later chats start with those notes. Keep replies short and plain.
+            """
+        if purpose.isEmpty {
+            text += """
+
+
+                Nobody has said what you are for yet. Greet the user in one line and ask what they would like you to work on first. When they tell you, do one small, real piece of it right away and show the result, then write what you are for, in a sentence or two, into purpose.md in your own folder (\(folder(for: task).path)) and tell the user you did.
+                """
+        }
+        return withNotes(text, memory: memory ?? Self.memory(of: task))
+    }
+
     /// `text` with the newest memory notes that fit after it, in the order they were written.
     private static func withNotes(_ text: String, memory: String) -> String {
         let notes = memory.split(separator: "\n").filter { $0.hasPrefix("- ") }

@@ -1,0 +1,94 @@
+import Foundation
+import Testing
+
+@testable import Ghostty
+
+struct AgentChatTests {
+    private func turn(_ engine: AgentChatEngine, _ lines: [String]) -> AgentChatTurn {
+        var turn = AgentChatTurn()
+        for line in lines { turn.take(Data(line.utf8), from: engine) }
+        return turn
+    }
+
+    @Test func aClaudeCodeTurnIsReadAsItComes() {
+        var turn = turn(.claude, [
+            #"{"type":"system","subtype":"init","session_id":"s1"}"#,
+            #"{"type":"assistant","message":{"id":"m1","content":[{"type":"tool_use","id":"t1","name":"Bash","input":{"command":"echo hi"}}]}}"#,
+            #"{"type":"assistant","message":{"id":"m1","content":[{"type":"tool_use","id":"t2","name":"Read","input":{"file_path":"/a/b/nope.txt"}}]}}"#,
+            #"{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"t2","is_error":true,"content":"missing"}]}}"#,
+            #"{"type":"stream_event","event":{"type":"content_block_delta","delta":{"type":"text_delta","text":"Bash printed"}}}"#,
+        ])
+        #expect(turn.session == "s1")
+        #expect(turn.work.map(\.text) == ["Ran echo hi", "Read nope.txt"])
+        #expect(turn.work.map(\.failed) == [false, true])
+        #expect(turn.text == "Bash printed")
+        #expect(!turn.finished)
+        // The whole piece replaces what the deltas built, once.
+        let whole = #"{"type":"assistant","message":{"id":"m2","content":[{"type":"text","text":"Bash printed hi; nope.txt is missing."}]}}"#
+        turn.take(Data(whole.utf8), from: .claude)
+        turn.take(Data(whole.utf8), from: .claude)
+        turn.take(Data(#"{"type":"result","is_error":false,"result":"x","session_id":"s1","total_cost_usd":0.25,"permission_denials":[{"tool_name":"Edit"},{"tool_name":"Edit"}]}"#.utf8), from: .claude)
+        #expect(turn.text == "Bash printed hi; nope.txt is missing.")
+        #expect(turn.finished)
+        #expect(turn.dollars == 0.25)
+        #expect(turn.denied == ["Edit"])
+        #expect(turn.failure == nil)
+    }
+
+    @Test func aFailedClaudeCodeTurnSaysWhy() {
+        let turn = turn(.claude, [#"{"type":"result","is_error":true,"result":"Credit balance is too low","session_id":"s2"}"#, "not json", ""])
+        #expect(turn.failure == "Credit balance is too low")
+        #expect(turn.session == "s2")
+    }
+
+    @Test func aHermesTurnIsReadAsItComes() {
+        let turn = turn(.hermes, [
+            #"{"type":"system","subtype":"init","model":"x","session_id":""}"#,
+            #"{"type":"text","text":"Looking. "}"#,
+            #"{"type":"tool_use","name":"terminal","tool_call_id":"c1","input":{"command":"ls"}}"#,
+            #"{"type":"tool_result","name":"terminal","tool_call_id":"c1","output":"no","is_error":true}"#,
+            #"{"type":"text","text":"Nothing there."}"#,
+            #"{"type":"result","session_id":"h9","exit_code":0,"text":"Looking. Nothing there."}"#,
+        ])
+        #expect(turn.session == "h9")
+        #expect(turn.work.map(\.text) == ["Ran ls"])
+        #expect(turn.work.first?.failed == true)
+        #expect(turn.text == "Looking.\n\nNothing there.")
+        #expect(turn.failure == nil)
+        let failed = self.turn(.hermes, [#"{"type":"result","session_id":"h1","exit_code":1,"text":"","error":"No provider is set up"}"#])
+        #expect(failed.failure == "No provider is set up")
+    }
+
+    @Test func notesForItsMemoryAreTakenOutOfTheReply() {
+        let taken = AgentChatTurn.notes(in: "Done.\nREMEMBER: use pnpm\n```\nREMEMBER: not this one\n```\n  REMEMBER:   second  \nREMEMBER:\nREMEMBER: third\nREMEMBER: fourth")
+        #expect(taken.notes == ["use pnpm", "second", "third"])
+        #expect(taken.text == "Done.\n```\nREMEMBER: not this one\n```")
+    }
+
+    @Test func aToolCallIsOneLine() {
+        #expect(AgentChatTurn.describe("Edit", ["file_path": "/x/y/Main.swift"]) == "Edited Main.swift")
+        #expect(AgentChatTurn.describe("Grep", ["pattern": "TODO"]) == "Searched for TODO")
+        #expect(AgentChatTurn.describe("Bash", ["command": "echo a\necho b"]).contains("\n") == false)
+        #expect(AgentChatTurn.describe("mcp__linear__list", [:]) == "mcp__linear__list")
+    }
+
+    @Test func eachTurnsCommandLineSaysHowMuchItMayDo() {
+        let looks = AgentChatEngine.claude.arguments(session: nil, profile: nil, access: .looks, intro: "You are Scout.")
+        #expect(looks.contains("default") && !looks.contains("--resume") && looks.contains("You are Scout."))
+        let full = AgentChatEngine.claude.arguments(session: "s1", profile: "reviewer; rm -rf", access: .full, intro: "i")
+        #expect(full.contains("bypassPermissions") && full.suffix(2) == ["--resume", "s1"] && !full.contains("--agent"))
+        let hermes = AgentChatEngine.hermes.arguments(session: "h1", profile: "work", access: .edits, intro: "i")
+        #expect(hermes == ["-p", "work", "chat", "--query-file", "-", "--format", "stream-json", "--resume", "h1"])
+        #expect(AgentChatEngine.hermes.arguments(session: nil, profile: nil, access: .full, intro: "i").contains("--yolo"))
+        // Hermes reads who it is at the top of the first message only.
+        #expect(String(bytes: AgentChatEngine.hermes.input("hi", session: nil, intro: "You are Moss."), encoding: .utf8) == "You are Moss.\n\nhi")
+        #expect(String(bytes: AgentChatEngine.hermes.input("hi", session: "h1", intro: "You are Moss."), encoding: .utf8) == "hi")
+        #expect(String(bytes: AgentChatEngine.claude.input("hi", session: nil, intro: "You are Moss."), encoding: .utf8) == "hi")
+    }
+
+    @Test func aReplyIsLaidOutAsMarkdown() {
+        let blocks = AgentChatText.blocks(of: "## Runs\n\nFour passed.\nOne failed.\n- lint\n1. Wrap it\n\n```sh\nswiftlint\n# not a heading\n```\n---\nopen fence:\n```\ncode")
+        #expect(blocks == [.heading("Runs", 2), .paragraph("Four passed.\nOne failed."), .item("•", "lint"), .item("1.", "Wrap it"),
+                           .code("swiftlint\n# not a heading"), .rule, .paragraph("open fence:"), .code("code")])
+    }
+}

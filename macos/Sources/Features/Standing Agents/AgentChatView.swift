@@ -1,0 +1,370 @@
+#if os(macOS)
+import SwiftUI
+
+/// A standing agent's chat as a page of the window: who it is, what was said, and where you
+/// write to it. Nothing here opens or switches a tab.
+struct AgentChatPage: View {
+    @ObservedObject private var chats = AgentChats.shared
+    @ObservedObject private var model = ScheduledTasks.shared
+
+    var body: some View {
+        if let task = model.tasks.first(where: { $0.id == chats.showing && $0.isAgent }) {
+            AgentChatPane(task: task, chat: chats.chat(for: task))
+                .id(task.id)
+        } else {
+            Text("Pick an agent in the sidebar to chat with it.")
+                .font(Tellurion.font(.body)).foregroundColor(Tellurion.muted)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+    }
+}
+
+private struct AgentChatPane: View {
+    let task: ScheduledTask
+    @ObservedObject var chat: AgentChat
+    @State private var draft = ""
+    @FocusState private var writing: Bool
+
+    private static let column: CGFloat = 760
+    private static let bottom = "bottom"
+
+    var body: some View {
+        VStack(spacing: 0) {
+            header
+            Rectangle().fill(Tellurion.line).frame(height: 1)
+            ScrollViewReader { proxy in
+                ScrollView {
+                    LazyVStack(alignment: .leading, spacing: 18) {
+                        if chat.messages.isEmpty && !chat.busy { empty }
+                        ForEach(chat.messages) { message in
+                            AgentChatRow(message: message, task: task)
+                        }
+                        if let turn = chat.turn { AgentChatLiveRow(turn: turn, task: task, started: chat.started) }
+                        Color.clear.frame(height: 1).id(Self.bottom)
+                    }
+                    .frame(maxWidth: Self.column, alignment: .leading)
+                    .padding(.horizontal, 22).padding(.vertical, 18)
+                    .frame(maxWidth: .infinity)
+                }
+                .onAppear { proxy.scrollTo(Self.bottom, anchor: .bottom) }
+                .onChange(of: chat.messages.count) { _ in proxy.scrollTo(Self.bottom, anchor: .bottom) }
+                .onChange(of: chat.turn) { _ in proxy.scrollTo(Self.bottom, anchor: .bottom) }
+            }
+            composer
+        }
+        .background(Tellurion.ink)
+        .onAppear { writing = true }
+    }
+
+    private var header: some View {
+        HStack(spacing: 10) {
+            AgentCharacterView(character: task.look, pixel: 2)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(task.name).font(Tellurion.font(.body, weight: .semibold)).foregroundColor(Tellurion.text).lineLimit(1)
+                let purpose = task.purpose.trimmingCharacters(in: .whitespacesAndNewlines)
+                Text(purpose.isEmpty ? "Runs on \(engine)" : purpose)
+                    .font(Tellurion.font(.caption)).foregroundColor(Tellurion.muted).lineLimit(1)
+            }
+            Spacer(minLength: 8)
+            Menu {
+                Button("New Chat") { chat.clear() }.disabled(chat.busy || chat.messages.isEmpty)
+                Button("Chat in a Terminal Tab") { ScheduledTasks.shared.chat(task.id, inTab: true) }
+                Divider()
+                Button("\(task.name)'s Page") { StandingAgentsWindow.show(folder: nil, agent: task.id) }
+            } label: {
+                Image(systemName: "ellipsis").font(.system(size: 12, weight: .semibold)).foregroundColor(Tellurion.muted)
+                    .frame(width: 26, height: 22).contentShape(Rectangle())
+            }
+            .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
+            .help("New chat, a terminal chat, and the agent's page")
+            .accessibilityLabel("More")
+        }
+        .padding(.horizontal, 16).padding(.vertical, 9)
+    }
+
+    private var engine: String { AgentChatEngine(rawValue: task.agent)?.title ?? task.agent }
+
+    private var empty: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text("Say something to \(task.name).").font(Tellurion.font(.heading, weight: .semibold)).foregroundColor(Tellurion.text)
+            Text("It answers here, on your \(engine). What it does along the way is listed with each answer, and it keeps notes for next time.")
+                .font(Tellurion.font(.body, weight: .regular)).foregroundColor(Tellurion.muted)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .padding(.top, 24)
+    }
+
+    private var composer: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            if let problem = chat.problem {
+                Text(problem).font(Tellurion.font(.caption)).foregroundColor(Tellurion.warn)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            VStack(alignment: .leading, spacing: 8) {
+                TextField("Ask \(task.name) anything", text: $draft, axis: .vertical)
+                    .textFieldStyle(.plain)
+                    .font(Tellurion.font(.body, weight: .regular))
+                    .foregroundColor(Tellurion.text)
+                    .lineLimit(1...8)
+                    .focused($writing)
+                    .onSubmit(send)
+                    .accessibilityLabel("Message to \(task.name)")
+                HStack(spacing: 10) {
+                    Menu {
+                        ForEach(AgentChatEngine.Access.allCases) { access in
+                            Button {
+                                chat.access = access
+                            } label: {
+                                Text(chat.access == access ? "✓ \(access.title)" : access.title)
+                                Text(access.detail)
+                            }
+                        }
+                    } label: {
+                        HStack(spacing: 4) {
+                            Image(systemName: chat.access == .full ? "shield.slash" : "shield").font(.system(size: 10))
+                            Text(chat.access.title)
+                        }
+                        .font(Tellurion.font(.caption))
+                        .foregroundColor(chat.access == .full ? Tellurion.warn : Tellurion.muted)
+                    }
+                    .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
+                    .help(chat.access.detail)
+                    Text(engine).font(Tellurion.font(.caption)).foregroundColor(Tellurion.dim)
+                    if chat.dollars >= 0.005 {
+                        Text(String(format: "$%.2f so far", chat.dollars)).font(Tellurion.font(.caption)).foregroundColor(Tellurion.dim)
+                            .help("What this chat has used, at API prices")
+                    }
+                    Spacer(minLength: 4)
+                    if chat.busy {
+                        Button("Stop") { chat.stop() }.buttonStyle(TellurionButtonStyle())
+                            .keyboardShortcut(".", modifiers: .command)
+                    } else {
+                        Button("Send", action: send).buttonStyle(TellurionButtonStyle(prominent: true))
+                            .disabled(draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                    }
+                }
+            }
+            .padding(12)
+            .background(RoundedRectangle(cornerRadius: Tellurion.Radius.card, style: .continuous).fill(Tellurion.panel))
+            .overlay(RoundedRectangle(cornerRadius: Tellurion.Radius.card, style: .continuous)
+                .stroke(writing ? Tellurion.lineStrong : Tellurion.line, lineWidth: 1))
+        }
+        .frame(maxWidth: Self.column)
+        .padding(.horizontal, 22).padding(.bottom, 16).padding(.top, 6)
+        .frame(maxWidth: .infinity)
+    }
+
+    private func send() {
+        let text = draft.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !text.isEmpty, !chat.busy else { return }
+        draft = ""
+        chat.send(text, to: task)
+    }
+}
+
+/// One message: yours on the right, the agent's with what it did above what it said.
+private struct AgentChatRow: View {
+    let message: AgentChatMessage
+    let task: ScheduledTask
+
+    var body: some View {
+        if message.role == .you {
+            HStack {
+                Spacer(minLength: 60)
+                Text(message.text)
+                    .font(Tellurion.font(.body, weight: .regular)).foregroundColor(Tellurion.text)
+                    .textSelection(.enabled)
+                    .padding(.horizontal, 12).padding(.vertical, 8)
+                    .background(RoundedRectangle(cornerRadius: Tellurion.Radius.card, style: .continuous).fill(Tellurion.raised))
+            }
+        } else {
+            VStack(alignment: .leading, spacing: 8) {
+                AgentChatWorkLine(work: message.work, seconds: message.seconds, task: task, running: false)
+                if !message.text.isEmpty { AgentChatText(text: message.text) }
+                ForEach(message.noted, id: \.self) { note in
+                    HStack(alignment: .firstTextBaseline, spacing: 6) {
+                        Image(systemName: "bookmark").font(.system(size: 9)).foregroundColor(Tellurion.gold)
+                        Text("Noted: \(note)").font(Tellurion.font(.caption)).foregroundColor(Tellurion.muted)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+                if let problem = message.problem {
+                    Text(problem).font(Tellurion.font(.caption)).foregroundColor(Tellurion.warn)
+                        .fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
+                }
+            }
+        }
+    }
+}
+
+/// The turn under way.
+private struct AgentChatLiveRow: View {
+    let turn: AgentChatTurn
+    let task: ScheduledTask
+    let started: Date?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            AgentChatWorkLine(work: turn.work, seconds: nil, task: task, running: true)
+            let text = AgentChatTurn.notes(in: turn.text).text
+            if !text.isEmpty { AgentChatText(text: text) }
+        }
+    }
+}
+
+/// The agent's face and how long it worked; a click lists what it did.
+private struct AgentChatWorkLine: View {
+    let work: [AgentChatWork]
+    let seconds: Double?
+    let task: ScheduledTask
+    let running: Bool
+    @State private var open = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Button { if !work.isEmpty { open.toggle() } } label: {
+                HStack(spacing: 7) {
+                    AgentCharacterView(character: task.look, pixel: 1.5)
+                    Text(title).font(Tellurion.font(.label)).foregroundColor(running ? Tellurion.core : Tellurion.muted).lineLimit(1)
+                    if !work.isEmpty {
+                        Image(systemName: open ? "chevron.down" : "chevron.right").font(.system(size: 8, weight: .semibold))
+                            .foregroundColor(Tellurion.dim)
+                    }
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(title)
+            .accessibilityHint(work.isEmpty ? "" : "Lists what it did")
+            if open {
+                VStack(alignment: .leading, spacing: 3) {
+                    ForEach(work) { item in
+                        HStack(alignment: .firstTextBaseline, spacing: 6) {
+                            Image(systemName: item.failed ? "xmark" : "checkmark").font(.system(size: 8, weight: .semibold))
+                                .foregroundColor(item.failed ? Tellurion.warn : Tellurion.dim)
+                            Text(item.text).font(Tellurion.mono(.caption)).foregroundColor(Tellurion.muted)
+                                .lineLimit(2).textSelection(.enabled)
+                        }
+                    }
+                }
+                .padding(.leading, 25)
+            }
+        }
+    }
+
+    private var title: String {
+        if running {
+            return work.last.map { "Working · \($0.text)" } ?? "Thinking"
+        }
+        var parts = [task.name]
+        if let seconds, seconds >= 1 { parts.append("worked for \(Self.length(seconds))") }
+        if !work.isEmpty {
+            let failed = work.filter(\.failed).count
+            parts.append("\(work.count) step\(work.count == 1 ? "" : "s")" + (failed > 0 ? ", \(failed) failed" : ""))
+        }
+        return parts.joined(separator: " · ")
+    }
+
+    static func length(_ seconds: Double) -> String {
+        let whole = Int(seconds.rounded())
+        return whole < 60 ? "\(whole)s" : "\(whole / 60)m \(whole % 60)s"
+    }
+}
+
+/// What the agent wrote, as Markdown: paragraphs, headings, lists and code.
+struct AgentChatText: View {
+    let text: String
+
+    enum Block: Equatable {
+        case paragraph(String), heading(String, Int), item(String, String), code(String), rule
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            ForEach(Array(Self.blocks(of: text).enumerated()), id: \.offset) { _, block in
+                switch block {
+                case .paragraph(let text):
+                    Self.inline(text).font(Tellurion.font(.body, weight: .regular)).foregroundColor(Tellurion.text)
+                        .lineSpacing(3).fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
+                case .heading(let text, let level):
+                    Self.inline(text).font(Tellurion.font(level <= 1 ? .title : level == 2 ? .heading : .body, weight: .semibold))
+                        .foregroundColor(Tellurion.text).fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
+                        .padding(.top, 2)
+                case .item(let mark, let text):
+                    HStack(alignment: .firstTextBaseline, spacing: 7) {
+                        Text(mark).font(Tellurion.font(.body, weight: .regular)).foregroundColor(Tellurion.muted)
+                            .frame(minWidth: 12, alignment: .trailing)
+                        Self.inline(text).font(Tellurion.font(.body, weight: .regular)).foregroundColor(Tellurion.text)
+                            .lineSpacing(3).fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
+                    }
+                case .code(let code):
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        Text(code).font(Tellurion.mono(.label)).foregroundColor(Tellurion.text).textSelection(.enabled)
+                            .padding(10)
+                    }
+                    .background(RoundedRectangle(cornerRadius: Tellurion.Radius.control, style: .continuous).fill(Tellurion.panel))
+                    .overlay(RoundedRectangle(cornerRadius: Tellurion.Radius.control, style: .continuous).stroke(Tellurion.line, lineWidth: 1))
+                case .rule:
+                    Rectangle().fill(Tellurion.line).frame(height: 1)
+                }
+            }
+        }
+    }
+
+    /// Bold, italics, code and links inside a line; anything it can't read is shown as it is.
+    static func inline(_ text: String) -> Text {
+        let options = AttributedString.MarkdownParsingOptions(interpretedSyntax: .inlineOnlyPreservingWhitespace)
+        guard let attributed = try? AttributedString(markdown: text, options: options) else { return Text(text) }
+        return Text(attributed)
+    }
+
+    static func blocks(of text: String) -> [Block] {
+        var blocks: [Block] = []
+        var paragraph: [String] = []
+        var code: [String]?
+        func flush() {
+            if !paragraph.isEmpty { blocks.append(.paragraph(paragraph.joined(separator: "\n"))) }
+            paragraph = []
+        }
+        for raw in text.split(separator: "\n", omittingEmptySubsequences: false) {
+            let line = String(raw)
+            let trimmed = line.trimmingCharacters(in: .whitespaces)
+            if trimmed.hasPrefix("```") {
+                if let lines = code {
+                    blocks.append(.code(lines.joined(separator: "\n")))
+                    code = nil
+                } else {
+                    flush()
+                    code = []
+                }
+                continue
+            }
+            if code != nil { code?.append(line); continue }
+            if trimmed.isEmpty { flush(); continue }
+            if trimmed == "---" || trimmed == "***" { flush(); blocks.append(.rule); continue }
+            let hashes = trimmed.prefix { $0 == "#" }.count
+            if (1...6).contains(hashes), trimmed.dropFirst(hashes).hasPrefix(" ") {
+                flush()
+                blocks.append(.heading(String(trimmed.dropFirst(hashes + 1)), hashes))
+                continue
+            }
+            if trimmed.hasPrefix("- ") || trimmed.hasPrefix("* ") || trimmed.hasPrefix("• ") {
+                flush()
+                blocks.append(.item("•", String(trimmed.dropFirst(2))))
+                continue
+            }
+            let digits = trimmed.prefix { $0.isNumber }
+            if !digits.isEmpty, digits.count <= 3, trimmed.dropFirst(digits.count).hasPrefix(". ") {
+                flush()
+                blocks.append(.item("\(digits).", String(trimmed.dropFirst(digits.count + 2))))
+                continue
+            }
+            paragraph.append(trimmed)
+        }
+        // A fence left open while the reply is still being written.
+        if let lines = code { blocks.append(.code(lines.joined(separator: "\n"))) }
+        flush()
+        return blocks
+    }
+}
+#endif
