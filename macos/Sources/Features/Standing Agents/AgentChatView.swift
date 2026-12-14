@@ -62,6 +62,7 @@ private struct AgentChatPane: View {
             }
         }
         .onChange(of: draft) { chat.draft = $0 }
+        .onDisappear { chat.keepDraft() }
         .onChange(of: attached) { chat.draftFiles = $0 }
         // Escape stops the turn, as it does in the agent's own terminal.
         .onExitCommand { if chat.busy { chat.stop() } }
