@@ -50,6 +50,8 @@ private struct AgentChatPane: View {
             writing = true
             chat.read()
         }
+        // Escape stops the turn, as it does in the agent's own terminal.
+        .onExitCommand { if chat.busy { chat.stop() } }
     }
 
     private var conversation: some View {
@@ -252,7 +254,7 @@ private struct AgentChatPane: View {
                     if chat.busy {
                         Button("Stop") { chat.stop() }.buttonStyle(TellurionButtonStyle())
                             .keyboardShortcut(".", modifiers: .command)
-                            .help("Stops this turn. Return sends what you write as your next message when it has answered.")
+                            .help("Stops this turn (Escape). Return sends what you write as your next message when it has answered.")
                     } else {
                         Button("Send", action: send).buttonStyle(TellurionButtonStyle(prominent: true))
                             .disabled(draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && attached.isEmpty)
