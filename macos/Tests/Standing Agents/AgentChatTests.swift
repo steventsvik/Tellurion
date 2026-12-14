@@ -282,4 +282,10 @@ struct AgentChatTests {
         // A test copy never puts anything on the screen.
         #expect(!AgentChat.announces(unread: true, appActive: false, stopped: false, testing: true))
     }
+
+    @Test func anUnsentMessageIsStoredOnlyWhenThereIsOne() {
+        #expect(AgentChat.keptDraft("  \n ") == nil)
+        #expect(AgentChat.keptDraft("Before you push, check the") == "Before you push, check the")
+        #expect(AgentChat.keptDraft(String(repeating: "a", count: 30_000))?.count == 20_000)
+    }
 }
