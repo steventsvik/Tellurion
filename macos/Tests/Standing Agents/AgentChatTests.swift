@@ -209,4 +209,20 @@ struct AgentChatTests {
         #expect(AgentChats.status(busy: false, showing: false, unread: true) == "Replied")
         #expect(AgentChats.status(busy: false, showing: false, unread: false) == nil)
     }
+
+    @Test func anAgentsMenuOffersOnlyWhatItCanDo() {
+        var plain = ScheduledTask(name: "Scout", folder: "", prompt: "")
+        plain.enabled = false
+        plain.character = AgentCharacter.scout.rawValue
+        #expect(AgentRowMenu.items(for: plain, inPane: false, talked: false) == [.chat, .divider, .page, .copyPath, .showFolder])
+        #expect(AgentRowMenu.items(for: plain, inPane: true, talked: true).prefix(3) == [.chat, .newChat, .terminalChat])
+        #expect(!AgentRowMenu.items(for: plain, inPane: true, talked: false).contains(.newChat))
+        var scheduled = ScheduledTask(name: "Scout", folder: "/tmp/a", prompt: "Check CI.")
+        scheduled.enabled = true
+        scheduled.character = AgentCharacter.scout.rawValue
+        #expect(AgentRowMenu.items(for: scheduled, inPane: false, talked: false).contains(.pause))
+        scheduled.enabled = false
+        let off = AgentRowMenu.items(for: scheduled, inPane: false, talked: false)
+        #expect(off.contains(.resume) && off.contains(.runNow) && !off.contains(.pause))
+    }
 }

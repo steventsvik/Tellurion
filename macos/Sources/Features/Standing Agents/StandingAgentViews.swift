@@ -107,9 +107,7 @@ struct StandingAgentsSection: View {
                         }
                         .buttonStyle(.plain)
                         .help(chat != nil ? "Go to your chat with \(agent.name)" : "Chat with \(agent.name)")
-                        .contextMenu {
-                            Button("Its Automations, Memory and Runs") { StandingAgentsWindow.show(folder: folder, agent: agent.id) }
-                        }
+                        .contextMenu { AgentRowMenu(agent: agent, folder: folder) }
                         .accessibilityLabel("\(agent.name): \(agent.purpose)")
                         // The sessions it started, under it.
                         ForEach(model.workers(of: agent.id)) { worker in
