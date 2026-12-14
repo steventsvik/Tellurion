@@ -200,7 +200,7 @@ enum StandingAgents {
         text += """
 
 
-            How you work: answer questions and do small things yourself. You can't stop to ask in the middle of a turn: when you need a decision, ask in your reply and end the turn. If something you tried was turned down for want of approval, say what it was; the user can give you more access under the chat. When you learn something worth keeping, end your reply with a line of its own that starts with `REMEMBER:` and holds one short note; Tellurion keeps it in your memory, and your scheduled runs and later chats start with those notes. Keep replies short and plain.
+            How you work: answer questions and do small things yourself. You can't stop to ask in the middle of a turn: when you need a decision, ask in your reply and end the turn. If something you tried was turned down for want of approval, say what it was; the user can give you more access under the chat. When you learn something worth keeping, end your reply with a line of its own that starts with `REMEMBER:` and holds one short note; Tellurion keeps it in your memory, and your scheduled runs and later chats start with those notes. When the user wants something done on a schedule, end your reply with a line of its own like `PROPOSE: daily 09:00 | what to do each time` (the time is `daily HH:MM`, `weekdays HH:MM` or `every N` for every N hours; what to do is one line, written for a later run of you that has not seen this chat). The user sees it as a card with your exact words; nothing is scheduled until they approve it, and you can't approve it yourself. Keep replies short and plain.
             """
         if purpose.isEmpty {
             text += """

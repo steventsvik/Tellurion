@@ -211,10 +211,65 @@ private struct AgentChatRow: View {
                             .fixedSize(horizontal: false, vertical: true)
                     }
                 }
+                if let id = message.proposal, let when = message.proposed {
+                    AgentChatProposalCard(id: id, when: when, task: task)
+                }
                 if let problem = message.problem {
                     Text(problem).font(Tellurion.font(.caption)).foregroundColor(Tellurion.warn)
                         .fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
                 }
+            }
+        }
+    }
+}
+
+/// The automation a reply proposed: a card with the exact prompt until the user approves or
+/// dismisses it, and one quiet line after that.
+private struct AgentChatProposalCard: View {
+    let id: UUID
+    let when: String
+    let task: ScheduledTask
+    @ObservedObject private var model = ScheduledTasks.shared
+
+    var body: some View {
+        if let proposal = model.proposals[task.id], proposal.id == id {
+            VStack(alignment: .leading, spacing: 8) {
+                HStack(spacing: 6) {
+                    Text("Needs you").font(Tellurion.font(.caption, weight: .semibold)).foregroundColor(Tellurion.gold)
+                    Text("\(task.name) proposes an automation: \(when.lowercased())")
+                        .font(Tellurion.font(.label, weight: .medium)).foregroundColor(Tellurion.text)
+                }
+                Text(verbatim: proposal.prompt).font(Tellurion.font(.label, weight: .regular)).foregroundColor(Tellurion.text.opacity(0.9))
+                    .fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
+                Text(task.folder.isEmpty
+                     ? "This is what it would be told each time. It needs a project to work in first, which you choose on its page."
+                     : task.hasAutomation
+                        ? "This is what it would be told each time, in \(task.project). It replaces the automation it has now."
+                        : "This is what it would be told each time, in \(task.project). Nothing is scheduled until you approve.")
+                    .font(Tellurion.font(.caption)).foregroundColor(Tellurion.muted).fixedSize(horizontal: false, vertical: true)
+                HStack(spacing: 8) {
+                    if task.folder.isEmpty {
+                        Button("Choose a Project…") { StandingAgentsWindow.show(folder: nil, agent: task.id) }
+                            .buttonStyle(TellurionButtonStyle(prominent: true))
+                    } else {
+                        Button("Approve") {
+                            // Anything that keeps it from being saved as it is goes to its page.
+                            if model.approveProposal(of: task.id) != nil { StandingAgentsWindow.show(folder: nil, agent: task.id) }
+                        }
+                        .buttonStyle(TellurionButtonStyle(prominent: true))
+                    }
+                    Button("Not Now") { model.dismissProposal(of: task.id) }.buttonStyle(TellurionButtonStyle())
+                }
+            }
+            .padding(12)
+            .frame(maxWidth: 560, alignment: .leading)
+            .background(RoundedRectangle(cornerRadius: Tellurion.Radius.card).fill(Tellurion.gold.opacity(0.08)))
+            .overlay(RoundedRectangle(cornerRadius: Tellurion.Radius.card).stroke(Tellurion.gold.opacity(0.35), lineWidth: 1))
+            .accessibilityElement(children: .contain)
+        } else {
+            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                Image(systemName: "clock").font(.system(size: 9)).foregroundColor(Tellurion.muted)
+                Text("Proposed an automation: \(when.lowercased())").font(Tellurion.font(.caption)).foregroundColor(Tellurion.muted)
             }
         }
     }
@@ -229,7 +284,7 @@ private struct AgentChatLiveRow: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             AgentChatWorkLine(work: turn.work, seconds: nil, task: task, running: true)
-            let text = AgentChatTurn.notes(in: turn.text).text
+            let text = AgentChatTurn.shown(turn.text)
             if !text.isEmpty { AgentChatText(text: text) }
         }
     }
