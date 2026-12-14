@@ -37,7 +37,7 @@ enum AgentChatEngine: String {
     /// The arguments for one turn; the message goes in on stdin. `intro` says who the agent
     /// is: Claude Code takes it beside its own system prompt on every turn, Hermes reads it
     /// at the top of the first message (see `input`).
-    func arguments(session: String?, profile: String?, access: Access, intro: String) -> [String] {
+    func arguments(session: String?, profile: String?, access: Access, intro: String, model: String? = nil) -> [String] {
         let profile = profile.flatMap { AgentImports.isProfileName($0) ? $0 : nil }
         switch self {
         case .claude:
@@ -45,6 +45,7 @@ enum AgentChatEngine: String {
             var arguments = ["-p", "--output-format", "stream-json", "--verbose", "--include-partial-messages",
                              "--permission-mode", mode, "--append-system-prompt", intro]
             if let profile { arguments += ["--agent", profile] }
+            if let model, models.contains(where: { $0.id == model }) { arguments += ["--model", model] }
             if let session { arguments += ["--resume", session] }
             return arguments
         case .hermes:
@@ -54,6 +55,12 @@ enum AgentChatEngine: String {
             if let session { arguments += ["--resume", session] }
             return arguments
         }
+    }
+
+    /// The models a chat can be put on, by the program's own short names. None for a program
+    /// whose model is set in its own settings.
+    var models: [(id: String, title: String)] {
+        self == .claude ? [("fable", "Fable"), ("opus", "Opus"), ("sonnet", "Sonnet"), ("haiku", "Haiku")] : []
     }
 
     func input(_ text: String, session: String?, intro: String) -> Data {
@@ -292,6 +299,7 @@ final class AgentChat: ObservableObject {
         var messages: [AgentChatMessage] = []
         var access: AgentChatEngine.Access?
         var dollars: Double?
+        var model: String?
     }
 
     /// A chat put away by New Chat, kept in the agent's folder under `chats`.
@@ -315,6 +323,8 @@ final class AgentChat: ObservableObject {
     @Published private(set) var started: Date?
     @Published var access: AgentChatEngine.Access { didSet { if access != oldValue { save() } } }
     @Published private(set) var dollars: Double = 0
+    /// The model this agent's chats run on, or nil for the program's own choice.
+    @Published var model: String? { didSet { if model != oldValue { save() } } }
     @Published var problem: String?
     @Published private(set) var earlier: [Earlier] = []
 
@@ -340,6 +350,7 @@ final class AgentChat: ObservableObject {
         // In a folder of its own it may write its notes; in a project it looks until you say more.
         access = stored.access ?? (task.folder.isEmpty ? .edits : .looks)
         earlier = Self.earlier(in: shelf)
+        model = stored.model
     }
 
     private var shelf: URL { file.deletingLastPathComponent().appendingPathComponent("chats", isDirectory: true) }
@@ -400,7 +411,7 @@ final class AgentChat: ObservableObject {
     }
 
     private func save() {
-        let stored = Stored(session: session, messages: Array(messages.suffix(Self.kept)), access: access, dollars: dollars)
+        let stored = Stored(session: session, messages: Array(messages.suffix(Self.kept)), access: access, dollars: dollars, model: model)
         StoredFile.write(json: stored, to: file, what: "an agent's chat", log: Self.log)
     }
 
@@ -436,7 +447,7 @@ final class AgentChat: ObservableObject {
         StandingAgents.prepare(task)
         let intro = StandingAgents.panePrompt(for: task)
         let session = session, access = access
-        let arguments = engine.arguments(session: session, profile: task.ownProfile, access: access, intro: intro)
+        let arguments = engine.arguments(session: session, profile: task.ownProfile, access: access, intro: intro, model: model)
         let input = engine.input(text, session: session, intro: intro)
         let folder = task.workFolder
         let begun = Date()
