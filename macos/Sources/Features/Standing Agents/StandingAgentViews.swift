@@ -165,6 +165,8 @@ private struct StandingAgentsView: View {
     @State private var found: [AgentImports.Found] = []
     /// The agent whose import plan is open.
     @State private var planning: AgentImports.Found?
+    /// The template the agent in the form was started from.
+    @State private var starting: AgentTemplate?
 
     private var agents: [ScheduledTask] { model.tasks.filter(\.isAgent) }
 
@@ -188,7 +190,9 @@ private struct StandingAgentsView: View {
                     ScheduledEditor(task: task, isNew: !model.tasks.contains { $0.id == task.id }, cancel: { editing = nil }, save: { saved in
                         let fresh = !model.tasks.contains { $0.id == saved.id }
                         model.save(saved)
-                        // A new agent's first chat is where it finds out what it's for.
+                        // A new agent's first chat is where it finds out what it's for, or starts on its template's first job.
+                        if fresh, let starting, saved.purpose == starting.purpose { AgentChats.shared.firstJobs[saved.id] = starting.opening }
+                        starting = nil
                         if fresh { model.chat(saved.id) }
                         selected = saved.id
                         editing = nil
@@ -298,7 +302,8 @@ private struct StandingAgentsView: View {
                 ScheduledEditor(task: task, isNew: !model.tasks.contains { $0.id == task.id }, cancel: { editing = nil }, save: { saved in
                     let fresh = !model.tasks.contains { $0.id == saved.id }
                     model.save(saved)
-                    // A new agent's first chat is where it finds out what it's for.
+                    if fresh, let starting, saved.purpose == starting.purpose { AgentChats.shared.firstJobs[saved.id] = starting.opening }
+                    starting = nil
                     if fresh { model.chat(saved.id) }
                     selected = saved.id
                     editing = nil
@@ -399,31 +404,20 @@ private struct StandingAgentsView: View {
                     .frame(maxWidth: 480, alignment: .leading)
                 } else {
                     ForEach(agents) { agent in
-                        Button { selected = agent.id } label: { card(agent) }.buttonStyle(.plain)
+                        Button { selected = agent.id } label: { StandingAgentCard(agent: agent, status: StandingAgents.status(of: agent, runs: model.runs)) }.buttonStyle(.plain)
                     }
                 }
+                AgentTemplateGallery { template in
+                    var task = blank()
+                    task.purpose = template.purpose
+                    starting = template
+                    editing = task
+                }
+                .padding(.top, 16)
             }
             .padding(16)
             .frame(maxWidth: .infinity, alignment: .leading)
         }
-    }
-
-    private func card(_ agent: ScheduledTask) -> some View {
-        let shape = RoundedRectangle(cornerRadius: Tellurion.Radius.card, style: .continuous)
-        return HStack(spacing: 12) {
-            AgentCharacterView(character: agent.look, pixel: 3).opacity(agent.enabled || !agent.hasAutomation ? 1 : 0.45)
-            VStack(alignment: .leading, spacing: 3) {
-                Text(agent.name).font(Tellurion.font(.body, weight: .semibold)).foregroundColor(Tellurion.text)
-                Text(agent.purpose).font(Tellurion.font(.label)).foregroundColor(Tellurion.muted).lineLimit(2)
-                Text("\(agent.trigger.summary()) in \(agent.project)").font(Tellurion.font(.caption)).foregroundColor(Tellurion.dim)
-            }
-            Spacer(minLength: 8)
-            Text(StandingAgents.status(of: agent, runs: model.runs)).font(Tellurion.font(.caption)).foregroundColor(Tellurion.muted)
-        }
-        .padding(12)
-        .background(shape.fill(Tellurion.raised))
-        .overlay(shape.strokeBorder(Tellurion.line, lineWidth: 1))
-        .contentShape(shape)
     }
 }
 
