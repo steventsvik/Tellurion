@@ -105,4 +105,21 @@ struct AgentChatTests {
         #expect(AgentChatPanel.entries(in: folder, limit: 2).count == 2)
         #expect(AgentChatPanel.entries(in: folder.appendingPathComponent("missing")).isEmpty)
     }
+
+    @Test func howLongAgoFitsANarrowSidebar() {
+        let now = Date(timeIntervalSinceReferenceDate: 1_000_000)
+        #expect(StandingAgents.ago(now.addingTimeInterval(-20), now: now) == "now")
+        #expect(StandingAgents.ago(now.addingTimeInterval(-5 * 60 - 3), now: now) == "5m")
+        #expect(StandingAgents.ago(now.addingTimeInterval(-3 * 3600 - 59), now: now) == "3h")
+        #expect(StandingAgents.ago(now.addingTimeInterval(-2 * 86400 - 5), now: now) == "2d")
+        #expect(StandingAgents.ago(now.addingTimeInterval(30), now: now) == "now")
+    }
+
+    @Test func aPreviewIsPlainWords() {
+        #expect(AgentChats.plain("## Last five runs\n\nFour passed. The one that **failed** is `lint`:\n- nothing else\n```\nls\n```\n---") ==
+                "Last five runs Four passed. The one that failed is lint: nothing else ls")
+        #expect(AgentChats.plain("> quoted\n* starred") == "quoted starred")
+        #expect(AgentChats.plain(String(repeating: "word ", count: 80)).count <= 121)
+        #expect(AgentChats.plain("") == "")
+    }
 }
