@@ -359,14 +359,19 @@ final class AgentChat: ObservableObject {
     /// agent or a terminal, or quitting, loses nothing. Its files are kept while the app runs.
     var draft = ""
     var draftFiles: [URL] = []
-    private var savedDraft = ""
+    /// The unsent message as the chat's file has it.
+    private var savedDraft: String?
 
     /// Writes the unsent message down when it has changed: on leaving the chat and on quitting,
     /// not on every key.
     func keepDraft() {
-        guard Self.keptDraft(draft) != Self.keptDraft(savedDraft) else { return }
-        savedDraft = draft
+        guard Self.draftChanged(draft, saved: savedDraft) else { return }
         save()
+    }
+
+    /// Whether the unsent message differs from the one in the chat's file.
+    static func draftChanged(_ draft: String, saved: String?) -> Bool {
+        keptDraft(draft) != saved
     }
 
     /// An unsent message as it is stored: nothing for an empty one, and no more than a long message.
@@ -378,12 +383,32 @@ final class AgentChat: ObservableObject {
     @Published private(set) var queued: String?
 
     /// Adds to what is waiting to be sent; with nothing running there is nothing to wait for.
-    func queue(_ text: String) {
+    /// `files`: what was attached to it, which the agent is let read when it goes.
+    func queue(_ text: String, files: [URL] = []) {
         guard busy else { return }
         queued = Self.queued(queued, adding: text)
+        if queued != nil { queuedFiles += files }
     }
 
-    func unqueue() { queued = nil }
+    func unqueue() {
+        queued = nil
+        queuedFiles = []
+    }
+
+    /// Sends what is waiting now; for a message left over from a turn you stopped.
+    func sendQueued(to task: ScheduledTask) {
+        guard !busy, let next = queued else { return }
+        let files = queuedFiles
+        unqueue()
+        send(next, to: task, reading: files)
+        // Not sent after all (the chat's budget is used up): it stays where you can see it.
+        if !busy {
+            queued = next
+            queuedFiles = files
+        }
+    }
+
+    private var queuedFiles: [URL] = []
 
     static func queued(_ waiting: String?, adding text: String) -> String? {
         let text = text.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -419,6 +444,7 @@ final class AgentChat: ObservableObject {
         model = stored.model
         unread = stored.unread ?? false
         draft = stored.draft ?? ""
+        savedDraft = stored.draft
     }
 
     /// You are looking at the chat.
@@ -488,6 +514,7 @@ final class AgentChat: ObservableObject {
     private func save() {
         let stored = Stored(session: session, messages: Array(messages.suffix(Self.kept)), access: access, dollars: dollars, model: model, unread: unread ? true : nil,
                             draft: Self.keptDraft(draft))
+        savedDraft = stored.draft
         StoredFile.write(json: stored, to: file, what: "an agent's chat", log: Self.log)
     }
 
@@ -537,7 +564,8 @@ final class AgentChat: ObservableObject {
 
     /// Sends `text` as your message and runs the agent's turn. `opening`: the chat's first
     /// turn, which nobody typed.
-    func send(_ text: String, to task: ScheduledTask, opening: Bool = false, files: [URL] = []) {
+    /// `reading`: files already named in `text`, which the agent is let read.
+    func send(_ text: String, to task: ScheduledTask, opening: Bool = false, files: [URL] = [], reading: [URL] = []) {
         let text = AgentChatTurn.message(text.trimmingCharacters(in: .whitespacesAndNewlines), files: files)
         guard !busy, !text.isEmpty, let engine = AgentChatEngine(rawValue: task.agent) else { return }
         if let limit = task.dollars, limit > 0, TellurionSettings.isOn(.budgets), dollars >= limit {
@@ -549,7 +577,7 @@ final class AgentChat: ObservableObject {
         StandingAgents.prepare(task)
         let intro = StandingAgents.panePrompt(for: task)
         let session = session, access = access
-        let arguments = engine.arguments(session: session, profile: task.ownProfile, access: access, intro: intro, model: model, folders: AgentChatTurn.folders(of: files))
+        let arguments = engine.arguments(session: session, profile: task.ownProfile, access: access, intro: intro, model: model, folders: AgentChatTurn.folders(of: files + reading))
         let input = engine.input(text, session: session, intro: intro)
         let folder = task.workFolder
         let begun = Date()
@@ -614,10 +642,7 @@ final class AgentChat: ObservableObject {
         }
         // What you wrote meanwhile goes next, unless you stopped it or it failed: then it
         // waits in the message box's place for you to send or drop.
-        if let next = queued, !stopped, turn.failure == nil, error == nil {
-            queued = nil
-            send(next, to: task)
-        }
+        if queued != nil, !stopped, turn.failure == nil, error == nil { sendQueued(to: task) }
     }
 
     /// Whether an answer gets a macOS notification: only one you haven't seen, that you didn't

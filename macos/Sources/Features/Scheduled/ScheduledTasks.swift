@@ -441,15 +441,19 @@ final class ScheduledTasks: ObservableObject {
     /// put on Claude Code first (`TELLURION_TEST_CHAT` stands in for the program).
     func testPane(say text: String) {
         guard var task = tasks.first(where: \.isAgent) else { return }
-        if task.agent != "claude" {
-            task.agent = "claude"
+        // "hermes" alone puts the agent on Hermes, whose chat is read differently.
+        let engine = text == "hermes" ? "hermes" : AgentChats.inPane(task) ? task.agent : "claude"
+        if task.agent != engine {
+            task.agent = engine
             save(task)
         }
+        if text == "hermes" { return }
         AgentChats.shared.open(task, over: SidebarPages.frontTabs?.window ?? TerminalWindows.front?.window)
         // "new" alone starts a new chat, as the menu does.
         if text == "new" { return AgentChats.shared.chat(for: task).clear() }
         if text == "stop" { return AgentChats.shared.stopAll() }
         // Written and not sent, as if you had typed it and looked away.
+        if text == "draft" { AgentChats.shared.chat(for: task).draft = ""; return }
         if text.hasPrefix("draft ") { AgentChats.shared.chat(for: task).draft = String(text.dropFirst(6)); return }
         // Said while it is working, it waits its turn, as Return does in the message box.
         let chat = AgentChats.shared.chat(for: task)

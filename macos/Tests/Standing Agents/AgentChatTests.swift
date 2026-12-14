@@ -288,4 +288,12 @@ struct AgentChatTests {
         #expect(AgentChat.keptDraft("Before you push, check the") == "Before you push, check the")
         #expect(AgentChat.keptDraft(String(repeating: "a", count: 30_000))?.count == 20_000)
     }
+
+    @Test func anEmptiedMessageBoxIsWrittenDownToo() {
+        // The file holds a draft and the box is now empty: that is a change to write.
+        #expect(AgentChat.draftChanged("", saved: "Before you push"))
+        #expect(AgentChat.draftChanged("Before you push, check", saved: "Before you push"))
+        #expect(!AgentChat.draftChanged("  ", saved: nil))
+        #expect(!AgentChat.draftChanged("Before you push", saved: "Before you push"))
+    }
 }
