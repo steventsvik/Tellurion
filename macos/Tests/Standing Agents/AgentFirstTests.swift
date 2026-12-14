@@ -63,6 +63,15 @@ struct AgentFirstTests {
             let made = agent(purpose: template.purpose)
             #expect(made.problem == nil, "\(template.title)")
             #expect(template.purpose.count <= StandingAgents.purposeLimit, "\(template.title)")
+            // What it proposes to come back to is something an agent may ask for.
+            if let when = template.when {
+                #expect(AutomationProposal.problem(prompt: template.first, when: when) == nil, "\(template.title)")
+                #expect(template.comesWith.hasPrefix("A proposal"), "\(template.title)")
+                #expect(template.opening.contains(when))
+            } else {
+                #expect(template.comesWith.hasPrefix("No schedule"))
+            }
+            #expect(template.opening.hasPrefix(template.first))
             // It has a purpose, so its first chat doesn't ask what it's for.
             #expect(!StandingAgents.chatPrompt(for: made, purpose: template.purpose, memory: "").contains("first chat"))
         }

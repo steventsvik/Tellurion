@@ -68,9 +68,11 @@ final class PhoneDevices: ObservableObject {
     }
 
     /// Dev-mode tests only (see PhoneServer.startIfEnabled).
+    /// `TELLURION_PHONE_DEV_KIND=glasses` makes it a code for glasses.
     func useTestPairingCode(_ code: String) {
         guard PhoneServer.devMode else { return }
         pairingCode = code
+        pairingKind = TestHooks.phonePairingKind
         pairingExpires = Date().addingTimeInterval(Self.pairingLifetime)
         failedAttempts = 0
     }

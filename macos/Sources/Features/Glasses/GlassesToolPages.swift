@@ -107,7 +107,22 @@ extension GlassesServer {
                                               text: [task.name, task.project, inChat?.text ?? StandingAgents.status(of: task, runs: model.runs)].joined(separator: " · "),
                                               sub: GlassesPages.about(task), bright: inChat?.needsYou ?? false)
                 row.actions = [.init(action: .run, label: "Run now", ask: "Start a run of \(task.name) now?")]
+                // An agent that chats in the window is asked by voice from here, and what it
+                // last said is the row under it.
+                var said: GlassesToolPage.Row?
+                if AgentChats.inPane(task) {
+                    let talk = AgentChats.shared.chat(for: task)
+                    let last = talk.messages.last { !$0.text.isEmpty }
+                    row.actions.insert(.init(action: .feedback, label: "Ask", ask: "", name: task.name), at: 0)
+                    if chat == nil, let status = AgentChats.shared.status(of: task) {
+                        row.text = [task.name, task.project, status].joined(separator: " · ")
+                        row.bright = talk.unread
+                    }
+                    said = GlassesPages.chatRow(agent: task.id, name: task.name, last: last?.text, yours: last?.role == .you,
+                                                working: talk.busy, unread: talk.unread)
+                }
                 page.rows.append(row)
+                if let said { page.rows.append(said) }
                 // Its chat is a tab like any other: read and answered in its own terminal.
                 if let chat, panes.contains(where: { $0.id == chat.id }) {
                     page.rows.append(.init(id: "c:" + task.id.uuidString, text: "  Chat with \(task.name)", sub: "Tap to read it and talk to it.",
@@ -368,6 +383,24 @@ extension GlassesServer {
                 } else {
                     AgentInbox.shared.deliver(text, to: target, label: "From your glasses")
                     (done, message) = (true, "Sent as feedback")
+                }
+            }
+        case (.agents, .feedback):
+            // Said to the agent's chat in the window, as if written there: it answers with
+            // the access that chat was given on the Mac. While it works, the words wait.
+            if let id = UUID(uuidString: row), let text, let task = ScheduledTasks.shared.tasks.first(where: { $0.isAgent && $0.id == id }),
+               AgentChats.inPane(task) {
+                if AgentTools.typedLine(text) == nil {
+                    message = "That text has characters that can't be sent."
+                } else {
+                    let talk = AgentChats.shared.chat(for: task)
+                    let working = talk.busy
+                    if working { talk.queue(text) } else { talk.send(text, to: task) }
+                    if let problem = talk.problem, !working, !talk.busy {
+                        message = problem
+                    } else {
+                        (done, message) = (true, GlassesPages.askedMessage(name: task.name, working: working))
+                    }
                 }
             }
         case (.agents, .run):

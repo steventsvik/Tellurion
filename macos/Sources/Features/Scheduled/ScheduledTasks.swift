@@ -162,7 +162,15 @@ final class ScheduledTasks: ObservableObject {
     /// Goes to the agent's chat, starting it if there's none: a session of its own agent in
     /// its project, told who it is and what it remembers. Only ever started by you, never on
     /// a schedule, and it isn't one of the agent's runs.
-    func chat(_ id: UUID) {
+    ///
+    /// An agent whose program can run a turn without a terminal chats in a pane of the window
+    /// (`AgentChats`), so nothing is opened or switched; `inTab` asks for the terminal anyway,
+    /// and a board, which has no pages, always gets it.
+    func chat(_ id: UUID, inTab: Bool = false) {
+        if !inTab, let task = tasks.first(where: { $0.id == id }), AgentChats.inPane(task), let tabs = SidebarPages.frontTabs {
+            AgentChats.shared.open(task, over: tabs.window)
+            return
+        }
         if let surface = chatSurface(for: id) {
             TerminalWindows.show(surface)
             return
@@ -211,6 +219,7 @@ final class ScheduledTasks: ObservableObject {
         tasks.removeAll { $0.id == id }
         lookedAt[id] = nil
         chats[id] = nil
+        AgentChats.shared.forget(id)
         proposals[id] = nil
         persist()
         start()
@@ -426,6 +435,30 @@ final class ScheduledTasks: ObservableObject {
         task.purpose = purpose
         save(task)
         begin(task, why: "Run now", item: nil)
+    }
+
+    /// The first agent's chat in the window. A test's agent runs on a plain terminal, so it's
+    /// put on Claude Code first (`TELLURION_TEST_CHAT` stands in for the program).
+    func testPane(say text: String) {
+        guard var task = tasks.first(where: \.isAgent) else { return }
+        // "hermes" alone puts the agent on Hermes, whose chat is read differently.
+        let engine = text == "hermes" ? "hermes" : AgentChats.inPane(task) ? task.agent : "claude"
+        if task.agent != engine {
+            task.agent = engine
+            save(task)
+        }
+        if text == "hermes" { return }
+        AgentChats.shared.open(task, over: SidebarPages.frontTabs?.window ?? TerminalWindows.front?.window)
+        // "new" alone starts a new chat, as the menu does.
+        if text == "new" { return AgentChats.shared.chat(for: task).clear() }
+        if text == "stop" { return AgentChats.shared.stopAll() }
+        // Written and not sent, as if you had typed it and looked away.
+        if text == "draft" { AgentChats.shared.chat(for: task).draft = ""; return }
+        if text.hasPrefix("draft ") { AgentChats.shared.chat(for: task).draft = String(text.dropFirst(6)); return }
+        // Said while it is working, it waits its turn, as Return does in the message box.
+        let chat = AgentChats.shared.chat(for: task)
+        if chat.busy { return chat.queue(text) }
+        if !text.isEmpty { chat.send(text, to: task) }
     }
     #endif
 }

@@ -168,9 +168,9 @@ struct GlassesWindowTests {
     // MARK: Keys
 
     @Test func onlyAFewKeysCanBePressed() {
-        #expect(Set(GlassesKey.allCases.map(\.rawValue)) == ["enter", "escape", "ctrl-c", "up", "down", "tab", "y", "n"])
+        #expect(Set(GlassesKey.allCases.map(\.rawValue)) == ["enter", "escape", "ctrl-c", "up", "down", "tab", "y", "n", "q", "space", "ctrl-u"])
         let id = UUID().uuidString
-        for name in ["a", "backspace", "ctrl-d", "Enter", "ENTER", "enter ", "", "rm -rf", "ctrl-c\n", "1", "space", "arrowUp", "delete"] {
+        for name in ["a", "backspace", "ctrl-d", "Enter", "ENTER", "enter ", "", "rm -rf", "ctrl-c\n", "1", "Space", "arrowUp", "delete", "ctrl-z", "ctrl-U"] {
             guard case .invalid = GlassesRequest.parse(["t": "key", "id": id, "key": name]) else {
                 Issue.record("accepted the key \(name)")
                 continue
@@ -187,6 +187,31 @@ struct GlassesWindowTests {
             #expect(GlassesRules.keyRefusal(hasAgent: false, waitingForPermission: true, key: key) != nil)
             #expect(GlassesRules.keyRefusal(hasAgent: true, waitingForPermission: false, key: key) == nil)
         }
+    }
+
+    @Test func aPlainTerminalTakesKeysAndCommandsOnlyWithTerminalControlOn() {
+        for key in GlassesKey.allCases {
+            #expect(GlassesRules.keyRefusal(hasAgent: false, terminals: false, waitingForPermission: false, key: key)?.contains("terminal control") == true)
+            #expect(GlassesRules.keyRefusal(hasAgent: false, terminals: true, waitingForPermission: false, key: key) == nil)
+        }
+        #expect(GlassesRules.sayRefusal(hasAgent: false, text: "git status")?.contains("terminal control") == true)
+        #expect(GlassesRules.sayRefusal(hasAgent: false, terminals: true, text: "git status") == nil)
+        // One line, with nothing in it that isn't typed: a second line would be a second command.
+        #expect(GlassesRules.sayRefusal(hasAgent: false, terminals: true, text: "ls\nrm -rf build") != nil)
+        #expect(GlassesRules.sayRefusal(hasAgent: false, terminals: true, text: "ls\u{1b}[A") != nil)
+        // Switched on, an agent that asks for permission is still only answered as that prompt.
+        #expect(GlassesRules.keyRefusal(hasAgent: true, terminals: true, waitingForPermission: true, key: .enter) != nil)
+    }
+
+    @Test func aPlainTerminalIsMarkedForTheGlassesOnlyWithTerminalControlOn() {
+        let shell = pane("zsh", .done, agent: false)
+        let agent = pane("Otto")
+        func marked(_ terminals: Bool) -> [Bool] {
+            let list = GlassesAgents.message([shell, agent], version: 2, terminals: terminals)["agents"] as? [[String: Any]] ?? []
+            return list.map { $0["shell"] as? Bool == true }
+        }
+        #expect(marked(false) == [false, false])
+        #expect(marked(true) == [true, false])
     }
 
     @Test func noKeyAnswersAPermissionPrompt() {

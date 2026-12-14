@@ -158,7 +158,7 @@ enum HeadlessAgent {
     }
 
     /// Your login shell's PATH and nothing else from Tellurion's environment (no event token).
-    private static func environment() -> [String: String] {
+    static func environment() -> [String: String] {
         let inherited = ProcessInfo.processInfo.environment
         var environment = ["HOME": NSHomeDirectory(), "PATH": SetupChecks.loginPath.joined(separator: ":"),
                            "LANG": inherited["LANG"] ?? "en_US.UTF-8", "TERM": "dumb"]

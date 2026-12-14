@@ -307,7 +307,8 @@ final class GlassesServer {
     private func say(_ text: String, to id: UUID, for session: Session) {
         let target = surface(id)
         let info = target.flatMap { VerticalTabsAgents.shared.info(for: $0) }
-        var message = GlassesRules.sayRefusal(hasAgent: info != nil, text: text)
+        let terminals = GlassesTerminal.isOn
+        var message = GlassesRules.sayRefusal(hasAgent: info != nil, terminals: terminals, text: text)
         var sent = false
         if message == nil, let target, let info {
             sent = true
@@ -316,6 +317,11 @@ final class GlassesServer {
             let ready = AgentInbox.readiness(of: target, anyAgent: true) == .ready
             AgentInbox.shared.deliver(text, to: target, label: "From your glasses", anyAgent: true)
             message = GlassesRules.saidMessage(ready: ready, waitingForPermission: info.activity == .needsPermission)
+        } else if message == nil, let target, info == nil {
+            // A terminal with no agent: the line is typed and run as it stands. The glasses
+            // showed these very words and their wearer tapped to run them.
+            sent = MainActor.assumeIsolated { Self.run(text, on: target) }
+            message = sent ? "Run" : "That tab isn't ready for typing."
         }
         Self.log.info("Message from \(session.peer.device.id, privacy: .public): delivered \(sent)")
         session.peer.send(GlassesRoutes.json(["t": "said", "id": id.uuidString, "ok": sent, "message": message ?? ""]))
@@ -326,7 +332,7 @@ final class GlassesServer {
     private func press(_ key: GlassesKey, in id: UUID, for session: Session) {
         let target = surface(id)
         let info = target.flatMap { VerticalTabsAgents.shared.info(for: $0) }
-        var message = GlassesRules.keyRefusal(hasAgent: info != nil, waitingForPermission: info?.activity == .needsPermission, key: key)
+        var message = GlassesRules.keyRefusal(hasAgent: info != nil, terminals: GlassesTerminal.isOn, waitingForPermission: info?.activity == .needsPermission, key: key)
         var sent = false
         if message == nil, let target {
             sent = MainActor.assumeIsolated { Self.press(key, on: target) }
@@ -334,6 +340,21 @@ final class GlassesServer {
         }
         Self.log.info("Key from \(session.peer.device.id, privacy: .public): pressed \(sent)")
         session.peer.send(GlassesRoutes.json(["t": "keyed", "id": id.uuidString, "ok": sent, "message": message ?? ""]))
+    }
+
+    /// Types one line into a terminal and presses Return, as `AgentInbox` does for an agent.
+    @MainActor
+    private static func run(_ line: String, on surface: Ghostty.SurfaceView) -> Bool {
+        guard let model = surface.surfaceModel else { return false }
+        model.sendText(line)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { [weak surface] in
+            MainActor.assumeIsolated {
+                guard let model = surface?.surfaceModel else { return }
+                model.sendKeyEvent(.init(key: .enter, action: .press, text: "\r"))
+                model.sendKeyEvent(.init(key: .enter, action: .release))
+            }
+        }
+        return true
     }
 
     @MainActor
@@ -363,10 +384,22 @@ final class GlassesServer {
             input = .n
             text = "n"
             codepoint = 110
+        case .q:
+            input = .q
+            text = "q"
+            codepoint = 113
+        case .space:
+            input = .space
+            text = " "
+            codepoint = 32
         case .interrupt:
             input = .c
             mods = [.ctrl]
             codepoint = 99
+        case .clearLine:
+            input = .u
+            mods = [.ctrl]
+            codepoint = 117
         }
         model.sendKeyEvent(.init(key: input, action: .press, text: text, mods: mods, unshiftedCodepoint: codepoint))
         model.sendKeyEvent(.init(key: input, action: .release, mods: mods, unshiftedCodepoint: codepoint))
@@ -524,7 +557,7 @@ final class GlassesServer {
                 if agentsContent[version] == nil {
                     let found = all ?? panes().map(\.agent)
                     all = found
-                    let message = GlassesAgents.message(found, version: version)
+                    let message = GlassesAgents.message(found, version: version, terminals: GlassesTerminal.isOn)
                     agentsContent[version] = (GlassesRoutes.json(message), message)
                 }
                 if let content = agentsContent[version], content.core != session.lastAgents {

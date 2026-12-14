@@ -186,6 +186,32 @@ enum StandingAgents {
         return withNotes(text, memory: memory ?? Self.memory(of: task))
     }
 
+    /// What a chat in the window starts with. There is no terminal behind it, so nothing here
+    /// sends the agent to the `tellurion` command: it asks in its reply, and a note for its
+    /// memory is a line of the reply that Tellurion takes out and keeps.
+    static func panePrompt(for task: ScheduledTask, purpose: String? = nil, memory: String? = nil) -> String {
+        let purpose = (purpose ?? Self.purpose(of: task)).trimmingCharacters(in: .whitespacesAndNewlines)
+        var text = "You are \(task.name), a standing agent in Tellurion. This is your chat with the user, in a pane of the app: each message of theirs is one turn of yours, and what you write is shown to them as Markdown."
+        if !purpose.isEmpty { text += "\nYour purpose, in the user's words: \(purpose)" }
+        text += personaLine(for: task)
+        if task.folder.isEmpty {
+            text += "\nThis folder is your own: purpose.md is what you are for and memory.md is what you remember. You have no project of your own; work in the folders the user names."
+        }
+        text += """
+
+
+            How you work: answer questions and do small things yourself. You can't stop to ask in the middle of a turn: when you need a decision, ask in your reply and end the turn. If something you tried was turned down for want of approval, say what it was; the user can give you more access under the chat. When you learn something worth keeping, end your reply with a line of its own that starts with `REMEMBER:` and holds one short note; Tellurion keeps it in your memory, and your scheduled runs and later chats start with those notes. When the user wants something done on a schedule, end your reply with a line of its own like `PROPOSE: daily 09:00 | what to do each time` (the time is `daily HH:MM`, `weekdays HH:MM` or `every N` for every N hours; what to do is one line, written for a later run of you that has not seen this chat). The user sees it as a card with your exact words; nothing is scheduled until they approve it, and you can't approve it yourself. Keep replies short and plain.
+            """
+        if purpose.isEmpty {
+            text += """
+
+
+                Nobody has said what you are for yet. Greet the user in one line and ask what they would like you to work on first. When they tell you, do one small, real piece of it right away and show the result, then write what you are for, in a sentence or two, into purpose.md in your own folder (\(folder(for: task).path)) and tell the user you did.
+                """
+        }
+        return withNotes(text, memory: memory ?? Self.memory(of: task))
+    }
+
     /// `text` with the newest memory notes that fit after it, in the order they were written.
     private static func withNotes(_ text: String, memory: String) -> String {
         let notes = memory.split(separator: "\n").filter { $0.hasPrefix("- ") }
@@ -230,12 +256,31 @@ enum StandingAgents {
         }
     }
 
+    /// What the Chat button on an agent's page says: an agent that chats in the window opens
+    /// that; another starts in a terminal, or goes to the terminal chat that is open.
+    static func chatButton(inWindow: Bool, open: Bool, name: String = "it") -> (title: String, help: String) {
+        if inWindow { return ("Chat", "Opens your chat with \(name) in the window, beside the sidebar.") }
+        return open ? ("Go to Chat", "Your open chat with \(name)")
+                    : ("Chat", "Starts \(name) in a terminal: talk to it there, and it stays until you close the tab")
+    }
+
+    /// How long ago, in as few letters as a narrow sidebar has room for: "now", "5m", "3h", "2d".
+    static func ago(_ date: Date, now: Date = Date()) -> String {
+        let seconds = max(0, now.timeIntervalSince(date))
+        if seconds < 60 { return "now" }
+        if seconds < 3600 { return "\(Int(seconds / 60))m" }
+        if seconds < 86400 { return "\(Int(seconds / 3600))h" }
+        return "\(Int(seconds / 86400))d"
+    }
+
     /// What the sidebar says after an agent's name.
-    static func status(of task: ScheduledTask, runs: [ScheduledRun], now: Date = Date()) -> String {
+    /// `said`: when something was last said in its chat, which is what an agent with nothing
+    /// to run by itself has to show.
+    static func status(of task: ScheduledTask, runs: [ScheduledRun], now: Date = Date(), said: Date? = nil) -> String {
         let mine = runs.filter { $0.task == task.id }
         let open = mine.filter { $0.state == .started }.count
         if open > 0 { return "\(open) open" }
-        guard task.hasAutomation else { return "" }
+        guard task.hasAutomation else { return said.map { ago($0, now: now) } ?? "" }
         guard task.enabled else { return "Off" }
         guard let last = mine.first(where: { $0.state != .notStarted }) else { return "Not run yet" }
         let formatter = RelativeDateTimeFormatter()

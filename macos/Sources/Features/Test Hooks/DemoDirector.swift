@@ -243,6 +243,9 @@ enum DemoDirector {
             if let agent = ScheduledTasks.shared.tasks.first(where: { $0.isAgent && (arg.isEmpty || $0.name.lowercased() == arg.lowercased()) }) {
                 ScheduledTasks.shared.chat(agent.id)
             }
+        case "agentsay":
+            // The first agent's chat in the window, with the rest of the line said to it.
+            ScheduledTasks.shared.testPane(say: [arg, rest].filter { !$0.isEmpty }.joined(separator: " "))
         case "agentworker":
             // Tab n's session as a worker of the first agent, as if that agent had started it.
             if let agent = ScheduledTasks.shared.tasks.first(where: \.isAgent), let surface = target?.focusedSurface {

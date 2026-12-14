@@ -46,6 +46,8 @@ enum TestHooks {
     static var linearServer: String? { value("TELLURION_TEST_LINEAR") }
     /// `TELLURION_TEST_SIMCTL=<program>`: run in place of `xcrun` for the Simulator pane.
     static var simulatorTool: String? { value("TELLURION_TEST_SIMCTL") }
+    /// `TELLURION_TEST_CHAT=<program>`: run in place of the agent's own program for a chat in the window.
+    static var chatTool: String? { value("TELLURION_TEST_CHAT") }
     /// `TELLURION_TEST_WELCOME=1`: shows the welcome window even if it was finished before.
     static var welcome: Bool { flag("TELLURION_TEST_WELCOME") }
     /// `TELLURION_TEST_TOOL=<title>`: chooses that tool once the Tools panel is open.
@@ -72,6 +74,8 @@ enum TestHooks {
     /// `TELLURION_PHONE_DEV_CODE=<code>`: in phone dev mode, the pairing code, so a test pairs
     /// without the window.
     static var phonePairingCode: String? { value("TELLURION_PHONE_DEV_CODE") }
+    /// `TELLURION_PHONE_DEV_KIND=glasses`: that pairing code is for glasses, not a phone.
+    static var phonePairingKind: String? { value("TELLURION_PHONE_DEV_KIND") }
     /// `TELLURION_PHONE_DEV_PORT=<port>`: in phone dev mode, the port to listen on, so a test
     /// copy doesn't take the one the installed app is serving.
     static var phonePort: UInt16? { value("TELLURION_PHONE_DEV_PORT").flatMap { UInt16($0) } }
@@ -95,6 +99,8 @@ enum TestHooks {
     static var veniceServer: String? { nil }
     static var linearServer: String? { nil }
     static var simulatorTool: String? { nil }
+    static var phonePairingKind: String? { nil }
+    static var chatTool: String? { nil }
     static var welcome: Bool { false }
     static var orchestratorTimeline: Bool { false }
     static var tool: String? { nil }
