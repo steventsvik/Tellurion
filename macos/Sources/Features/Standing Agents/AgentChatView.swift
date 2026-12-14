@@ -49,7 +49,20 @@ private struct AgentChatPane: View {
         .onAppear {
             writing = true
             chat.read()
+            draft = chat.draft
+            attached = chat.draftFiles
+            // A box that takes the keys with text in it selects all of it, and the next key
+            // would replace what was kept: put the insertion point at its end instead.
+            let kept = chat.draft
+            guard !kept.isEmpty else { return }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
+                for case let editor as NSTextView in NSApp.windows.compactMap(\.firstResponder) where editor.string == kept {
+                    editor.setSelectedRange(NSRange(location: (kept as NSString).length, length: 0))
+                }
+            }
         }
+        .onChange(of: draft) { chat.draft = $0 }
+        .onChange(of: attached) { chat.draftFiles = $0 }
         // Escape stops the turn, as it does in the agent's own terminal.
         .onExitCommand { if chat.busy { chat.stop() } }
     }

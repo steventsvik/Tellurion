@@ -353,6 +353,11 @@ final class AgentChat: ObservableObject {
     @Published var model: String? { didSet { if model != oldValue { save() } } }
     @Published var problem: String?
     @Published private(set) var earlier: [Earlier] = []
+    /// What is in the message box and not sent yet, with its files: kept while the app runs, so
+    /// looking at another agent or a terminal and coming back loses nothing.
+    var draft = ""
+    var draftFiles: [URL] = []
+
     /// What you wrote while it was working: sent as your next message when the turn ends.
     @Published private(set) var queued: String?
 

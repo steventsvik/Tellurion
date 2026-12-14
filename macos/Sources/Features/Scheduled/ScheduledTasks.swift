@@ -449,6 +449,8 @@ final class ScheduledTasks: ObservableObject {
         // "new" alone starts a new chat, as the menu does.
         if text == "new" { return AgentChats.shared.chat(for: task).clear() }
         if text == "stop" { return AgentChats.shared.stopAll() }
+        // Written and not sent, as if you had typed it and looked away.
+        if text.hasPrefix("draft ") { AgentChats.shared.chat(for: task).draft = String(text.dropFirst(6)); return }
         // Said while it is working, it waits its turn, as Return does in the message box.
         let chat = AgentChats.shared.chat(for: task)
         if chat.busy { return chat.queue(text) }
