@@ -273,4 +273,13 @@ struct AgentChatTests {
         #expect(StandingAgents.chatButton(inWindow: false, open: true).title == "Go to Chat")
         #expect(StandingAgents.chatButton(inWindow: false, open: false, name: "Scout").help.contains("in a terminal"))
     }
+
+    @Test func anAnswerIsAnnouncedOnlyWhenYouAreElsewhere() {
+        #expect(AgentChat.announces(unread: true, appActive: false, stopped: false, testing: false))
+        #expect(!AgentChat.announces(unread: true, appActive: true, stopped: false, testing: false))
+        #expect(!AgentChat.announces(unread: false, appActive: false, stopped: false, testing: false))
+        #expect(!AgentChat.announces(unread: true, appActive: false, stopped: true, testing: false))
+        // A test copy never puts anything on the screen.
+        #expect(!AgentChat.announces(unread: true, appActive: false, stopped: false, testing: true))
+    }
 }

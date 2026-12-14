@@ -2,6 +2,7 @@
 import AppKit
 import Combine
 import Foundation
+import UserNotifications
 import os
 
 /// The agents whose chat is a pane in the window: Tellurion runs one turn of the agent's own
@@ -581,6 +582,10 @@ final class AgentChat: ObservableObject {
         if messages.count > Self.kept { messages.removeFirst(messages.count - Self.kept) }
         unread = !AgentChats.shared.isShowing(agent)
         save()
+        if Self.announces(unread: unread, appActive: NSApp?.isActive ?? true, stopped: stopped,
+                          testing: ProcessInfo.processInfo.environment["TELLURION_TEST_HOME"] != nil) {
+            Self.announce(message, from: task)
+        }
         if !message.text.isEmpty {
             Journal.record(.chat, project: task.project, "\(task.name) answered: \(ScheduledGitHub.line(message.text, limit: 160))")
         }
@@ -589,6 +594,28 @@ final class AgentChat: ObservableObject {
         if let next = queued, !stopped, turn.failure == nil, error == nil {
             queued = nil
             send(next, to: task)
+        }
+    }
+
+    /// Whether an answer gets a macOS notification: only one you haven't seen, that you didn't
+    /// stop yourself, while Tellurion isn't the app in front. In the app, the sidebar says so.
+    static func announces(unread: Bool, appActive: Bool, stopped: Bool, testing: Bool) -> Bool {
+        unread && !appActive && !stopped && !testing
+    }
+
+    /// One notification per agent: a newer answer takes the older one's place.
+    private static func announce(_ message: AgentChatMessage, from task: ScheduledTask) {
+        let content = UNMutableNotificationContent()
+        content.title = message.problem != nil && message.text.isEmpty ? "\(task.name) couldn't answer" : "\(task.name) answered"
+        content.body = AgentChats.plain(message.text.isEmpty ? message.problem ?? "" : message.text, limit: 160)
+        let request = UNNotificationRequest(identifier: "tellurion-agent-chat-\(task.id.uuidString)", content: content, trigger: nil)
+        let center = UNUserNotificationCenter.current()
+        // As for an agent waiting in a tab: macOS asks once, and no is an answer.
+        center.requestAuthorization(options: [.alert, .sound, .badge]) { granted, _ in
+            guard granted else { return }
+            center.add(request) { error in
+                if let error { log.error("Couldn't post an agent's answer as a notification: \(error.localizedDescription, privacy: .public)") }
+            }
         }
     }
 
