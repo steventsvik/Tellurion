@@ -1130,6 +1130,24 @@ class HookTests(unittest.TestCase):
         outside = dict(self.environment, GHOSTTY_EXTREME_AGENT_EVENTS="0")
         self.assertIsNone(self.answer("claude", "pre_tool_use", bash("git push"), outside))
 
+    @unittest.skipUnless(shutil.which("jq"), "the Claude Code hook needs jq")
+    def test_an_agent_with_no_terminal(self):
+        """A chat in the window: the rules apply, and nothing else the hook does."""
+        chat = dict(self.environment, TELLURION_NO_TERMINAL="1")
+        self.save(rule("deny", ["git push"], text="Never push"), rule("ask", ["npm publish"], text="Ask before publishing"))
+        self.assertEqual(self.answer("claude", "pre_tool_use", bash("git push"), chat)["permissionDecision"], "deny")
+        self.assertEqual(self.answer("claude", "pre_tool_use", bash("npm publish"), chat)["permissionDecision"], "ask")
+        self.assertIsNone(self.answer("claude", "pre_tool_use", bash("ls"), chat))
+        # A dev server stays where it is: there is no tab to move it to.
+        launcher = self.home / ".ghostty-extreme" / "bin" / "localhost"
+        launcher.parent.mkdir(parents=True, exist_ok=True)
+        launcher.write_text("#!/bin/sh\necho moved\n")
+        launcher.chmod(0o755)
+        self.assertEqual(self.answer("claude", "pre_tool_use", bash("npm run dev"))["updatedInput"]["command"], "moved")
+        self.assertIsNone(self.answer("claude", "pre_tool_use", bash("npm run dev"), chat))
+        # It isn't told about the commands of a terminal it doesn't have.
+        self.assertIsNone(self.answer("claude", "session_start", {"cwd": str(self.home)}, chat))
+
     def test_codex(self):
         before = self.compiled()
         self.assertIsNone(self.answer("codex", "pre_tool_use", dict(bash("git push"), session_id="s")))

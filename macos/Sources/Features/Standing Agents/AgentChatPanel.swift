@@ -16,7 +16,7 @@ struct AgentChatPanel: View {
     static let width: CGFloat = 300
 
     enum Tab: String, CaseIterable, Identifiable {
-        case home, chats, memory, files
+        case home, chats, memory, files, settings
 
         var id: String { rawValue }
         var title: String { rawValue.prefix(1).uppercased() + rawValue.dropFirst() }
@@ -26,6 +26,7 @@ struct AgentChatPanel: View {
             case .chats: return "bubble.left.and.bubble.right"
             case .memory: return "bookmark"
             case .files: return "folder"
+            case .settings: return "gearshape"
             }
         }
     }
@@ -71,6 +72,7 @@ struct AgentChatPanel: View {
                     case .chats: chats
                     case .memory: memory
                     case .files: folder
+                    case .settings: settings
                     }
                 }
                 .padding(14)
@@ -287,6 +289,71 @@ struct AgentChatPanel: View {
                 Text(verbatim: note).font(Tellurion.font(.label, weight: .regular)).foregroundColor(Tellurion.text.opacity(0.88))
                     .fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
             }
+        }
+    }
+
+    // MARK: Settings
+
+    /// The programs an agent can run on, each said once: the ones that chat here first.
+    static func engines(current: String) -> [StartableAgent] {
+        StartableAgent.all.filter { AgentChatEngine(rawValue: $0.id) != nil || $0.id == current }
+            + StartableAgent.all.filter { AgentChatEngine(rawValue: $0.id) == nil && $0.id != current }
+    }
+
+    @ViewBuilder
+    private var settings: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            setting("Runs on", "Claude Code and Hermes chat here in the window; the others chat in a terminal tab.") {
+                Picker("Runs on", selection: Binding(get: { task.agent }, set: { chosen in
+                    guard chosen != task.agent, !chat.busy else { return }
+                    var changed = task
+                    changed.agent = chosen
+                    // Another program can't pick up this one's conversation: it is put away.
+                    chat.clear()
+                    model.save(changed)
+                    // One that only chats in a terminal goes there.
+                    if AgentChatEngine(rawValue: chosen) == nil {
+                        SidebarPages.shared.close()
+                        model.chat(task.id)
+                    }
+                })) {
+                    ForEach(Self.engines(current: task.agent)) { Text($0.title).tag($0.id) }
+                }
+                .labelsHidden().pickerStyle(.menu).fixedSize().disabled(chat.busy)
+            }
+            setting("Access", "What it may do in this chat without asking.") {
+                Picker("Access", selection: $chat.access) {
+                    ForEach(AgentChatEngine.Access.allCases) { Text($0.title).tag($0) }
+                }
+                .labelsHidden().pickerStyle(.menu).fixedSize()
+            }
+            setting("Project", task.folder.isEmpty ? "None: it works in a folder of its own. Its page sets one."
+                                                   : "It works in \(task.project). Its page changes that.") { EmptyView() }
+            if task.hasAutomation {
+                setting("Automation", task.trigger.summary()) {
+                    Toggle("Automation on", isOn: Binding(get: { task.enabled }, set: { model.setEnabled($0, for: task.id) }))
+                        .toggleStyle(.switch).controlSize(.mini).labelsHidden()
+                }
+            }
+            if !task.folder.isEmpty {
+                setting("Looks after itself", "Looks around once a day and tidies its memory past \(StandingAgentCare.tidyAbove) notes. Both count against its usage.") {
+                    Toggle("Looks after itself", isOn: Binding(get: { task.care }, set: { model.setCare($0, for: task.id) }))
+                        .toggleStyle(.switch).controlSize(.mini).labelsHidden()
+                }
+            }
+            Button("Everything Else…") { StandingAgentsWindow.show(folder: nil, agent: task.id) }.buttonStyle(TellurionButtonStyle())
+                .help("Its page: name, look, purpose, project, schedule, budget, and Delete")
+        }
+    }
+
+    private func setting<Control: View>(_ title: String, _ detail: String, @ViewBuilder control: () -> Control) -> some View {
+        VStack(alignment: .leading, spacing: 3) {
+            HStack(spacing: 6) {
+                Text(title).font(Tellurion.font(.label, weight: .semibold)).foregroundColor(Tellurion.text)
+                Spacer(minLength: 4)
+                control()
+            }
+            Text(detail).font(Tellurion.font(.caption)).foregroundColor(Tellurion.muted).fixedSize(horizontal: false, vertical: true)
         }
     }
 

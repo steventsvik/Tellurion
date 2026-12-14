@@ -76,7 +76,9 @@ if [ "$event" = "pre_tool_use" ]; then
   rewritten=""
   launcher="$HOME/.ghostty-extreme/bin/localhost"
   # The second test: turned off in Tellurion's Settings.
-  if [ "$tool" = "Bash" ] && [ -x "$launcher" ] && [ ! -e "$HOME/.ghostty-extreme/features/localhost-off" ]; then
+  # Nor for an agent with no terminal (a chat in the window): there is no tab to move it beside.
+  if [ "$tool" = "Bash" ] && [ -x "$launcher" ] && [ ! -e "$HOME/.ghostty-extreme/features/localhost-off" ] \
+     && [ -z "${TELLURION_NO_TERMINAL:-}" ]; then
     command=$(jq -r '.tool_input.command // empty' <<<"$input")
     cwd=$(jq -r '.cwd // empty' <<<"$input")
     background=$(jq -r 'if .tool_input.run_in_background == true then "--background" else empty end' <<<"$input")
@@ -93,6 +95,10 @@ if [ "$event" = "pre_tool_use" ]; then
   }' <<<"$input"
   exit 0
 fi
+
+# An agent with no terminal has nowhere to report to, and isn't told about commands that
+# need one: the flight rules above are all that applies to it.
+[ -z "${TELLURION_NO_TERMINAL:-}" ] || exit 0
 
 # Registered for Codex, but not reported to the sidebar yet.
 case "$event" in pre_tool_use|subagent_start|subagent_stop) exit 0 ;; esac

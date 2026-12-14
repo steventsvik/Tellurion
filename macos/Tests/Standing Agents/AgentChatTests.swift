@@ -159,4 +159,22 @@ struct AgentChatTests {
         #expect(AgentChat.title(of: []) == "Chat")
         #expect(AgentChat.title(of: [AgentChatMessage(role: .agent, text: "Only me.")]) == "Only me.")
     }
+
+    @Test func theProgramsThatChatInTheWindowComeFirst() {
+        let offered = AgentChatPanel.engines(current: "claude").map(\.id)
+        #expect(Array(offered.prefix(2)) == ["claude", "hermes"])
+        #expect(Set(offered).count == offered.count && offered.count == StartableAgent.all.count)
+        // The one it runs on now is never pushed down the list.
+        #expect(AgentChatPanel.engines(current: "codex").prefix(3).map(\.id).contains("codex"))
+    }
+
+    @Test func aTurnsProgramGetsTheFlightRulesAndNoTerminal() {
+        let environment = AgentChat.environment(inherited: ["TELLURION_TEST_HOME": "/tmp/h", "GHOSTTY_EXTREME_EVENT_TOKEN": "secret", "ANTHROPIC_API_KEY": "k"])
+        #expect(environment["GHOSTTY_EXTREME_AGENT_EVENTS"] == "1")
+        #expect(environment["TELLURION_NO_TERMINAL"] == "1")
+        #expect(environment["TELLURION_TEST_HOME"] == "/tmp/h")
+        #expect(AgentChat.environment(inherited: [:])["TELLURION_TEST_HOME"] == nil)
+        // Nothing else of the app's own environment goes along.
+        #expect(environment["GHOSTTY_EXTREME_EVENT_TOKEN"] == nil)
+    }
 }
