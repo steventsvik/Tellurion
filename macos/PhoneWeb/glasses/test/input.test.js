@@ -189,7 +189,7 @@ test("hold talks to whatever is chosen, straight from the sidebar", () => {
   const shell = target("p:" + ZSH);
   assert.equal(shell.ui.voice, null);
   assert.deepEqual(shell.fx, []);
-  assert.equal(shell.ui.flash.text, "No agent there to talk to");
+  assert.equal(shell.ui.flash.text, "Terminal control is off on your Mac");
   // Inside a plain terminal too.
   assert.equal(run(inTerm(ZSH), model, [hold]).ui.voice, null);
 });
@@ -430,10 +430,56 @@ test("keys go to an agent's pane, from the short list only", () => {
   assert.deepEqual(pressed.out, [{ t: "key", id: OTTO, key: "enter" }]);
   assert.deepEqual(topScreen(pressed.ui).menu, { sel: "key:enter" }, "the menu stays for the next key");
   assert.deepEqual(run(menu.ui, model, [down, down, click, down, click]).out, [{ t: "key", id: OTTO, key: "ctrl-c" }, { t: "key", id: OTTO, key: "up" }]);
-  assert.deepEqual(KEYS, ["enter", "escape", "ctrl-c", "up", "down", "tab", "y", "n"]);
+  assert.deepEqual(KEYS, ["enter", "escape", "ctrl-c", "up", "down", "tab", "y", "n", "q", "space", "ctrl-u"]);
   for (const sel of ["key:backspace", "key:a", "key:ctrl-d", "key:", "key:Enter"]) {
     assert.deepEqual(run(inTerm(OTTO, { menu: { sel } }), model, [click]).out, [], sel);
   }
+});
+
+test("a plain terminal the Mac opens to the glasses takes a command, shown whole and run by its own tap", () => {
+  const model = connected([otto(), zsh({ shell: true })]);
+  for (const start of [on("p:" + ZSH), inTerm(ZSH)]) {
+    const held = run(start, model, [hold]);
+    assert.deepEqual(held.fx, ["listen"]);
+    assert.deepEqual(held.ui.voice.target, { kind: "shell", id: ZSH, name: "zsh" });
+    const said = run(held.ui, model, [release, heard("Git log dash dash oneline.")]);
+    assert.equal(said.ui.voice.phase, "heard");
+    assert.equal(said.ui.voice.text, "git log --oneline", "the line as it would be typed");
+    assert.deepEqual(said.out, [], "nothing runs on being heard");
+    assert.deepEqual(run(said.ui, model, [click], said.now).out, [], "nor on a tap too soon after it");
+    assert.deepEqual(run(said.ui, model, [double], LATER).out, [], "nor when it's cancelled");
+    const ran = run(said.ui, model, [click], LATER);
+    assert.deepEqual(ran.out, [{ t: "say", id: ZSH, text: "git log --oneline" }]);
+    assert.equal(ran.ui.flash.text, "Running...");
+    assert.equal(ran.ui.voice, null);
+  }
+  // What it shows before the tap is the line itself.
+  const shown = run(inTerm(ZSH), model, [hold, release, heard("Npm test")]);
+  assert.match(plain(render(shown.ui, model, shown.now)), /Run in zsh:\s+npm test/);
+  assert.match(plain(render(shown.ui, model, shown.now)), /tap run/);
+  // Words that leave no command run nothing.
+  const empty = run(inTerm(ZSH), model, [hold, release, heard(" , ")]);
+  assert.equal(empty.ui.voice.phase, "error");
+  assert.deepEqual(run(empty.ui, model, [click], LATER).out, []);
+});
+
+test("a plain terminal the Mac opens to the glasses has its own menu of keys", () => {
+  const model = connected([otto(), zsh({ shell: true })]);
+  const menu = run(inTerm(ZSH), model, [click]);
+  assert.deepEqual(topScreen(menu.ui).menu, { sel: "talk" });
+  assert.match(plain(render(menu.ui, model, menu.now)), /\[Say a command\]/);
+  assert.deepEqual(run(menu.ui, model, [down, click, down, click]).out, [{ t: "key", id: ZSH, key: "enter" }, { t: "key", id: ZSH, key: "ctrl-c" }]);
+  for (const key of ["ctrl-u", "q", "space"]) {
+    assert.deepEqual(run(inTerm(ZSH, { menu: { sel: "key:" + key } }), model, [click]).out, [{ t: "key", id: ZSH, key }]);
+  }
+  // "Say a command" from the menu listens; an agent's last answer isn't offered there.
+  assert.deepEqual(run(menu.ui, model, [click]).ui.voice.target, { kind: "shell", id: ZSH, name: "zsh" });
+  const output = run(inTerm(ZSH), model, [{ type: "menu", id: 5 }]);
+  assert.deepEqual(names(output.ui), ["term"]);
+  assert.equal(output.ui.flash.text, "No agent's answer here");
+  // Talking to an agent is as it was: its words go as they were said.
+  const agent = run(inTerm(OTTO), model, [hold, release, heard("Run the tests dash dash now.")]);
+  assert.equal(agent.ui.voice.text, "Run the tests dash dash now.");
 });
 
 test("no key is pressed in a plain terminal or over a permission prompt", () => {

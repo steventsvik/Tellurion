@@ -20,7 +20,7 @@ import { readable, cleanScreen, withoutChoices } from "./clean.js";
 import {
   LINE_PX, MAX_TEXT_BYTES, clip, clipBytes, elided, expectedFit, fitLine, head, inner, paginate, rule, rulerRows, safe, textWidth, wrap,
 } from "./fit.js";
-import { agentAge, agentById, groups, isAgent, kindName, marks, needsYou, sidebarRows, stateWords, summary } from "./model.js";
+import { agentAge, agentById, canType, groups, isAgent, kindName, marks, needsYou, sidebarRows, stateWords, summary } from "./model.js";
 
 /// Takes every tap and swipe; shows nothing.
 export const EVT = { id: 1, name: "evt", x: 0, y: 0, w: 576, h: 288, pad: 0 };
@@ -52,6 +52,7 @@ export const LOST_GRACE = 10_000;
 
 export const HINT_PROMPT = "tap allow · 2×tap deny · swipe later";
 export const HINT_SEND = "tap send · 2×tap cancel";
+export const HINT_RUN = "tap run · 2×tap cancel";
 export const HINT_CONFIRM = "tap yes · 2×tap no";
 
 const GLYPH = { permission: "●", input: "○", failed: "▲", done: "★", working: "▶", ready: "□" };
@@ -221,7 +222,16 @@ export function shownPrompt(ui, model) {
 
 /// What a tap in a tab's terminal offers: [{ id, text }].
 export function menuItems(pane) {
-  if (!pane || !isAgent(pane)) return [];
+  if (!pane || !canType(pane)) return [];
+  // A plain terminal: a command by voice, and the keys a shell or a pager takes.
+  if (!isAgent(pane)) {
+    return [
+      { id: "talk", text: "Say a command" }, { id: "key:enter", text: "Enter" }, { id: "key:ctrl-c", text: "Ctrl-C" },
+      { id: "key:up", text: "Up" }, { id: "key:down", text: "Down" }, { id: "key:tab", text: "Tab" },
+      { id: "key:ctrl-u", text: "Clear line" }, { id: "key:q", text: "q" }, { id: "key:space", text: "Space" },
+      { id: "key:escape", text: "Esc" }, { id: "key:y", text: "y" }, { id: "key:n", text: "n" },
+    ];
+  }
   const items = [{ id: "talk", text: "Talk" }];
   // Keys are for an agent that isn't asking permission: that's answered as a prompt.
   if (pane.act !== "permission") {
@@ -258,6 +268,8 @@ function voiceBox(voice, width) {
     case "waiting":
       return { lines: ["One moment... → " + who, ...wrap(voice.text, width).slice(-(lines - 1))], hint: "2×tap cancel" };
     case "heard":
+      // For a terminal, the line itself: it is what runs.
+      if (voice.target.kind === "shell") return { lines: head("Run in " + who + ":  " + voice.text, lines, width).split("\n"), hint: HINT_RUN };
       return { lines: head("Heard, for " + who + ": " + voice.text, lines, width).split("\n"), hint: HINT_SEND };
     default:
       return { lines: head("Not heard: " + (voice.error || "didn't catch that."), lines, width).split("\n"), hint: "tap back" };
@@ -511,7 +523,7 @@ function terminalScreen(ui, model, now, screen, options) {
   // Moved off the end to let the box go, even when everything then fits.
   const back = screen.before > 0 || screen.off > 0;
   const canScroll = shown.most > 0 || found.more || back || Boolean(screen.later);
-  const hint = flash ?? box?.hint ?? hints([canScroll && "swipe read", agent && "tap menu", agent && "hold talk", "2×tap back"]);
+  const hint = flash ?? box?.hint ?? hints([canScroll && "swipe read", canType(pane) && "tap menu", agent ? "hold talk" : canType(pane) && "hold command", "2×tap back"]);
   return full("term", { title: (back ? "↑ " : "") + paneTitle(model, pane, now), dim: fromFirstWord(shown.lines), box, hint }, options);
 }
 

@@ -74,6 +74,8 @@ enum TestHooks {
     /// `TELLURION_PHONE_DEV_CODE=<code>`: in phone dev mode, the pairing code, so a test pairs
     /// without the window.
     static var phonePairingCode: String? { value("TELLURION_PHONE_DEV_CODE") }
+    /// `TELLURION_PHONE_DEV_KIND=glasses`: that pairing code is for glasses, not a phone.
+    static var phonePairingKind: String? { value("TELLURION_PHONE_DEV_KIND") }
     /// `TELLURION_PHONE_DEV_PORT=<port>`: in phone dev mode, the port to listen on, so a test
     /// copy doesn't take the one the installed app is serving.
     static var phonePort: UInt16? { value("TELLURION_PHONE_DEV_PORT").flatMap { UInt16($0) } }
@@ -97,6 +99,7 @@ enum TestHooks {
     static var veniceServer: String? { nil }
     static var linearServer: String? { nil }
     static var simulatorTool: String? { nil }
+    static var phonePairingKind: String? { nil }
     static var chatTool: String? { nil }
     static var welcome: Bool { false }
     static var orchestratorTimeline: Bool { false }
