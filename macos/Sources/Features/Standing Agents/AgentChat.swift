@@ -324,6 +324,7 @@ final class AgentChat: ObservableObject {
         var access: AgentChatEngine.Access?
         var dollars: Double?
         var model: String?
+        var unread: Bool?
     }
 
     /// A chat put away by New Chat, kept in the agent's folder under `chats`.
@@ -351,6 +352,8 @@ final class AgentChat: ObservableObject {
     @Published var model: String? { didSet { if model != oldValue { save() } } }
     @Published var problem: String?
     @Published private(set) var earlier: [Earlier] = []
+    /// It answered while you were somewhere else, and you haven't looked yet.
+    @Published private(set) var unread = false
 
     private var session: String?
     private var process: Process?
@@ -375,6 +378,14 @@ final class AgentChat: ObservableObject {
         access = stored.access ?? (task.folder.isEmpty ? .edits : .looks)
         earlier = Self.earlier(in: shelf)
         model = stored.model
+        unread = stored.unread ?? false
+    }
+
+    /// You are looking at the chat.
+    func read() {
+        guard unread else { return }
+        unread = false
+        save()
     }
 
     private var shelf: URL { file.deletingLastPathComponent().appendingPathComponent("chats", isDirectory: true) }
@@ -435,7 +446,7 @@ final class AgentChat: ObservableObject {
     }
 
     private func save() {
-        let stored = Stored(session: session, messages: Array(messages.suffix(Self.kept)), access: access, dollars: dollars, model: model)
+        let stored = Stored(session: session, messages: Array(messages.suffix(Self.kept)), access: access, dollars: dollars, model: model, unread: unread ? true : nil)
         StoredFile.write(json: stored, to: file, what: "an agent's chat", log: Self.log)
     }
 
@@ -525,6 +536,7 @@ final class AgentChat: ObservableObject {
         if message.text.isEmpty, message.problem == nil, message.work.isEmpty, message.proposal == nil { message.problem = "\(engine.title) didn't answer." }
         messages.append(message)
         if messages.count > Self.kept { messages.removeFirst(messages.count - Self.kept) }
+        unread = !AgentChats.shared.isShowing(agent)
         save()
         if !message.text.isEmpty {
             Journal.record(.chat, project: task.project, "\(task.name) answered: \(ScheduledGitHub.line(message.text, limit: 160))")
@@ -627,8 +639,21 @@ final class AgentChats: ObservableObject {
 
     /// How the agent's pane chat stands, for the sidebar: nil when there's nothing to say.
     func status(of task: ScheduledTask) -> String? {
-        guard let chat = chats[task.id] else { return nil }
-        return chat.busy ? "Working" : showing == task.id && SidebarPages.shared.page == .chat ? "In chat" : nil
+        guard Self.inPane(task) else { return nil }
+        let chat = chat(for: task)
+        return Self.status(busy: chat.busy, showing: isShowing(task.id), unread: chat.unread)
+    }
+
+    static func status(busy: Bool, showing: Bool, unread: Bool) -> String? {
+        busy ? "Working" : showing ? "In chat" : unread ? replied : nil
+    }
+
+    /// What the sidebar says of an answer nobody has looked at.
+    static let replied = "Replied"
+
+    /// Whether the agent's chat is the page on screen.
+    func isShowing(_ agent: UUID) -> Bool {
+        showing == agent && SidebarPages.shared.page == .chat
     }
 
     /// The last thing said in the agent's chat in the window, on one line, and when.
@@ -662,6 +687,7 @@ final class AgentChats: ObservableObject {
         showing = task.id
         let chat = chat(for: task)
         SidebarPages.shared.open(.chat, over: window)
+        chat.read()
         guard chat.messages.isEmpty, !chat.busy else { return }
         if let job = firstJobs.removeValue(forKey: task.id) {
             // Shown as the user's message: it is what the agent was asked.

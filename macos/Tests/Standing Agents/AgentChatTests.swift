@@ -202,4 +202,11 @@ struct AgentChatTests {
         #expect(arguments.suffix(2) == ["--add-dir=/tmp/a", "--add-dir=/tmp/--weird name"])
         #expect(!AgentChatEngine.hermes.arguments(session: nil, profile: nil, access: .looks, intro: "i", folders: ["/tmp/a"]).contains { $0.contains("/tmp/a") })
     }
+
+    @Test func theSidebarSaysWhenItAnsweredUnseen() {
+        #expect(AgentChats.status(busy: true, showing: false, unread: true) == "Working")
+        #expect(AgentChats.status(busy: false, showing: true, unread: true) == "In chat")
+        #expect(AgentChats.status(busy: false, showing: false, unread: true) == "Replied")
+        #expect(AgentChats.status(busy: false, showing: false, unread: false) == nil)
+    }
 }

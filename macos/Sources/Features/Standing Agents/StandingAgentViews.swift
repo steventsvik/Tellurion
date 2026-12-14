@@ -97,7 +97,7 @@ struct StandingAgentsSection: View {
                                 let proposes = model.proposals[agent.id] != nil && chat?.needsYou != true
                                 let status = proposes ? "Proposes a schedule" : chat?.text ?? pane ?? StandingAgents.status(of: agent, runs: model.runs, said: said?.date)
                                 Text(status).font(Tellurion.font(.caption))
-                                    .foregroundColor(proposes || chat?.needsYou == true || status.hasSuffix("open") ? Tellurion.gold
+                                    .foregroundColor(proposes || chat?.needsYou == true || status.hasSuffix("open") || status == AgentChats.replied ? Tellurion.gold
                                                      : chat != nil || pane != nil ? Tellurion.text.opacity(0.85) : Tellurion.muted)
                                     .lineLimit(1)
                                     .layoutPriority(1)
