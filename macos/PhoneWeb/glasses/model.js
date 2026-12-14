@@ -77,6 +77,12 @@ export function withMessage(model, message, now) {
 
 const KEPT_SCREENS = 12;
 
+/// Whether the glasses may type in a pane: one with an agent, or a plain terminal the Mac
+/// marks as open to it (terminal control is switched on there).
+export function canType(pane) {
+  return isAgent(pane) || pane.shell === true;
+}
+
 /// Whether a pane has an agent in it. A Mac that doesn't say only lists agents.
 export function isAgent(pane) {
   return pane.agent !== false;

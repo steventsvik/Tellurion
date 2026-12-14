@@ -14,12 +14,15 @@
 //   sent at all if the Mac has since reported another one.
 // - A prompt that has just come into view ignores taps for a moment, so a tap already on
 //   its way can't allow it. It's only answered from inside its own agent's terminal.
-// - Keys go only to a pane with an agent in it, and never while it asks for permission.
+// - Keys and words go only to a pane with an agent in it, and never while it asks for
+//   permission; or to a plain terminal when the Mac has terminal control switched on. There
+//   what was said is turned into a command line, shown whole, and run only by its own tap.
 // - Anything that changes something on the Mac (a tool's action, opening a window there,
 //   stopping the orchestrator) is asked about first, and only the tap that says yes sends it.
 // - Double-tap while browsing closes the app the way the glasses' own menu expects.
 
-import { agentById, isAgent, needsYou, pendingPrompts, promptPending, sidebarRows } from "./model.js";
+import { commandLine } from "./command.js";
+import { agentById, canType, isAgent, needsYou, pendingPrompts, promptPending, sidebarRows } from "./model.js";
 import {
   FULL_LINES, OS_MENU, ORCH_ACTIONS, currentRow, logLines, menuItems, orchestratorRows, outputPages, pageRows,
   screenLines, shownPrompt, terminalRoom, toolList, toolPage, topScreen, visible,
@@ -37,7 +40,9 @@ export const MAX_BEFORE = 2000;
 export const LISTEN_LIMIT = 60_000;
 export const HEARD_PATIENCE = 10_000;
 /// The keys an agent's pane can be sent. The Mac has the same list.
-export const KEYS = ["enter", "escape", "ctrl-c", "up", "down", "tab", "y", "n"];
+export const KEYS = ["enter", "escape", "ctrl-c", "up", "down", "tab", "y", "n", "q", "space", "ctrl-u"];
+/// What a plain terminal says when it is spoken to and the Mac hasn't opened it to the glasses.
+export const TERMINAL_OFF = "Terminal control is off on your Mac";
 /// How deep going in can go.
 const DEEPEST = 6;
 
@@ -167,10 +172,17 @@ function rowTarget(row) {
     case "group":
       // The Mac lists a project's orchestrator when it has one, or agents one could run.
       return row.group.orch ? { target: { kind: "orch", id: row.group.orch.id, name: "the orchestrator" } } : { refusal: "No agents in this project" };
-    default:
-      // Never into a pane with no agent: there it would run as a command.
-      return isAgent(row.pane) ? { target: { kind: "agent", id: row.pane.id, name: row.pane.name } } : { refusal: "No agent there to talk to" };
+    default: return paneTarget(row.pane);
   }
+}
+
+/// Who speech is for in a tab: its agent, or its terminal as a command when the Mac allows
+/// that. Never otherwise into a pane with no agent: there it would run as a command.
+function paneTarget(pane) {
+  if (pane && isAgent(pane)) return { target: { kind: "agent", id: pane.id, name: pane.name } };
+  if (pane && canType(pane)) return { target: { kind: "shell", id: pane.id, name: pane.name } };
+  // A plain terminal the Mac hasn't opened to the glasses: say where that is done.
+  return { refusal: pane ? TERMINAL_OFF : "No agent there to talk to" };
 }
 
 /// Who speech is for on the screen that's showing.
@@ -178,10 +190,7 @@ function voiceTarget(ui, model) {
   const screen = topScreen(ui);
   switch (screen?.name) {
     case undefined: return rowTarget(currentRow(ui, model));
-    case "term": {
-      const pane = agentById(model, screen.id);
-      return pane && isAgent(pane) ? { target: { kind: "agent", id: pane.id, name: pane.name } } : { refusal: "No agent there to talk to" };
-    }
+    case "term": return paneTarget(agentById(model, screen.id));
     case "orch":
     case "log":
       return model.projects.some((project) => project.id === screen.id)
@@ -269,7 +278,7 @@ function stepVoice(ui, model, event, now, out, fx) {
       if (target.kind === "orch") out.push({ t: "orchcmd", id: target.id, text: voice.text });
       else if (target.kind === "tool") out.push({ t: "toolact", tool: target.tool, row: target.row, action: target.action, text: voice.text });
       else out.push({ t: "say", id: target.id, text: voice.text });
-      return flash({ ...ui, voice: null }, "Sending...", now);
+      return flash({ ...ui, voice: null }, target.kind === "shell" ? "Running..." : "Sending...", now);
     }
     default:
       return event.type === "click" || event.type === "double" ? { ...ui, voice: null } : ui;
@@ -289,8 +298,10 @@ function answer(ui, model, id, prompt, allow, now, out) {
 /// One of a tab's actions, from its menu or the glasses' own.
 function act(ui, model, pane, action, now, out, fx) {
   if (action === "ruler") return push(ui, { name: "ruler" });
-  if (!pane || !isAgent(pane)) return flash(ui, "Choose an agent first", now);
-  if (action === "talk") return startVoice(ui, model, "tap", now, fx, { kind: "agent", id: pane.id, name: pane.name });
+  if (!pane || !canType(pane)) return flash(ui, "Choose an agent first", now);
+  if (action === "talk") return startVoice(ui, model, "tap", now, fx, paneTarget(pane).target);
+  // An agent's last answer; a plain terminal has none.
+  if (action === "output" && !isAgent(pane)) return flash(ui, "No agent's answer here", now);
   if (action === "output") return push(topScreen(ui)?.menu ? withTop(ui, { menu: null }) : ui, { name: "output", id: pane.id, back: 0 });
   if (action.startsWith("key:")) {
     const key = action.slice(4);
@@ -631,6 +642,11 @@ export function step(ui, model, event, now) {
         next = { ...ui, voice: { ...ui.voice, text: String(event.text ?? "") } };
       } else if (ui.voice.target.kind === "home") {
         next = runSpoken({ ...ui, voice: null }, model, event.text, now);
+      } else if (ui.voice.target.kind === "shell") {
+        // For a terminal: the line that would be typed, as it would be typed.
+        const line = commandLine(event.text);
+        next = line ? { ...ui, voice: { ...ui.voice, phase: "heard", text: line, at: now } }
+          : { ...ui, voice: { ...ui.voice, phase: "error", error: "Nothing to run." } };
       } else {
         next = { ...ui, voice: { ...ui.voice, phase: "heard", text: String(event.text ?? ""), at: now } };
       }

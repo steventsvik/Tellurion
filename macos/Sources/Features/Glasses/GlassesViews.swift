@@ -10,6 +10,7 @@ struct GlassesBlock: View {
     @ObservedObject private var phones = PhoneDevices.shared
     @ObservedObject private var requests = GlassesPairing.shared
     @State private var showPacking = false
+    @AppStorage(GlassesTerminal.key) private var terminals = false
 
     /// This Mac's address without the slash at the end: what the packaged app is built for.
     private var origin: String? {
@@ -45,6 +46,15 @@ struct GlassesBlock: View {
                     }
                 }
             }
+            Toggle(isOn: $terminals) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Terminal control").font(Tellurion.font(.body, weight: .medium)).foregroundColor(Tellurion.text)
+                    Text("Lets paired glasses run a command in a tab with no agent: you say it, the glasses show the exact line, and a tap runs it. Keys (Enter, Ctrl-C, arrows, Tab) work there too. Whatever is run has your own access to this Mac, so leave it off unless you use it.")
+                        .font(Tellurion.font(.caption)).foregroundColor(Tellurion.muted)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            .toggleStyle(.switch)
             packing
         }
         .padding(.top, 8)

@@ -185,7 +185,9 @@ enum GlassesAgents {
     /// The message's content, without the clock (so an unchanged list gives the same text).
     /// Version 1: only the agents, the ones that need you first. Version 2: every pane, a
     /// plain terminal too, in the app's own order with its project.
-    static func message(_ unordered: [GlassesAgent], version: Int = 1) -> [String: Any] {
+    /// `terminals`: terminal control is on, so a pane with no agent is marked as one the
+    /// glasses may type into (`shell`).
+    static func message(_ unordered: [GlassesAgent], version: Int = 1, terminals: Bool = false) -> [String: Any] {
         let agents = version >= 2 ? grouped(unordered) : ordered(unordered.filter(\.isAgent))
         let names = names(agents)
         let list: [[String: Any]] = zip(agents, names).map { agent, name in
@@ -198,6 +200,7 @@ enum GlassesAgents {
             ]
             if version >= 2 {
                 item["agent"] = agent.isAgent
+                if terminals, !agent.isAgent { item["shell"] = true }
                 if let agentName = agent.agentName, !agentName.isEmpty { item["agentName"] = clip(agentName, nameLength) }
                 if let group = agent.group {
                     item["proj"] = ["id": group.id, "name": clip(group.name, nameLength), "path": clip(group.path, detailLength)]
@@ -219,6 +222,13 @@ enum GlassesAgents {
     }
 }
 
+/// Terminal control: whether the glasses may type a command and press keys in a pane with
+/// no agent. Off until the user switches it on in Phone, Glasses; what is typed there runs.
+enum GlassesTerminal {
+    static let key = "ExtremeGlassesTerminalControl"
+    static var isOn: Bool { UserDefaults.standard.bool(forKey: key) }
+}
+
 /// What may and may not be done for the glasses, as plain checks.
 enum GlassesRules {
     /// Why a permission answer isn't sent, or nil when it may be: the agent has to be
@@ -230,13 +240,16 @@ enum GlassesRules {
         return nil
     }
 
-    /// Why text isn't delivered, or nil when it may be. Never into a pane with no agent:
-    /// there it would run as a command.
-    static func sayRefusal(hasAgent: Bool, text: String) -> String? {
-        guard hasAgent else { return "No agent is running there. Nothing was typed." }
-        guard AgentTools.typedLine(text) != nil else { return "That text has characters that can't be typed." }
+    /// Why text isn't delivered, or nil when it may be. Into a pane with no agent it would
+    /// run as a command: only with terminal control switched on on the Mac (`terminals`).
+    static func sayRefusal(hasAgent: Bool, terminals: Bool = false, text: String) -> String? {
+        guard hasAgent || terminals else { return "No agent is running there. Nothing was typed. \(terminalHint)" }
+        guard AgentTools.typedLine(text) != nil, !text.contains("\n") else { return "That text has characters that can't be typed." }
         return nil
     }
+
+    /// Where terminal control is switched on.
+    static let terminalHint = "To use a terminal from here, turn on terminal control in Phone, Glasses on your Mac."
 
     /// What the glasses are told about text that was taken: it went in, or it waits. Text is
     /// never typed while the agent shows a permission prompt, whatever kind of agent it is:
@@ -249,17 +262,21 @@ enum GlassesRules {
     /// Why a key isn't pressed, or nil when it may be. A key is typing: never into a pane
     /// with no agent (Enter there would run whatever is on the shell's line), and never
     /// while the agent shows a permission prompt, which is only answered as that prompt.
-    static func keyRefusal(hasAgent: Bool, waitingForPermission: Bool, key: GlassesKey) -> String? {
-        guard hasAgent else { return "No agent is running there. Nothing was pressed." }
+    /// In a pane with no agent a key goes to the shell or the program running there, and
+    /// only with terminal control switched on on the Mac (`terminals`).
+    static func keyRefusal(hasAgent: Bool, terminals: Bool = false, waitingForPermission: Bool, key: GlassesKey) -> String? {
+        guard hasAgent || terminals else { return "No agent is running there. Nothing was pressed. \(terminalHint)" }
         guard !waitingForPermission else { return "It's asking for permission. Answer that instead." }
         return nil
     }
 }
 
-/// The only keys the glasses may press in an agent's pane.
+/// The only keys the glasses may press in a pane.
 enum GlassesKey: String, CaseIterable {
-    case enter, escape, up, down, tab, y, n
+    case enter, escape, up, down, tab, y, n, q, space
     case interrupt = "ctrl-c"
+    /// Empties the line being written.
+    case clearLine = "ctrl-u"
 
     /// What it's called in the reply.
     var label: String {
@@ -271,7 +288,10 @@ enum GlassesKey: String, CaseIterable {
         case .tab: return "Tab"
         case .y: return "y"
         case .n: return "n"
+        case .q: return "q"
+        case .space: return "Space"
         case .interrupt: return "Ctrl-C"
+        case .clearLine: return "Clear line"
         }
     }
 }
