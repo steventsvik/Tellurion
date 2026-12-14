@@ -256,6 +256,14 @@ enum StandingAgents {
         }
     }
 
+    /// What the Chat button on an agent's page says: an agent that chats in the window opens
+    /// that; another starts in a terminal, or goes to the terminal chat that is open.
+    static func chatButton(inWindow: Bool, open: Bool, name: String = "it") -> (title: String, help: String) {
+        if inWindow { return ("Chat", "Opens your chat with \(name) in the window, beside the sidebar.") }
+        return open ? ("Go to Chat", "Your open chat with \(name)")
+                    : ("Chat", "Starts \(name) in a terminal: talk to it there, and it stays until you close the tab")
+    }
+
     /// How long ago, in as few letters as a narrow sidebar has room for: "now", "5m", "3h", "2d".
     static func ago(_ date: Date, now: Date = Date()) -> String {
         let seconds = max(0, now.timeIntervalSince(date))

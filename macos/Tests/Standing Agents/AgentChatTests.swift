@@ -266,4 +266,11 @@ struct AgentChatTests {
         // An empty cell keeps its place.
         #expect(AgentChatText.blocks(of: "| a |  | c |") == [.table([["a", "", "c"]])])
     }
+
+    @Test func theChatButtonSaysWhereTheChatOpens() {
+        #expect(StandingAgents.chatButton(inWindow: true, open: true, name: "Scout").help.contains("in the window"))
+        #expect(StandingAgents.chatButton(inWindow: true, open: false).title == "Chat")
+        #expect(StandingAgents.chatButton(inWindow: false, open: true).title == "Go to Chat")
+        #expect(StandingAgents.chatButton(inWindow: false, open: false, name: "Scout").help.contains("in a terminal"))
+    }
 }
