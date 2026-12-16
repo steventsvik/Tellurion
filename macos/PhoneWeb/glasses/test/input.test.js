@@ -86,17 +86,17 @@ test("repeats are dropped, and swipes keep a cooldown whichever way they go", ()
 
 // MARK: Getting around
 
-test("swipes move the choice through the sidebar and the short look follows", () => {
+test("swipes move the choice through the home list", () => {
   const model = quiet();
   const start = step(createUI(), model, { type: "model" }, NOW).ui;
-  assert.equal(start.sel, "g:p1", "the first row is the choice to begin with");
+  assert.equal(start.sel, "p:" + OTTO, "the first row is the choice to begin with");
   assert.deepEqual(start.stack, []);
   const moved = run(start, model, [down]);
-  assert.equal(moved.ui.sel, "p:" + OTTO);
-  assert.deepEqual(subscriptions(moved.ui).at(-1), { t: "tail", id: OTTO, lines: 40, src: "screen", before: 0 });
-  assert.equal(part(render(moved.ui, screen(model, OTTO, "otto's screen"), NOW), "pane").text, "Task: Write the tests\n\notto's screen");
+  assert.equal(moved.ui.sel, "p:" + CY);
+  assert.deepEqual(subscriptions(moved.ui), [{ t: "glance" }, { t: "orch" }, { t: "tools" }], "no tab's screen is asked for from home");
+  assert.deepEqual(subscriptions(run(moved.ui, model, [click]).ui).at(-1), { t: "tail", id: CY, lines: 40, src: "screen", before: 0 });
   assert.equal(run(moved.ui, model, [down, down, down, down, down]).ui.sel, "tools", "stops at the last row");
-  assert.equal(run(moved.ui, model, [up, up, up]).ui.sel, "g:p1", "and at the first");
+  assert.equal(run(moved.ui, model, [up, up, up]).ui.sel, "p:" + OTTO, "and at the first");
   assert.deepEqual(subscriptions(start), [{ t: "glance" }, { t: "orch" }, { t: "tools" }]);
   assert.deepEqual(run(start, model, [down, down, up, down, down]).out, [], "moving around sends nothing");
 });
@@ -151,41 +151,48 @@ test("the chosen row survives the rows changing; a screen about something gone c
   assert.deepEqual(step(on("o:p1", { stack: [orch(), { name: "log", id: "p1", off: 0 }] }), quiet(), { type: "model" }, NOW).ui.stack, []);
 });
 
-test("a tap on a project folds and unfolds it", () => {
-  const model = team();
-  const folded = run(on("g:p1"), model, [click]);
-  assert.deepEqual(folded.ui.folded, ["p1"]);
-  assert.deepEqual(folded.ui.stack, [], "a project has nothing to go into");
-  assert.equal(run(folded.ui, model, [down]).ui.sel, "g:p2");
-  const open = run(folded.ui, model, [click]);
-  assert.deepEqual(open.ui.folded, []);
-  assert.equal(run(open.ui, model, [down]).ui.sel, "o:p1");
-  assert.deepEqual([...folded.out, ...open.out, ...folded.fx, ...open.fx], []);
+test("a tap on Servers or Terminals opens and shuts it", () => {
+  const dev = zsh({ id: "dev", name: "npm run dev", srv: "localhost:5173" });
+  const model = team([ada(), otto(), zsh(), dev]);
+  assert.equal(run(on("s:servers"), model, [down]).ui.sel, "s:terminals", "shut, what's in it is stepped over");
+  const open = run(on("s:servers"), model, [click]);
+  assert.deepEqual(open.ui.folded, ["open:servers"]);
+  assert.deepEqual(open.ui.stack, [], "a section has nothing to go into");
+  const inside = run(open.ui, model, [down]);
+  assert.equal(inside.ui.sel, "p:dev");
+  assert.deepEqual(run(inside.ui, model, [click]).ui.stack, [term("dev")], "a tap on a server opens its tab");
+  const shut = run(open.ui, model, [click]);
+  assert.deepEqual(shut.ui.folded, []);
+  assert.equal(run(shut.ui, model, [down]).ui.sel, "s:terminals");
+  assert.deepEqual([...open.out, ...shut.out, ...open.fx, ...shut.fx], []);
+  // Nobody to talk to on the row itself.
+  const held = run(on("s:terminals"), model, [hold]);
+  assert.equal(held.ui.voice, null);
+  assert.equal(held.ui.flash.text, "Tap to open, then choose one");
+  // A terminal chosen some other way (kept from last time, a prompt's jump) is a row, not
+  // the first agent: its section shows open for it.
+  assert.deepEqual(run(on("p:" + ZSH), model, [click]).ui.stack, [term(ZSH)]);
 });
 
 test("a choice kept from last time waits for the Mac to say who's there", () => {
-  const kept = on("p:" + CY, { folded: ["p1"] });
+  const kept = on("p:" + CY, { folded: ["open:servers"] });
   let model = withLink(connected([]), "ok", NOW);
   model = { ...model, seen: { agents: false, orch: false } };
   assert.equal(step(kept, model, { type: "model" }, NOW).ui.sel, "p:" + CY);
   assert.equal(step(kept, quiet(), { type: "model" }, NOW).ui.sel, "p:" + CY);
-  assert.deepEqual(step(kept, quiet(), { type: "model" }, NOW).ui.folded, ["p1"]);
+  assert.deepEqual(step(kept, quiet(), { type: "model" }, NOW).ui.folded, ["open:servers"]);
 });
 
 // MARK: Speech
 
-test("hold talks to whatever is chosen, straight from the sidebar", () => {
+test("hold talks to whatever is chosen, straight from the list", () => {
   const model = team([ada(), otto(), cy(), zsh()]);
   const target = (sel) => run(on(sel), model, [hold]);
   assert.deepEqual(target("p:" + OTTO).ui.voice.target, { kind: "agent", id: OTTO, name: "Otto" });
   assert.deepEqual(target("p:" + OTTO).fx, ["listen"]);
   assert.deepEqual(target("p:" + OTTO).ui.stack, [], "without going in");
   assert.deepEqual(target("o:p1").ui.voice.target, { kind: "orch", id: "p1", name: "the orchestrator" });
-  assert.deepEqual(target("g:p1").ui.voice.target, { kind: "orch", id: "p1", name: "the orchestrator" });
   assert.deepEqual(target("tools").ui.voice.target, { kind: "home", id: "", name: "Tellurion" });
-  const none = target("g:p2");
-  assert.equal(none.ui.voice, null);
-  assert.equal(none.ui.flash.text, "No agents in this project");
   const shell = target("p:" + ZSH);
   assert.equal(shell.ui.voice, null);
   assert.deepEqual(shell.fx, []);
@@ -264,11 +271,10 @@ function sayAtTools(model, words, extra = {}) {
 
 test("saying allow only brings the one waiting prompt into view, which still needs its tap", () => {
   const model = connected();
-  const said = sayAtTools(model, "allow", { folded: ["p1"] });
+  const said = sayAtTools(model, "allow");
   assert.deepEqual(said.out, [], "saying it sends nothing");
   assert.equal(said.ui.sel, "p:" + ADA);
   assert.deepEqual(said.ui.stack, [term(ADA)]);
-  assert.deepEqual(said.ui.folded, [], "its project is unfolded for it");
   assert.deepEqual(step(said.ui, model, click, said.ui.seen.at + 100).out, [], "not right away either");
   assert.deepEqual(step(said.ui, model, click, said.ui.seen.at + PROMPT_GUARD + 1).out, [{ t: "answer", id: ADA, allow: true, prompt: "p-ada-1" }]);
   const deny = sayAtTools(model, "deny");
@@ -510,11 +516,11 @@ test("the glasses' own menu acts on the tab you're on or in", () => {
   assert.deepEqual(run(on("p:" + OTTO), model, [{ type: "menu", id: id("key:escape") }]).out, [{ t: "key", id: OTTO, key: "escape" }]);
   assert.deepEqual(run(inTerm(CY), model, [{ type: "menu", id: id("key:escape") }]).out, [{ t: "key", id: CY, key: "escape" }]);
   assert.deepEqual(names(run(inTerm(OTTO), model, [{ type: "menu", id: id("output") }]).ui), ["term", "output"]);
-  assert.deepEqual(names(run(on("g:p1"), model, [{ type: "menu", id: id("ruler") }]).ui), ["ruler"]);
+  assert.deepEqual(names(run(on("tools"), model, [{ type: "menu", id: id("ruler") }]).ui), ["ruler"]);
   const talk = run(on("p:" + OTTO), model, [{ type: "menu", id: id("talk") }]);
   assert.equal(talk.ui.voice.via, "tap");
   // Not on a row or a screen that isn't a tab, and not while something is being said.
-  assert.deepEqual(run(on("g:p1"), model, [{ type: "menu", id: id("key:enter") }]).out, []);
+  assert.deepEqual(run(on("tools"), model, [{ type: "menu", id: id("key:enter") }]).out, []);
   assert.deepEqual(run(on("o:p1", { stack: [orch()] }), model, [{ type: "menu", id: id("key:enter") }]).out, []);
   assert.deepEqual(run(within(tools()), model, [{ type: "menu", id: id("key:enter") }]).out, []);
   assert.deepEqual(run(talk.ui, model, [{ type: "menu", id: id("key:enter") }]).out, []);
@@ -586,7 +592,7 @@ test("the orchestrator's screen: swipes move through its rows, a tap opens the o
   const said = run(start.ui, model, [hold, release, heard("ship the release")]);
   assert.deepEqual(said.out, []);
   assert.deepEqual(run(said.ui, model, [click], LATER).out, [{ t: "orchcmd", id: "p1", text: "ship the release" }]);
-  assert.deepEqual(run(on("g:p1"), model, [hold, release, heard("stop"), { wait: PROMPT_GUARD }, click]).out, [{ t: "orchcmd", id: "p1", text: "stop" }]);
+  assert.deepEqual(run(on("o:p1"), model, [hold, release, heard("stop"), { wait: PROMPT_GUARD }, click]).out, [{ t: "orchcmd", id: "p1", text: "stop" }]);
 });
 
 test("an agent that starts asking takes the orchestrator's cursor once, and not your menu", () => {

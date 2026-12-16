@@ -4,8 +4,8 @@ import { bytes, inner, textWidth } from "../fit.js";
 import { createUI } from "../input.js";
 import { createModel, groups, sidebarRows, withLink, withMessage } from "../model.js";
 import {
-  BODY, BODY_HI, BOX, BOX_LINES, EVT, FOOT, FULL_BOX, FULL_LINES, HEAD, HINTS, HINT_CONFIRM, HINT_PROMPT, HINT_SEND, OS_MENU, PANE, PANE_LINES, SIDE,
-  SIDE_HI, SIDE_ROWS, TOP, groupLines, menuItems, orchestratorRows, orchestratorStatus, plain, render, rowLabel, sidebarText, toolsLines,
+  BODY, BODY_HI, BOX_LINES, EVT, FULL_BOX, FULL_LINES, HINTS, HINT_CONFIRM, HINT_PROMPT, HINT_SEND, OS_MENU, TOP,
+  menuItems, orchestratorRows, orchestratorStatus, plain, render, rowLabel,
 } from "../screens.js";
 import {
   ADA, CY, MISSION_PAGE, OTTO, REVIEW_PAGE, SEARCH_PAGE, TOOLS, ZSH, ada, agents, connected, cy, otto, part, screen, shopOrchestrator, zsh,
@@ -42,29 +42,28 @@ function check(page) {
   return page;
 }
 
-test("browsing is the window: sidebar, title, a short look, hints", () => {
-  const model = screen(connected(), OTTO, "$ npm test\nFAIL login.test.ts");
+test("home is one list the whole display wide: who needs you first, then the rest", () => {
+  const model = withMessage(connected([otto(), cy(), ada()], NOW), TOOLS, NOW);
   const page = check(render(at("p:" + OTTO), model, NOW));
   assert.equal(page.key, "main");
-  assert.deepEqual(page.containers.map((c) => c.name), ["evt", "sidehi", "side", "head", "box", "pane", "foot"]);
-  for (const [name, place] of [["evt", EVT], ["sidehi", SIDE_HI], ["side", SIDE], ["head", HEAD], ["box", BOX], ["pane", PANE], ["foot", FOOT]]) {
-    const { x, y, w, h } = part(page, name);
-    assert.deepEqual({ x, y, w, h }, { x: place.x, y: place.y, w: place.w, h: place.h });
-  }
-  assert.ok(SIDE.w / 576 > 0.28 && SIDE.w / 576 < 0.34);
-  assert.equal(part(page, "head").text, "Otto · working 3m · Codex");
-  // What it was asked, then the end of its screen.
-  assert.equal(part(page, "pane").text, "Task: Write the tests\n\n$ npm test\nFAIL login.test.ts");
+  assert.deepEqual(page.containers.map((c) => c.name), ["evt", "top", "bodyhi", "body", "box", "foot"]);
+  assert.equal(part(page, "top").text, "Tellurion · 1 needs you · 1 working 2/4");
+  // The one that needs you is bright and first, whatever the Mac's order; each row says
+  // whose it is and what it's on.
+  assert.deepEqual(sidebarRows(model).map((row) => row.id), ["p:" + ADA, "p:" + OTTO, "p:" + CY, "tools"]);
+  assert.equal(part(page, "bodyhi").text, "   ● Ada 1m · shop · asks: Bash: rm -rf build\n>");
+  assert.equal(part(page, "body").text, "\n   ▶ Otto 3m · shop · Write the tests\n   ★ Cy · site · done · check failed\n   ◇ Tools · 2 to review · 1 check failed");
   assert.equal(part(page, "foot").text, "swipe · tap open · hold talk · 2×tap exit");
+  assert.equal(plain(page).split("\n")[2], "> ▶ Otto 3m · shop · Write the tests");
   assert.deepEqual(page.menu.map((item) => item.name), OS_MENU.map((item) => item.name));
 });
 
-test("every screen you go into has one shape, the whole display wide", () => {
+test("every screen has one shape, the whole display wide", () => {
   let model = withMessage(connected([ada(), otto(), cy()], NOW, [shopOrchestrator()]), TOOLS, NOW);
   model = withMessage(screen(model, OTTO, "text"), REVIEW_PAGE, NOW);
-  const screens = [term(OTTO), orch(), { name: "log", id: "p1", off: 0 }, { name: "tools", sel: null, confirm: false }, tool("review"),
+  const screens = [null, term(OTTO), orch(), { name: "log", id: "p1", off: 0 }, { name: "tools", sel: null, confirm: false }, tool("review"),
     { name: "output", id: OTTO, back: 0 }, { name: "ruler" }];
-  const shapes = screens.map((entry) => check0(render(inside(entry), model, NOW)).containers.map((c) => [c.name, c.x, c.y, c.w, c.h].join()));
+  const shapes = screens.map((entry) => check0(render(entry ? inside(entry) : at("p:" + OTTO), model, NOW)).containers.map((c) => [c.name, c.x, c.y, c.w, c.h].join()));
   for (const shape of shapes) assert.deepEqual(shape, shapes[0]);
   const page = render(inside(term(OTTO)), model, NOW);
   assert.deepEqual(page.containers.map((c) => c.name), ["evt", "top", "bodyhi", "body", "box", "foot"]);
@@ -84,100 +83,81 @@ function check0(page) {
   return page.key === "ruler" ? page : check(page);
 }
 
-test("the sidebar groups tabs by project, in the Mac's order", () => {
-  const model = withMessage(connected([ada(), otto(), cy(), zsh()], NOW, [shopOrchestrator()]), TOOLS, NOW);
-  assert.deepEqual(sidebarRows(model).map((row) => row.id), ["g:p1", "o:p1", "p:" + ADA, "p:" + OTTO, "g:p2", "p:" + CY, "p:" + ZSH, "tools"]);
-  const side = sidebarText(at("p:" + OTTO), model, NOW);
-  assert.equal(side.bright, ["TELLURION ●1", "", "", "     ● Ada 1m", ">"].join("\n"));
-  assert.equal(side.dim, ["", "   ▽ shop", "     ◆ Orchestrator", "", "     ▶ Otto 3m", "   ▽ site", "     ★ Cy", "     $ zsh", "   ◇ Tools", "5h 42% · Wk 61%"].join("\n"));
-  assert.equal(plain(render(at("p:" + OTTO), model, NOW)).split("\n")[4], "> ▶ Otto 3m");
+test("servers and plain terminals are kept out of the agents' way, a row each that opens", () => {
+  const dev = zsh({ id: "dev", name: "npm run dev", srv: "localhost:5173", proj: { id: "p1", name: "shop", path: "~/code/shop" } });
+  const api = zsh({ id: "api", name: "node server.js", srv: "localhost:8790" });
+  const model = withMessage(connected([zsh(), dev, otto(), api, ada()], NOW), TOOLS, NOW);
+  assert.deepEqual(sidebarRows(model).map((row) => row.id), ["p:" + ADA, "p:" + OTTO, "s:servers", "s:terminals", "tools"]);
+  const shut = check(render(at("s:servers"), model, NOW));
+  assert.deepEqual(lines(shut, "body").slice(2), ["   ▷ Servers · 2", "   ▷ Terminals · 1", "   ◇ Tools · 2 to review · 1 check failed"]);
+  assert.equal(part(shut, "foot").text, "swipe · tap open · 2×tap exit");
+  // Open, what's in it follows, set in: a server by where it listens and whose it is.
+  const open = ["open:servers", "open:terminals"];
+  assert.deepEqual(sidebarRows(model, open).map((row) => row.id), ["p:" + ADA, "p:" + OTTO, "s:servers", "p:dev", "p:api", "s:terminals", "p:" + ZSH, "tools"]);
+  const shown = check(render(at("s:servers", { folded: open }), model, NOW));
+  assert.deepEqual(lines(shown, "body").slice(2, 7), ["   ▽ Servers · 2", "     localhost:5173 · shop", "     localhost:8790 · site", "   ▽ Terminals · 1", "     $ zsh · site"]);
+  assert.equal(part(shown, "foot").text, "swipe · tap close · 2×tap exit");
+  // In a server's tab the title says where it listens.
+  assert.equal(part(render(at("p:dev", { folded: open, stack: [term("dev")] }), model, NOW), "top").text, "localhost:5173 · shop · server");
+  // A plain terminal can only be read unless the Mac opened it to the glasses.
+  assert.equal(part(render(at("p:" + ZSH, { folded: open }), model, NOW), "foot").text, "swipe · tap open · 2×tap exit");
+  const typed = withMessage(connected([zsh({ shell: true })], NOW), TOOLS, NOW);
+  assert.equal(part(render(at("p:" + ZSH, { folded: open }), typed, NOW), "foot").text, "swipe · tap open · hold command · 2×tap exit");
+  // A Mac that doesn't say which tabs are servers: they are terminals like the others.
+  assert.deepEqual(sidebarRows(connected([zsh(), otto()])).map((row) => row.id), ["p:" + OTTO, "s:terminals", "tools"]);
 });
 
-test("projects come in the order of their first tab; no folder yet goes last", () => {
-  const loose = otto({ id: "loose", name: "New", proj: undefined });
-  const model = connected([cy(), loose, ada(), zsh()], NOW, [{ id: "p9", name: "idle", status: "Not started", log: [] }]);
-  assert.deepEqual(groups(model).map((group) => [group.name, group.panes.map((pane) => pane.name)]),
-    [["site", ["Cy", "zsh"]], ["shop", ["Ada"]], ["idle", []], ["Other", ["New"]]]);
-  assert.deepEqual(sidebarRows(model).map((row) => row.id).slice(-5), ["g:p9", "o:p9", "g:other", "p:loose", "tools"]);
-});
-
-test("a folded project hides its rows and still says it needs you", () => {
-  const model = connected([ada(), otto(), cy()], NOW, [shopOrchestrator()]);
-  const ui = at("g:p1", { folded: ["p1"] });
-  assert.deepEqual(sidebarRows(model, ui.folded).map((row) => row.id), ["g:p1", "g:p2", "p:" + CY, "tools"]);
-  assert.equal(sidebarText(ui, model, NOW).bright, "TELLURION ●1\n> ▷ shop ●1");
-  assert.equal(part(render(ui, model, NOW), "foot").text, "swipe · tap unfold · hold talk · 2×tap exit");
-  const calm = sidebarText(ui, connected([otto(), cy()]), NOW);
-  assert.equal(calm.bright, "TELLURION\n>");
-  assert.match(calm.dim, /^\n {3}▷ shop\n/);
+test("an orchestrator at work has a row; one not started is reached from Tools", () => {
+  const model = connected([cy(), ada()], NOW, [shopOrchestrator(), { id: "p9", name: "idle", status: "Not started", log: [] }]);
+  assert.deepEqual(groups(model).map((group) => [group.name, group.panes.map((pane) => pane.name)]), [["site", ["Cy"]], ["shop", ["Ada"]], ["idle", []]]);
+  assert.deepEqual(sidebarRows(model).map((row) => row.id), ["p:" + ADA, "p:" + CY, "o:p1", "tools"]);
+  const page = check(render(at("o:p1"), model, NOW));
+  assert.equal(lines(page, "body")[2], "   ◆ Orchestrator · shop · Waiting on you: Ada");
+  assert.equal(part(page, "foot").text, "swipe · tap open · hold talk · 2×tap exit");
 });
 
 test("a row's glyph says its state", () => {
   const model = connected();
   const row = (pane) => rowLabel({ kind: "pane", pane }, model, NOW);
-  assert.equal(row(ada()), "● Ada 1m");
-  assert.equal(row(ada({ act: "input" })), "○ Ada 1m");
-  assert.equal(row(otto()), "▶ Otto 3m");
-  assert.equal(row(cy()), "★ Cy");
-  assert.equal(row(cy({ unseen: false })), "☆ Cy");
-  assert.equal(row(otto({ act: "failed" })), "▲ Otto");
-  assert.equal(row(otto({ act: "ready" })), "□ Otto");
-  assert.equal(row(zsh()), "$ zsh");
+  assert.equal(row(ada()), "● Ada 1m · shop · asks: Bash: rm -rf build");
+  assert.equal(row(ada({ act: "input", detail: "" })), "○ Ada 1m · shop · needs input");
+  assert.equal(row(otto()), "▶ Otto 3m · shop · Write the tests");
+  assert.equal(row(otto({ task: "" })), "▶ Otto 3m · shop · working");
+  assert.equal(row(cy({ check: undefined })), "★ Cy · site · done");
+  assert.equal(row(cy({ unseen: false, check: undefined })), "☆ Cy · site · done");
+  assert.equal(row(otto({ act: "failed" })), "▲ Otto · shop · failed");
+  assert.equal(row(otto({ act: "ready", proj: undefined })), "□ Otto · ready");
+  assert.equal(row(otto({ budget: { f: 0.83, s: "warning" }, conflicts: 2 })), "▶ Otto 3m · shop · Write the tests · budget 83% · 2 conflicts");
+  assert.equal(row(zsh()), "$ zsh · site");
+  assert.equal(row(zsh({ srv: "localhost:3000" })), "localhost:3000 · site");
 });
 
-test("more rows than fit: the ones around the chosen one show", () => {
+test("more rows than fit: the ones around the chosen one show, and the title counts", () => {
   const model = connected(Array.from({ length: 14 }, (_, i) => otto({ id: "id" + i, name: "Agent " + i })));
-  const top = sidebarText(at("g:p1"), model, NOW);
-  assert.equal(top.bright.split("\n")[0], "TELLURION ↓");
-  assert.equal(top.dim.split("\n").length, SIDE_ROWS + 1);
-  const deep = sidebarText(at("p:id9"), model, NOW);
-  assert.ok(deep.dim.includes("Agent 9") && !deep.dim.includes("shop"));
-  assert.equal(deep.bright.split("\n")[0], "TELLURION ↑↓");
-  assert.equal(sidebarText(at("tools"), model, NOW).bright.split("\n")[0], "TELLURION ↑");
+  const top = check(render(at("p:id0"), model, NOW));
+  assert.equal(part(top, "top").text, "Tellurion · 14 working 1/15");
+  assert.equal(lines(top, "body").length, FULL_LINES);
+  const deep = check(render(at("p:id9"), model, NOW));
+  assert.ok(part(deep, "body").text.includes("Agent 8") && !part(deep, "body").text.includes("Agent 0"));
+  assert.equal(part(deep, "top").text, "Tellurion · 14 working 10/15");
 });
 
-test("the short look follows the chosen row", () => {
-  let model = withMessage(connected([ada(), otto({ budget: { f: 0.83, s: "warning" }, conflicts: 2 }), cy(), zsh()], NOW, [shopOrchestrator()]), TOOLS, NOW);
-  model = screen(model, ZSH, "$ git status");
-  const shown = (sel) => check(render(at(sel), model, NOW));
-  // Too long for the line: its kind, which comes last, is what's cut.
-  assert.match(part(shown("p:" + OTTO), "head").text, /^Otto · working 3m · budget 83% · 2 conf.*\.\.\.$/);
-  const shell = shown("p:" + ZSH);
-  assert.equal(part(shell, "head").text, "zsh · terminal");
-  assert.equal(part(shell, "pane").text, "$ git status");
-  // Nobody to talk to there: the hints don't offer it.
-  assert.equal(part(shell, "foot").text, "swipe · tap open · 2×tap exit");
-  // A tab whose screen hasn't come yet says so, rather than showing another's.
-  assert.equal(part(shown("p:" + CY), "pane").text, "...");
-  const orchestrator = shown("o:p1");
-  assert.equal(part(orchestrator, "head").text, "Orchestrator · shop");
-  assert.equal(part(orchestrator, "pane").text, "Waiting on you: Ada\nGoal: Ship the login flow\nSays: Otto is on the tests.\nTeam: Ada, Otto");
-  const project = shown("g:p1");
-  assert.equal(part(project, "pane").text, "~/code/shop\n2 agents · 1 needs you\nOrchestrator: Turn 2 of 12 · 1 working\nGoal: Ship the login flow\nServer: localhost:5173");
-  assert.equal(part(shown("tools"), "head").text, "Tools · 1 needs you · 1 working");
-  assert.equal(part(shown("tools"), "foot").text, "swipe · tap open · hold say · 2×tap exit");
-});
-
-test("the short look shows a pending prompt, and a screen cleaned for reading", () => {
-  const busy = "● Working on it\n\n   name        status\n✻ Baking… (3s · esc to interrupt)\n──────────\n> \n──────────\n  ? for shortcuts";
-  const model = screen(screen(connected(), ADA, busy), OTTO, busy);
+test("what an agent asks is on its row, and Tools says only what wants a look", () => {
+  const model = connected();
   const asking = check(render(at("p:" + ADA), model, NOW));
-  assert.equal(lines(asking, "box")[1], "● Allow?  Bash: rm -rf build");
-  // It can't be answered from here: the hints say what a tap does, which is go in.
+  assert.equal(plain(asking).split("\n")[1], "> ● Ada 1m · shop · asks: Bash: rm -rf build");
+  // Nothing covers the list for it, and it can't be answered from here: a tap goes in.
+  assert.equal(part(asking, "box").text, "");
   assert.equal(part(asking, "foot").text, "swipe · tap open · hold talk · 2×tap exit");
-  assert.equal(part(render(at("p:" + OTTO), model, NOW), "pane").text, "Task: Write the tests\n\n● Working on it\n\n   name  status");
-  assert.equal(part(render(at("p:" + OTTO), model, NOW), "box").text, "");
-});
-
-test("a project at a glance, and Tools at a glance", () => {
-  const model = withMessage(connected([cy(), zsh()]), TOOLS, NOW);
-  assert.deepEqual(groupLines(model, groups(model)[0]), ["~/code/site", "1 agent · 1 terminal", "Check failed: Cy (2 failed)"]);
-  const far = connected([cy({ proj: { id: "p2", name: "site", path: "~/code/a/very/long/way/down/into/the/folders/of/this/project/site" } })]);
-  assert.match(groupLines(far, groups(far)[0])[0], /^~\/\.\.\.\/.*site$/);
-  assert.deepEqual(toolsLines(withMessage(connected(), TOOLS, NOW), NOW), [
-    "Claude: 5h 42% (2h 10m) · Wk 61% (3d)", "Server: localhost:5173 · shop", "Review: 2 waiting", "Check failed: Cy", "Budget: Otto at 83%", "No conflicts",
-  ]);
-  assert.deepEqual(toolsLines(connected(), NOW), ["..."]);
+  // What's being said does take the list's last lines.
+  const speech = { phase: "heard", target: { kind: "agent", id: OTTO, name: "Otto" }, via: "hold", text: "run the tests", error: "", at: 0 };
+  assert.equal(lines(check(render(at("p:" + OTTO, { voice: speech }), model, NOW)), "box")[1], "Heard, for Otto: run the tests");
+  const tools = (message) => rowLabel({ kind: "tools" }, message ? withMessage(model, message, NOW) : model, NOW);
+  assert.equal(tools(null), "◇ Tools");
+  assert.equal(tools(TOOLS), "◇ Tools · 2 to review · 1 check failed");
+  // Nothing wants a look: the usage meters instead.
+  assert.equal(tools({ ...TOOLS, review: 0, checks: [] }), "◇ Tools · 5h 42% · Wk 61%");
+  assert.equal(part(render(at("tools"), model, NOW), "foot").text, "swipe · tap open · hold say · 2×tap exit");
 });
 
 test("a tab's terminal takes the whole display, cleaned and wrapped to its width", () => {
@@ -186,9 +166,7 @@ test("a tab's terminal takes the whole display, cleaned and wrapped to its width
   const page = check(render(at("p:" + OTTO, { stack: [term(OTTO)] }), model, NOW));
   assert.equal(page.key, "term");
   assert.equal(part(page, "top").text, "Otto · working 3m · Codex");
-  // One line here; the short look beside the sidebar needs two for it.
   assert.equal(part(page, "body").text, "$ run\n" + long);
-  assert.equal(part(render(at("p:" + OTTO), model, NOW), "pane").text.split("\n").length, 5);
   assert.equal(part(page, "box").text, "");
   assert.equal(part(page, "foot").text, "tap menu · hold talk · 2×tap back");
   // A plain terminal: nothing to tap or say.
@@ -354,13 +332,13 @@ test("a dropped connection keeps the last screen, dimmed, before it gives up", (
   const lost = withLink(connected(), "lost", NOW);
   const soon = check(render(at("p:" + ADA), lost, NOW + 2000));
   assert.equal(soon.key, "main");
-  assert.equal(part(soon, "head").text, "Reconnecting...");
+  assert.equal(part(soon, "top").text, "Reconnecting...");
   assert.ok(soon.containers.filter((c) => !c.capture).every((c) => c.color === 1));
   const inTerm = render(at("p:" + ADA, { stack: [term(ADA)] }), lost, NOW + 2000);
   assert.equal(part(inTerm, "top").text, "Reconnecting...");
   assert.ok(inTerm.containers.filter((c) => !c.capture).every((c) => c.color === 1));
   assert.equal(render(createUI(), lost, NOW + 20_000).key, "unreachable");
-  assert.equal(part(render(at("p:" + ADA), withLink(lost, "ok", NOW + 30_000), NOW + 30_000), "head").color, 4);
+  assert.equal(part(render(at("p:" + ADA), withLink(lost, "ok", NOW + 30_000), NOW + 30_000), "top").color, 4);
 });
 
 test("every screen keeps to what the glasses can show, whatever the text", () => {
@@ -374,7 +352,7 @@ test("every screen keeps to what the glasses can show, whatever the text", () =>
     rows: Array.from({ length: 25 }, (_, i) => ({ id: "r" + i, text: "row ".repeat(40), sub: "sub ".repeat(80), actions: Array.from({ length: 8 }, (_, k) => ({ id: "a" + k, label: "Action " + k, ask: "ask ".repeat(60) })) })) }, NOW);
   const speech = { phase: "heard", target: { kind: "agent", id: ADA, name: wild.name }, via: "hold", text: "word ".repeat(200), error: "", at: 0 };
   const states = [
-    at("p:" + ADA), at("g:p1"), at("o:p1"), at("tools"), at("p:" + ADA, { voice: speech }), at("p:" + ADA, { flash: { text: "F".repeat(200), until: NOW + 1 } }),
+    at("p:" + ADA), at("s:terminals"), at("s:terminals", { folded: ["open:terminals"] }), at("o:p1"), at("tools"), at("p:" + ADA, { voice: speech }), at("p:" + ADA, { flash: { text: "F".repeat(200), until: NOW + 1 } }),
     inside(term(ADA)), inside(term(ADA, { off: 9999 })), inside(term("id3", { menu: { sel: "key:n" } })), inside(term(ADA), ), { ...inside(term(ADA)), voice: speech },
     inside(orch()), inside(orch({ sel: "m:id7" })), inside(orch({ sel: "goal", menu: { sel: "clear" } })), inside(orch({ confirm: "clear" })), inside({ name: "log", id: "p1", off: 3 }),
     inside({ name: "tools", sel: "t7", confirm: false }), inside({ name: "tools", sel: "t7", confirm: true }),

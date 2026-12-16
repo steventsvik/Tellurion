@@ -1,6 +1,6 @@
-// Tellurion on Even G2 glasses: the Mac's window through the lens. The sidebar with the
-// projects and their tabs; a tab's terminal, a project's orchestrator and the Mac's tools
-// each on the whole display; answering a permission prompt, pressing a key, and talking
+// Tellurion on Even G2 glasses. Home is one list: the agents (whoever needs you first), the
+// orchestrators at work, the servers and plain terminals as a row each, and the Mac's tools;
+// a tab's terminal, an orchestrator and a tool each take the whole display; answering a permission prompt, pressing a key, and talking
 // to an agent or the orchestrator. This
 // file only wires the parts together; what's shown is decided in screens.js and what
 // input does in input.js.
@@ -142,7 +142,7 @@ async function restore() {
         folded: Array.isArray(saved.folded) ? saved.folded.filter((id) => typeof id === "string").slice(0, 40) : [],
       };
     }
-  } catch { /* starts at the top of the sidebar */ }
+  } catch { /* starts at the top of the list */ }
 }
 
 async function main() {

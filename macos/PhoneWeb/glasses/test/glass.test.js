@@ -53,16 +53,16 @@ test("moving through a list never rebuilds the page; going in or out redraws it 
   const at = (sel, stack = []) => render({ ...createUI(), sel, stack }, model, NOW);
   const step = plan(at("p:" + ADA), at("p:" + OTTO));
   assert.equal(step.op, "upgrade");
-  // The cursor first, then the title, the prompt's box and the short look.
-  assert.deepEqual(step.changes.map((c) => c.name), ["sidehi", "head", "box", "pane"]);
-  for (const [from, to] of [["g:p1", "p:" + ADA], ["p:" + OTTO, "tools"], ["tools", "g:p1"]]) {
+  // The cursor first, then the title's count; the rest of the list stays as it is.
+  assert.deepEqual(step.changes.map((c) => c.name), ["bodyhi", "top"]);
+  for (const [from, to] of [["o:p1", "p:" + ADA], ["p:" + OTTO, "tools"], ["tools", "o:p1"]]) {
     assert.notEqual(plan(at(from), at(to)).op, "rebuild", from + " to " + to);
   }
-  // Every screen you go into has one shape; browsing has another.
+  // Every screen has one shape; going into a row is still one redraw, not a call per line.
   const term = (id, extra = {}) => ({ name: "term", id, before: 0, off: 0, trail: [], menu: null, later: null, ...extra });
   const orch = (extra = {}) => ({ name: "orch", id: "p1", sel: null, menu: null, confirm: null, ...extra });
   const inOtto = at("p:" + OTTO, [term(OTTO)]);
-  assert.notEqual(layoutKey(at("p:" + OTTO)), layoutKey(inOtto));
+  assert.equal(layoutKey(at("p:" + OTTO)), layoutKey(inOtto));
   assert.equal(plan(at("p:" + OTTO), inOtto).op, "rebuild");
   assert.equal(layoutKey(inOtto), layoutKey(at("o:p1", [orch()])));
   assert.equal(layoutKey(inOtto), layoutKey(at("tools", [{ name: "tools", sel: null, confirm: false }])));
@@ -84,14 +84,14 @@ test("the page is described as the bridge takes it", () => {
   assert.equal(payload.menuObject, undefined);
   // Borders, and the rows for the glasses' own menu, which goes with every page that has one.
   const main = containerPayload(render(createUI(), connected(), 1_000_000));
-  assert.equal(main.containerTotalNum, 7);
+  assert.equal(main.containerTotalNum, 6);
   assert.equal(containerPayload(render({ ...createUI(), stack: [{ name: "ruler" }] }, connected(), 1_000_000)).containerTotalNum, 6);
   assert.equal(main.textObject.filter((c) => c.isEventCapture === 1).length, 1);
   assert.deepEqual(main.textObject.find((c) => c.containerName === "evt"), {
     xPosition: 0, yPosition: 0, width: 576, height: 288, containerID: 1, containerName: "evt",
     borderWidth: 0, borderColor: 0, borderRadius: 0, paddingLength: 0, isEventCapture: 1, content: " ", textColor: 0,
   });
-  assert.equal(main.textObject.find((c) => c.containerName === "pane").borderWidth, 1);
+  assert.equal(main.textObject.find((c) => c.containerName === "body").borderWidth, 1);
   assert.deepEqual(main.menuObject.menuItems[0], { itemID: 1, itemName: "Talk" });
   assert.ok(main.textObject.every((c) => c.containerName.length <= 16));
 });

@@ -22,7 +22,7 @@
 // - Double-tap while browsing closes the app the way the glasses' own menu expects.
 
 import { commandLine } from "./command.js";
-import { agentById, canType, isAgent, needsYou, pendingPrompts, promptPending, sidebarRows } from "./model.js";
+import { agentById, canType, isAgent, needsYou, openKey, pendingPrompts, promptPending, sectionOf, sidebarRows } from "./model.js";
 import {
   FULL_LINES, OS_MENU, ORCH_ACTIONS, currentRow, logLines, menuItems, orchestratorRows, outputPages, pageRows,
   screenLines, shownPrompt, terminalRoom, toolList, toolPage, topScreen, visible,
@@ -51,7 +51,7 @@ export function createUI() {
     /// The chosen row of the sidebar, by id, so it stays put when the rows change; and where it was.
     sel: null,
     at: 0,
-    /// Projects folded shut, by id.
+    /// The home list's sections that are open ("open:servers"); the rest are shut.
     folded: [],
     /// What you've gone into, the last one showing; empty while browsing. Each is one of
     /// { name: "term", id, before, off, trail, menu, later }: a tab's terminal, how far back
@@ -132,7 +132,7 @@ function nameKey(name) {
 // MARK: Getting around
 
 const flash = (ui, text, now) => ({ ...ui, flash: { text, until: now + FLASH } });
-const rowsOf = (ui, model) => sidebarRows(model, ui.folded);
+const rowsOf = (ui, model) => sidebarRows(model, ui.folded, ui.sel);
 const withTop = (ui, changes) => ({ ...ui, stack: [...ui.stack.slice(0, -1), { ...topScreen(ui), ...changes }] });
 const pop = (ui) => ({ ...ui, stack: ui.stack.slice(0, -1) });
 
@@ -155,10 +155,11 @@ function moved(rows, selected, by) {
   return rows[next].id;
 }
 
-/// Chooses a pane's row in the sidebar wherever it is, unfolding its project.
+/// Chooses a pane's row in the home list wherever it is, opening its section.
 function reveal(ui, model, paneID) {
-  const project = agentById(model, paneID)?.proj?.id;
-  const folded = ui.folded.filter((id) => id !== (project ?? "other"));
+  const pane = agentById(model, paneID);
+  const key = pane && sectionOf(pane) ? openKey(sectionOf(pane)) : null;
+  const folded = key && !ui.folded.includes(key) ? [...ui.folded, key] : ui.folded;
   return { ...ui, folded, sel: "p:" + paneID };
 }
 
@@ -169,9 +170,7 @@ function rowTarget(row) {
   switch (row.kind) {
     case "tools": return { target: { kind: "home", id: "", name: "Tellurion" } };
     case "orch": return { target: { kind: "orch", id: row.project.id, name: "the orchestrator" } };
-    case "group":
-      // The Mac lists a project's orchestrator when it has one, or agents one could run.
-      return row.group.orch ? { target: { kind: "orch", id: row.group.orch.id, name: "the orchestrator" } } : { refusal: "No agents in this project" };
+    case "section": return { refusal: "Tap to open, then choose one" };
     default: return paneTarget(row.pane);
   }
 }
@@ -243,7 +242,7 @@ function runSpoken(ui, model, heard, now) {
     case "orchestrator": {
       const project = model.projects[0];
       if (!project) return flash(ui, "No orchestrator yet", now);
-      return push({ ...ui, folded: ui.folded.filter((id) => id !== project.id), sel: "o:" + project.id, stack: [] }, orchestrator(project.id));
+      return push({ ...ui, sel: "o:" + project.id, stack: [] }, orchestrator(project.id));
     }
     default: {
       const wanted = nameKey(spoken.name);
@@ -541,8 +540,8 @@ function stepBrowse(ui, model, event, now, fx) {
       if (row.kind === "pane") return push(chosen, terminal(row.pane.id));
       if (row.kind === "orch") return push(chosen, orchestrator(row.project.id));
       if (row.kind === "tools") return push(chosen, { name: "tools", sel: null, confirm: false });
-      // A project's header folds and unfolds it.
-      return { ...chosen, folded: row.folded ? ui.folded.filter((id) => id !== row.group.id) : [...ui.folded, row.group.id] };
+      // Servers and Terminals open and shut.
+      return { ...chosen, folded: row.folded ? [...ui.folded, openKey(row.section)] : ui.folded.filter((key) => key !== openKey(row.section)) };
     }
     default: return ui;
   }
@@ -684,14 +683,14 @@ export function step(ui, model, event, now) {
   return { ui: settle(next, model, now), out, fx };
 }
 
-/// What the Mac should keep sending for this state. The link sends these again after a
+/// What the Mac should keep sending for this state. Home shows no tab's screen, so it asks
+/// for none: moving through the list costs the Mac nothing. The link sends these again after a
 /// reconnect, and tells the Mac when one stops.
 export function subscriptions(ui) {
   const wanted = [{ t: "glance" }, { t: "orch" }, { t: "tools" }];
   const screen = topScreen(ui);
   if (screen?.name === "output") wanted.push({ t: "tail", id: screen.id, lines: TAIL_LINES });
   else if (screen?.name === "term") wanted.push({ t: "tail", id: screen.id, lines: SCREEN_LINES, src: "screen", before: screen.before });
-  else if (!screen && typeof ui.sel === "string" && ui.sel.startsWith("p:")) wanted.push({ t: "tail", id: ui.sel.slice(2), lines: SCREEN_LINES, src: "screen", before: 0 });
   if (screen?.name === "tool") wanted.push({ t: "toolpage", id: screen.id });
   return wanted;
 }
