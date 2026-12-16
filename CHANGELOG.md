@@ -6,6 +6,8 @@ What changed in each Tellurion (formerly GhosttyEXTREME) release. Work in progre
 
 ## Unreleased
 
+- **Glasses: a simpler home.** The glasses used to open on a narrow copy of the Mac's sidebar (projects, their orchestrators, every tab, with dev servers listed like sessions) beside a preview. Home is now one list the whole display wide. Agents come first, whoever needs you at the top, then the ones working, each on a line with its project and what it is on or asks. Dev servers and plain terminals are out of the way in two rows, **Servers** and **Terminals**, that open with a tap; a server is named by where it listens. An orchestrator has a row only once it has a goal or a team; the others are under Tools. Everything is still there: a tap opens a tab, a hold talks to it. The list needs the glasses app updated; telling servers from terminals also needs this update of the Mac app.
+
 ## 2.5.0
 
 - **Glasses: ask an agent that chats in the window.** On the glasses' **Standing agents** page, an agent on Claude Code or Hermes now has **Ask** in its row's menu: say what you want, read what was heard, and a tap sends it to the agent's chat in the window, as if you had written it there. The row under the agent shows the last thing said in that chat, with the whole of a short answer when you choose it, and stands out when the agent has answered and you haven't looked. While it is working your words wait and go when it has answered. The agent answers with the access its chat was given on the Mac.

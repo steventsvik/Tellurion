@@ -214,6 +214,20 @@ struct GlassesWindowTests {
         #expect(marked(true) == [true, false])
     }
 
+    @Test func aTerminalWithAServerSaysWhereItListens() {
+        var dev = pane("npm run dev", .done, agent: false)
+        dev.server = GlassesAgents.serverAddress(URL(string: "http://localhost:5173")!)
+        // An agent's pane is an agent's, whatever else runs in it.
+        var agent = pane("Otto")
+        agent.server = "localhost:3000"
+        let list = GlassesAgents.message([dev, pane("zsh", .done, agent: false), agent], version: 2)["agents"] as? [[String: Any]] ?? []
+        #expect(list.map { $0["srv"] as? String } == ["localhost:5173", nil, nil])
+        #expect(GlassesAgents.serverAddress(URL(string: "http://127.0.0.1:8790/app")!) == "127.0.0.1:8790")
+        #expect(GlassesAgents.serverAddress(URL(string: "http://localhost")!) == "localhost")
+        // The first version of the list only has agents in it.
+        #expect((GlassesAgents.message([dev], version: 1)["agents"] as? [[String: Any]] ?? []).allSatisfy { $0["srv"] == nil })
+    }
+
     @Test func noKeyAnswersAPermissionPrompt() {
         // Enter would allow it without saying which prompt; that takes an answer with its identity.
         for key in GlassesKey.allCases {

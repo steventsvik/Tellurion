@@ -121,16 +121,45 @@ export function groups(model) {
   return list;
 }
 
-/// The sidebar's rows, top to bottom: each project's header, then (unless it's folded)
-/// its orchestrator and its panes, and Tools last. `folded`: project ids.
-export function sidebarRows(model, folded = []) {
+/// A plain terminal with a localhost server running in it, as the Mac says ("localhost:5173").
+export function isServer(pane) {
+  return !isAgent(pane) && typeof pane.srv === "string" && pane.srv !== "";
+}
+
+/// What isn't an agent is kept out of the agents' way, in two rows that open: the servers
+/// and the plain terminals.
+export const SECTIONS = [{ id: "servers", name: "Servers" }, { id: "terminals", name: "Terminals" }];
+export const sectionOf = (pane) => (isAgent(pane) ? null : isServer(pane) ? "servers" : "terminals");
+/// A section is shut until it's opened: this is what `open` holds for one that is.
+export const openKey = (section) => "open:" + section;
+
+/// An orchestrator worth a row of its own: one with a goal, a team, or a turn under way.
+/// The others are reached from Tools.
+export function orchestratorIsLive(project) {
+  return Boolean(project && (project.running || project.goal || (project.members ?? []).length));
+}
+
+const rank = (pane) => (needsYou(pane) ? 0 : pane.act === "working" ? 1 : 2);
+
+/// The home list, top to bottom: the agents (whoever needs you first, then the ones
+/// working, then the rest, each in the Mac's order), the orchestrators at work, Servers and
+/// Terminals as a row each with what's in them underneath once opened, and Tools last.
+/// `open`: the keys of the sections that are open. `selected`: the chosen row's id; the
+/// section it is in shows open whatever `open` says, so what's chosen is always a row.
+export function sidebarRows(model, open = [], selected = null) {
   const rows = [];
+  const agents = model.agents.filter(isAgent).map((pane, index) => ({ pane, index }));
+  agents.sort((a, b) => rank(a.pane) - rank(b.pane) || a.index - b.index);
+  for (const { pane } of agents) rows.push({ id: "p:" + pane.id, kind: "pane", pane });
   for (const group of groups(model)) {
-    const isFolded = folded.includes(group.id);
-    rows.push({ id: "g:" + group.id, kind: "group", group, folded: isFolded });
-    if (isFolded) continue;
-    if (group.orch) rows.push({ id: "o:" + group.id, kind: "orch", group, project: group.orch });
-    for (const pane of group.panes) rows.push({ id: "p:" + pane.id, kind: "pane", group, pane });
+    if (orchestratorIsLive(group.orch)) rows.push({ id: "o:" + group.id, kind: "orch", group, project: group.orch });
+  }
+  for (const section of SECTIONS) {
+    const panes = model.agents.filter((pane) => sectionOf(pane) === section.id);
+    if (!panes.length) continue;
+    const folded = !open.includes(openKey(section.id)) && !panes.some((pane) => "p:" + pane.id === selected);
+    rows.push({ id: "s:" + section.id, kind: "section", section: section.id, name: section.name, panes, folded });
+    if (!folded) for (const pane of panes) rows.push({ id: "p:" + pane.id, kind: "pane", pane, inside: true });
   }
   rows.push({ id: "tools", kind: "tools" });
   return rows;

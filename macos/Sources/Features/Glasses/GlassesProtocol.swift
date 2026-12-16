@@ -40,6 +40,9 @@ struct GlassesAgent: Equatable {
     var isAgent = true
     /// The agent's name as the sidebar shows it ("Claude Code").
     var agentName: String?
+    /// For a plain terminal with a localhost server running in it: where it listens
+    /// ("localhost:5173"), so the glasses can keep servers apart from the other tabs.
+    var server: String?
     /// The project the pane's folder is in, for grouping.
     var group: GlassesProject?
 }
@@ -182,6 +185,12 @@ enum GlassesAgents {
         return order.flatMap { members[$0] ?? [] } + (members[""] ?? [])
     }
 
+    /// A server's address as the glasses show it: "localhost:5173", without the scheme.
+    static func serverAddress(_ url: URL) -> String {
+        guard let host = url.host else { return url.absoluteString }
+        return url.port.map { "\(host):\($0)" } ?? host
+    }
+
     /// The message's content, without the clock (so an unchanged list gives the same text).
     /// Version 1: only the agents, the ones that need you first. Version 2: every pane, a
     /// plain terminal too, in the app's own order with its project.
@@ -201,6 +210,7 @@ enum GlassesAgents {
             if version >= 2 {
                 item["agent"] = agent.isAgent
                 if terminals, !agent.isAgent { item["shell"] = true }
+                if !agent.isAgent, let server = agent.server, !server.isEmpty { item["srv"] = clip(server, nameLength) }
                 if let agentName = agent.agentName, !agentName.isEmpty { item["agentName"] = clip(agentName, nameLength) }
                 if let group = agent.group {
                     item["proj"] = ["id": group.id, "name": clip(group.name, nameLength), "path": clip(group.path, detailLength)]
