@@ -384,6 +384,9 @@ enum DemoDirector {
         case "toolspanel":
             guard let target else { return }
             note("toolspanel \(ToolsPanelSnapshot.write(owner: target, to: rest) ? "written" : "failed")")
+        case "toolsbuttons":
+            guard let target else { return }
+            note("toolsbuttons \(ToolsPanelSnapshot.writeButtons(owner: target, to: rest) ? "written" : "failed")")
         case "lab":
             let lab = ModelLab.shared
             lab.open()
