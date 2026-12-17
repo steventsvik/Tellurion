@@ -28,6 +28,9 @@ private struct AgentChatPane: View {
     @State private var attached: [URL] = []
     @FocusState private var writing: Bool
     @AppStorage("ExtremeAgentChatPanel") private var panel = true
+    /// What an empty chat offers to say first. Read from the agent's files when the chat
+    /// is shown and when it empties, not each time a key is pressed.
+    @State private var starters: [String] = []
 
     private static let column: CGFloat = 760
     private static let bottom = "bottom"
@@ -51,6 +54,7 @@ private struct AgentChatPane: View {
             chat.read()
             draft = chat.draft
             attached = chat.draftFiles
+            loadStarters()
             // A box that takes the keys with text in it selects all of it, and the next key
             // would replace what was kept: put the insertion point at its end instead.
             let kept = chat.draft
@@ -64,6 +68,7 @@ private struct AgentChatPane: View {
         .onChange(of: draft) { chat.draft = $0 }
         .onDisappear { chat.keepDraft() }
         .onChange(of: attached) { chat.draftFiles = $0 }
+        .onChange(of: chat.messages.isEmpty) { _ in loadStarters() }
         // Escape stops the turn, as it does in the agent's own terminal.
         .onExitCommand { if chat.busy { chat.stop() } }
     }
@@ -153,6 +158,12 @@ private struct AgentChatPane: View {
 
     private var engine: String { AgentChatEngine(rawValue: task.agent)?.title ?? task.agent }
 
+    private func loadStarters() {
+        guard chat.messages.isEmpty else { return }
+        starters = AgentChat.starters(for: task, purpose: StandingAgents.purpose(of: task),
+                                      remembers: !StandingAgentCare.notes(in: StandingAgents.memory(of: task)).isEmpty)
+    }
+
     private var empty: some View {
         VStack(alignment: .leading, spacing: 6) {
             Text("Say something to \(task.name).").font(Tellurion.font(.heading, weight: .semibold)).foregroundColor(Tellurion.text)
@@ -160,8 +171,7 @@ private struct AgentChatPane: View {
                 .font(Tellurion.font(.body, weight: .regular)).foregroundColor(Tellurion.muted)
                 .fixedSize(horizontal: false, vertical: true)
             VStack(alignment: .leading, spacing: 6) {
-                ForEach(AgentChat.starters(for: task, purpose: StandingAgents.purpose(of: task),
-                                           remembers: !StandingAgentCare.notes(in: StandingAgents.memory(of: task)).isEmpty), id: \.self) { starter in
+                ForEach(starters, id: \.self) { starter in
                     Button { chat.send(starter, to: task) } label: {
                         HStack(alignment: .firstTextBaseline, spacing: 8) {
                             Image(systemName: "arrow.up.right").font(.system(size: 9, weight: .semibold)).foregroundColor(Tellurion.gold)
@@ -343,7 +353,7 @@ private struct AgentChatRow: View {
         } else {
             VStack(alignment: .leading, spacing: 8) {
                 AgentChatWorkLine(work: message.work, seconds: message.seconds, task: task, running: false)
-                if !message.text.isEmpty { AgentChatText(text: message.text) }
+                if !message.text.isEmpty { AgentChatText(text: message.text).equatable() }
                 ForEach(message.noted, id: \.self) { note in
                     HStack(alignment: .firstTextBaseline, spacing: 6) {
                         Image(systemName: "bookmark").font(.system(size: 9)).foregroundColor(Tellurion.gold)
@@ -443,7 +453,7 @@ private struct AgentChatLiveRow: View {
         VStack(alignment: .leading, spacing: 8) {
             AgentChatWorkLine(work: turn.work, seconds: nil, task: task, running: true)
             let text = AgentChatTurn.shown(turn.text)
-            if !text.isEmpty { AgentChatText(text: text) }
+            if !text.isEmpty { AgentChatText(text: text, live: true).equatable() }
         }
     }
 }
@@ -507,9 +517,41 @@ private struct AgentChatWorkLine: View {
     }
 }
 
-/// What the agent wrote, as Markdown: paragraphs, headings, lists and code.
-struct AgentChatText: View {
+/// What the agent wrote, as Markdown: paragraphs, headings, lists and code. It is laid out
+/// again only when the text changes, and a finished reply's layout is kept for when it
+/// scrolls back into view.
+struct AgentChatText: View, Equatable {
     let text: String
+    /// Still being written: its layout isn't worth keeping.
+    var live = false
+
+    static func == (lhs: AgentChatText, rhs: AgentChatText) -> Bool { lhs.text == rhs.text }
+
+    private final class Parsed {
+        let blocks: [Block]
+        init(_ blocks: [Block]) { self.blocks = blocks }
+    }
+
+    private static let parsed: NSCache<NSString, Parsed> = {
+        let cache = NSCache<NSString, Parsed>()
+        cache.totalCostLimit = 4_000_000
+        return cache
+    }()
+
+    private var blocks: [Block] {
+        if live { return Self.blocks(of: text) }
+        if let kept = Self.parsed.object(forKey: text as NSString) { return kept.blocks }
+        let blocks = Self.blocks(of: text)
+        Self.parsed.setObject(Parsed(blocks), forKey: text as NSString, cost: text.utf8.count)
+        return blocks
+    }
+
+    /// Whether a link in a reply is opened when clicked: only a web page or an email
+    /// address. A link to a file or to another app's own scheme, which the agent or a page
+    /// it read could have written to run something, does nothing.
+    static func mayOpen(_ url: URL) -> Bool {
+        ["http", "https", "mailto"].contains(url.scheme?.lowercased() ?? "")
+    }
 
     enum Block: Equatable {
         case paragraph(String), heading(String, Int), item(String, String), code(String), rule
@@ -519,7 +561,7 @@ struct AgentChatText: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            ForEach(Array(Self.blocks(of: text).enumerated()), id: \.offset) { _, block in
+            ForEach(Array(blocks.enumerated()), id: \.offset) { _, block in
                 switch block {
                 case .paragraph(let text):
                     Self.inline(text).font(Tellurion.font(.body, weight: .regular)).foregroundColor(Tellurion.text)
@@ -570,6 +612,7 @@ struct AgentChatText: View {
                 }
             }
         }
+        .environment(\.openURL, OpenURLAction { Self.mayOpen($0) ? .systemAction : .discarded })
     }
 
     /// Bold, italics, code and links inside a line; anything it can't read is shown as it is.
