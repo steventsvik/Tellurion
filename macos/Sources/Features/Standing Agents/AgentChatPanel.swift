@@ -89,6 +89,7 @@ struct AgentChatPanel: View {
     private func load() {
         notes = StandingAgentCare.notes(in: StandingAgents.memory(of: task)).reversed()
         files = Self.entries(in: StandingAgents.folder(for: task))
+        if shown == .chats { chat.loadEarlier() }
     }
 
     /// The folder's own contents, folders first, without hidden files. `limit` keeps a folder
@@ -265,7 +266,7 @@ struct AgentChatPanel: View {
     private var memory: some View {
         VStack(alignment: .leading, spacing: 8) {
             TellurionSectionLabel("What it remembers") {
-                Button("Open the File") { NSWorkspace.shared.open(StandingAgents.memoryFile(for: task)) }.buttonStyle(.plain)
+                Button("Open the File") { ProjectFileOpen.open(StandingAgents.memoryFile(for: task).path) }.buttonStyle(.plain)
                     .font(Tellurion.font(.caption)).foregroundColor(Tellurion.muted)
                     .help("memory.md, next to purpose.md: plain files you can edit")
             }
@@ -367,11 +368,12 @@ struct AgentChatPanel: View {
                     .font(Tellurion.font(.caption)).foregroundColor(Tellurion.muted)
             }
             if files.isEmpty {
-                Text("Empty so far. Its purpose, memory and chat are kept here once it has them.")
+                Text("Empty so far. Its purpose and memory are kept here once it has them.")
                     .font(Tellurion.font(.label, weight: .regular)).foregroundColor(Tellurion.muted).fixedSize(horizontal: false, vertical: true)
             }
             ForEach(files) { entry in
-                Button { NSWorkspace.shared.open(entry.url) } label: {
+                // The agent wrote these: one that would run is shown in the Finder, not opened.
+                Button { ProjectFileOpen.open(entry.url.path) } label: {
                     HStack(spacing: 7) {
                         Image(systemName: entry.isFolder ? "folder" : "doc.text").font(.system(size: 10))
                             .foregroundColor(Tellurion.muted).frame(width: 14)

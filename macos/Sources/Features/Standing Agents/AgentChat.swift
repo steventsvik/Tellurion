@@ -47,7 +47,7 @@ enum AgentChatEngine: String {
                              "--permission-mode", mode, "--append-system-prompt", intro]
             if let profile { arguments += ["--agent", profile] }
             if let model, models.contains(where: { $0.id == model }) { arguments += ["--model", model] }
-            if let session { arguments += ["--resume", session] }
+            if let session, Self.isSession(session) { arguments += ["--resume", session] }
             // The folders of what you attached, which it may then read without asking. Last,
             // and as one flag each, so a folder's name is never taken for anything else.
             for folder in folders { arguments.append("--add-dir=" + folder) }
@@ -56,9 +56,16 @@ enum AgentChatEngine: String {
             var arguments = profile.map { ["-p", $0] } ?? []
             arguments += ["chat", "--query-file", "-", "--format", "stream-json"]
             if access == .full { arguments += ["--yolo"] }
-            if let session { arguments += ["--resume", session] }
+            if let session, Self.isSession(session) { arguments += ["--resume", session] }
             return arguments
         }
+    }
+
+    /// Whether `name` reads as a program's name for a conversation: letters, digits and
+    /// `._-`, not starting with a dash. Anything else isn't handed to the program.
+    static func isSession(_ name: String) -> Bool {
+        guard (1...200).contains(name.utf8.count), !name.hasPrefix("-") else { return false }
+        return name.unicodeScalars.allSatisfy { $0.isASCII && (CharacterSet.alphanumerics.contains($0) || "._-".unicodeScalars.contains($0)) }
     }
 
     /// The models a chat can be put on, by the program's own short names. None for a program
@@ -112,6 +119,9 @@ struct AgentChatTurn: Equatable {
     var denied: [String] = []
     var dollars: Double?
     var finished = false
+    /// Goes up whenever a line changed what the turn shows, so a reader can tell without
+    /// comparing the whole reply.
+    private(set) var revision = 0
     private var seen: Set<String> = []
 
     static let textLimit = 400_000
@@ -133,17 +143,28 @@ struct AgentChatTurn: Equatable {
     }
 
     private mutating func add(_ chunk: String) {
-        if live.utf8.count + texts.reduce(0, { $0 + $1.utf8.count }) < Self.textLimit { live += chunk }
+        guard !chunk.isEmpty, live.utf8.count + texts.reduce(0, { $0 + $1.utf8.count }) < Self.textLimit else { return }
+        live += chunk
+        revision += 1
     }
 
     private mutating func closeLive() {
+        guard !live.isEmpty else { return }
         if !live.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { texts.append(live) }
         live = ""
+        revision += 1
     }
 
     private mutating func did(_ text: String, call: String?) {
         guard work.count < Self.workLimit else { return }
         work.append(AgentChatWork(text: text, call: call))
+        revision += 1
+    }
+
+    private mutating func failed(_ call: String?) {
+        guard let call, let index = work.lastIndex(where: { $0.call == call }), !work[index].failed else { return }
+        work[index].failed = true
+        revision += 1
     }
 
     private mutating func takeClaude(_ json: [String: Any]) {
@@ -163,6 +184,7 @@ struct AgentChatTurn: Equatable {
                     guard let text = block["text"] as? String else { continue }
                     // The whole piece, which the deltas were building.
                     live = ""
+                    revision += 1
                     if seen.insert(id + "\u{1}" + text).inserted, !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                         texts.append(String(text.prefix(Self.textLimit)))
                     }
@@ -177,12 +199,11 @@ struct AgentChatTurn: Equatable {
         case "user":
             guard let message = json["message"] as? [String: Any], let content = message["content"] as? [[String: Any]] else { return }
             for block in content where block["type"] as? String == "tool_result" && block["is_error"] as? Bool == true {
-                if let index = work.lastIndex(where: { $0.call != nil && $0.call == block["tool_use_id"] as? String }) {
-                    work[index].failed = true
-                }
+                failed(block["tool_use_id"] as? String)
             }
         case "result":
             finished = true
+            revision += 1
             final = json["result"] as? String
             dollars = (json["total_cost_usd"] as? NSNumber).map(\.doubleValue).flatMap { $0.isFinite && $0 >= 0 ? $0 : nil }
             if json["is_error"] as? Bool == true { failure = final?.isEmpty == false ? final : "The turn failed." }
@@ -203,10 +224,10 @@ struct AgentChatTurn: Equatable {
                 call: json["tool_call_id"] as? String ?? json["name"] as? String)
         case "tool_result":
             guard json["is_error"] as? Bool == true else { return }
-            let call = json["tool_call_id"] as? String ?? json["name"] as? String
-            if let index = work.lastIndex(where: { $0.call != nil && $0.call == call }) { work[index].failed = true }
+            failed(json["tool_call_id"] as? String ?? json["name"] as? String)
         case "result":
             finished = true
+            revision += 1
             final = json["text"] as? String
             // What was streamed stopped short: the result has the whole reply.
             if json["replay_gap"] as? Bool == true, final?.isEmpty == false { texts = []; live = "" }
@@ -316,8 +337,8 @@ struct AgentChatTurn: Equatable {
     }
 }
 
-/// A standing agent's chat in the window: what was said, kept in the agent's folder, and
-/// the turn that's running.
+/// A standing agent's chat in the window: what was said, kept beside the agents' folders,
+/// and the turn that's running.
 final class AgentChat: ObservableObject {
     struct Stored: Codable {
         var session: String?
@@ -427,9 +448,42 @@ final class AgentChat: ObservableObject {
 
     var busy: Bool { started != nil }
 
+    /// Where an agent's chat is kept: beside the agents' folders, not in one. An agent may
+    /// write in its own folder, and this file says how much it may do in its chat and what
+    /// it has spent of its budget, which are the user's to say.
+    static func store(for agent: UUID, root: URL = AgentTools.root) -> URL {
+        root.appendingPathComponent("agent-chats", isDirectory: true).appendingPathComponent(agent.uuidString.lowercased(), isDirectory: true)
+    }
+
+    /// Brings over a chat that 2.5.0 kept in the agent's own folder, once. What that file
+    /// says the agent may do isn't kept, since the agent could have written it: the chat
+    /// goes back to the access a new one starts with. Links are left where they are.
+    static func bringOver(from folder: URL, to store: URL) {
+        let files = FileManager.default
+        func isPlain(_ url: URL, folder: Bool) -> Bool {
+            guard let values = try? url.resourceValues(forKeys: [.isSymbolicLinkKey, .isRegularFileKey, .isDirectoryKey]),
+                  values.isSymbolicLink != true else { return false }
+            return (folder ? values.isDirectory : values.isRegularFile) == true
+        }
+        let old = folder.appendingPathComponent("chat.json"), new = store.appendingPathComponent("chat.json")
+        if isPlain(old, folder: false), !files.fileExists(atPath: new.path) {
+            if let data = try? Data(contentsOf: old), var stored = try? JSONDecoder().decode(Stored.self, from: data) {
+                stored.access = nil
+                if StoredFile.write(json: stored, to: new, what: "an agent's chat", log: log) { try? files.removeItem(at: old) }
+            }
+        }
+        let shelf = folder.appendingPathComponent("chats", isDirectory: true), kept = store.appendingPathComponent("chats", isDirectory: true)
+        if isPlain(shelf, folder: true), !files.fileExists(atPath: kept.path) {
+            try? files.createDirectory(at: store, withIntermediateDirectories: true)
+            try? files.moveItem(at: shelf, to: kept)
+        }
+    }
+
     init(_ task: ScheduledTask) {
         agent = task.id
-        file = StandingAgents.folder(for: task).appendingPathComponent("chat.json")
+        let store = Self.store(for: task.id)
+        file = store.appendingPathComponent("chat.json")
+        Self.bringOver(from: StandingAgents.folder(for: task), to: store)
         var stored = Stored()
         if FileManager.default.fileExists(atPath: file.path),
            case .loaded(let found) = StoredFile.load(Stored.self, from: file, what: "an agent's chat", log: Self.log) {
@@ -440,7 +494,6 @@ final class AgentChat: ObservableObject {
         dollars = stored.dollars ?? 0
         // In a folder of its own it may write its notes; in a project it looks until you say more.
         access = stored.access ?? (task.folder.isEmpty ? .edits : .looks)
-        earlier = Self.earlier(in: shelf)
         model = stored.model
         unread = stored.unread ?? false
         draft = stored.draft ?? ""
@@ -455,6 +508,13 @@ final class AgentChat: ObservableObject {
     }
 
     private var shelf: URL { file.deletingLastPathComponent().appendingPathComponent("chats", isDirectory: true) }
+
+    /// Reads the list of earlier chats, which opens every one of their files: done when the
+    /// list is about to be shown, not for every agent as the sidebar is drawn.
+    func loadEarlier() {
+        let found = Self.earlier(in: shelf)
+        if found != earlier { earlier = found }
+    }
 
     /// What a chat is called in a list: the first thing you said in it.
     static func title(of messages: [AgentChatMessage]) -> String {
@@ -696,11 +756,18 @@ final class AgentChat: ObservableObject {
         process.standardError = err
         do { try process.run() } catch { return (turn, "\(engine.title) couldn't be started: \(error.localizedDescription)") }
         started(process)
+        // Only the end of what it complains about is ever shown, so only that is kept.
         var errorData = Data()
         let errorRead = DispatchGroup()
         errorRead.enter()
         DispatchQueue.global(qos: .utility).async {
-            errorData = err.fileHandleForReading.readDataToEndOfFile()
+            let handle = err.fileHandleForReading
+            while true {
+                let chunk = handle.availableData
+                if chunk.isEmpty { break }
+                errorData.append(chunk)
+                if errorData.count > 32_768 { errorData = Data(errorData.suffix(16_384)) }
+            }
             errorRead.leave()
         }
         try? stdin.fileHandleForWriting.write(contentsOf: input)
@@ -714,9 +781,9 @@ final class AgentChat: ObservableObject {
             buffer.append(chunk)
             var changed = false
             while let newline = buffer.firstIndex(of: 0x0A) {
-                let before = turn
+                let before = turn.revision
                 turn.take(buffer[buffer.startIndex..<newline], from: engine)
-                changed = changed || turn != before
+                changed = changed || turn.revision != before
                 buffer.removeSubrange(buffer.startIndex...newline)
             }
             // One record is one line; one this long isn't a record.
