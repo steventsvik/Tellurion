@@ -6,6 +6,8 @@ What changed in each Tellurion (formerly GhosttyEXTREME) release. Work in progre
 
 ## Unreleased
 
+## 2.5.1
+
 - **An agent can't raise its own access in its chat.** An agent's chat in the window was kept in a file in the agent's own folder, and that file also held how much the agent may do there (Can look, Can edit files, Full access) and what the chat has spent of its budget. An agent with no project works in that folder and may write to it, so it could have given itself Full access or wiped its spending. The chat and its earlier chats are now kept outside the agent's folder, where it can't write without your say. Chats from 2.5.0 are moved over the first time each is used, and go back to the access a new chat starts with; choose Full access again where you want it.
 - **Files and links an agent shows you don't run anything.** In a chat's side panel, clicking a file in the agent's folder (or **Open the File** for its memory) that is a script or an app now shows it in the Finder instead of opening it. A link in a reply opens only if it goes to a web page or an email address; a link to a file or to another app does nothing.
 - **Agent chats use less of the Mac.** A long reply was copied and compared whole for every piece that came in; it is now only marked as changed. Replies already on screen are no longer laid out again several times a second while a new one is being written. An agent's earlier chats are read when you open that list, not for every agent as the sidebar appears, and an empty chat's suggestions aren't re-read from disk at each key press.
