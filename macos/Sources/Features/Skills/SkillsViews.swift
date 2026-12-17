@@ -2,8 +2,8 @@
 import AppKit
 import SwiftUI
 
-/// The Skills window: every skill installed for any agent, with updates, and skills.sh's
-/// leaderboards to find new ones.
+/// The Skills window: every skill installed for any agent, with updates; the ones that suit
+/// a piece of work you describe; and skills.sh's leaderboards to find new ones.
 enum SkillsWindow {
     static let windowID = "skills"
 
@@ -22,14 +22,14 @@ enum SkillsWindow {
 
 @MainActor
 final class SkillsModel: ObservableObject {
-    enum Tab: String, CaseIterable { case installed = "Installed", discover = "Discover" }
+    enum Tab: String, CaseIterable { case installed = "Installed", recommend = "Recommend", discover = "Discover" }
 
     /// The front tab's project (its repository, or its folder), for project skills and installs.
     @Published private(set) var project: String?
     @Published var tab: Tab = .installed
 
     // Installed
-    @Published private(set) var installed: [InstalledSkill] = []
+    @Published private(set) var installed: [InstalledSkill] = [] { didSet { suggest() } }
     @Published private(set) var statuses: [String: SkillUpdateStatus] = [:]
     @Published private(set) var scanned = false
     @Published private(set) var checking = false
@@ -37,6 +37,11 @@ final class SkillsModel: ObservableObject {
     @Published var search = ""
     @Published var onlyUpdates = false
     @Published private(set) var preview = ""
+
+    // Recommend
+    /// The work the user described.
+    @Published var brief = "" { didSet { if brief != oldValue { suggest() } } }
+    @Published private(set) var suggestions: [SkillSuggestion] = []
 
     // Discover
     @Published var board: SkillDirectory.Board = .trending { didSet { if board != oldValue { loadBoard() } } }
@@ -207,6 +212,38 @@ final class SkillsModel: ObservableObject {
         }
     }
 
+    // MARK: Recommend
+
+    private func suggest() {
+        suggestions = SkillAdvisor.suggest(for: brief, from: installed)
+    }
+
+    /// The words Discover would search skills.sh for, from the description.
+    var briefKeywords: [String] { SkillAdvisor.keywords(for: brief, from: installed) }
+
+    /// Opens Discover searching skills.sh for the description's most telling words.
+    func findMore() {
+        let words = briefKeywords
+        guard !words.isEmpty else { return }
+        tab = .discover
+        query = words.joined(separator: " ")
+        runSearch()
+    }
+
+    /// Puts the description and its skills on the clipboard, as a first message for an agent.
+    func copyPrompt() {
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(SkillAdvisor.prompt(for: brief, using: suggestions), forType: .string)
+    }
+
+    /// Shows `skill` in the Installed list.
+    func showInstalled(_ skill: InstalledSkill) {
+        search = ""
+        onlyUpdates = false
+        select(skill)
+        tab = .installed
+    }
+
     /// Opens Discover searching for `skill`, to find where it came from.
     func findSource(_ skill: InstalledSkill) {
         tab = .discover
@@ -348,13 +385,14 @@ private struct SkillsWindowView: View {
                     }
                 }
                 .pickerStyle(.segmented)
-                .frame(width: 260)
+                .frame(width: 360)
                 .labelsHidden()
             }
             .padding(.horizontal, 16).padding(.top, 30).padding(.bottom, 12)
             Rectangle().fill(Tellurion.line).frame(height: 1)
             switch model.tab {
             case .installed: InstalledPane(model: model)
+            case .recommend: RecommendPane(model: model)
             case .discover: DiscoverPane(model: model)
             }
         }
@@ -668,6 +706,166 @@ private struct StatusMark: View {
         case .failed: Image(systemName: "exclamationmark.triangle").font(.system(size: 9)).foregroundColor(Tellurion.warn)
         case .unknown, .managed, .untracked: EmptyView()
         }
+    }
+}
+
+// MARK: Recommend
+
+/// Describe some work; the installed skills that suit it are listed, best first.
+private struct RecommendPane: View {
+    @ObservedObject var model: SkillsModel
+    @State private var copied = false
+
+    private var described: Bool { !model.brief.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+
+    /// The suggestion being read: the selected skill if it's suggested, or the best one.
+    private var shown: SkillSuggestion? {
+        model.suggestions.first { $0.id == model.selection } ?? model.suggestions.first
+    }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            HStack(spacing: 0) {
+                list.frame(width: 380)
+                Rectangle().fill(Tellurion.line).frame(width: 1)
+                detail.frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
+            Rectangle().fill(Tellurion.line).frame(height: 1)
+            HStack(spacing: 8) {
+                Text("Matched on this Mac from each skill's name and description. Nothing you type here is sent anywhere.")
+                    .lineLimit(2)
+                Spacer()
+                Button(copied ? "Copied" : "Copy as a Prompt") {
+                    model.copyPrompt()
+                    copied = true
+                }
+                .disabled(model.suggestions.isEmpty)
+                .help("Copies what you wrote and the suggested skills, to paste to an agent as its first message")
+                Button("Find More on skills.sh") { model.findMore() }
+                    .disabled(model.briefKeywords.isEmpty)
+                    .help(model.briefKeywords.isEmpty ? "" : "Searches skills.sh for “\(model.briefKeywords.joined(separator: " "))”")
+            }
+            .font(Tellurion.font(.caption)).foregroundColor(Tellurion.muted)
+            .padding(.horizontal, 16).padding(.vertical, 9)
+        }
+        .onChange(of: model.brief) { _ in copied = false }
+    }
+
+    private var list: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("What are you working on?").font(Tellurion.font(.label, weight: .semibold)).foregroundColor(Tellurion.text)
+            TextEditor(text: $model.brief)
+                .font(Tellurion.font(.label))
+                .frame(height: 92)
+                .scrollContentBackground(.hidden)
+                .padding(6)
+                .background(RoundedRectangle(cornerRadius: Tellurion.Radius.control, style: .continuous).fill(Tellurion.raised))
+                .overlay(alignment: .topLeading) {
+                    if model.brief.isEmpty {
+                        Text("A storefront in Next.js on Cloudflare, with a checkout and sign-in…")
+                            .font(Tellurion.font(.label)).foregroundColor(Tellurion.dim)
+                            .padding(.horizontal, 11).padding(.vertical, 6)
+                            .allowsHitTesting(false)
+                    }
+                }
+                .accessibilityLabel("What are you working on?")
+            Text(status).font(Tellurion.font(.caption)).foregroundColor(Tellurion.dim)
+            ScrollView {
+                VStack(alignment: .leading, spacing: 3) {
+                    ForEach(model.suggestions) { row($0) }
+                }
+                .padding(.bottom, 12)
+            }
+        }
+        .padding(10)
+        .background(Tellurion.panel)
+    }
+
+    private var status: String {
+        guard model.scanned else { return "Looking…" }
+        guard described else { return "Describe it in a sentence or two, and the skills you have that suit it are listed here." }
+        let count = model.suggestions.count
+        if count == 0 { return "None of your \(model.installed.count) skills mention this. Try other words, or find more on skills.sh." }
+        return "\(count) of your \(model.installed.count) skills \(count == 1 ? "suits" : "suit") this, best first."
+    }
+
+    private func row(_ suggestion: SkillSuggestion) -> some View {
+        let skill = suggestion.skill
+        let selected = shown?.id == skill.id
+        return Button { model.select(skill) } label: {
+            VStack(alignment: .leading, spacing: 2) {
+                HStack(spacing: 6) {
+                    Text(skill.name).font(Tellurion.font(.label, weight: .semibold))
+                        .foregroundColor(selected ? Tellurion.gold : Tellurion.text).lineLimit(1)
+                    Spacer(minLength: 4)
+                    Text(skill.group.title).font(Tellurion.font(.micro)).foregroundColor(Tellurion.dim).lineLimit(1)
+                }
+                if !skill.summary.isEmpty {
+                    Text(skill.summary).font(Tellurion.font(.caption)).foregroundColor(Tellurion.muted).lineLimit(2)
+                }
+                Text("Mentions " + suggestion.matched.joined(separator: ", "))
+                    .font(Tellurion.font(.micro)).foregroundColor(Tellurion.dim).lineLimit(1)
+            }
+            .padding(.horizontal, 8).padding(.vertical, 6)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(RoundedRectangle(cornerRadius: Tellurion.Radius.control, style: .continuous).fill(selected ? Tellurion.raised : .clear))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("\(skill.name), \(skill.summary)")
+        .accessibilityAddTraits(selected ? .isSelected : [])
+    }
+
+    @ViewBuilder
+    private var detail: some View {
+        if let suggestion = shown {
+            let skill = suggestion.skill
+            VStack(alignment: .leading, spacing: 12) {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(skill.name).font(Tellurion.font(.title, weight: .semibold)).foregroundColor(Tellurion.text)
+                    if !skill.summary.isEmpty {
+                        Text(skill.summary).font(Tellurion.font(.label)).foregroundColor(Tellurion.muted)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .lineLimit(6)
+                    }
+                }
+                VStack(alignment: .leading, spacing: 3) {
+                    Text("Suggested because it mentions " + suggestion.matched.joined(separator: ", ") + ".")
+                        .font(Tellurion.font(.caption)).foregroundColor(Tellurion.muted).lineLimit(2)
+                    Text("Read by " + ([skill.group] + skill.alsoIn).map(\.readBy).joined(separator: "; "))
+                        .font(Tellurion.font(.caption)).foregroundColor(Tellurion.dim).lineLimit(2)
+                }
+                ScrollView {
+                    Text(preview(skill))
+                        .font(Tellurion.mono(.label))
+                        .foregroundColor(Tellurion.text.opacity(0.9))
+                        .textSelection(.enabled)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(10)
+                }
+                .background(RoundedRectangle(cornerRadius: Tellurion.Radius.control, style: .continuous).fill(Tellurion.panel))
+                .overlay(RoundedRectangle(cornerRadius: Tellurion.Radius.control, style: .continuous).strokeBorder(Tellurion.line, lineWidth: 1))
+                HStack(spacing: 8) {
+                    Button("Show in Installed") { model.showInstalled(skill) }
+                    Button("Open SKILL.md") { ProjectFileOpen.open(skill.skillFile) }
+                    Spacer()
+                }
+            }
+            .padding(16)
+        } else {
+            Text(described ? "Nothing you have suits this yet." : "Your skills, picked for the work you describe.")
+                .font(Tellurion.font(.label)).foregroundColor(Tellurion.muted)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+    }
+
+    /// The selected skill's instructions are already loaded; the best match's are read here
+    /// until the user picks one.
+    private func preview(_ skill: InstalledSkill) -> String {
+        if skill.id == model.selection, !model.preview.isEmpty { return model.preview }
+        let body = SkillInventory.body(SkillInventory.skillText(skill.skillFile) ?? "")
+        if body.isEmpty { return "This SKILL.md has no instructions." }
+        return body.count > 40_000 ? String(body.prefix(40_000)) + "\n\n… (Open SKILL.md for the rest)" : body
     }
 }
 
