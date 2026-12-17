@@ -56,57 +56,99 @@ enum SkillAdvisor {
 
     private static func termSet(_ text: String) -> Set<String> { Set(terms(text).map(\.term)) }
 
-    /// The installed skills that suit `description`, best first. A word in a skill's name
-    /// counts three times one in its description, and a word few skills mention counts for
-    /// more than one most of them do. A skill has to answer to a fair share of what was
-    /// described (a quarter, by that weight), so one that only shares a common word such as
-    /// "web" or "test" isn't offered; skills far behind the best are left out too.
-    static func suggest(for description: String, from skills: [InstalledSkill], limit: Int = 12) -> [SkillSuggestion] {
-        var asked: [(term: String, written: String)] = []
-        var seen = Set<String>()
-        for entry in terms(description) where seen.insert(entry.term).inserted { asked.append(entry) }
-        guard !asked.isEmpty else { return [] }
-
-        // One row per name: a skill linked or copied into several agents is suggested once.
-        var names = Set<String>()
-        let unique = skills.filter { names.insert($0.name.lowercased()).inserted }
-        let indexed = unique.map { (skill: $0, name: termSet($0.name), summary: termSet($0.summary)) }
-
-        var weight: [String: Double] = [:]
-        // Everything described, by weight; a word no skill mentions counts as the rarest.
-        var whole = 0.0
-        for entry in asked {
-            let found = indexed.filter { $0.name.contains(entry.term) || $0.summary.contains(entry.term) }.count
-            if found > 0 { weight[entry.term] = log(1 + Double(indexed.count) / Double(found)) }
-            if !entry.written.contains(" ") { whole += weight[entry.term] ?? log(1 + Double(indexed.count)) }
+    /// The installed skills read once: each name and description as the terms it mentions.
+    /// A skill linked or copied into several agents is one row, under its name.
+    struct Index {
+        fileprivate struct Row {
+            let skill: InstalledSkill
+            let name: Set<String>
+            let summary: Set<String>
         }
 
-        var result: [SkillSuggestion] = []
-        for row in indexed {
-            var score = 0.0
-            var answered = 0.0
-            var matched: [String] = []
+        fileprivate let rows: [Row]
+        /// How many skills mention each term.
+        fileprivate let mentions: [String: Int]
+
+        init(_ skills: [InstalledSkill]) {
+            var names = Set<String>()
+            rows = skills.filter { names.insert($0.name.lowercased()).inserted }
+                .map { Row(skill: $0, name: SkillAdvisor.termSet($0.name), summary: SkillAdvisor.termSet($0.summary)) }
+            var mentions: [String: Int] = [:]
+            for row in rows { for term in row.name.union(row.summary) { mentions[term, default: 0] += 1 } }
+            self.mentions = mentions
+        }
+
+        /// The skills that suit `description`, best first. A word in a skill's name counts
+        /// three times one in its description, and a word few skills mention counts for more
+        /// than one most of them do. A skill has to answer to a fair share of what was
+        /// described (a quarter, by that weight), so one that only shares a common word such
+        /// as "web" or "test" isn't offered; skills far behind the best are left out too.
+        func suggest(for description: String, limit: Int = 12) -> [SkillSuggestion] {
+            var asked: [(term: String, written: String)] = []
+            var seen = Set<String>()
+            for entry in SkillAdvisor.terms(description) where seen.insert(entry.term).inserted { asked.append(entry) }
+            guard !asked.isEmpty, !rows.isEmpty else { return [] }
+
+            var weight: [String: Double] = [:]
+            // Everything described, by weight; a word no skill mentions counts as the rarest.
+            var whole = 0.0
             for entry in asked {
-                guard let value = weight[entry.term] else { continue }
-                if row.name.contains(entry.term) {
-                    score += value * 3
-                } else if row.summary.contains(entry.term) {
-                    score += value
-                } else {
-                    continue
-                }
-                if !entry.written.contains(" ") { answered += value }
-                if !matched.contains(entry.written) { matched.append(entry.written) }
+                if let found = mentions[entry.term] { weight[entry.term] = log(1 + Double(rows.count) / Double(found)) }
+                if !entry.written.contains(" ") { whole += weight[entry.term] ?? log(1 + Double(rows.count)) }
             }
-            guard whole > 0, answered / whole >= 0.25 else { continue }
-            // A joined pair is only worth showing when neither of its words matched alone.
-            let singles = Set(matched.filter { !$0.contains(" ") })
-            matched = matched.filter { !$0.contains(" ") || $0.split(separator: " ").allSatisfy { !singles.contains(String($0)) } }
-            if score > 0 { result.append(SkillSuggestion(skill: row.skill, score: score, matched: matched)) }
+            guard whole > 0, !weight.isEmpty else { return [] }
+
+            var result: [SkillSuggestion] = []
+            for row in rows {
+                var score = 0.0
+                var answered = 0.0
+                var matched: [String] = []
+                for entry in asked {
+                    guard let value = weight[entry.term] else { continue }
+                    if row.name.contains(entry.term) {
+                        score += value * 3
+                    } else if row.summary.contains(entry.term) {
+                        score += value
+                    } else {
+                        continue
+                    }
+                    if !entry.written.contains(" ") { answered += value }
+                    if !matched.contains(entry.written) { matched.append(entry.written) }
+                }
+                guard score > 0, answered / whole >= 0.25 else { continue }
+                // A joined pair is only worth showing when neither of its words matched alone.
+                let singles = Set(matched.filter { !$0.contains(" ") })
+                matched = matched.filter { !$0.contains(" ") || $0.split(separator: " ").allSatisfy { !singles.contains(String($0)) } }
+                result.append(SkillSuggestion(skill: row.skill, score: score, matched: matched))
+            }
+            result.sort { $0.score != $1.score ? $0.score > $1.score : $0.skill.name < $1.skill.name }
+            guard let best = result.first?.score else { return [] }
+            return Array(result.filter { $0.score >= best * 0.2 }.prefix(limit))
         }
-        result.sort { $0.score != $1.score ? $0.score > $1.score : $0.skill.name < $1.skill.name }
-        guard let best = result.first?.score else { return [] }
-        return Array(result.filter { $0.score >= best * 0.2 }.prefix(limit))
+
+        /// The description's most telling words, to look for more skills with: the things it
+        /// names that the fewest installed skills mention, in the order they were written.
+        func keywords(for description: String, limit: Int = 2) -> [String] {
+            let all = SkillAdvisor.words(description)
+            let describing = SkillAdvisor.describingWords(description)
+            var seen = Set<String>()
+            var singles = all.filter { $0.count >= 3 && !SkillAdvisor.fillers.contains($0) && !describing.contains($0) }
+            if singles.isEmpty { singles = all.filter { $0.count >= 3 && !SkillAdvisor.fillers.contains($0) } }
+            singles = singles.filter { seen.insert(SkillAdvisor.stem($0)).inserted }
+            let ranked = singles.enumerated().map { (at: $0.offset, word: $0.element, found: mentions[SkillAdvisor.stem($0.element)] ?? 0) }
+                .sorted { $0.found != $1.found ? $0.found < $1.found : $0.at < $1.at }
+            return ranked.prefix(limit).sorted { $0.at < $1.at }.map(\.word)
+        }
+    }
+
+    /// `Index.suggest` for a list of skills read on the spot.
+    static func suggest(for description: String, from skills: [InstalledSkill], limit: Int = 12) -> [SkillSuggestion] {
+        Index(skills).suggest(for: description, limit: limit)
+    }
+
+    /// `Index.keywords` for a list of skills read on the spot.
+    static func keywords(for description: String, from skills: [InstalledSkill], limit: Int = 2) -> [String] {
+        Index(skills).keywords(for: description, limit: limit)
     }
 
     /// The description's words that describe or act rather than name something ("slow",
@@ -122,22 +164,6 @@ enum SkillAdvisor {
             return true
         }
         return result
-    }
-
-    /// The description's most telling words, to look for more skills with: the things it
-    /// names that the fewest installed skills mention, in the order they were written.
-    static func keywords(for description: String, from skills: [InstalledSkill], limit: Int = 2) -> [String] {
-        let all = words(description)
-        let describing = describingWords(description)
-        var seen = Set<String>()
-        var singles = all.filter { $0.count >= 3 && !fillers.contains($0) && !describing.contains($0) }
-        if singles.isEmpty { singles = all.filter { $0.count >= 3 && !fillers.contains($0) } }
-        singles = singles.filter { seen.insert(stem($0)).inserted }
-        let indexed = skills.map { termSet($0.name + " " + $0.summary) }
-        func found(_ word: String) -> Int { indexed.filter { $0.contains(stem(word)) }.count }
-        let ranked = singles.enumerated().map { (at: $0.offset, word: $0.element, found: found($0.element)) }
-            .sorted { $0.found != $1.found ? $0.found < $1.found : $0.at < $1.at }
-        return ranked.prefix(limit).sorted { $0.at < $1.at }.map(\.word)
     }
 
     /// A first message for an agent: the work, and the skills to do it with.

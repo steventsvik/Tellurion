@@ -26,10 +26,15 @@ final class SkillsModel: ObservableObject {
 
     /// The front tab's project (its repository, or its folder), for project skills and installs.
     @Published private(set) var project: String?
-    @Published var tab: Tab = .installed
+    @Published var tab: Tab = .installed { didSet { if tab == .recommend { pickSuggested() } } }
 
     // Installed
-    @Published private(set) var installed: [InstalledSkill] = [] { didSet { suggest() } }
+    @Published private(set) var installed: [InstalledSkill] = [] {
+        didSet {
+            index = SkillAdvisor.Index(installed)
+            suggest()
+        }
+    }
     @Published private(set) var statuses: [String: SkillUpdateStatus] = [:]
     @Published private(set) var scanned = false
     @Published private(set) var checking = false
@@ -42,6 +47,10 @@ final class SkillsModel: ObservableObject {
     /// The work the user described.
     @Published var brief = "" { didSet { if brief != oldValue { suggest() } } }
     @Published private(set) var suggestions: [SkillSuggestion] = []
+    /// The words Discover would search skills.sh for, from the description.
+    @Published private(set) var briefKeywords: [String] = []
+    /// The installed skills as the terms they mention, read once per scan, not per key.
+    private var index = SkillAdvisor.Index([])
 
     // Discover
     @Published var board: SkillDirectory.Board = .trending { didSet { if board != oldValue { loadBoard() } } }
@@ -215,11 +224,17 @@ final class SkillsModel: ObservableObject {
     // MARK: Recommend
 
     private func suggest() {
-        suggestions = SkillAdvisor.suggest(for: brief, from: installed)
+        suggestions = index.suggest(for: brief)
+        briefKeywords = index.keywords(for: brief)
+        if tab == .recommend { pickSuggested() }
     }
 
-    /// The words Discover would search skills.sh for, from the description.
-    var briefKeywords: [String] { SkillAdvisor.keywords(for: brief, from: installed) }
+    /// Keeps a suggested skill selected while its tab shows, so its instructions are the
+    /// ones loaded: the one already selected if it is suggested, or the best.
+    private func pickSuggested() {
+        guard let best = suggestions.first, !suggestions.contains(where: { $0.id == selection }) else { return }
+        select(best.skill)
+    }
 
     /// Opens Discover searching skills.sh for the description's most telling words.
     func findMore() {
@@ -732,7 +747,7 @@ private struct RecommendPane: View {
             }
             Rectangle().fill(Tellurion.line).frame(height: 1)
             HStack(spacing: 8) {
-                Text("Matched on this Mac from each skill's name and description. Nothing you type here is sent anywhere.")
+                Text("Matched on this Mac from each skill's name and description. What you type stays here; Find More sends skills.sh only the words its tip shows.")
                     .lineLimit(2)
                 Spacer()
                 Button(copied ? "Copied" : "Copy as a Prompt") {
@@ -836,7 +851,7 @@ private struct RecommendPane: View {
                         .font(Tellurion.font(.caption)).foregroundColor(Tellurion.dim).lineLimit(2)
                 }
                 ScrollView {
-                    Text(preview(skill))
+                    Text(model.preview.isEmpty ? "This SKILL.md has no instructions." : model.preview)
                         .font(Tellurion.mono(.label))
                         .foregroundColor(Tellurion.text.opacity(0.9))
                         .textSelection(.enabled)
@@ -859,14 +874,6 @@ private struct RecommendPane: View {
         }
     }
 
-    /// The selected skill's instructions are already loaded; the best match's are read here
-    /// until the user picks one.
-    private func preview(_ skill: InstalledSkill) -> String {
-        if skill.id == model.selection, !model.preview.isEmpty { return model.preview }
-        let body = SkillInventory.body(SkillInventory.skillText(skill.skillFile) ?? "")
-        if body.isEmpty { return "This SKILL.md has no instructions." }
-        return body.count > 40_000 ? String(body.prefix(40_000)) + "\n\n… (Open SKILL.md for the rest)" : body
-    }
 }
 
 // MARK: Discover
