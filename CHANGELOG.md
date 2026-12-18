@@ -6,6 +6,8 @@ What changed in each Tellurion (formerly GhosttyEXTREME) release. Work in progre
 
 ## Unreleased
 
+- **Pentest: ARTEX 0.7.2, with Turbo.** The Pentest tool now runs ARTEX 0.7.2 in place of the build from early December; the first start after updating downloads it and builds its images again, which takes a while. Upstream's fixes come with it: no test's scope can open this Mac's own addresses or Docker's networks, a custom tool's proxy goes through the target gate, a domain nobody approved is no longer looked up, and commands a worker runs are recorded while traffic capture is on. New with it is **Turbo**, a switch on the Launch form that is on to begin with: ARTEX approves the test's own requests to reach a new target, or to make a call a rule asks about, as it goes, and records each as decided by Turbo. Scope, out of scope and block rules hold either way. Switch it off on the form to approve each one yourself, or click the bolt beside a test on the Overview to change it while the test runs.
+
 ## 2.5.1
 
 - **An agent can't raise its own access in its chat.** An agent's chat in the window was kept in a file in the agent's own folder, and that file also held how much the agent may do there (Can look, Can edit files, Full access) and what the chat has spent of its budget. An agent with no project works in that folder and may write to it, so it could have given itself Full access or wiped its spending. The chat and its earlier chats are now kept outside the agent's folder, where it can't write without your say. Chats from 2.5.0 are moved over the first time each is used, and go back to the access a new chat starts with; choose Full access again where you want it.
