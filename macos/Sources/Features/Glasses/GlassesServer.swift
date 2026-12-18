@@ -249,6 +249,10 @@ final class GlassesServer {
                     agent.group = GlassesProjects.project(root: root, name: ProjectPath.displayName(root), home: home)
                 }
                 guard info != nil else {
+                    // A localhost session is a server from the start, before it listens anywhere.
+                    if TellurionSettings.isOn(.localhost), let session = LocalhostSessions.shared.session(for: surface) {
+                        agent.server = session.url.map(GlassesAgents.serverAddress) ?? "starting"
+                    }
                     found.append((agent, surface))
                     continue
                 }

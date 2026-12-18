@@ -2,11 +2,11 @@
 // their place, their text), which glass.js turns into calls. Nothing here talks to the
 // glasses, so every screen can be checked without them.
 //
-// There are two shapes. Browsing is Tellurion's window through the lens: the sidebar on
-// the left (the projects with their tabs, the orchestrators, Tools) and a short look at
-// the chosen row on the right. Going into a row takes the whole display: a title line,
-// a body, a line of hints. Every such screen (a tab's terminal, the orchestrator, Tools
-// and its pages) has that one shape, so moving between them only changes text.
+// Every screen has one shape and takes the whole display: a title line, a body, a line of
+// hints, so moving between them only changes text. Home is a list: the agents (whoever
+// needs you first), the orchestrators at work, Servers and Terminals as a row each that
+// opens, and Tools. Going into a row (a tab's terminal, an orchestrator, Tools and its
+// pages) shows that row's own screen.
 //
 // The input goes to a container nobody sees: one space, as big as the display. Text that
 // fits its container bounces on every swipe, and a container that takes the input would
@@ -18,34 +18,22 @@
 
 import { readable, cleanScreen, withoutChoices } from "./clean.js";
 import {
-  LINE_PX, MAX_TEXT_BYTES, clip, clipBytes, elided, expectedFit, fitLine, head, inner, paginate, rule, rulerRows, safe, textWidth, wrap,
+  LINE_PX, MAX_TEXT_BYTES, clip, clipBytes, expectedFit, fitLine, head, inner, paginate, rule, rulerRows, safe, textWidth, wrap,
 } from "./fit.js";
-import { agentAge, agentById, canType, groups, isAgent, kindName, marks, needsYou, sidebarRows, stateWords, summary } from "./model.js";
+import { agentAge, agentById, canType, groups, isAgent, isServer, kindName, marks, needsYou, sidebarRows, stateWords, summary } from "./model.js";
 
 /// Takes every tap and swipe; shows nothing.
 export const EVT = { id: 1, name: "evt", x: 0, y: 0, w: 576, h: 288, pad: 0 };
-// Browsing.
-export const SIDE = { id: 2, name: "side", x: 0, y: 0, w: 176, h: 288, border: 1, borderColor: 5 };
-export const SIDE_HI = { id: 3, name: "sidehi", x: 1, y: 1, w: 174, h: 286 };
-export const HEAD = { id: 4, name: "head", x: 175, y: 0, w: 401, h: 38, border: 1, borderColor: 5 };
-export const PANE = { id: 5, name: "pane", x: 175, y: 37, w: 401, h: 214, border: 1, borderColor: 5 };
-export const FOOT = { id: 7, name: "foot", x: 175, y: 250, w: 401, h: 38, border: 1, borderColor: 5 };
 /// Lines in a body, and how many of them the box at its bottom takes.
-export const PANE_LINES = 7;
+export const FULL_LINES = 7;
 export const BOX_LINES = 3;
-/// Over the body's last lines, which are left empty while it has something to say.
-export const BOX = { id: 6, name: "box", x: 176, y: PANE.y + 1 + (PANE_LINES - BOX_LINES) * LINE_PX, w: 399, h: BOX_LINES * LINE_PX + 8 };
-// Inside a row: the whole display.
+// The whole display.
 export const TOP = { id: 2, name: "top", x: 0, y: 0, w: 576, h: 38, border: 1, borderColor: 5 };
 export const BODY_HI = { id: 3, name: "bodyhi", x: 1, y: 38, w: 574, h: 212 };
 export const BODY = { id: 4, name: "body", x: 0, y: 37, w: 576, h: 214, border: 1, borderColor: 5 };
-export const FULL_BOX = { id: 5, name: "box", x: 1, y: BOX.y, w: 574, h: BOX.h };
+/// Over the body's last lines, which are left empty while it has something to say.
+export const FULL_BOX = { id: 5, name: "box", x: 1, y: 38 + (FULL_LINES - BOX_LINES) * LINE_PX, w: 574, h: BOX_LINES * LINE_PX + 8 };
 export const HINTS = { id: 6, name: "foot", x: 0, y: 250, w: 576, h: 38, border: 1, borderColor: 5 };
-export const FULL_LINES = PANE_LINES;
-/// The sidebar's lines: the name on top, the rows, the usage meters at the bottom.
-export const SIDE_ROWS = 8;
-const SIDE_WIDTH = inner(SIDE.w, 4, 1);
-const PANE_WIDTH = inner(PANE.w, 4, 1);
 export const FULL_WIDTH = inner(BODY.w, 4, 1);
 /// How long the last screen stays up, dimmed, before "Can't reach your Mac".
 export const LOST_GRACE = 10_000;
@@ -83,12 +71,8 @@ export const topScreen = (ui) => ui.stack[ui.stack.length - 1] ?? null;
 // MARK: Rows
 
 export function currentRow(ui, model) {
-  const rows = sidebarRows(model, ui.folded);
+  const rows = sidebarRows(model, ui.folded, ui.sel);
   return rows.find((row) => row.id === ui.sel) ?? rows[0];
-}
-
-function groupNeeds(group) {
-  return group.panes.filter(needsYou).length;
 }
 
 function glyphOf(pane) {
@@ -96,37 +80,48 @@ function glyphOf(pane) {
   return pane.act === "done" && !pane.unseen ? "☆" : GLYPH[pane.act] ?? GLYPH.ready;
 }
 
-/// A row's words, without its place in the list: "● Ada 1m", "▽ shop", "◆ Orchestrator".
+/// What an agent is on, in a few words: what it asks, its task while it works, its state.
+function doing(pane) {
+  if (needsYou(pane)) return pane.detail ? "asks: " + pane.detail : stateWords(pane);
+  if (pane.act === "working") return pane.task || stateWords(pane);
+  return stateWords(pane);
+}
+
+/// What Tools has to say on its row: only what wants a look.
+function toolsWords(model) {
+  const tools = model.tools;
+  if (!tools) return "";
+  const said = [];
+  if (tools.review > 0) said.push(tools.review + " to review");
+  if ((tools.checks ?? []).length) said.push(count(tools.checks.length, "check", "checks") + " failed");
+  if (tools.conflicts > 0) said.push(count(tools.conflicts, "conflict", "conflicts"));
+  return said.join(" · ");
+}
+
+/// A row's words: "● Ada 1m · shop · asks: Bash: rm -rf build", "▷ Servers · 2",
+/// "localhost:5173 · shop", "$ zsh · site", "◆ Orchestrator · shop · Turn 2 of 12".
 export function rowLabel(row, model, now) {
   switch (row.kind) {
-    case "group": {
-      const needs = groupNeeds(row.group);
-      return (row.folded ? "▷ " : "▽ ") + clip(row.group.name, 24) + (row.folded && needs ? " ●" + needs : "");
-    }
-    case "orch": return "◆ Orchestrator";
-    case "tools": return "◇ Tools";
+    case "section": return (row.folded ? "▷ " : "▽ ") + row.name + " · " + row.panes.length;
+    case "orch": return ["◆ Orchestrator", clip(row.group.name, 24), orchestratorStatus(row.project)].join(" · ");
+    case "tools": return ["◇ Tools", toolsWords(model) || usageLine(model)].filter(Boolean).join(" · ");
     default: {
       const pane = row.pane;
+      const project = pane.proj?.name ? clip(pane.proj.name, 24) : "";
+      if (isServer(pane)) return [pane.srv, project || clip(pane.name, 24)].join(" · ");
+      if (!isAgent(pane)) return ["$ " + clip(pane.name, 24), project].filter(Boolean).join(" · ");
       const time = pane.act === "working" || needsYou(pane) ? agentAge(model, pane, now) : "";
-      return glyphOf(pane) + " " + clip(pane.name, 24) + (time ? " " + time : "");
+      return [glyphOf(pane) + " " + clip(pane.name, 24) + (time ? " " + time : ""), project, doing(pane), ...marks(pane)].filter(Boolean).join(" · ");
     }
   }
 }
 
-/// Whether a row is drawn bright: it needs you, or it's folded over one that does.
+/// Whether a row is drawn bright: it needs you.
 export function rowNeedsYou(row) {
-  if (row.kind === "pane") return needsYou(row.pane);
-  return row.kind === "group" && row.folded && groupNeeds(row.group) > 0;
+  return row.kind === "pane" && needsYou(row.pane);
 }
 
-function resetIn(seconds) {
-  if (!(seconds > 0)) return "";
-  if (seconds < 3600) return Math.max(1, Math.round(seconds / 60)) + "m";
-  if (seconds < 86400) return Math.floor(seconds / 3600) + "h " + Math.floor((seconds % 3600) / 60) + "m";
-  return Math.floor(seconds / 86400) + "d";
-}
-
-/// "5h 42% · Wk 61%": the first subscription's meters, for the sidebar's last line.
+/// "5h 42% · Wk 61%": the first subscription's meters, for Tools' row when nothing wants a look.
 export function usageLine(model) {
   const entry = model.tools?.usage?.[0];
   if (!entry || !Array.isArray(entry.windows)) return "";
@@ -151,26 +146,6 @@ function layers(rows, at, count, width) {
 
 const joined = (lines) => { const kept = [...lines]; while (kept.length > 1 && kept[kept.length - 1] === "") kept.pop(); return kept.join("\n"); };
 
-/// The sidebar's two layers of text: { bright, dim, first } with the rows around the
-/// chosen one when there are more than fit.
-export function sidebarText(ui, model, now) {
-  const rows = sidebarRows(model, ui.folded);
-  const at = Math.max(0, rows.findIndex((row) => row.id === ui.sel));
-  const list = layers(rows.map((row) => ({
-    text: rowLabel(row, model, now), hi: rowNeedsYou(row), indent: row.kind !== "group" && row.kind !== "tools",
-  })), at, SIDE_ROWS, SIDE_WIDTH);
-  // Arrows after the name say there are rows above or below the ones showing.
-  const beyond = (list.first > 0 ? "↑" : "") + (list.first + SIDE_ROWS < rows.length ? "↓" : "");
-  const bright = ["TELLURION" + (model.needs > 0 ? " ●" + model.needs : "") + (beyond ? " " + beyond : ""), ...list.bright];
-  const dim = ["", ...list.dim];
-  const usage = fitLine(usageLine(model), SIDE_WIDTH);
-  if (usage) {
-    while (dim.length < SIDE_ROWS + 1) dim.push("");
-    dim.push(usage);
-  }
-  return { bright: joined(bright), dim: joined(dim), first: list.first };
-}
-
 // MARK: A tab's terminal
 
 /// The Mac's text for a pane's screen, `before` lines back; null while it's on its way.
@@ -181,6 +156,7 @@ function screenFor(model, id, before) {
 }
 
 export function paneTitle(model, pane, now) {
+  if (isServer(pane)) return [pane.srv, pane.proj?.name || pane.name, "server"].join(" · ");
   if (!isAgent(pane)) return [pane.name, "terminal"].join(" · ");
   const time = pane.act === "working" || needsYou(pane) ? agentAge(model, pane, now) : "";
   // Its kind goes last: when the line is too long, that's what's cut.
@@ -313,88 +289,11 @@ function count(n, one, many) {
   return n + " " + (n === 1 ? one : many);
 }
 
-/// A project at a glance: where it is, who's in it, its orchestrator, checks and servers.
-export function groupLines(model, group, width = PANE_WIDTH) {
-  const path = group.path ? elided(group.path, width) ?? group.path : group.panes.length ? "No folder yet" : "No tabs open";
-  const lines = [path];
-  const agents = group.panes.filter(isAgent);
-  const needs = groupNeeds(group);
-  const terminals = group.panes.length - agents.length;
-  const who = [count(agents.length, "agent", "agents")];
-  if (needs) who.push(needs === 1 ? "1 needs you" : needs + " need you");
-  if (terminals) who.push(count(terminals, "terminal", "terminals"));
-  lines.push(who.join(" · "));
-  if (group.orch) {
-    lines.push("Orchestrator: " + (group.orch.status || "Not started"));
-    if (group.orch.goal) lines.push("Goal: " + group.orch.goal);
-  }
-  const failed = group.panes.filter((pane) => pane.check?.s === "failed");
-  const running = group.panes.filter((pane) => pane.check?.s === "running");
-  if (failed.length) lines.push("Check failed: " + failed.map((pane) => pane.name + (pane.check.sum ? " (" + pane.check.sum + ")" : "")).join(", "));
-  else if (running.length) lines.push("Checking: " + running.map((pane) => pane.name).join(", "));
-  else if (group.panes.some((pane) => pane.check?.s === "passed")) lines.push("Checks passed");
-  for (const server of model.tools?.servers ?? []) {
-    if (server.proj === group.id) lines.push("Server: " + server.url);
-  }
-  return lines;
-}
-
-/// Tools at a glance: what the Mac's sidebar and tools have to say, the ones with something first.
-export function toolsLines(model, now) {
-  const tools = model.tools;
-  if (!tools) return ["..."];
-  const said = [];
-  const quiet = [];
-  for (const entry of tools.usage ?? []) {
-    const windows = (entry.windows ?? []).map((window) => {
-      const left = typeof window.resets === "number" ? resetIn(window.resets - (now / 1000 + model.skew)) : "";
-      return window.label + " " + window.pct + "%" + (left ? " (" + left + ")" : "");
-    });
-    said.push(entry.name + ": " + windows.join(" · "));
-  }
-  if (!(tools.usage ?? []).length) quiet.push("No usage numbers yet");
-  for (const server of tools.servers ?? []) said.push("Server: " + server.url + (server.name ? " · " + server.name : ""));
-  if (!(tools.servers ?? []).length) quiet.push("No servers running");
-  if (tools.review > 0) said.push("Review: " + tools.review + " waiting"); else quiet.push("Nothing to review");
-  if ((tools.checks ?? []).length) said.push("Check failed: " + tools.checks.join(", ")); else quiet.push("No failed checks");
-  for (const budget of tools.budgets ?? []) said.push("Budget: " + budget.name + " at " + budget.pct + "%");
-  if (tools.conflicts > 0) said.push(count(tools.conflicts, "conflict", "conflicts") + " between agents"); else quiet.push("No conflicts");
-  return [...said, ...quiet];
-}
-
 /// The orchestrator's state in a few words: who it waits on, or what the Mac says.
 export function orchestratorStatus(project) {
   const waiting = (project.members ?? []).filter((member) => member.act === "permission" || member.act === "input");
   if (waiting.length) return "Waiting on you: " + waiting.map((member) => member.name).join(", ");
   return project.status || "Not started";
-}
-
-/// The chosen row in a few lines: { title, lines, pane } with `lines` already wrapped.
-/// For a tab that's what it was asked to do and the last clean lines of its screen.
-export function preview(ui, model, now) {
-  const row = currentRow(ui, model);
-  const wrapped = (lines) => lines.flatMap((line) => wrap(line, PANE_WIDTH));
-  switch (row.kind) {
-    case "group":
-      return { row, title: row.group.name + " · project", lines: wrapped(groupLines(model, row.group)) };
-    case "orch": {
-      const project = row.project;
-      const lines = [orchestratorStatus(project)];
-      if (project.goal) lines.push("Goal: " + project.goal);
-      if (project.says) lines.push("Says: " + project.says);
-      const team = (project.members ?? []).map((member) => member.name).join(", ");
-      if (team) lines.push("Team: " + team);
-      return { row, title: "Orchestrator · " + row.group.name, lines: wrapped(lines) };
-    }
-    case "tools":
-      return { row, title: "Tools · " + summary(model), lines: wrapped(toolsLines(model, now)) };
-    default: {
-      const pane = row.pane;
-      const found = terminalLines(model, pane.id, 0, PANE_WIDTH, isAgent(pane) && pane.act === "permission" && Boolean(pane.prompt)).lines;
-      const task = isAgent(pane) && pane.task ? [fitLine("Task: " + pane.task, PANE_WIDTH), ""] : [];
-      return { row, title: paneTitle(model, pane, now), lines: found, lead: task, pane };
-    }
-  }
 }
 
 // MARK: The orchestrator's screen
@@ -608,38 +507,22 @@ function rulerScreen(options) {
   return full("ruler", { title: "Display check", dim: [...rulerRows(), expected], hint: "tap or 2×tap back" }, options);
 }
 
-/// Browsing: the sidebar, and a short look at the chosen row beside it.
+/// Home: the list, with what's being said under it. What an agent asks is on its own row;
+/// the whole of it, and its answer, are a tap away.
 function browse(ui, model, now, options) {
-  const dim = options.dim;
-  const sidebar = sidebarText(ui, model, now);
-  const view = preview(ui, model, now);
-  const row = view.row;
-  const pane = view.pane;
-  let box = null;
-  if (ui.voice) box = voiceBox(ui.voice, PANE_WIDTH);
-  else if (pane && isAgent(pane) && ((pane.act === "permission" && pane.prompt) || (pane.act === "input" && pane.detail))) box = askingBox(pane, PANE_WIDTH, false);
-  const room = (box ? PANE_LINES - BOX_LINES : PANE_LINES) - (view.lead?.length ?? 0);
-  // A tab shows the end of its screen; the rest read from the top.
-  const lines = pane ? [...(view.lead ?? []), ...fromFirstWord(view.lines.slice(-Math.max(1, room)))] : view.lines.slice(0, room);
+  const rows = sidebarRows(model, ui.folded, ui.sel);
+  const at = Math.max(0, rows.findIndex((row) => row.id === ui.sel));
+  const row = rows[at];
+  const pane = row.kind === "pane" ? row.pane : null;
   const agent = pane && isAgent(pane);
-  const tap = row.kind === "group" ? "tap " + (row.folded ? "unfold" : "fold") : "tap open";
-  const hold = row.kind === "tools" ? "hold say" : row.kind === "pane" ? agent && "hold talk" : (row.kind === "orch" || row.group?.orch) && "hold talk";
+  const box = ui.voice ? voiceBox(ui.voice, FULL_WIDTH) : null;
+  const list = layers(rows.map((entry) => ({ text: rowLabel(entry, model, now), hi: rowNeedsYou(entry), indent: entry.inside === true })),
+    at, box ? FULL_LINES - BOX_LINES : FULL_LINES, FULL_WIDTH);
+  const tap = row.kind === "section" ? "tap " + (row.folded ? "open" : "close") : "tap open";
+  const hold = row.kind === "tools" ? "hold say" : row.kind === "orch" ? "hold talk" : pane && (agent ? "hold talk" : canType(pane) && "hold command");
   const hint = ui.flash?.text ?? box?.hint ?? hints(["swipe", tap, hold, "2×tap exit"]);
-  const boxText = box ? [rule(PANE_WIDTH), ...box.lines].slice(0, BOX_LINES).join("\n") : "";
-  return {
-    key: "main",
-    scene: (dim ? "dim " : "") + "main",
-    menu: OS_MENU.map(({ id, name }) => ({ id, name })),
-    containers: [
-      catcher(),
-      text(SIDE_HI, sidebar.bright, dim ? 1 : 4, { rank: 0 }),
-      text(SIDE, sidebar.dim, dim ? 1 : 2, { rank: 5 }),
-      text(HEAD, fitLine(dim ? "Reconnecting..." : view.title, PANE_WIDTH), dim ? 1 : 4, { rank: 1 }),
-      text(BOX, boxText, dim ? 1 : 4, { rank: 2 }),
-      text(PANE, joined(lines), dim ? 1 : 3, { rank: 3 }),
-      text(FOOT, fitLine(hint, PANE_WIDTH), dim ? 1 : 2, { rank: 4 }),
-    ],
-  };
+  const title = counted("Tellurion · " + summary(model), at, rows.length);
+  return full("main", { title, bright: list.bright, dim: list.dim, box, hint }, options);
 }
 
 /// The page for a state. `ui` is input.js's state, `model` what the server said.
@@ -673,9 +556,5 @@ function overlaid(bright, dim) {
 /// The page as plain text, for the phone's screen and for reading in tests.
 export function plain(description) {
   const by = (name) => description.containers.find((container) => container.name === name)?.text ?? "";
-  if (description.key === "main") {
-    const side = overlaid(by("sidehi"), by("side"));
-    return [...side, "", by("head"), by("pane"), by("box"), by("foot")].filter((part, index) => part || index <= side.length).join("\n");
-  }
   return [by("top"), ...overlaid(by("bodyhi"), by("body")), by("box"), by("foot")].filter(Boolean).join("\n");
 }

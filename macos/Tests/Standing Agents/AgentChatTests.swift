@@ -296,4 +296,84 @@ struct AgentChatTests {
         #expect(!AgentChat.draftChanged("  ", saved: nil))
         #expect(!AgentChat.draftChanged("Before you push", saved: "Before you push"))
     }
+
+    @Test func aChatIsKeptOutOfTheAgentsOwnFolder() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("chat-store-" + UUID().uuidString, isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let id = UUID()
+        let folder = root.appendingPathComponent("agents/scout-1234", isDirectory: true)
+        let store = AgentChat.store(for: id, root: root)
+        #expect(!store.path.hasPrefix(folder.path) && store.path.hasPrefix(root.path))
+
+        // What 2.5.0 kept in the agent's folder is brought over, without the access it claimed.
+        try FileManager.default.createDirectory(at: folder.appendingPathComponent("chats"), withIntermediateDirectories: true)
+        let old = AgentChat.Stored(session: "s1", messages: [AgentChatMessage(role: .you, text: "hello")], access: .full, dollars: 1.5)
+        try JSONEncoder().encode(old).write(to: folder.appendingPathComponent("chat.json"))
+        try JSONEncoder().encode(old).write(to: folder.appendingPathComponent("chats/20261201-100000-abc123.json"))
+        AgentChat.bringOver(from: folder, to: store)
+        let moved = try JSONDecoder().decode(AgentChat.Stored.self, from: Data(contentsOf: store.appendingPathComponent("chat.json")))
+        #expect(moved.session == "s1" && moved.messages.count == 1 && moved.dollars == 1.5 && moved.access == nil)
+        #expect(!FileManager.default.fileExists(atPath: folder.appendingPathComponent("chat.json").path))
+        #expect(AgentChat.earlier(in: store.appendingPathComponent("chats")).count == 1)
+        #expect(!FileManager.default.fileExists(atPath: folder.appendingPathComponent("chats").path))
+
+        // A file written there afterwards is never read: the chat that is kept stays.
+        try JSONEncoder().encode(AgentChat.Stored(session: "forged", access: .full)).write(to: folder.appendingPathComponent("chat.json"))
+        AgentChat.bringOver(from: folder, to: store)
+        let kept = try JSONDecoder().decode(AgentChat.Stored.self, from: Data(contentsOf: store.appendingPathComponent("chat.json")))
+        #expect(kept.session == "s1" && kept.access == nil)
+    }
+
+    @Test func aLinkedChatFileIsNotBroughtOver() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("chat-link-" + UUID().uuidString, isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let folder = root.appendingPathComponent("agents/scout", isDirectory: true), elsewhere = root.appendingPathComponent("elsewhere", isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: elsewhere, withIntermediateDirectories: true)
+        try JSONEncoder().encode(AgentChat.Stored(session: "s9")).write(to: elsewhere.appendingPathComponent("chat.json"))
+        try FileManager.default.createSymbolicLink(at: folder.appendingPathComponent("chat.json"), withDestinationURL: elsewhere.appendingPathComponent("chat.json"))
+        try FileManager.default.createSymbolicLink(at: folder.appendingPathComponent("chats"), withDestinationURL: elsewhere)
+        let store = AgentChat.store(for: UUID(), root: root)
+        AgentChat.bringOver(from: folder, to: store)
+        #expect(!FileManager.default.fileExists(atPath: store.path))
+        #expect(FileManager.default.fileExists(atPath: elsewhere.appendingPathComponent("chat.json").path))
+    }
+
+    @Test func onlyAPlainSessionNameReachesTheProgram() {
+        for name in ["s1", "0f2c9a1e-7b3d-4c55-9a51-2f6f0d3b8e11", "20260504_001730_f62833", "test-session-1"] {
+            #expect(AgentChatEngine.isSession(name))
+        }
+        for name in ["", "--dangerously-skip-permissions", "-p", "a b", "a\nb", "a;b", "s1/../x", String(repeating: "a", count: 201)] {
+            #expect(!AgentChatEngine.isSession(name))
+        }
+        let odd = AgentChatEngine.claude.arguments(session: "--add-dir=/", profile: nil, access: .looks, intro: "i")
+        #expect(!odd.contains("--resume") && !odd.contains("--add-dir=/"))
+        #expect(!AgentChatEngine.hermes.arguments(session: "--yolo", profile: nil, access: .looks, intro: "i").contains("--yolo"))
+    }
+
+    @Test func aTurnSaysWhenALineChangedWhatItShows() {
+        var turn = AgentChatTurn()
+        func take(_ line: String) -> Bool {
+            let before = turn.revision
+            turn.take(Data(line.utf8), from: .claude)
+            return turn.revision != before
+        }
+        #expect(!take(#"{"type":"system","session_id":"s1"}"#))
+        #expect(take(#"{"type":"stream_event","event":{"delta":{"type":"text_delta","text":"Hel"}}}"#))
+        #expect(!take(#"{"type":"stream_event","event":{"delta":{"type":"text_delta","text":""}}}"#))
+        #expect(take(#"{"type":"assistant","message":{"id":"m1","content":[{"type":"tool_use","id":"t1","name":"Read","input":{"file_path":"/a/b.txt"}}]}}"#))
+        #expect(take(#"{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"t1","is_error":true}]}}"#))
+        #expect(!take(#"{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"t1","is_error":true}]}}"#))
+        #expect(!take("not json"))
+        #expect(take(#"{"type":"result","result":"Hello"}"#))
+    }
+
+    @Test func aReplysLinksOnlyOpenWebPages() {
+        for link in ["https://example.com/a", "http://localhost:3000", "HTTPS://EXAMPLE.COM", "mailto:someone@example.com"] {
+            #expect(AgentChatText.mayOpen(URL(string: link)!))
+        }
+        for link in ["file:///tmp/run.command", "x-apple.systempreferences:com.apple.preference.security", "ssh://host", "javascript:alert(1)", "tel:1"] {
+            #expect(!AgentChatText.mayOpen(URL(string: link)!))
+        }
+    }
 }
