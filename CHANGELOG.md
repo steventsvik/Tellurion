@@ -6,6 +6,11 @@ What changed in each Tellurion (formerly GhosttyEXTREME) release. Work in progre
 
 ## Unreleased
 
+- **Pentest: models on this Mac.** Planning and Working now also list the models in Ollama that can call tools, so a test can think with a local model and cost nothing, or have a Venice model plan while a local one does the work. A test that uses only local models doesn't need a Venice account.
+  - **Local context:** choose how much of a conversation the local model holds, from 32K to 128K tokens, 64K unless you change it. ARTEX is told that size and shortens a conversation before it is reached, and Ollama serves exactly that much, where before it would have dropped the oldest messages without saying so. ARTEX's own instructions take about 18K of every request, so 32K leaves a worker only a few steps between shortenings. A larger size needs more memory.
+  - Tellurion keeps a copy of the model under `artex/` in Ollama with that size set. It shares the model's files and takes no room on disk; `ollama rm` removes it.
+  - A launch first loads the model, so a model Ollama can't run stops the test before it starts, with Ollama's reason. A model whose vision part Ollama can't read, which happens with some downloaded from Hugging Face, is used without it: it reads no images and does everything else.
+  - ARTEX still reaches the model only through Tellurion, which passes on chat requests and the model list and nothing else of Ollama's.
 - **Pentest: ARTEX 0.7.2, with Turbo.** The Pentest tool now runs ARTEX 0.7.2 in place of the build from early December; the first start after updating downloads it and builds its images again, which takes a while. Upstream's fixes come with it: no test's scope can open this Mac's own addresses or Docker's networks, a custom tool's proxy goes through the target gate, a domain nobody approved is no longer looked up, and commands a worker runs are recorded while traffic capture is on. New with it is **Turbo**, a switch on the Launch form that is on to begin with: ARTEX approves the test's own requests to reach a new target, or to make a call a rule asks about, as it goes, and records each as decided by Turbo. Scope, out of scope and block rules hold either way. Switch it off on the form to approve each one yourself, or click the bolt beside a test on the Overview to change it while the test runs.
 
 ## 2.5.1
