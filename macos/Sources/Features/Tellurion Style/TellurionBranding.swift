@@ -53,8 +53,9 @@ struct NewTabSplash: View {
     @Environment(\.tellurionMotion) private var motion
 
     private static let duration: TimeInterval = 1.5
-    /// The logo's pixels in a fixed shuffled order, so they appear scattered.
-    private let order: [(x: Int, y: Int, c: Character)] = {
+    /// The logo's pixels in a fixed shuffled order, so they appear scattered. Worked out
+    /// while the splash shows, not each time the window's view is made again.
+    private static func scattered() -> [(x: Int, y: Int, c: Character)] {
         var pixels: [(x: Int, y: Int, c: Character)] = []
         for (y, row) in TellurionSigil.rows.enumerated() {
             for (x, c) in row.enumerated() where c != "." { pixels.append((x, y, c)) }
@@ -62,10 +63,11 @@ struct NewTabSplash: View {
         var generator = SeededGenerator(seed: 0xE7)
         pixels.shuffle(using: &generator)
         return pixels
-    }()
+    }
 
     var body: some View {
         if visible {
+            let order = Self.scattered()
             TimelineView(.animation(minimumInterval: 1.0 / 30, paused: !motion)) { context in
                 // The timeline can tick a moment before `start` is reset on appear.
                 let t = max(0, context.date.timeIntervalSince(start))
