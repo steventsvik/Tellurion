@@ -6,6 +6,12 @@ What changed in each Tellurion (formerly GhosttyEXTREME) release. Work in progre
 
 ## Unreleased
 
+- **Pentest: the Venice spending limit is said, not hidden.** When the day's Venice limit was spent, launching a test made one that failed in its first second, and the window went back to pointing at older tests' findings with no reason given. Now:
+  - Launch Test refuses with the limit's message while the limit is reached and a Venice model is chosen, and no test is made.
+  - A bar across the window says the limit is reached and that tests thinking with Venice are waiting, with a button to Local models where the limit is set. A test on local models only isn't affected.
+  - When the newest test stopped with an error, the next step points at that test's run (**See Why**) instead of at earlier findings.
+- **Pentest: one wrong reading no longer cuts a test off from its model.** When a check of ARTEX's containers came back empty once, Tellurion took its model bridge down and every request under way failed; a local model's can be minutes old. It now asks again before it believes ARTEX has stopped.
+- **Pentest: launching right after starting ARTEX no longer fails with "The network connection was lost."** The first change sent to ARTEX after it was restarted could go down a connection ARTEX had already closed. It's now sent once more over a new one.
 - **Pentest: models on this Mac.** Planning and Working now also list the models in Ollama that can call tools, so a test can think with a local model and cost nothing, or have a Venice model plan while a local one does the work. A test that uses only local models doesn't need a Venice account.
   - **Local context:** choose how much of a conversation the local model holds, from 32K to 128K tokens, 64K unless you change it. ARTEX is told that size and shortens a conversation before it is reached, and Ollama serves exactly that much, where before it would have dropped the oldest messages without saying so. ARTEX's own instructions take about 18K of every request, so 32K leaves a worker only a few steps between shortenings. A larger size needs more memory.
   - Tellurion keeps a copy of the model under `artex/` in Ollama with that size set. It shares the model's files and takes no room on disk; `ollama rm` removes it.
