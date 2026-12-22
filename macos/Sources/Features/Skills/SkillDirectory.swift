@@ -100,11 +100,12 @@ enum SkillDirectory {
         guard let regex = try? NSRegularExpression(pattern: #"\{\\"source\\":[^{}]*\}"#) else { return [] }
         var seen = Set<String>()
         var result: [ListedSkill] = []
+        let decoder = JSONDecoder()
         let range = NSRange(html.startIndex..., in: html)
         for match in regex.matches(in: html, range: range) {
             guard let r = Range(match.range, in: html) else { continue }
             let json = html[r].replacingOccurrences(of: #"\""#, with: "\"").replacingOccurrences(of: #"\\"#, with: "\\")
-            guard let skill = try? JSONDecoder().decode(ListedSkill.self, from: Data(json.utf8)),
+            guard let skill = try? decoder.decode(ListedSkill.self, from: Data(json.utf8)),
                   skill.isTypable, seen.insert(skill.id).inserted else { continue }
             result.append(skill)
         }
