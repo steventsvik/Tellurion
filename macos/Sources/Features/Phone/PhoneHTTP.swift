@@ -2,6 +2,7 @@
 import CryptoKit
 import Foundation
 import Network
+import os
 
 /// A small HTTP/1.1 and WebSocket server for the phone. It listens on 127.0.0.1 only; the
 /// phone reaches it through `tailscale serve`, which terminates HTTPS on the tailnet and
@@ -238,8 +239,9 @@ final class PhoneSocket {
     private var buffer = Data()
     private var assembler = MessageAssembler()
     private var closed = false
-    /// Messages handed to the network and not yet sent (read and written on `queue`).
-    private var pending = 0
+    /// Messages handed to the network and not yet sent. Behind a lock, so the main thread
+    /// can ask without waiting for `queue` to finish what it's doing.
+    private let pending = OSAllocatedUnfairLock(initialState: 0)
 
     static let maxMessage = 1024 * 1024
 
@@ -249,7 +251,7 @@ final class PhoneSocket {
     }
 
     /// Whether the connection is keeping up; screen updates are skipped while it isn't.
-    var isBackedUp: Bool { queue.sync { pending > 4 } }
+    var isBackedUp: Bool { pending.withLock { $0 > 4 } }
 
     func send(_ text: String) {
         let data = Self.frame(opcode: 0x1, payload: Data(text.utf8))
@@ -292,9 +294,9 @@ final class PhoneSocket {
     /// Sends a frame (on `queue`).
     private func write(_ data: Data) {
         guard !closed else { return }
-        pending += 1
+        pending.withLock { $0 += 1 }
         connection.send(content: data, completion: .contentProcessed { [weak self] _ in
-            self?.queue.async { self?.pending -= 1 }
+            self?.pending.withLock { $0 -= 1 }
         })
     }
 
