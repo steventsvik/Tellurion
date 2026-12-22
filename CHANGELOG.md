@@ -8,6 +8,14 @@ What changed in each Tellurion (formerly GhosttyEXTREME) release. Work in progre
 
 ## 2.6.0
 
+- **Lighter on the Mac.** A pass over the whole app for work it did when nobody was looking:
+  - The sidebar does less with many tabs open: listing them no longer grows with the square of their number, and a tab you aren't on doesn't refresh its Needs you list on every agent event.
+  - Mission Control and the race window rest while their window is covered, minimized or on another Space, and catch up when you bring them back.
+  - With Background processes switched off, Tellurion no longer scans running processes, ports and containers every five minutes.
+  - Localhost reads the listening ports from the system directly, where it ran `lsof` on every poll, and an idle server no longer redraws the sidebar each time.
+  - The editor's Backend view stops checking your providers once you close or collapse the editor panel.
+  - Agent Activity draws long ranges with many sessions faster.
+  - Code nothing used any more was removed throughout.
 - **Pentest: the Venice spending limit is said, not hidden.** When the day's Venice limit was spent, launching a test made one that failed in its first second, and the window went back to pointing at older tests' findings with no reason given. Now:
   - Launch Test refuses with the limit's message while the limit is reached and a Venice model is chosen, and no test is made.
   - A bar across the window says the limit is reached and that tests thinking with Venice are waiting, with a button to Local models where the limit is set. A test on local models only isn't affected.
