@@ -255,7 +255,10 @@ final class PhoneSocket {
 
     func send(_ text: String) {
         let data = Self.frame(opcode: 0x1, payload: Data(text.utf8))
-        queue.async { self.write(data) }
+        // Counted here, not when `queue` gets to it: frames still waiting for the queue are
+        // backed up too.
+        pending.withLock { $0 += 1 }
+        queue.async { self.write(data, counted: true) }
     }
 
     func close() {
@@ -291,10 +294,13 @@ final class PhoneSocket {
         return data
     }
 
-    /// Sends a frame (on `queue`).
-    private func write(_ data: Data) {
-        guard !closed else { return }
-        pending.withLock { $0 += 1 }
+    /// Sends a frame (on `queue`). `counted`: `send` already added it to `pending`.
+    private func write(_ data: Data, counted: Bool = false) {
+        guard !closed else {
+            if counted { pending.withLock { $0 -= 1 } }
+            return
+        }
+        if !counted { pending.withLock { $0 += 1 } }
         connection.send(content: data, completion: .contentProcessed { [weak self] _ in
             self?.pending.withLock { $0 -= 1 }
         })
