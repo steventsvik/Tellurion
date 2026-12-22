@@ -18,8 +18,9 @@ enum CheckOutput {
         pattern: "\u{1B}\\[[0-?]*[ -/]*[@-~]|\u{1B}\\][^\u{07}\u{1B}]*(?:\u{07}|\u{1B}\\\\)?|\u{1B}[ -/]+[0-~]|\u{1B}[0-Z\\\\-~]")
 
     /// `text` as plain lines: no escape sequences, no control or invisible formatting
-    /// characters. Newlines stay, a carriage return starts a new line and a tab becomes a space.
-    static func clean(_ text: String) -> String {
+    /// characters. Newlines stay, a carriage return starts a new line and a tab becomes a space,
+    /// or stays a tab with `keepingTabs`.
+    static func clean(_ text: String, keepingTabs: Bool = false) -> String {
         var text = text.replacingOccurrences(of: "\r\n", with: "\n")
         if let escapes {
             text = escapes.stringByReplacingMatches(in: text, range: NSRange(text.startIndex..., in: text), withTemplate: "")
@@ -28,7 +29,7 @@ enum CheckOutput {
         for scalar in text.unicodeScalars {
             switch scalar {
             case "\n", "\r": scalars.append("\n")
-            case "\t": scalars.append(" ")
+            case "\t": scalars.append(keepingTabs ? "\t" : " ")
             default:
                 switch scalar.properties.generalCategory {
                 case .control, .format, .lineSeparator, .paragraphSeparator, .surrogate, .privateUse, .unassigned: continue
