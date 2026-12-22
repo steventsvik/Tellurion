@@ -56,14 +56,6 @@ enum ToolPath {
         return nil
     }
 
-    /// Forgets what was found and missed (for tests).
-    static func forgetAll() {
-        lock.lock()
-        found = [:]
-        missed = [:]
-        lock.unlock()
-    }
-
     /// Runs `tool` synchronously in `directory`. Call off the main thread.
     static func run(_ tool: String, _ args: [String], in directory: String, environment extra: [String: String] = [:]) -> AgentTools.Result {
         let process = Process()
