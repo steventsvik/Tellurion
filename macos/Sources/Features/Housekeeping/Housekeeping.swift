@@ -315,7 +315,7 @@ final class Housekeeping: ObservableObject {
             items.append(item)
         }
 
-        items += vmsAndContainers(now: now, connected: connected)
+        items += vmsAndContainers(now: now, connected: connected, procs: procs)
         for index in items.indices { rate(&items[index], now: now) }
         save()
         return (items.sorted { ($0.rating, $0.score, $0.memory) > ($1.rating, $1.score, $1.memory) }, usage)
@@ -387,7 +387,7 @@ final class Housekeeping: ObservableObject {
 
     // MARK: VMs and containers
 
-    private func vmsAndContainers(now: Date, connected: Set<Int>) -> [Item] {
+    private func vmsAndContainers(now: Date, connected: Set<Int>, procs: [Proc]) -> [Item] {
         guard let colima = Self.which("colima") else { return [] }
         let list = Self.run(colima, ["list", "--json"], timeout: 8)
         var items: [Item] = []
@@ -401,12 +401,10 @@ final class Housekeeping: ObservableObject {
             item.reserved = vm["memory"] as? Int64 ?? Int64(vm["memory"] as? Int ?? 0)
             let cpus = vm["cpus"] as? Int ?? 0
             // Its age: the VM's host agent process.
-            let agents = Self.run("/bin/ps", ["-axo", "pid=,etime=,command="], timeout: 4).split(separator: "\n")
-                .filter { $0.contains("limactl hostagent") && $0.contains("/colima\(profile == "default" ? "" : "-\(profile)")/") }
-            if let first = agents.first {
-                let parts = first.split(separator: " ", maxSplits: 2, omittingEmptySubsequences: true)
-                if parts.count >= 2 { item.started = now.addingTimeInterval(-Self.duration(String(parts[1]))) }
-                if let pid = Int32(parts.first ?? "") { item.pids = [pid] }
+            let folder = "/colima\(profile == "default" ? "" : "-\(profile)")/"
+            if let agent = procs.first(where: { $0.command.contains("limactl hostagent") && $0.command.contains(folder) }) {
+                item.started = now.addingTimeInterval(-agent.elapsed)
+                item.pids = [agent.pid]
             }
             item.close = .colimaStop(profile)
             // Its containers, each its own item, and whether any is doing work.
