@@ -112,7 +112,9 @@ final class Housekeeping: ObservableObject {
     @Published private(set) var selfUsage: (cpu: Double, memory: Int64) = (0, 0)
 
     private let queue = DispatchQueue(label: "com.steventsvik.ghostty-extreme.housekeeping", qos: .utility)
+    /// Read from its file by the first scan. Only on `queue`.
     private var history: [String: Seen] = [:]
+    private var historyRead = false
     /// Test-only: sample items closed this run (see `refresh`).
     private var closedSamples: Set<String> = []
     private static var showsSample: Bool { TestHooks.showsBackgroundSample }
@@ -133,13 +135,20 @@ final class Housekeeping: ObservableObject {
     }
 
     private init() {
-        if let data = try? Data(contentsOf: Self.historyURL),
-           let saved = try? JSONDecoder().decode([String: Seen].self, from: data) {
-            history = saved
-        }
         // A light scan every five minutes keeps "last used" honest while nobody's looking.
-        timer = Timer.scheduledTimer(withTimeInterval: 300, repeats: true) { [weak self] _ in self?.refresh() }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 20) { [weak self] in self?.refresh() }
+        let timer = Timer.scheduledTimer(withTimeInterval: 300, repeats: true) { [weak self] _ in self?.refreshIfOn() }
+        timer.tolerance = 30
+        self.timer = timer
+        DispatchQueue.main.asyncAfter(deadline: .now() + 20) { [weak self] in self?.refreshIfOn() }
+        NotificationCenter.default.addObserver(forName: TellurionSettings.featuresDidChange, object: nil, queue: .main) { [weak self] note in
+            guard note.object as? TellurionFeature == .background else { return }
+            self?.refreshIfOn()
+        }
+    }
+
+    /// The scans nobody asked for: with the feature off, nothing shows what they find.
+    private func refreshIfOn() {
+        if TellurionSettings.isOn(.background) { refresh() }
     }
 
     /// Scans every few seconds while a view is showing.
@@ -198,6 +207,13 @@ final class Housekeeping: ObservableObject {
     }
 
     private func scan() -> ([Item], (Double, Int64)) {
+        if !historyRead {
+            historyRead = true
+            if let data = try? Data(contentsOf: Self.historyURL),
+               let saved = try? JSONDecoder().decode([String: Seen].self, from: data) {
+                history = saved
+            }
+        }
         let me = getuid()
         let procs = Self.processes(uid: me)
         let byPid = Dictionary(procs.map { ($0.pid, $0) }, uniquingKeysWith: { a, _ in a })
