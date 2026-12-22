@@ -6,6 +6,8 @@ What changed in each Tellurion (formerly GhosttyEXTREME) release. Work in progre
 
 ## Unreleased
 
+## 2.6.0
+
 - **Pentest: the Venice spending limit is said, not hidden.** When the day's Venice limit was spent, launching a test made one that failed in its first second, and the window went back to pointing at older tests' findings with no reason given. Now:
   - Launch Test refuses with the limit's message while the limit is reached and a Venice model is chosen, and no test is made.
   - A bar across the window says the limit is reached and that tests thinking with Venice are waiting, with a button to Local models where the limit is set. A test on local models only isn't affected.
