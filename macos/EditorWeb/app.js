@@ -273,7 +273,7 @@ async function save(tab = state.tabs.find(t => t.path === state.active)) {
 
 // Agents edit files constantly; keep open files in sync with the disk.
 async function syncWithDisk() {
-  if (!state.tabs.length || document.hidden) return;
+  if (!state.tabs.length || document.hidden || !panelVisible) return;
   const mtimes = await fs('stat', { paths: state.tabs.map(t => t.path) });
   for (const tab of state.tabs) {
     const mtime = mtimes[tab.path];
@@ -885,7 +885,7 @@ function paintHeat() {
   for (const entry of heat.values()) entry.flash = false;
 }
 
-setInterval(paintHeat, 10000);
+setInterval(() => { if (panelVisible) paintHeat(); }, 10000);
 
 /** Stagger classes (.agent-d-N / .agent-w-N) so animations can run line by line. */
 (() => {
@@ -1730,7 +1730,7 @@ window.app = {
   setVisible(visible) {
     const was = panelVisible;
     panelVisible = visible;
-    if (visible && !was) panelShown();
+    if (visible && !was) { panelShown(); paintHeat(); syncWithDisk(); }
     if (visible) window.starmap?.visible();
     else window.backend?.shown(false);
   },
