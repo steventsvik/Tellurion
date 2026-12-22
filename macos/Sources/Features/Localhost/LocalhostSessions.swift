@@ -734,8 +734,11 @@ final class LocalhostSessions: ObservableObject {
                 claimed.formUnion(family)
                 claimed.insert(runner)
                 let ports = Set(family.flatMap { listening[$0] ?? [] }).sorted()
-                let cpu = family.compactMap { table[$0]?.cpu }.reduce(0, +)
-                let mem = family.compactMap { table[$0]?.rssKB }.reduce(0, +) / 1024
+                // Whole numbers, rounded the way they're shown: a fraction of a percent would
+                // otherwise make every poll a change, redrawing each window's sidebar and
+                // writing the session's status again.
+                let cpu = family.compactMap { table[$0]?.cpu }.reduce(0, +).rounded(.toNearestOrEven)
+                let mem = (family.compactMap { table[$0]?.rssKB }.reduce(0, +) / 1024).rounded(.toNearestOrEven)
                 LocalhostAddress.trimLog(at: session.log)
                 // The address it printed, read here since it's a file (and the server's own text).
                 var probe = session
