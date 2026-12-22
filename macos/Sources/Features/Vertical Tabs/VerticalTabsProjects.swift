@@ -78,11 +78,13 @@ final class VerticalTabsProjects: ObservableObject {
         return (id, LocalhostProject(folder: pwd).root, agents)
     }
 
+    /// The home folder as project folders are compared. Asked for every pane on every tick.
+    private static let home = ProjectPath.canonical(NSHomeDirectory())
+
     /// The project a folder belongs to, compared ignoring case; nil for a home folder or
     /// the disk, which aren't projects.
     private static func projectID(of folder: String) -> String? {
         let id = ProjectPath.canonical(LocalhostProject(folder: folder).root)
-        let home = ProjectPath.canonical(NSHomeDirectory())
         guard id != home, id != "/", !home.hasPrefix(id + "/") else { return nil }
         return id
     }
