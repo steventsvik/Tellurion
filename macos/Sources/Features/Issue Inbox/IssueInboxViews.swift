@@ -273,11 +273,16 @@ private struct InboxRow: View {
         // A Linear issue says where it stands; a GitHub one who opened it.
         if !item.author.isEmpty { parts.append(item.kind == .linear ? item.author : "by \(item.author)") }
         if let updated = item.updated {
-            let formatter = RelativeDateTimeFormatter()
-            formatter.unitsStyle = .full
-            parts.append("updated \(formatter.localizedString(for: updated, relativeTo: Date()))")
+            parts.append("updated \(Self.ages.localizedString(for: updated, relativeTo: Date()))")
         }
         return parts.joined(separator: ", ")
     }
+
+    /// Made once: every row asks each time the list is drawn.
+    private static let ages: RelativeDateTimeFormatter = {
+        let formatter = RelativeDateTimeFormatter()
+        formatter.unitsStyle = .full
+        return formatter
+    }()
 }
 #endif
