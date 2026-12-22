@@ -20,8 +20,6 @@ enum UpdateWindow {
     static func close() {
         AgentToolWindows.close(id: id)
     }
-
-    static var isOpen: Bool { AgentToolWindows.isOpen(id) }
 }
 
 /// The release notes for an update: the appcast's description (release.sh puts the
