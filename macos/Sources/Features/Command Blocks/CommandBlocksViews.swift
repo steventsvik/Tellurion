@@ -129,7 +129,7 @@ struct CommandBlocksColumn: View {
     @ObservedObject private var layout = WindowLayout.shared
     @State private var failedOnly = false
     @State private var focused: Ghostty.SurfaceView?
-    private let timer = Timer.publish(every: 1, on: .main, in: .common).autoconnect()
+    private let timer = Timer.publish(every: 1, tolerance: 0.5, on: .main, in: .common).autoconnect()
 
     var body: some View {
         let surface = focused ?? controller.focusedSurface
@@ -207,10 +207,10 @@ private struct CommandBlockCard: View {
     let surface: Ghostty.SurfaceView?
     @State private var expanded = false
     @State private var hovering = false
+    private static let relative = RelativeDateTimeFormatter()
 
     var body: some View {
         let color = BlockColors.color(block)
-        let lines = block.output.split(separator: "\n", omittingEmptySubsequences: false)
         VStack(alignment: .leading, spacing: 7) {
             HStack(alignment: .top, spacing: 8) {
                 Text("$").font(Tellurion.font(.label)).foregroundColor(color)
@@ -223,7 +223,7 @@ private struct CommandBlockCard: View {
             HStack(spacing: 8) {
                 statusBadge(color)
                 Label(block.durationText, systemImage: "timer")
-                Text(RelativeDateTimeFormatter().localizedString(for: block.finished, relativeTo: Date()))
+                Text(Self.relative.localizedString(for: block.finished, relativeTo: Date()))
                 if let cwd = block.cwd {
                     Text((cwd as NSString).lastPathComponent).lineLimit(1)
                 }
@@ -232,6 +232,7 @@ private struct CommandBlockCard: View {
             .font(Tellurion.font(.caption))
             .foregroundColor(Tellurion.muted)
             if !block.output.isEmpty && !block.isInteractive {
+                let lines = block.output.split(separator: "\n", omittingEmptySubsequences: false)
                 let preview = Text((expanded ? lines[...] : lines.suffix(6)).joined(separator: "\n"))
                     .font(Tellurion.mono(.caption))
                     .foregroundColor(Tellurion.text.opacity(0.8))
