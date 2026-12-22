@@ -272,43 +272,10 @@ struct AgentBadge: View {
 
 // MARK: - Pixel icons
 
-/// 9×9 pixel icons for the chrome.
+/// The chrome's icons, each drawn as a system symbol.
 enum PixelIcon: String {
     case plus, globe, inbox, grid, condense, expand, close, restart, stop, play, eye, chevronDown, chevronRight, pin, bolt, more, branch, chart, code,
          target, desktop, tablet, phone, memory, skills, environment, layout, design
-
-    var rows: [String] {
-        switch self {
-        case .plus: return ["....o....", "....o....", "....o....", "....o....", "ooooooooo", "....o....", "....o....", "....o....", "....o...."]
-        case .globe: return ["..ooooo..", ".o..o..o.", "o..o.o..o", "ooooooooo", "o..o.o..o", "ooooooooo", "o..o.o..o", ".o..o..o.", "..ooooo.."]
-        case .inbox: return ["ooooooooo", "o.......o", "o.......o", "o.......o", "ooo...ooo", "o..ooo..o", "o.......o", "o.......o", "ooooooooo"]
-        case .grid: return ["oooo.oooo", "o..o.o..o", "o..o.o..o", "oooo.oooo", ".........", "oooo.oooo", "o..o.o..o", "o..o.o..o", "oooo.oooo"]
-        case .condense: return ["ooooooooo", ".........", ".........", "ooooooooo", ".........", ".........", "ooooooooo", ".........", "........."]
-        case .expand: return ["ooooooooo", ".........", "ooooooooo", ".........", "ooooooooo", ".........", "ooooooooo", ".........", "ooooooooo"]
-        case .close: return ["o.......o", ".o.....o.", "..o...o..", "...o.o...", "....o....", "...o.o...", "..o...o..", ".o.....o.", "o.......o"]
-        case .restart: return ["..oooo.o.", ".o....oo.", "o....ooo.", "o........", "o.......o", "o.......o", ".o.....o.", "..ooooo..", "........."]
-        case .stop: return [".........", ".ooooooo.", ".ooooooo.", ".ooooooo.", ".ooooooo.", ".ooooooo.", ".ooooooo.", ".ooooooo.", "........."]
-        case .play: return [".o.......", ".oo......", ".ooo.....", ".oooo....", ".ooooo...", ".oooo....", ".ooo.....", ".oo......", ".o......."]
-        case .eye: return [".........", "..ooooo..", ".o.....o.", "o..ooo..o", "o..ooo..o", ".o.....o.", "..ooooo..", ".........", "........."]
-        case .chevronDown: return [".........", ".........", "o.......o", ".o.....o.", "..o...o..", "...o.o...", "....o....", ".........", "........."]
-        case .chevronRight: return ["..o......", "...o.....", "....o....", ".....o...", "......o..", ".....o...", "....o....", "...o.....", "..o......"]
-        case .pin: return ["...ooo...", "..ooooo..", "..ooooo..", "...ooo...", "ooooooooo", "....o....", "....o....", "....o....", "....o...."]
-        case .chart: return [".......oo", ".......oo", "....oo.oo", "....oo.oo", ".oo.oo.oo", ".oo.oo.oo", ".oo.oo.oo", ".oo.oo.oo", "ooooooooo"]
-        case .more: return [".........", ".........", ".........", ".........", "oo.oo.oo.", "oo.oo.oo.", ".........", ".........", "........."]
-        case .branch: return [".o.......", ".o.....o.", ".o.....o.", ".o....o..", ".o...o...", ".o..o....", ".oo......", ".o.......", ".o......."]
-        case .target: return ["....o....", "..ooooo..", ".o..o..o.", ".o.....o.", "ooo.o.ooo", ".o.....o.", ".o..o..o.", "..ooooo..", "....o...."]
-        case .desktop: return ["ooooooooo", "o.......o", "o.......o", "o.......o", "o.......o", "ooooooooo", "....o....", "..ooooo..", "........."]
-        case .tablet: return [".ooooooo.", ".o.....o.", ".o.....o.", ".o.....o.", ".o.....o.", ".o.....o.", ".o.....o.", ".o..o..o.", ".ooooooo."]
-        case .phone: return ["..ooooo..", "..o...o..", "..o...o..", "..o...o..", "..o...o..", "..o...o..", "..o...o..", "..o.o.o..", "..ooooo.."]
-        case .code: return [".....o...", ".....o...", "..o.o.o..", ".o..o..o.", "o...o...o", ".o..o..o.", "..o.o.o..", "...o.....", "...o....."]
-        case .memory: return ["..ooooo..", ".o.o.o.o.", "ooooooooo", "o.......o", "o.ooooo.o", "o.......o", "ooooooooo", ".o.o.o.o.", "..ooooo.."]
-        case .skills: return ["....o....", "...ooo...", "ooooooooo", ".ooooooo.", "..ooooo..", ".ooo.ooo.", ".oo...oo.", "o.......o", "........."]
-        case .environment: return ["..ooooo..", ".o.....o.", "ooooooooo", "o.......o", "ooooooooo", "o.......o", "ooooooooo", ".o.....o.", "..ooooo.."]
-        case .bolt: return ["....oo...", "...oo....", "..oo.....", ".ooooo...", "...oo....", "..oo.....", ".oo......", "oo.......", "........."]
-        case .layout: return ["ooooooooo", "o.o...o.o", "o.o...o.o", "o.o...o.o", "o.o...o.o", "o.o...o.o", "o.o...o.o", "o.o...o.o", "ooooooooo"]
-        case .design: return ["..ooooo..", ".o.o.o.o.", "o.o.o.o.o", "o.......o", "o.o...ooo", "o.o...o..", "o.....o..", ".o...o...", "..ooo...."]
-        }
-    }
 }
 
 extension PixelIcon {
