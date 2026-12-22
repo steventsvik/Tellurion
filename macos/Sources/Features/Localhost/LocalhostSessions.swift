@@ -678,8 +678,8 @@ final class LocalhostSessions: ObservableObject {
         self.timer = timer
     }
 
-    /// Each poll runs `ps` and `lsof`. In the background, with nothing just started, one
-    /// every ten seconds is enough.
+    /// Each poll runs `ps`. In the background, with nothing just started, one every ten
+    /// seconds is enough.
     private func tick() {
         let waiting = Date() < hurryUntil && sessions.contains { $0.state == .starting && !$0.isQuiet }
         if !waiting, !NSApplication.shared.isActive, Date().timeIntervalSince(lastPoll) < 9 { return }
@@ -801,18 +801,10 @@ final class LocalhostSessions: ObservableObject {
     }
 
     /// TCP ports each process is listening on (only this user's processes are visible).
+    /// Read from the kernel, which is what `lsof` did in a process of its own every poll.
     static func listeningPorts() -> [Int32: [Int]] {
-        let output = run("/usr/sbin/lsof", ["-nP", "-iTCP", "-sTCP:LISTEN", "-Fpn"])
         var result: [Int32: [Int]] = [:]
-        var current: Int32?
-        for line in output.split(separator: "\n") {
-            if line.hasPrefix("p") {
-                current = Int32(line.dropFirst())
-            } else if line.hasPrefix("n"), let pid = current,
-                      let port = line.split(separator: ":").last.flatMap({ Int($0) }) {
-                if !(result[pid]?.contains(port) ?? false) { result[pid, default: []].append(port) }
-            }
-        }
+        for listener in ProcessProbe.listeners() { result[listener.pid, default: []].append(listener.port) }
         return result
     }
 
@@ -847,13 +839,11 @@ final class LocalhostSessions: ObservableObject {
             }
             candidates.append((pid, ports.sorted(), root))
         }
-        guard !candidates.isEmpty else { return [] }
-        let cwds = workingDirectories(of: candidates.map(\.root.pid))
         return candidates.map { candidate in
             LocalhostOtherServer(
                 pid: candidate.pid, rootPID: candidate.root.pid,
                 rootCommand: prettyCommand(candidate.root.command),
-                ports: candidate.ports, cwd: cwds[candidate.root.pid],
+                ports: candidate.ports, cwd: ProcessProbe.cwd(candidate.root.pid),
                 name: name(table[candidate.pid]?.command ?? ""))
         }
         .sorted { ($0.ports.first ?? 0) < ($1.ports.first ?? 0) }
@@ -873,21 +863,6 @@ final class LocalhostSessions: ObservableObject {
         return words.joined(separator: " ")
     }
 
-    private static func workingDirectories(of pids: [Int32]) -> [Int32: String] {
-        let list = pids.map(String.init).joined(separator: ",")
-        let output = run("/usr/sbin/lsof", ["-a", "-d", "cwd", "-Fn", "-p", list])
-        var result: [Int32: String] = [:]
-        var current: Int32?
-        for line in output.split(separator: "\n") {
-            if line.hasPrefix("p") {
-                current = Int32(line.dropFirst())
-            } else if line.hasPrefix("n"), let pid = current {
-                result[pid] = String(line.dropFirst())
-            }
-        }
-        return result
-    }
-
     private static func run(_ path: String, _ args: [String]) -> String {
         let process = Process()
         process.executableURL = URL(fileURLWithPath: path)
@@ -898,7 +873,7 @@ final class LocalhostSessions: ObservableObject {
         do {
             try process.run()
         } catch {
-            // Without ps or lsof the list is just empty, but that's worth knowing about.
+            // Without ps the list is just empty, but that's worth knowing about.
             log.error("Couldn't run \(path, privacy: .public): \(error.localizedDescription, privacy: .public)")
             return ""
         }
