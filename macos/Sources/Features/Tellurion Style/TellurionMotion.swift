@@ -8,9 +8,9 @@ import SwiftUI
 // Two rules, because SwiftUI re-lays-out the whole sidebar on every animation frame:
 // 1. Endless motion (pulsing dots, spinners, activity bars) runs as Core Animation on
 //    layers, which the system compositor animates without waking the app.
-// 2. Motion that has to be SwiftUI (pixel-art sprites, the living sigil, the wordmark
-//    glint) only runs while its window is on screen: `tellurionMotion` turns false for
-//    background tabs, hidden and minimized windows, so they cost nothing.
+// 2. Motion that has to be SwiftUI (pixel-art sprites, the living sigil) only runs while
+//    its window is on screen: `tellurionMotion` turns false for background tabs, hidden
+//    and minimized windows, so they cost nothing.
 
 // MARK: - Is this window on screen?
 
@@ -571,30 +571,6 @@ enum TellurionClock {
     /// A schedule on the shared beat; `every` is rounded to a whole number of beats.
     static func schedule(every seconds: TimeInterval) -> PeriodicTimelineSchedule {
         .periodic(from: epoch, by: max(1, (seconds / beat).rounded()) * beat)
-    }
-}
-
-// MARK: - Sparse timelines
-
-/// Ticks only for a short burst (`steps` frames across `burst` seconds) once every
-/// `every` seconds, instead of continuously: for effects that move briefly then rest.
-struct BurstSchedule: TimelineSchedule {
-    let every: TimeInterval
-    let burst: TimeInterval
-    let steps: Int
-
-    func entries(from startDate: Date, mode: TimelineScheduleMode) -> AnyIterator<Date> {
-        let start = startDate.timeIntervalSinceReferenceDate
-        var cycle = (start / every).rounded(.down)
-        var step = 0
-        return AnyIterator {
-            while true {
-                if step > steps { step = 0; cycle += 1 }
-                let date = cycle * every + burst * Double(step) / Double(steps)
-                step += 1
-                if date >= start - 0.001 { return Date(timeIntervalSinceReferenceDate: date) }
-            }
-        }
     }
 }
 #endif
