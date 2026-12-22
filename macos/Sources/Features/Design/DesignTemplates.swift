@@ -52,7 +52,5 @@ enum DesignTemplates {
                         chrome: .auto(accent: DesignColor(rgb: accent), ai: DesignColor(rgb: ai)),
                         window: WindowLook(opacity: opacity, blur: blur, padding: padding, cursor: cursor), builtIn: true)
     }
-
-    static func named(_ id: String) -> TellurionDesign? { all.first { $0.id == id } }
 }
 #endif
