@@ -1688,6 +1688,7 @@ $('panel-close').onclick = () => fs('close');
     $('agent-toggle').className = `codicon codicon-chevron-${collapsed ? 'up' : 'down'}`;
     root.style.setProperty('--agent-h', collapsed ? '30px' : '38%');
     if (!collapsed) window.starmap?.visible();
+    else window.backend?.shown(false);
   };
   const follow = $('agent-follow');
   follow.classList.add('on');
@@ -1731,6 +1732,7 @@ window.app = {
     panelVisible = visible;
     if (visible && !was) panelShown();
     if (visible) window.starmap?.visible();
+    else window.backend?.shown(false);
   },
   focus() { (editor?.getModel() ? editor : $('tree')).focus(); },
 };
