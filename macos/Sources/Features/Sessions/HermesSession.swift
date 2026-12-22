@@ -124,6 +124,8 @@ final class HermesSessions: ObservableObject {
     /// Whether a classic tab is a Hermes session, or on a board, whether the tile with the
     /// cursor is.
     func isHermes(_ controller: BaseTerminalController) -> Bool {
+        // Asked for every tab on every sidebar tick; usually there is no Hermes session at all.
+        if tabs.isEmpty { return false }
         if controller is BoardController {
             return controller.focusedSurface.map(isHermes(surface:)) ?? false
         }
