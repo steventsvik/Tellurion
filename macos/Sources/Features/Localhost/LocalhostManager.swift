@@ -99,9 +99,10 @@ private struct LocalhostManagerView: View {
     private var summary: String {
         let live = store.liveCount
         let stopped = store.sessions.count - store.sessions.filter(\.isRunning).count
+        let projects = Set(store.sessions.map(\.project)).count
         var parts = ["\(live) live"]
         if stopped > 0 { parts.append("\(stopped) stopped") }
-        parts.append("\(Set(store.sessions.map(\.project)).count) project\(Set(store.sessions.map(\.project)).count == 1 ? "" : "s")")
+        parts.append("\(projects) project\(projects == 1 ? "" : "s")")
         if !store.others.isEmpty { parts.append("\(store.others.count) other server\(store.others.count == 1 ? "" : "s")") }
         return parts.joined(separator: " · ")
     }
