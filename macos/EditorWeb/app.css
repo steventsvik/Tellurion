@@ -48,7 +48,6 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: var(--bg-edi
 .row .icon { width: 16px; flex: none; margin-right: 6px; font-size: 15px; text-align: center; }
 .row .label { overflow: hidden; text-overflow: ellipsis; }
 .row.modified .label { color: var(--modified); }
-.row.ignored .label { color: var(--fg-dim); }
 
 /* Heat trail: where the agent has been working, cooling over a few minutes. */
 .row.heat-edit, .row.heat-read, .row.heat-dir { position: relative; }
@@ -179,7 +178,6 @@ kbd { font: 11px var(--font-ui); background: #8080802b; border: 1px solid #33333
 .target { font-family: var(--font-mono); font-size: 12px; color: var(--fg); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 .target.link { direction: rtl; text-align: left; cursor: pointer; text-decoration: underline; text-decoration-color: transparent; }
 .target.link:hover { text-decoration-color: currentColor; }
-.muted { color: var(--fg-muted); }
 .text { white-space: pre-wrap; word-break: break-word; line-height: 1.5; margin-top: 3px; }
 .item.prompt { --c: var(--act-you); }
 .item.prompt .text { color: var(--fg); }
