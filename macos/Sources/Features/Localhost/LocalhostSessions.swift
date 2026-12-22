@@ -462,6 +462,14 @@ final class LocalhostSessions: ObservableObject {
     /// Starts `command` in `folder` as a new session. Used by the sidebar and manager.
     @discardableResult
     func start(command: String, in folder: String, from owner: BaseTerminalController?, focus: Bool = true) -> LocalhostSession? {
+        guard let session = newSession(command: command, in: folder) else { return nil }
+        launch(session, from: owner, focus: focus)
+        return session
+    }
+
+    /// A session for `command` in `folder`, with its request written where the runner reads
+    /// it. Nil when that couldn't be written.
+    private func newSession(command: String, in folder: String) -> LocalhostSession? {
         let id = "lh-\(Int(Date().timeIntervalSince1970))-\(Int.random(in: 1000...99999))"
         let log = Self.directory.appendingPathComponent("\(id).log").path
         let request: [String: Any] = ["id": id, "cwd": folder, "command": command, "log": log, "agent": ""]
@@ -472,9 +480,7 @@ final class LocalhostSessions: ObservableObject {
         } catch {
             return nil
         }
-        let session = LocalhostSession(id: id, cwd: folder, command: command, log: log, agent: nil, created: Date())
-        launch(session, from: owner, focus: focus)
-        return session
+        return LocalhostSession(id: id, cwd: folder, command: command, log: log, agent: nil, created: Date())
     }
 
     /// Starts a server again in a tab that already exists (a window restored after an
@@ -483,24 +489,14 @@ final class LocalhostSessions: ObservableObject {
     @discardableResult
     func restart(command: String, in folder: String, tab controller: TerminalController) -> Bool {
         guard FileManager.default.isExecutableFile(atPath: Self.runner),
-              let surface = controller.surfaceTree.first else { return false }
-        let id = "lh-\(Int(Date().timeIntervalSince1970))-\(Int.random(in: 1000...99999))"
-        let log = Self.directory.appendingPathComponent("\(id).log").path
-        let request: [String: Any] = ["id": id, "cwd": folder, "command": command, "log": log, "agent": ""]
-        do {
-            try FileManager.default.createDirectory(at: Self.directory, withIntermediateDirectories: true)
-            let data = try JSONSerialization.data(withJSONObject: request, options: [.prettyPrinted])
-            try data.write(to: Self.directory.appendingPathComponent("\(id).json"))
-        } catch {
-            return false
-        }
-        let session = LocalhostSession(id: id, cwd: folder, command: command, log: log, agent: nil, created: Date())
+              let surface = controller.surfaceTree.first,
+              let session = newSession(command: command, in: folder) else { return false }
         controller.titleOverride = "localhost · \(session.project.name)"
         sessions.append(session)
-        tabs[id] = Weak(surface)
+        tabs[session.id] = Weak(surface)
         writeStatus(session)
         if let model = surface.surfaceModel {
-            ResumeAfterUpdate.run(Self.runnerLine(id), in: model)
+            ResumeAfterUpdate.run(Self.runnerLine(session.id), in: model)
         }
         ensureTimer()
         VerticalTabs.setNeedsRefresh()
