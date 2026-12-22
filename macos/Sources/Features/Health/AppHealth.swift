@@ -83,14 +83,6 @@ final class AppHealth: NSObject, MXMetricManagerSubscriber {
         Self.simulateIfAsked()
     }
 
-    /// Writes a report now and hands back where it went, on the main thread.
-    func saveReport(reason: String, then: @escaping (URL?) -> Void) {
-        queue.async {
-            let url = self.save(reason: reason)
-            DispatchQueue.main.async { then(url) }
-        }
-    }
-
     /// Writes a report and packs the whole health folder into one file to attach to an
     /// issue, then shows it in the Finder.
     func exportForIssue(then: @escaping (URL?) -> Void) {
