@@ -250,8 +250,9 @@ final class AgentFeed {
 
     private func clip(_ text: String?, _ limit: Int? = nil) -> String {
         guard let text else { return "" }
-        let limit = limit ?? maxText
-        return text.count > limit ? String(text.prefix(limit)) + "…" : text
+        // Not `count`: that walks the whole text, and a tool's output can be megabytes.
+        let head = text.prefix(limit ?? maxText)
+        return head.endIndex < text.endIndex ? String(head) + "…" : text
     }
 
     // MARK: Claude Code
