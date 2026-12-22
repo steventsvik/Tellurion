@@ -480,6 +480,7 @@ final class BoardAssistantOrbView: NSView {
             spin.toValue = -Double.pi * 2
             spin.duration = 1.4
             spin.repeatCount = .infinity
+            spin.preferredFrameRateRange = Motion.chromeRate
             disc.add(spin, forKey: "spin")
         } else {
             disc.removeAnimation(forKey: "spin")
@@ -491,6 +492,7 @@ final class BoardAssistantOrbView: NSView {
             pulse.duration = 0.6
             pulse.autoreverses = true
             pulse.repeatCount = .infinity
+            pulse.preferredFrameRateRange = Motion.chromeRate
             layer?.add(pulse, forKey: "pulse")
         } else {
             layer?.removeAnimation(forKey: "pulse")
