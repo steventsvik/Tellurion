@@ -436,8 +436,9 @@ enum AgentToolWindows {
             // Drop the SwiftUI view (and its timers) with the window, then the window itself.
             DispatchQueue.main.async { window.contentView = nil }
         }
-        motion.attach(window)
         present(window)
+        // After it is shown, so the first look finds it on screen.
+        motion.attach(window)
     }
 
     /// The name a kind of window's place on screen is kept under. A window per project or
