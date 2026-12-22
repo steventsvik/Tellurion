@@ -297,10 +297,14 @@ private struct MemoryWindowView: View {
         return note.source == .instructions ? "\(note.summary) · \(path)" : path
     }
 
-    private static func age(_ date: Date) -> String {
+    private static let ages: RelativeDateTimeFormatter = {
         let formatter = RelativeDateTimeFormatter()
         formatter.unitsStyle = .full
-        return "Updated " + formatter.localizedString(for: date, relativeTo: Date())
+        return formatter
+    }()
+
+    private static func age(_ date: Date) -> String {
+        "Updated " + ages.localizedString(for: date, relativeTo: Date())
     }
 
     // MARK: Footer
