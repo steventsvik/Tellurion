@@ -137,11 +137,6 @@ enum LabEnvironment {
         let state = check()
         return state.isReady ? state : .failed("It installed, but MLX doesn't start. Remove the lab's environment and set it up again.")
     }
-
-    /// Removes the environment (to set it up afresh, or to get the space back).
-    static func remove() {
-        try? FileManager.default.removeItem(at: LabStore.environment)
-    }
 }
 
 /// One run of the lab's runner: started, listened to line by line, and stopped.
@@ -162,8 +157,6 @@ final class LabProcess {
         self.onEvent = onEvent
         process.arguments = arguments
     }
-
-    var isRunning: Bool { process.isRunning }
 
     /// Starts it. False when the lab isn't set up.
     @discardableResult

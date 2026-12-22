@@ -182,12 +182,6 @@ final class ModelLab: ObservableObject {
         }
     }
 
-    func removeEnvironment() {
-        guard !isTraining else { return }
-        environment = .missing
-        queue.async { LabEnvironment.remove() }
-    }
-
     // MARK: Models
 
     /// Models added from a folder of their own, outside Hugging Face's cache.
