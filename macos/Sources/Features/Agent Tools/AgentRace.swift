@@ -414,7 +414,8 @@ enum AgentToolWindows {
         window.isReleasedWhenClosed = false
         // Open over a full-screen terminal instead of switching to another Space.
         window.collectionBehavior = [.fullScreenAuxiliary, .moveToActiveSpace]
-        let root = content()
+        let motion = WindowMotion()
+        let root = ToolWindowContent(motion: motion, content: content())
         if followsDesign {
             window.contentView = NSHostingView(rootView: DesignRoot { root.tellurionWindow() })
         } else {
@@ -435,6 +436,7 @@ enum AgentToolWindows {
             // Drop the SwiftUI view (and its timers) with the window, then the window itself.
             DispatchQueue.main.async { window.contentView = nil }
         }
+        motion.attach(window)
         present(window)
     }
 
@@ -489,6 +491,17 @@ enum AgentToolWindows {
 
     static func isOpen(_ id: String) -> Bool {
         windows[id]?.isVisible == true
+    }
+}
+
+/// A tool window's content, told whether the window can be seen (`tellurionOnScreen`): a
+/// view that polls rests while its window is covered, minimized or on another Space.
+private struct ToolWindowContent<Content: View>: View {
+    @ObservedObject var motion: WindowMotion
+    let content: Content
+
+    var body: some View {
+        content.environment(\.tellurionOnScreen, motion.active || TestHooks.drawsHidden)
     }
 }
 
@@ -637,7 +650,9 @@ private struct AgentRaceView: View {
     @State private var diffs: [String: AgentRaceDiff] = [:]
     @State private var message: String?
     @State private var tick = Date()
+    @Environment(\.tellurionOnScreen) private var onScreen
     private let timer = Timer.publish(every: 3, on: .main, in: .common).autoconnect()
+    private static let started = RelativeDateTimeFormatter()
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -653,7 +668,15 @@ private struct AgentRaceView: View {
         .frame(minWidth: 700, minHeight: 420)
         .onAppear(perform: refresh)
         .onReceive(timer) { now in
+            // Each refresh runs git in every copy: not while nobody can see the result. The
+            // referee follows the agents by itself.
+            guard onScreen else { return }
             tick = now
+            refresh()
+        }
+        .onChange(of: onScreen) { visible in
+            guard visible else { return }
+            tick = Date()
             refresh()
         }
     }
@@ -663,7 +686,7 @@ private struct AgentRaceView: View {
             Image(systemName: "flag.checkered.2.crossed").font(Tellurion.font(.large)).foregroundColor(.purple)
             VStack(alignment: .leading, spacing: 3) {
                 Text(race.task).font(Tellurion.font(.heading)).lineLimit(2)
-                Text("\(race.repoName) · started \(RelativeDateTimeFormatter().localizedString(for: race.created, relativeTo: tick))")
+                Text("\(race.repoName) · started \(Self.started.localizedString(for: race.created, relativeTo: tick))")
                     .font(Tellurion.font(.caption)).foregroundColor(Tellurion.muted)
                 if let message {
                     Text(message).font(Tellurion.font(.label)).foregroundColor(.orange)
