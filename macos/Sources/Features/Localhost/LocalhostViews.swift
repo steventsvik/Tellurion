@@ -207,7 +207,8 @@ struct LocalhostTabCard: View {
     var body: some View {
         let accent = session.project.color
         let live = session.state == .live
-        TimelineView(.periodic(from: .now, by: motion ? 1 : 3600)) { context in
+        // Only a live session's uptime counts up.
+        TimelineView(.periodic(from: .now, by: motion && live ? 1 : 3600)) { context in
             VStack(alignment: .leading, spacing: 8) {
                 HStack(spacing: 8) {
                     ZStack(alignment: .bottomTrailing) {

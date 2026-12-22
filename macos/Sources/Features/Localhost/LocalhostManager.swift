@@ -186,7 +186,8 @@ private struct LocalhostManagerCard: View {
 
     var body: some View {
         let accent = session.project.color
-        TimelineView(.periodic(from: .now, by: motion ? 1 : 3600)) { context in
+        // Only a live session's uptime counts up.
+        TimelineView(.periodic(from: .now, by: motion && session.state == .live ? 1 : 3600)) { context in
             VStack(alignment: .leading, spacing: 10) {
                 HStack(spacing: 8) {
                     LocalhostPulse(color: session.statusColor, active: session.state == .live, size: 8)
