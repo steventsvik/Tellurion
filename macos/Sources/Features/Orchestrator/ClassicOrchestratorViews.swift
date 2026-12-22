@@ -55,7 +55,8 @@ struct OrchestratorSidebarSection: View {
         }
         // What an orchestrator does shows at once, not on the next tick.
         .onReceive(ClassicOrchestrators.shared.pulses) {
-            if !collapsed { update() }
+            guard !collapsed, TestHooks.drawsHidden || owner.window?.occlusionState.contains(.visible) == true else { return }
+            update()
         }
     }
 
