@@ -208,10 +208,15 @@ private struct MissionControlView: View {
     /// The last non-blank lines of the screen, with trailing spaces trimmed.
     private static func tail(_ text: String, lines count: Int) -> String {
         let lines = text.split(separator: "\n", omittingEmptySubsequences: false)
-            .map { $0.replacingOccurrences(of: "\\s+$", with: "", options: .regularExpression) }
+        // Only the lines that are shown get trimmed: this runs for every pane, every second.
+        func trimmed(_ line: Substring) -> Substring {
+            var end = line.endIndex
+            while end > line.startIndex, line[line.index(before: end)].isWhitespace { end = line.index(before: end) }
+            return line[..<end]
+        }
         var end = lines.count
-        while end > 0 && lines[end - 1].isEmpty { end -= 1 }
-        return lines[max(0, end - count)..<end].joined(separator: "\n")
+        while end > 0 && trimmed(lines[end - 1]).isEmpty { end -= 1 }
+        return lines[max(0, end - count)..<end].map(trimmed).joined(separator: "\n")
     }
 }
 
