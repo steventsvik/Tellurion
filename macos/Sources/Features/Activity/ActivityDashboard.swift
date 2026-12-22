@@ -778,6 +778,7 @@ private struct ActivitySessionRow: View {
     /// Its API value, when the dashboard shows dollars.
     var dollars: Double?
     @State private var hovering = false
+    private static let relative = RelativeDateTimeFormatter()
 
     var body: some View {
         HStack(spacing: 10) {
@@ -787,7 +788,7 @@ private struct ActivitySessionRow: View {
                 HStack(spacing: 6) {
                     Text(session.project)
                     if let end = session.end {
-                        Text("· " + RelativeDateTimeFormatter().localizedString(for: end, relativeTo: Date()))
+                        Text("· " + Self.relative.localizedString(for: end, relativeTo: Date()))
                     }
                     if !session.files.isEmpty { Text("· \(session.files.count) files") }
                 }
