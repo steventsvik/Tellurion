@@ -124,7 +124,6 @@ final class BoardController: BaseTerminalController {
     /// the bar reports it. The camera fits and reveals things in the part above it.
     var assistantBarHeight: CGFloat = 0
 
-    /// The line each tile was opened with, started again after a relaunch.
     /// The line each tile was started with, to start it again after a relaunch.
     private(set) var commands: [UUID: String] = [:]
     /// Tiles where an agent has reported status. When its status goes away, the agent quit
@@ -1286,10 +1285,6 @@ final class BoardController: BaseTerminalController {
 
     @IBAction func newTab(_ sender: Any?) {
         addTile()
-    }
-
-    @IBAction func newBoardTab(_ sender: Any?) {
-        Board.newBoard(ghostty)
     }
 
     @IBAction func showComposer(_ sender: Any?) {
