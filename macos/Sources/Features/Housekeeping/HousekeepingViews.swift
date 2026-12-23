@@ -302,35 +302,4 @@ private struct HousekeepingView: View {
         }
     }
 }
-
-/// The sidebar's reminder when things have gone stale: "3 stale · 7.1 GB".
-struct HousekeepingChip: View {
-    @ObservedObject private var store = Housekeeping.shared
-    @State private var hovering = false
-
-    var body: some View {
-        let stale = store.staleCount
-        if stale > 0 {
-            Button(action: HousekeepingWindow.show) {
-                HStack(spacing: 6) {
-                    PixelDot(color: Tellurion.warn, size: 5)
-                    Text("\(stale) stale in the background")
-                        .font(Tellurion.font(.caption, weight: .medium))
-                    if store.reclaimable > 0 {
-                        Text("· \(Housekeeping.bytes(store.reclaimable))").font(Tellurion.font(.caption)).foregroundColor(Tellurion.muted)
-                    }
-                    Spacer(minLength: 0)
-                    Image(systemName: "chevron.right").font(.system(size: 9, weight: .semibold))
-                }
-                .foregroundColor(hovering ? Tellurion.gold : Tellurion.warn)
-                .padding(.horizontal, 10).padding(.vertical, 6)
-                .background(RoundedRectangle(cornerRadius: Tellurion.Radius.card, style: .continuous).fill(Tellurion.warn.opacity(hovering ? 0.16 : 0.1)))
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .onHover { hovering = $0 }
-            .help("Open Background (⌃⌘K): things left running that look finished")
-        }
-    }
-}
 #endif

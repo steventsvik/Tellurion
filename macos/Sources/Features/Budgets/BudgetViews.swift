@@ -189,20 +189,6 @@ struct AgentBudgetLine: View {
     }
 }
 
-/// The meter alone, for a board tile's title bar.
-struct AgentBudgetMeter: View {
-    let surface: Ghostty.SurfaceView
-    @ObservedObject private var budgets = AgentBudgets.shared
-
-    var body: some View {
-        if let status = budgets.status(for: surface) {
-            BudgetMeterBar(fraction: status.fraction, state: status.state)
-                .frame(width: 34)
-                .help("Budget: \(BudgetFormat.progress(status))")
-        }
-    }
-}
-
 /// The two caps and what happens at the limit.
 struct BudgetFields: View {
     @Binding var draft: BudgetDraft

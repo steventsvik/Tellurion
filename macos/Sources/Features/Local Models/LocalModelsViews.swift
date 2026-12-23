@@ -15,7 +15,7 @@ enum LocalModelsWindow {
         }
     }
 
-    /// The terminal window or board in front of the others, to open a model in.
+    /// The terminal window in front of the others, to open a model in.
     static var frontTerminal: BaseTerminalController? {
         NSApp.orderedWindows.lazy.compactMap { TerminalWindows.controller(of: $0) }.first
             ?? TerminalWindows.all.first

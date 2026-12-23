@@ -2,8 +2,8 @@
 import Foundation
 
 /// What you've set for an orchestrator besides its goal and turn limit: the model its brain
-/// runs on, and which agents it may start by itself. Kept with its team (a board's file, or
-/// the project's record), so everything in it is checked where it's used: those files are
+/// runs on, and which agents it may start by itself. Kept with its team (the project's
+/// record), so everything in it is checked where it's used: those files are
 /// plain JSON that any program running as you can write.
 struct OrchestratorControls: Codable, Equatable {
     /// The model per engine (`HeadlessAgent.Engine`'s name). An engine that isn't here runs
@@ -17,7 +17,7 @@ struct OrchestratorControls: Codable, Equatable {
 
     static let shell = "shell"
     /// Everything that can be allowed, in the order it's listed.
-    static var startable: [String] { BoardAgent.catalog.map(\.binary) + [shell] }
+    static var startable: [String] { AgentCLI.catalog.map(\.binary) + [shell] }
 
     var isEmpty: Bool { models == nil && starts == nil && reviewsPlan != true }
 
@@ -111,7 +111,7 @@ extension OrchestratorHost {
         }
         // One we don't know is turned away as before, by name.
         guard let program = OrchestratorSpawn.program(name), !controls.mayStart(program) else { return nil }
-        let what = BoardAgent.catalog.first { $0.binary == program }?.kind.displayName ?? "plain terminals"
+        let what = AgentCLI.catalog.first { $0.binary == program }?.kind.displayName ?? "plain terminals"
         return "Not started: this orchestrator may not start \(what) (see its controls)"
     }
 }
@@ -128,7 +128,7 @@ enum OrchestratorSpawn {
     /// The program a name stands for (`shell` for a plain terminal); nil for one we don't know.
     static func program(_ name: String) -> String? {
         if name == OrchestratorControls.shell { return name }
-        return BoardAgent.catalog.first { $0.binary == name || $0.kind.rawValue == name }?.binary
+        return AgentCLI.catalog.first { $0.binary == name || $0.kind.rawValue == name }?.binary
     }
 }
 
@@ -225,7 +225,7 @@ enum OrchestratorModels {
             guard let name = model["slug"] as? String, OrchestratorControls.isModelName(name),
                   (model["visibility"] as? String ?? "list") == "list", seen.insert(name).inserted else { return nil }
             let title = (model["display_name"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines)
-            return Choice(name: name, title: title.flatMap { $0.isEmpty ? nil : BoardTeams.clip($0, 40) } ?? name)
+            return Choice(name: name, title: title.flatMap { $0.isEmpty ? nil : OrchestratorTeams.clip($0, 40) } ?? name)
         }
         return Array(choices.prefix(most))
     }

@@ -37,4 +37,19 @@ struct TypedCommandTests {
             #expect(AgentTools.supportFolder.path.hasPrefix(home))
         }
     }
+
+    @Test func whatIsShownHidesNothing() {
+        #expect(AgentTools.visible("npm test") == "npm test")
+        #expect(AgentTools.visible("a\nb\n") == "a ⏎ b")
+        #expect(AgentTools.visible("a\r\nb") == "a ⏎ b")
+        #expect(AgentTools.visible("a\rb") == "a ⏎ b")
+        #expect(AgentTools.visible("echo hi\u{15}rm -rf x") == "echo hi␕rm -rf x")
+        #expect(AgentTools.visible("a\u{1b}[2Jb") == "a␛[2Jb")
+        #expect(AgentTools.visible("a\u{0}b\u{7f}c") == "a␀b␡c")
+        #expect(AgentTools.visible("a\tb") == "a␉b")
+        #expect(AgentTools.visible("a\u{9b}b") == #"a\u{9b}b"#)
+        for text in ["a\u{15}b", "a\rb\nc", "\u{1b}x\u{7f}\u{85}y", "a\u{b}b\u{c}c"] {
+            #expect(!Ghostty.Shell.containsControlCharacters(AgentTools.visible(text)))
+        }
+    }
 }

@@ -92,10 +92,6 @@ enum Tellurion {
         static let sheet: CGFloat = 14
     }
 
-    static func nsFont(_ size: CGFloat) -> NSFont {
-        NSFont(name: "JetBrainsMono-Regular", size: size) ?? .monospacedSystemFont(ofSize: size, weight: .regular)
-    }
-
     private(set) static var fontRegistered = false
 
     /// Makes the bundled JetBrains Mono available to the app. Called once at launch.

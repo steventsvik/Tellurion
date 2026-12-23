@@ -444,7 +444,7 @@ final class AgentControl: ObservableObject {
         alert.messageText = "Let agents start sessions in \(project)?"
         var body = "\(who) asked to start \(what)"
         if let prompt = request.prompt, !prompt.isEmpty {
-            body += " with this prompt:\n\n\(BoardController.visible(String(prompt.prefix(400))))\(prompt.count > 400 ? "…" : "")"
+            body += " with this prompt:\n\n\(AgentTools.visible(String(prompt.prefix(400))))\(prompt.count > 400 ? "…" : "")"
         } else {
             body += "."
         }

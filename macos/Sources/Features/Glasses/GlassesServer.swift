@@ -211,7 +211,7 @@ final class GlassesServer {
 
     // MARK: Agents
 
-    /// Open classic windows and boards with each window's tabs in their own order.
+    /// Open terminal windows with each window's tabs in their own order.
     private func orderedControllers() -> [BaseTerminalController] {
         let open = PhoneServer.shared.openControllers
         var byWindow: [ObjectIdentifier: BaseTerminalController] = [:]
@@ -227,13 +227,12 @@ final class GlassesServer {
         return GlassesOrder.tabOrder(windows) { groups[$0] }.compactMap { byWindow[$0] }
     }
 
-    /// Every pane in an open classic window or board, in the app's own order: one with an
+    /// Every pane in an open terminal window, in the app's own order: one with an
     /// agent, or a plain terminal.
     func panes() -> [(agent: GlassesAgent, surface: Ghostty.SurfaceView)] {
         var found: [(GlassesAgent, Ghostty.SurfaceView)] = []
         let home = NSHomeDirectory()
         for controller in orderedControllers() {
-            let board = controller as? BoardController
             for surface in controller.surfaceTree {
                 let info = VerticalTabsAgents.shared.info(for: surface)
                 let title = TerminalWindows.title(of: surface, in: controller)
@@ -277,7 +276,6 @@ final class GlassesServer {
                 }
                 agent.conflicts = AgentConflicts.shared.conflicts(for: surface).count
                 agent.wired = ClassicOrchestrators.shared.wired.contains(surface.id)
-                    || board?.orchestrators(of: surface.id).isEmpty == false
                 found.append((agent, surface))
             }
         }

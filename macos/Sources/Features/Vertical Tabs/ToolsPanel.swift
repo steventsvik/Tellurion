@@ -108,7 +108,6 @@ private struct ToolsPanel: View {
     private var sections: [Section] {
         let pwd = owner.focusedSurface?.pwd
         let hermes = HermesSessions.shared.isHermes(owner)
-        let board = owner as? BoardController
         var group: [Tool] = []
         var all: [Section] = []
         func add(_ feature: TellurionFeature, _ symbol: String, _ title: String, _ detail: String,
@@ -124,25 +123,18 @@ private struct ToolsPanel: View {
 
         // Beside the terminal: what opens in this tab.
         if !hermes {
-            if board == nil {
-                add(.editor, PixelIcon.code.symbol, "Code editor", "Watch the agent edit, live") { EditorPanel.shared.toggle(from: owner) }
-            }
+            add(.editor, PixelIcon.code.symbol, "Code editor", "Watch the agent edit, live") { EditorPanel.shared.toggle(from: owner) }
             add(.visualFix, PixelIcon.target.symbol, "Visual Fix", "Point at your app, have it changed") { VisualFixPanel.shared.toggle(owner) }
             add(.commandHistory, "list.bullet.rectangle", "Command history", "Every command with its output") { CommandBlocksPanel.shared.toggle(owner) }
         }
         add(.review, "sidebar.right", "Review pane", "This turn's changes, beside the terminal") { ReviewPane.shared.toggle(owner) }
         add(.simulator, "iphone", "Simulator pane", "The project's iOS Simulator, beside the terminal") { SimulatorPane.shared.toggle(owner) }
-        section(board == nil ? "This tab" : "This tile", ToolsTint.tab)
+        section("This tab", ToolsTint.tab)
 
         // Starting agents and watching them work.
-        if let board {
-            group.append(Tool(feature: nil, symbol: "map", title: "Agent map", detail: "Where agents are working, file by file",
-                              shortcut: "⌃⌘M") { [weak board] in board?.showAgentMap() })
-        } else {
-            add(.missionControl, PixelIcon.grid.symbol, "Mission Control", "Every agent as a live card", MissionControl.toggle)
-            add(.orchestrator, "point.3.connected.trianglepath.dotted", "Orchestrator", "One command for this project's agents") {
-                ClassicOrchestrators.show(from: owner)
-            }
+        add(.missionControl, PixelIcon.grid.symbol, "Mission Control", "Every agent as a live card", MissionControl.toggle)
+        add(.orchestrator, "point.3.connected.trianglepath.dotted", "Orchestrator", "One command for this project's agents") {
+            ClassicOrchestrators.show(from: owner)
         }
         if !hermes {
             add(.races, "flag.checkered.2.crossed", "Agent races", "One task, several agents, keep the best") { AgentRaces.showSetup(from: owner) }
@@ -195,12 +187,9 @@ private struct ToolsPanel: View {
             Tool(feature: nil, symbol: PixelIcon.design.symbol, title: "Design",
                  detail: "Templates, your own colors and logo", action: DesignWindow.show),
         ]
-        // Boards list their tiles their own way.
-        if !(owner is BoardController) {
-            group.append(Tool(feature: nil, symbol: (condense ? PixelIcon.expand : .condense).symbol,
-                              title: condense ? "Expand view" : "Condense view",
-                              detail: condense ? "Show agent details on each tab" : "One line per tab") { condensed.toggle() })
-        }
+        group.append(Tool(feature: nil, symbol: (condense ? PixelIcon.expand : .condense).symbol,
+                          title: condense ? "Expand view" : "Condense view",
+                          detail: condense ? "Show agent details on each tab" : "One line per tab") { condensed.toggle() })
         group.append(Tool(feature: nil, symbol: "gearshape", title: "Settings", detail: "Turn tools on or off",
                           shortcut: "⌃⌘,", action: TellurionSettingsWindow.show))
         section("View", ToolsTint.view)

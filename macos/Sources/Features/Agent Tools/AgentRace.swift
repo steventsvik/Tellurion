@@ -68,7 +68,7 @@ final class AgentRaces: ObservableObject {
     static let shared = AgentRaces()
 
     @Published private(set) var races: [AgentRace] = []
-    /// Contestant terminals (tabs, or tiles on a board) opened in this run of the app, by race
+    /// Contestant terminals (tabs) opened in this run of the app, by race
     /// id + contestant id.
     private var tabs: [String: Weak<Ghostty.SurfaceView>] = [:]
     /// The kind of task each race is, where the user corrected it in the race window.
@@ -158,7 +158,7 @@ final class AgentRaces: ObservableObject {
                                facts: facts.mapValues { $0.resolvingModel() }, diffs: diffs)
     }
 
-    /// A race terminal: a purple tab, or a tile when the race was started from a board.
+    /// A race terminal: a purple tab.
     private func open(_ config: Ghostty.SurfaceConfiguration, title: String, from owner: BaseTerminalController) -> Ghostty.SurfaceView? {
         guard let surface = TerminalWindows.newTerminal(owner.ghostty, from: owner, config: config, title: title) else { return nil }
         (TerminalWindows.controller(for: surface)?.window as? TerminalWindow)?.tabColor = .purple
@@ -797,7 +797,7 @@ private struct AgentRaceView: View {
                         .buttonStyle(TellurionButtonStyle(prominent: recommended))
                         .disabled(diff?.files.isEmpty ?? true)
                     if let surface = races.surface(for: race, contestant) {
-                        Button(TerminalWindows.controller(for: surface) is BoardController ? "Show tile" : "Open tab") {
+                        Button("Open tab") {
                             TerminalWindows.show(surface)
                         }
                     }

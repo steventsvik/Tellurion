@@ -4,7 +4,7 @@ import Foundation
 /// The kinds of feature, as Settings and the welcome window list them. Every feature is in
 /// exactly one.
 enum FeatureGroup: String, CaseIterable, Identifiable {
-    case agents, review, tools, memory, models, devices, boards
+    case agents, review, tools, memory, models, devices
 
     var id: String { rawValue }
 
@@ -16,7 +16,6 @@ enum FeatureGroup: String, CaseIterable, Identifiable {
         case .memory: return "Memory and skills"
         case .models: return "Models"
         case .devices: return "Phone and glasses"
-        case .boards: return "Boards"
         }
     }
 
@@ -25,10 +24,9 @@ enum FeatureGroup: String, CaseIterable, Identifiable {
         case .agents: return "Running agents, watching them and handing them work"
         case .review: return "Checking what agents did, undoing it, and what they may do and spend"
         case .tools: return "The editor, previews and what sits beside the terminal"
-        case .memory: return "What your agents remember and know how to do, and who they sign in as"
+        case .memory: return "What your agents remember and know how to do"
         case .models: return "Models on this Mac and from your own accounts"
         case .devices: return "Tellurion away from the keyboard"
-        case .boards: return "Tiles and drawing in the Board edition"
         }
     }
 
@@ -40,7 +38,6 @@ enum FeatureGroup: String, CaseIterable, Identifiable {
         case .memory: return "brain"
         case .models: return "cpu"
         case .devices: return "iphone"
-        case .boards: return "rectangle.3.group"
         }
     }
 
@@ -56,14 +53,12 @@ extension TellurionFeature {
             return .review
         case .editor, .visualFix, .localhost, .commandHistory, .git, .ports, .background, .environment, .simulator, .usage, .menuBar:
             return .tools
-        case .memory, .sharedMemory, .skills, .accounts:
+        case .memory, .sharedMemory, .skills:
             return .memory
         case .localModels, .modelLab, .smallJobs, .pentest:
             return .models
         case .phone, .glasses:
             return .devices
-        case .webTiles, .ink, .documents, .diagrams, .missionMap, .media:
-            return .boards
         }
     }
 

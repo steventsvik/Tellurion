@@ -5,7 +5,7 @@ import Testing
 /// A host with nothing behind it: it says who is wired and what state they're in, and notes
 /// what the shared orchestrator logic asks it to do.
 final class FakeOrchestratorHost: OrchestratorHost {
-    var team: BoardTeam
+    var team: OrchestratorTeam
     var agents: [OrchestratorAgent] = []
     var infos: [UUID: VerticalTabAgentInfo] = [:]
     var labels: [UUID: String] = [:]
@@ -13,7 +13,6 @@ final class FakeOrchestratorHost: OrchestratorHost {
     var paused: Set<UUID> = []
     var answers: [UUID: String] = [:]
     var checks: [UUID: String] = [:]
-    var place = OrchestratorPlace.tabs
 
     var delivered: [(pane: UUID, text: String, label: String)] = []
     var typed: [(pane: UUID, line: String)] = []
@@ -28,7 +27,7 @@ final class FakeOrchestratorHost: OrchestratorHost {
     }
 
     init() {
-        team = BoardTeam(id: UUID())
+        team = OrchestratorTeam(id: UUID())
     }
 
     var id: UUID { team.id }
@@ -44,10 +43,9 @@ final class FakeOrchestratorHost: OrchestratorHost {
         return pane
     }
 
-    var orchestratorPlace: OrchestratorPlace { place }
     var orchestratorUndo: UndoManager? { nil }
-    func orchestrator(_ id: UUID) -> BoardTeam? { id == team.id ? team : nil }
-    func ensureTeam(_ id: UUID) -> BoardTeam? { orchestrator(id) }
+    func orchestrator(_ id: UUID) -> OrchestratorTeam? { id == team.id ? team : nil }
+    func ensureTeam(_ id: UUID) -> OrchestratorTeam? { orchestrator(id) }
     func setGoal(_ goal: String, for id: UUID) { team.goal = goal }
     func orchestratorName(_ id: UUID) -> String { "Orchestrator" }
     func orchestratorAgents(_ id: UUID) -> [OrchestratorAgent] { id == team.id ? agents : [] }
@@ -62,7 +60,7 @@ final class FakeOrchestratorHost: OrchestratorHost {
     func deliver(_ text: String, toAgentIn pane: UUID, label: String) { delivered.append((pane, text, label)) }
     func typeLine(_ line: String, into pane: UUID) { typed.append((pane, line)) }
 
-    func spawnWired(_ agent: BoardAgent?, role: String?, task: String?, folder: String?, for id: UUID) -> UUID? {
+    func spawnWired(_ agent: AgentCLI?, role: String?, task: String?, folder: String?, for id: UUID) -> UUID? {
         spawned.append(Spawn(agent: agent?.binary, role: role, task: task, folder: folder))
         return wire(agent?.kind.displayName ?? "Terminal", kind: agent?.kind, role: role)
     }
@@ -79,7 +77,7 @@ final class FakeOrchestratorHost: OrchestratorHost {
     func detectAgents(in panes: Set<UUID>, done: @escaping ([UUID: String]) -> Void) { done(running.filter { panes.contains($0.key) }) }
 }
 
-/// What the brain is told about the wired agents (shared by boards and classic windows).
+/// What the brain is told about the wired agents.
 struct OrchestratorContextTests {
     @Test func nothingWiredSaysSo() {
         let host = FakeOrchestratorHost()
@@ -94,7 +92,7 @@ struct OrchestratorContextTests {
         let otto = host.wire("Otto", kind: .codex, activity: .done, group: "Backend")
         host.folders[ada] = "/tmp/project"
         host.answers[otto] = "All tests pass.\nNothing else to do."
-        let installed = BoardAgent.catalog.filter { $0.binary == "claude" || $0.binary == "codex" }
+        let installed = AgentCLI.catalog.filter { $0.binary == "claude" || $0.binary == "codex" }
         let context = host.orchestratorContext(host.id, agents: installed)
         #expect(context.handles == ["A1": ada, "A2": otto])
         #expect(context.handle(otto) == "A2")
@@ -143,7 +141,7 @@ struct OrchestratorContextTests {
     }
 }
 
-/// What the brain's actions do (shared by boards and classic windows), and what they never do.
+/// What the brain's actions do, and what they never do.
 struct OrchestratorActionTests {
     private func handles(_ host: FakeOrchestratorHost) -> [String: UUID] {
         host.orchestratorContext(host.id, agents: []).handles
@@ -279,7 +277,7 @@ struct OrchestratorActionTests {
 
     @Test func spawnStopsAtTheCap() {
         let host = FakeOrchestratorHost()
-        for index in 0..<BoardTeams.maxAgents { host.wire("Agent \(index)") }
+        for index in 0..<OrchestratorTeams.maxAgents { host.wire("Agent \(index)") }
         let said = host.performOrchestration(OrchestratorAction(type: "spawn", agent: "claude"), for: host.id, handles: [:])
         #expect(said == "Can't start more than 24 agents")
         #expect(host.spawned.isEmpty)

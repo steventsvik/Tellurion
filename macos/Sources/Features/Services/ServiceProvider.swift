@@ -66,7 +66,6 @@ class ServiceProvider: NSObject {
                 _ = TerminalController.newWindow(delegate.ghostty, withBaseConfig: config)
 
             case .tab:
-                // A tile when the front window is a board.
                 TerminalWindows.newTerminal(delegate.ghostty, from: TerminalWindows.front, config: config)
             }
         }

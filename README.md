@@ -27,8 +27,7 @@
   <a href="#how-it-compares">Compare</a> ·
   <a href="#install">Install</a> ·
   <a href="#keyboard-shortcuts">Shortcuts</a> ·
-  <a href="#security-and-privacy">Security</a> ·
-  <a href="#boards">Boards</a>
+  <a href="#security-and-privacy">Security</a>
 </p>
 
 <p align="center">
@@ -57,8 +56,6 @@ from. Answer them from your phone, and chat with models that run on your own Mac
 
 Everything Ghostty does still works, and your Ghostty config works as-is. This fork tracks
 official Ghostty releases and adds its features on top.
-
-There's also a [board layout](#boards) if you'd rather see every terminal on one canvas.
 
 > **Tellurion was called GhosttyEXTREME.** Same app, same features; if you have
 > GhosttyEXTREME installed, Check for Updates… brings you to Tellurion.
@@ -170,11 +167,6 @@ and logo when you start them.
 <td valign="top"><b><a href="#glasses">Glasses</a></b><br><sub>Your agents on smart glasses, answered by voice</sub></td>
 <td valign="top"><b><a href="#model-lab">Model lab</a></b><br><sub>Teach an open model your own examples, or train one from nothing, on your Mac</sub></td>
 </tr>
-<tr>
-<td valign="top"><b><a href="#boards">Boards</a></b><br><sub>Prefer a canvas? Every terminal as a tile instead</sub></td>
-<td valign="top"></td>
-<td valign="top"></td>
-</tr>
 </table>
 
 <br>
@@ -234,8 +226,8 @@ One command for a project's agents, from the sidebar. Your own Claude Code (or C
 - **It survives a quit:** each command is written down as it's worked on. After quitting, an update or a crash the orchestrator comes back with its log, and **Carry On** picks the run up where it stopped, with the lead agent told where every agent stands now. After an update's restart it carries on by itself.
 - **Plan first:** with **Show me the plan first** on in its controls, a command starts with a plan you can edit: reword, reassign, reorder, remove or add steps. Nothing is sent to an agent until you approve it.
 - **Timeline:** a run turn by turn: what was decided, who was sent what, how long the lead agent thought, what that cost, and what each agent used on the work. Earlier runs are kept for a month to read back.
-- **Controls:** the button with the engine's name at the top of its window sets what it thinks with (Claude Code or Codex), on which model, and which agents it may start by itself: only Anthropic's, only OpenAI's, both, others you have installed, or none. Anything else it tries to start is refused. On a board the same choices are in the card's menu.
-- One orchestrator per project. On a [board](#orchestrator-1) it's a card you wire terminals to instead.
+- **Controls:** the button with the engine's name at the top of its window sets what it thinks with (Claude Code or Codex), on which model, and which agents it may start by itself: only Anthropic's, only OpenAI's, both, others you have installed, or none. Anything else it tries to start is refused.
+- One orchestrator per project.
 
 ### Your terminal on your phone
 
@@ -364,7 +356,7 @@ mid-turn or over your own typing.
 
 ### Conflict radar
 
-- **Two agents, one file:** when two agents change the same file in the same folder, both get an amber line on their sidebar card, in Mission Control and on their board tile: "2 files also edited by Otto".
+- **Two agents, one file:** when two agents change the same file in the same folder, both get an amber line on their sidebar card and in Mission Control: "2 files also edited by Otto".
 - **See which files:** click the line for the list; click a file to open it. One notification the first time two agents meet on a file, and no repeats.
 - **Tell Both Agents** sends each a one-line heads-up naming the files and the other agent, typed in once they're between turns. Only when you click it.
 - **Knows what's apart:** agents in separate worktrees never conflict, and a file stops counting once it's committed or nobody has touched it for half an hour.
@@ -376,8 +368,8 @@ Give an agent session a cap, and Tellurion stops it there.
 
 - **A cap per session:** dollars, tokens, or both. Dollars are what the session's usage would cost at API prices, the same API value the Activity window shows; on a subscription plan you aren't billed them.
 - **Three places to set one:** a default for every new session, a default per project, and **Budget…** on an agent's own card, which wins over both.
-- **A meter on the card:** "$1.20 of $5" in the sidebar, Mission Control and a board tile's title bar, with a note once it passes 80%.
-- **At the cap** the agent is paused, frozen mid-turn like a board's Pause all, never killed, or Tellurion just tells you, if you'd rather. **Add $5** or **+50%** lets it carry on; **Remove budget** takes the cap off.
+- **A meter on the card:** "$1.20 of $5" in the sidebar and Mission Control, with a note once it passes 80%.
+- **At the cap** the agent is paused, frozen mid-turn, never killed, or Tellurion just tells you, if you'd rather. **Add $5** or **+50%** lets it carry on; **Remove budget** takes the cap off.
 - **Venice and local models:** Venice sessions use Venice's own prices; a model on this Mac costs nothing, so only a token cap counts there.
 
 ### Flight rules
@@ -523,8 +515,7 @@ account with an API key in Tools → Local models, and its models are a click aw
 Venice: filter to Uncensored or Private, and see each one's privacy tier, context, price and
 whether it can call tools. **Open in Codex** runs Codex on that model with your own setup: config,
 `AGENTS.md`, skills, MCP servers, hooks and sessions all stay as they are, and its sandbox and
-approvals still apply, since commands run on your Mac. **Chat** opens a plain chat. On a board, a
-Venice model is an account in Accounts, so its tiles stay on it through restarts. It's billed to
+approvals still apply, since commands run on your Mac. **Chat** opens a plain chat. It's billed to
 your Venice account, not your ChatGPT plan. From a terminal, while Tellurion is running:
 `tellurion venice codex [options]` and `tellurion local --provider venice <model>`.
 
@@ -738,9 +729,8 @@ current project's own.
 - **Settings** (⌘,) turns each feature on or off. A feature that's off has no menu item,
   shortcut, button or palette entry, and does no background work.
 - **Every shortcut:** hold ⌃⌘ for a moment to see them all over the window.
-- **Menu bar:** a Tellurion item shows a count when agents need you, in either edition, and
-  lists every agent (waiting ones first), your boards, New Sketch, Launch Agents and New
-  Board. Turn it off in Settings.
+- **Menu bar:** a Tellurion item shows a count when agents need you and lists every agent
+  (waiting ones first), a click from each one. Turn it off in Settings.
 - **Updates** appear as a card at the top of the sidebar, checked shortly after launch and
   every hour. They're signed with this project's key (nothing else is accepted), and after
   the update your windows, tabs, splits, agent sessions and localhost servers come back.
@@ -797,186 +787,6 @@ ligatures, shell integration, AppleScript and Shortcuts. Your Ghostty config wor
 
 <br>
 
-## Boards
-
-Prefer a canvas? Put your terminals on a board instead of in tabs. Pick **Board** in
-**Settings → Edition**, or when you first open Tellurion. Classic is the default, and nothing
-changes unless you switch.
-
-<p align="center">
-  <a href="images/readme/boards.mp4"><img src="images/readme/boards.gif" alt="A 54-second tour of Tellurion Boards: a board of twelve agent tiles in four projects, flying in to a tile and back out, answering a Claude Code permission prompt from the list, spawning a team from a preset, wiring agents to an orchestrator card, the Mission Map, a web tile, the Agent Map and a kanban card moving to Done" width="100%"></a>
-</p>
-
-<p align="center"><sub>Real app, demo projects. Claude Code and Codex are real; most of the background tiles are stand-ins. <a href="images/readme/boards.mp4">Watch it in higher quality</a>.</sub></p>
-
-### Every terminal is a tile
-
-- **A full terminal in each tile,** so Vim, full-screen apps and every agent work as they do
-  in a tab. Drag a tile by its title bar, resize it from its corner; tiles snap into line
-  with their neighbors (hold ⌘ not to snap).
-- **Pan and zoom:** pinch, or hold ⌘ and scroll, to zoom; drag empty space to move around.
-  ⌥⌘9 shows everything, ⌥⌘0 goes back to actual size, and double-clicking a title bar flies
-  to that tile. Zooming never resizes a terminal, so agents aren't interrupted.
-- **Switching moves your terminals:** pick Board with classic windows open and Tellurion
-  offers to move them. Every tab and split becomes a tile, grouped by project, with agents
-  still running. **Keep Windows** leaves them where they are.
-- **Tiles in one project share a color,** with a tinted area labelled with its name.
-  **Arrange by project** tidies the whole board (⌘Z puts it back).
-- **Tools at the edges:** Select, Agent, Group, Terminal, Text, Pen, Eraser, Web and Image on
-  the left, each with a single key; Layers, Tasks, files and changes, and review loops on the
-  right. Right-click empty board for a ring of quick actions.
-- **Saved as you go:** tiles, where you were looking and the window come back when Tellurion
-  starts, and Claude Code and Codex pick up their last conversation. The **Boards** list in
-  the sidebar switches between boards; the one you leave keeps running.
-
-### See who needs you
-
-<p align="center">
-  <img src="images/readme/board-board.webp" alt="A board of twelve agent tiles in four colored project groups, zoomed out, with the agent list beside it and one agent waiting for permission" width="100%">
-</p>
-
-- **Every tile's edge shows its agent's status:** it breathes while the agent works and
-  pulses when it needs you. Zoomed out, each tile shows its agent and status in big type.
-- **The list beside the board** puts agents that need you first, with **Allow** and
-  **Deny** on the row. Click a row to fly to its tile.
-- **Agent names:** agent tiles get short names (Ada, Otto, Cy…) so you can tell them apart
-  and @mention them. Every title bar has **Restart** and **Duplicate**.
-- **Everywhere else too:** notifications, the menu bar item, your phone and the command
-  palette all include agents on boards.
-
-### Groups and presets
-
-<p align="center">
-  <img src="images/readme/board-team.webp" alt="Four agents just started from the Ship a feature preset: two Claude Code and two Codex tiles in a new group" width="100%">
-</p>
-
-- **The Group composer** (the bar's **Group** chip): a name, a role, up to 12 agent slots, a
-  folder, one first task for all of them, and **Skip permission prompts** (off unless you
-  turn it on; those tiles wear a red **No prompts** badge). **Spawn** starts them as a grid.
-- **Presets:** save a setup and start it again from the **Presets** chip, which has a few
-  ready-made ones. **Spawn 4** starts four of your default agent in one click.
-- **Groups have roles** (Frontend, Backend, Testers, Reviewers, Design, Docs, Security,
-  General), each framed in its color with how many tiles are working. Collapse a group into a
-  list; its agents keep running. Its header menu messages, pauses, tidies or closes them all.
-- **Talk to a group:** type **@** in the bar and pick a group to message every tile in it.
-
-- **A worktree per agent:** the Group composer and the orchestrator composer can give every agent its own copy of the repository on its own new branch (`tellurion/<group>/<agent>`), so they can't overwrite each other. It's on by itself for two or more agents in a git repository with a commit; uncommitted changes aren't copied. **Worktrees** (a group's menu, or the command palette) lists them: open the folder, see what the agent changed, or remove it. Removing always asks first and never throws away unmerged work unless that's the button you press.
-
-### Orchestrator
-
-<p align="center">
-  <img src="images/readme/board-orchestrator.webp" alt="An orchestrator card wiring a group of two agents, with a glowing wire running down to the group" width="100%">
-</p>
-
-A card that runs a group of agents for you.
-
-- **Wire it up:** tap **Connect** and click terminals, or a group's **Click to wire group**
-  pill. Glowing wires show what's connected, with a dot running along each wire while that
-  agent works.
-- **Give it a command:** your own Claude Code (or Codex) splits the work, sends each agent its
-  part, reads what they answer when they finish, and hands out the next steps until it's
-  done, up to a turn limit you set. **@name** sends straight to one agent, and it can start
-  new agents too ("start two reviewers").
-- **It only messages agents.** A wired terminal with no agent running is never typed into,
-  and permission prompts still come to you.
-
-### Mission Map
-
-<p align="center">
-  <img src="images/readme/board-mission-map.webp" alt="Mission Map: an orchestrator and the command bar on the left, a group in the middle, nine agents on the right with their status, and one agent selected" width="100%">
-</p>
-
-Who runs whom on a board: orchestrators, the groups they (or you) run, and every agent, joined
-by wires (dashed for agents you reach only with @). Filter by status (Working, Needs you,
-Idle, Done), search, hover to follow a node's wires, and select anything to see how long it's
-been in its state, go there, pause it or stop it.
-
-### The board's agent
-
-A bar at the bottom of every board takes plain requests, typed or spoken (hold Space):
-"start three Claude agents, one per kanban card", "sketch the backend: API, queue, Postgres".
-It starts agents and terminals, adds notes, checklists, kanban boards and diagrams, hands
-cards to agents, groups tiles and zooms to what you ask for.
-
-It runs your own Claude Code (or Codex) with no tools of its own, so all it can do is
-arrange the board. Closing tiles, typing into an agent that's already running and running a
-command wait for you to confirm, and ⌘Z undoes what it added. ⌘L jumps to it.
-
-### Agent Map
-
-<p align="center">
-  <img src="images/readme/board-agent-map.webp" alt="The Agent Map of a project: files as blocks grouped by folder, with two agent dots and the trails of files they visited" width="80%">
-</p>
-
-Boards have an Agent Map instead of the code editor: the project's files as a map, grouped by
-folder, with every agent working in the project as a dot that moves to the file it's reading
-or changing, trailing the files it came through. Files it changed stay in its color for a
-while. Hover a file to see who touched it, click an agent to go to its terminal. ⌃⌘M, or
-**Show on Agent Map** from a tile's menu.
-
-### Web tiles
-
-<p align="center">
-  <img src="images/readme/board-web-tiles.webp" alt="A web tile laid out at iPhone 14 Pro size showing a local shop page, above the dev server terminal it comes from" width="80%">
-</p>
-
-A browser on the board, next to the agents building the page: tabs, back and forward, an
-address bar that also searches, and a start page listing the localhost servers running now.
-Size it to a real screen (24", 27" or 32" 4K) or a phone (iPhone SE to Galaxy S8+) and the
-page lays out at that size; **{}** opens Web Inspector. Web tiles keep their cookies and
-storage apart, get no bridge into Tellurion, and refuse downloads.
-
-### Notes, checklists and kanban
-
-<p align="center">
-  <img src="images/readme/board-kanban.webp" alt="A kanban board with Backlog, To Do, In Progress and Done columns, one card just moved to Done" width="80%">
-</p>
-
-Add them from the **+** menu or by right-clicking the board. Hand a checklist item or a kanban
-card to an agent on the board, or to a new Claude Code or Codex tile: the card moves to In
-Progress while the agent works and to Done when it finishes. Kanban boards have Backlog, To Do,
-In Progress and Done, with due dates and priorities.
-
-- **Drag a card onto an agent:** drop a kanban card on any agent's tile and it becomes that agent's task. Right-click a card or a checklist item and pick **Send to** for an agent on the board or a new Claude Code or Codex agent.
-- **Cards follow their agent:** a sent card moves to In Progress and wears a small status: queued, working, needs you, checking…, check failed, done or failed, with the agent's name. Click it to jump to that tile. It moves to Done when its agent finishes the turn; if the project has a check, only once the check passes.
-- **Run the To Do column:** from a kanban's menu, pick an agent and how many at once (1–6). Agents start beside the kanban and each takes the next card from the top when it's free. **Stop the Queue** ends it; agents finish what they have.
-
-### Sketches, diagrams and documents
-
-- **Sketches:** a scratchpad tile with pen, boxes, decision diamonds, databases and arrows
-  that stay attached when you move things. Drop or paste pictures, or bring one in from your
-  iPhone with Continuity Camera. **Send to Agent** hands the sketch, with what you want
-  built, to an agent on the board or a new Claude Code or Codex tile.
-- **Diagrams:** have your Claude Code or Codex draw one of a project (architecture, user
-  flow, data flow, components, request lifecycle or anything you describe), hand-drawn and
-  fully editable.
-- **Documents:** a project overview, onboarding guide, architecture, API reference or
-  security overview, written from the project. It only reads the project; documents stay in
-  Tellurion's folder, not your repo, and export as Markdown or PDF.
-- **Draw on the board itself** with the pen, in 8 colors and 5 widths, and name areas with
-  big labels.
-
-### Accounts, projects and more
-
-- **Accounts:** use more than one Claude Code or Codex sign-in, choose which one new tiles
-  use, and restart a tile's agent on another. Tellurion only points the agent at each
-  account's folder and never reads sign-in details.
-- **Projects and Home:** a board's top bar shows its project, the project's other boards as
-  tabs (with how many agents need you on each) and when your usage limit resets. **Home**
-  lists every project with its boards.
-- **Pause all** freezes every tile's agent and everything it started, mid-turn, so they stop
-  using CPU and tokens; **Resume all** carries on where they left off.
-- **Media tiles:** drop video or music on the board to play it in a tile. They pause when the
-  window is hidden.
-- **Shortcuts, Spotlight and Siri:** Open Board, New Board, Launch Agents on a Board, New
-  Sketch and Arrange Board by Project. "Launch agents in Tellurion" works from Siri.
-- **Settings → Features** switches off Web tiles, drawing, Documents, Diagrams, Accounts,
-  Mission Map and Media tiles; a feature that's off leaves the palettes and menus.
-
-The full list is in the [1.8.0 notes](CHANGELOG.md#180).
-
-<br>
-
 ## Light on your Mac
 
 All of the sidebar's animations run in Core Animation, so the app does almost no work per
@@ -990,9 +800,9 @@ Apple silicon MacBook).
   What goes elsewhere is what your agents send through their own sign-ins, and what a feature
   you turned on sends to the service you chose for it: chats and Codex sessions on a Venice
   account you connected, web searches (to Exa, or to a SearXNG of your own), downloads of
-  local models, the skills directory when you browse it, web pages you open in a board, and
-  your phone over your own Tailscale network if you set that up. The app also checks this
-  project's releases on GitHub for updates.
+  local models, the skills directory when you browse it, and your phone over your own
+  Tailscale network if you set that up. The app also checks this project's releases on
+  GitHub for updates.
 - **Agent activity stays in files on your Mac.** Tracking and shared memory read the files
   Claude Code and Codex already write, and Tellurion keeps its own record of each session's
   activity (prompts, tool calls) in `~/.ghostty-extreme/`, readable only by you and removed
@@ -1031,7 +841,7 @@ always one rename away.
 
 | What | Where | Undo |
 |---|---|---|
-| Tellurion's own folder: the hooks and the `localhost` and `tellurion` commands (`agent-hooks/`, `bin/`), boards, sketches, documents, designs, presets, localhost session records, review snapshots, Codex tracking, the board agent's images and the feature flags the hooks read | `~/.ghostty-extreme/` | Remove the hooks first (Settings → Agents → **Remove…**, so no agent still points at them), then delete the folder |
+| Tellurion's own folder: the hooks and the `localhost` and `tellurion` commands (`agent-hooks/`, `bin/`), designs, localhost session records, review snapshots, Codex tracking, the orchestrators' images and the feature flags the hooks read; boards, sketches, documents and presets from earlier versions stay here, no longer read | `~/.ghostty-extreme/` | Remove the hooks first (Settings → Agents → **Remove…**, so no agent still points at them), then delete the folder |
 | Venice, once connected: the API key in your login keychain, and in Tellurion's folder the server's address and token (`venice-proxy.json`, owner-only) and Codex's list of Venice models (`venice/`). Codex's own files aren't changed | Keychain, `~/.ghostty-extreme/` | **Disconnect** in Tools → Local models removes the key and the address; `venice/` can be deleted |
 | Claude Code hooks: entries whose command ends in `agent-hook.sh claude <event>` | `~/.claude/settings.json` | Settings → Agents → **Remove…** takes out only those entries. Or delete them yourself, or put a backup back |
 | Codex hooks: entries whose command ends in `agent-hook.sh codex <event>` | `~/.codex/hooks.json` | Same |
@@ -1039,7 +849,7 @@ always one rename away.
 | Other agents, each connected from **Check Setup → Connect**: Copilot CLI `~/.copilot/hooks/ghostty-extreme.json`, Kiro `~/.kiro/hooks/ghostty-extreme.json`, Goose `~/.agents/plugins/tellurion/hooks/hooks.json`, OpenCode `~/.config/opencode/plugins/ghostty-extreme.js` and Amp `~/.config/amp/plugins/tellurion.ts` are files of Tellurion's own; Droid `~/.factory/settings.json` (or `hooks.json`), Gemini CLI `~/.gemini/settings.json`, Antigravity `~/.gemini/config/hooks.json`, Cursor CLI `~/.cursor/hooks.json`, Qwen Code `~/.qwen/settings.json`, Kimi Code `~/.kimi-code/config.toml` and Mistral Vibe `~/.vibe/hooks.toml` get entries running `agent-event.py` | the agent's own settings | **Check Setup → Disconnect** (or **Remove…** for all at once) deletes the files that are Tellurion's and takes only its entries out of the shared ones |
 | Design: the look you build in Tools → Design, as a Ghostty config fragment plus a marker comment and a `config-file = ?tellurion-design.ghostty` line in your Ghostty config | `tellurion-design.ghostty` next to your Ghostty config (`~/.config/ghostty/` or `~/Library/Application Support/com.mitchellh.ghostty/`) | Delete the two lines from your config and the fragment file |
 | Claude Code's memory notes, only when you edit or delete a note in the Memory view | `~/.claude/projects/<project>/memory/` | They're Claude Code's own files; edit them back or delete them |
-| Preferences, paired phones, Docker session files, Supabase probe caches, and the web tiles' cookies and cache | `~/Library/Preferences/com.steventsvik.ghostty-extreme.plist`, `~/Library/Application Support/GhosttyEXTREME/`, `~/Library/WebKit/com.steventsvik.ghostty-extreme/` | `defaults delete com.steventsvik.ghostty-extreme` and delete the folders |
+| Preferences, paired phones, Docker session files, Supabase probe caches, and the in-app browsers' cookies and cache | `~/Library/Preferences/com.steventsvik.ghostty-extreme.plist`, `~/Library/Application Support/GhosttyEXTREME/`, `~/Library/WebKit/com.steventsvik.ghostty-extreme/` | `defaults delete com.steventsvik.ghostty-extreme` and delete the folders |
 
 Everything else the app reads (agents' session logs, your Ghostty config, git repositories)
 is read only. The `ghostty-extreme` names are from the app's earlier name and stay so that
@@ -1058,8 +868,8 @@ terminal or editor with its own built-in AI, Warp or Zed may suit you better.
 |---|---|---|---|---|---|
 | **What it is** | Ghostty fork for running coding agents | Fast native terminal | Ghostty-based terminal for agents | Terminal with built-in agents | Code editor with an agent panel |
 | **Runs Claude Code, Codex & co. unchanged** | ✓ | ✓ | ✓ | ✓ | ✓ in its terminal; also via ACP |
-| **Status of every agent at a glance** | Sidebar card or board tile per agent | — | Pane rings, tab highlights, sidebar notification text | Tab status and notifications (Claude Code, Codex, OpenCode via plugins) | For agents in its panel |
-| **Answer a permission prompt without switching** | Sidebar, board list, Mission Control, notification or phone | — | — | Notifies you; answering elsewhere not documented | For agents in its panel |
+| **Status of every agent at a glance** | Sidebar card per agent | — | Pane rings, tab highlights, sidebar notification text | Tab status and notifications (Claude Code, Codex, OpenCode via plugins) | For agents in its panel |
+| **Answer a permission prompt without switching** | Sidebar, Mission Control, notification or phone | — | — | Notifies you; answering elsewhere not documented | For agents in its panel |
 | **See the code as the agent writes it** | Editor follows the CLI agent live | — | — | Code review panel for the agent's diff | Follows agents in its panel |
 | **Map of what the agent touched** | Code map with blast radius | — | — | — | — |
 | **Undo an agent's turn** | ✓ | — | — | Not documented for CLI agents | Checkpoints in its agent panel |
@@ -1131,17 +941,6 @@ Hold ⌃⌘ for a moment to see them all over the window.
 | ⌃⌘U | Skills |
 | ⌃⌘N | Environment |
 | ⌃⌘/ | Every shortcut |
-
-On a board:
-
-| Shortcut | |
-|---|---|
-| ⌥⌘9 | Show every tile |
-| ⌥⌘0 | Actual size |
-| ⌘L | Ask the board |
-| ⌃⌘M | Agent Map (in place of Mission Control) |
-| V A G T X P E W I | Select, Agent, Group, Terminal, Text, Pen, Eraser, Web, Image (when you're not typing in a terminal) |
-| F | Show everything |
 
 <br>
 

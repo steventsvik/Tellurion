@@ -109,7 +109,7 @@ struct OrchestratorPastRunView: View {
         VStack(spacing: 0) {
             HStack(alignment: .firstTextBaseline, spacing: 10) {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(verbatim: BoardTeams.clip(run.header.goal, 120)).font(Tellurion.font(.body, weight: .semibold))
+                    Text(verbatim: OrchestratorTeams.clip(run.header.goal, 120)).font(Tellurion.font(.body, weight: .semibold))
                         .foregroundColor(Tellurion.text).lineLimit(2)
                     Text(verbatim: OrchestratorTimeline.outcome(run)).font(Tellurion.font(.caption)).foregroundColor(Tellurion.muted)
                 }

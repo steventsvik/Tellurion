@@ -3,8 +3,8 @@ import AppKit
 import SwiftUI
 
 /// The first-run window: what's installed, setting up agent status in one click, choosing
-/// features, and a live test. Shown on first launch only when something needs setting up,
-/// and any time from the Tellurion menu.
+/// features, and a live test. Shown at launch until it has been finished or skipped, and any
+/// time from the Tellurion menu.
 enum WelcomeWindow {
     static let windowID = "welcome"
     static let doneKey = "ExtremeWelcomeDone"
@@ -15,8 +15,8 @@ enum WelcomeWindow {
         }
     }
 
-    /// At launch: checks the setup, then shows the welcome window if agent status isn't set
-    /// up (and it hasn't been finished or skipped before). Already set up: never shown.
+    /// At launch: checks the setup, then shows the welcome window unless it has been finished
+    /// or skipped before (`doneKey`).
     static func showIfNeeded() {
         let forced = TestHooks.welcome
         let store = SetupChecks.shared
@@ -26,19 +26,11 @@ enum WelcomeWindow {
             store.refresh()
             return
         }
-        store.refresh {
-            let needsSetup = store.checks.contains { $0.section == .agentStatus && $0.status == .problem }
-            // A fresh install also picks between classic windows and boards.
-            if needsSetup || forced || !TellurionEdition.chosen {
-                show()
-            } else {
-                UserDefaults.standard.set(true, forKey: doneKey)
-            }
-        }
+        // Never finished (a fresh install, or one that quit before Done): shown until it is.
+        store.refresh { show() }
     }
 
     static func finish() {
-        if !TellurionEdition.chosen { TellurionEdition.set(TellurionEdition.current) }
         UserDefaults.standard.set(true, forKey: doneKey)
         AgentToolWindows.close(id: windowID)
     }
@@ -135,11 +127,6 @@ private struct WelcomeView: View {
             """)
             .font(Tellurion.font(.body, weight: .regular)).foregroundColor(Tellurion.text)
             .fixedSize(horizontal: false, vertical: true)
-            VStack(alignment: .leading, spacing: 8) {
-                TellurionSectionLabel("How you see your terminals")
-                EditionPicker()
-                Text("You can switch any time in Settings.").font(Tellurion.font(.caption)).foregroundColor(Tellurion.dim)
-            }
             VStack(alignment: .leading, spacing: 8) {
                 TellurionSectionLabel("Found on this Mac")
                 LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], alignment: .leading, spacing: 8) {

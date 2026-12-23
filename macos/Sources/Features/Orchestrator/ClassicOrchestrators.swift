@@ -20,14 +20,14 @@ enum ClassicPanes {
 }
 
 /// An orchestrator for one project in the classic layout: the panes wired to it (tabs and
-/// splits, in any window), its goal, and the brain that hands them work. Unlike a board's it
-/// has no card: it shows in the sidebar's Orchestrator section and in a window of its own.
+/// splits, in any window), its goal, and the brain that hands them work. It shows in the
+/// sidebar's Orchestrator section and in a window of its own.
 final class ClassicOrchestrator: ObservableObject, Identifiable, OrchestratorHost {
     let id: UUID
     /// The project it's for: a git root, or a plain folder.
     let root: String
     /// Who is wired, their roles, the goal and the turn limit.
-    @Published private(set) var team: BoardTeam
+    @Published private(set) var team: OrchestratorTeam
     private(set) lazy var brain = OrchestratorBrain(host: self, id: id)
     /// The window it was started from: new agents open as tabs there.
     weak var origin: TerminalController?
@@ -46,8 +46,8 @@ final class ClassicOrchestrator: ObservableObject, Identifiable, OrchestratorHos
         self.id = id
         self.root = root
         self.owner = owner
-        team = BoardTeam(id: id, goal: record?.goal, turns: record?.turns, controls: record?.controls)
-        // Its own engine, kept with the project; a board's choice stays the board's.
+        team = OrchestratorTeam(id: id, goal: record?.goal, turns: record?.turns, controls: record?.controls)
+        // Its own engine, kept with the project; choosing one here doesn't change the default.
         chosenEngine = record?.engine.flatMap(HeadlessAgent.Engine.init(rawValue:))
         brain.remembersEngine = false
         brain.preferredEngine = chosenEngine
@@ -90,7 +90,7 @@ final class ClassicOrchestrator: ObservableObject, Identifiable, OrchestratorHos
     func wire(_ panes: [UUID], role: String? = nil) {
         let fresh = panes.filter { !isWired($0) }
         guard !fresh.isEmpty else { return }
-        team.members += fresh.map { BoardTeam.Member(tile: $0, role: role) }
+        team.members += fresh.map { OrchestratorTeam.Member(tile: $0, role: role) }
         leftOut.subtract(fresh)
         for pane in fresh { owner?.wiredPane(pane) }
         changed()
@@ -113,7 +113,7 @@ final class ClassicOrchestrator: ObservableObject, Identifiable, OrchestratorHos
     }
 
     func setTurns(_ turns: Int) {
-        team.turns = turns == BoardTeams.turns ? nil : turns
+        team.turns = turns == OrchestratorTeams.turns ? nil : turns
         changed()
         owner?.choicesChanged(self)
     }
@@ -194,13 +194,12 @@ final class ClassicOrchestrator: ObservableObject, Identifiable, OrchestratorHos
 
     // MARK: The brain's host
 
-    var orchestratorPlace: OrchestratorPlace { .tabs }
     /// A tab it opens is undone as any new tab is; there's no step of its own.
     var orchestratorUndo: UndoManager? { nil }
 
-    func orchestrator(_ id: UUID) -> BoardTeam? { id == self.id ? team : nil }
+    func orchestrator(_ id: UUID) -> OrchestratorTeam? { id == self.id ? team : nil }
 
-    func ensureTeam(_ id: UUID) -> BoardTeam? {
+    func ensureTeam(_ id: UUID) -> OrchestratorTeam? {
         guard id == self.id, owner == nil || owner?.list.contains(where: { $0 === self }) == true else { return nil }
         return team
     }
@@ -230,7 +229,7 @@ final class ClassicOrchestrator: ObservableObject, Identifiable, OrchestratorHos
 
     func paneFolder(_ pane: UUID) -> String? { surface(of: pane)?.pwd ?? launchFolders[pane] }
 
-    /// Tabs aren't paused; that's a board's.
+    /// Tabs are never paused.
     func isPaused(_ pane: UUID) -> Bool { false }
 
     func mentionedPanes(in text: String, for id: UUID) -> (panes: [UUID], rest: String) {
@@ -239,7 +238,7 @@ final class ClassicOrchestrator: ObservableObject, Identifiable, OrchestratorHos
 
     /// A new tab in the window the orchestrator was started from, in the project's folder,
     /// named and wired, without taking you out of the tab you're in.
-    func spawnWired(_ agent: BoardAgent?, role: String?, task: String?, folder: String?, for id: UUID) -> UUID? {
+    func spawnWired(_ agent: AgentCLI?, role: String?, task: String?, folder: String?, for id: UUID) -> UUID? {
         guard id == self.id, TellurionSettings.isOn(.orchestrator),
               let parent = origin ?? TerminalWindows.front as? TerminalController ?? TerminalController.all.first,
               let parentWindow = parent.window else { return nil }
@@ -247,7 +246,7 @@ final class ClassicOrchestrator: ObservableObject, Identifiable, OrchestratorHos
         config.workingDirectory = folder ?? root
         var command = agent.map { $0.binary + "\n" }
         if let agent, let task, !task.isEmpty {
-            let prompt = OrchestratorPrompt.memberIntro(role: role, orchestrator: orchestratorName(id), place: .tabs) + "\n\nYour task: " + task
+            let prompt = OrchestratorPrompt.memberIntro(role: role, orchestrator: orchestratorName(id)) + "\n\nYour task: " + task
             if agent.kind == .claude || agent.kind == .codex,
                // Unique: one reply can spawn several agents in the same second.
                let file = AgentTools.writePrompt(prompt, folder: "board-prompts",
@@ -259,8 +258,8 @@ final class ClassicOrchestrator: ObservableObject, Identifiable, OrchestratorHos
         }
         config.initialInput = command
         AgentTrust.prepare(folder: config.workingDirectory, agent: agent?.kind)
-        // Agents get a short name, as on a board, so you can tell them apart and @mention them.
-        let name = agent == nil ? nil : BoardAgentNames.next(taken: Set(TerminalController.all.compactMap(\.titleOverride)))
+        // Agents get a short name, so you can tell their tabs apart.
+        let name = agent == nil ? nil : AgentNames.next(taken: Set(TerminalController.all.compactMap(\.titleOverride)))
         // A new tab is always selected: note where you were, and go back there right after.
         let selected = parentWindow.tabGroup?.selectedWindow ?? parentWindow
         let key = NSApp.keyWindow
@@ -319,7 +318,7 @@ struct OrchestratorStatus: Equatable {
     /// Its brain is thinking.
     var busy = false
     var turn = 0
-    var limit = BoardTeams.turns
+    var limit = OrchestratorTeams.turns
     /// How many wired agents are working.
     var working = 0
     /// The wired agents waiting for your permission, by name.
@@ -753,7 +752,7 @@ final class ClassicOrchestrators: ObservableObject {
             let name = ClassicPanes.name(surface, in: controller)
             // A named tab also says which agent it is.
             let kind = info.flatMap { $0.kind.displayName == name ? nil : $0.kind.displayName }
-            let doing = info?.task.map { BoardTeams.clip($0, 40) } ?? folder?.abbreviatedPath
+            let doing = info?.task.map { OrchestratorTeams.clip($0, 40) } ?? folder?.abbreviatedPath
             let detail = [kind, doing].compactMap { $0 }.joined(separator: " · ")
             groups[folder.map(root(of:)) ?? "", default: []].append(
                 OrchestratorWireChoice(id: surface.id, label: name, detail: detail.isEmpty ? nil : detail, isAgent: info != nil))

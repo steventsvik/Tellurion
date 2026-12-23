@@ -5,9 +5,9 @@ import AppKit
 /// an agent CLI with a long prompt in a new tab or split.
 enum AgentTools {
     /// Where races and handoff prompts are kept (no spaces, so paths paste cleanly into shells).
-    /// Boards and the board agent's files live here too. Test-only: `TELLURION_TEST_HOME`
-    /// moves it, as it does the hooks, so a test copy stays out of your boards (an app's
-    /// NSHomeDirectory ignores HOME).
+    /// The orchestrators' files live here too. Test-only: `TELLURION_TEST_HOME` moves it, as
+    /// it does the hooks, so a test copy stays out of your files (an app's NSHomeDirectory
+    /// ignores HOME).
     static let root = URL(fileURLWithPath: HookInstaller.home).appendingPathComponent(".ghostty-extreme", isDirectory: true)
 
     /// The app's folder in Application Support (`GhosttyEXTREME`). Test-only:
@@ -19,7 +19,7 @@ enum AgentTools {
     }
 
     /// At launch: both of the app's folders are yours alone. They hold prompts, logs of your
-    /// dev servers, snapshots of project files and boards, and macOS makes new folders
+    /// dev servers and snapshots of project files, and macOS makes new folders
     /// readable by every account on the Mac.
     static func keepFoldersPrivate() {
         for folder in [root, supportFolder] {
@@ -180,6 +180,23 @@ enum AgentTools {
     static func typedLine(_ line: String) -> String? {
         let body = line.hasSuffix("\n") ? String(line.dropLast()) : line
         return Ghostty.Shell.containsControlCharacters(body) ? nil : line
+    }
+
+    /// The whole text on one line, with its line breaks and any other control character
+    /// shown: what you confirm is what's typed.
+    nonisolated static func visible(_ text: String) -> String {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines).replacingOccurrences(of: "\r\n", with: "\n")
+        var shown = ""
+        for scalar in trimmed.unicodeScalars {
+            switch scalar.value {
+            case 0x0A, 0x0D: shown += " ⏎ "
+            case 0x00...0x1F: shown.unicodeScalars.append(Unicode.Scalar(0x2400 + scalar.value) ?? scalar)
+            case 0x7F: shown += "␡"
+            case 0x80...0x9F: shown += "\\u{\(String(scalar.value, radix: 16))}"
+            default: shown.unicodeScalars.append(scalar)
+            }
+        }
+        return shown
     }
 
     /// The shell line that starts `agent` with the prompt stored in `promptFile`. The prompt

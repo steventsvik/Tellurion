@@ -52,7 +52,7 @@ enum GlassesAudio {
 }
 
 /// Apple's speech recognition, required to run on this Mac. It asks for Speech Recognition
-/// the way dictation on a board does, and not for the microphone: the sound comes from the glasses.
+/// the way an orchestrator's dictation does, and not for the microphone: the sound comes from the glasses.
 final class OnDeviceSpeechTranscriber: SpeechTranscriber {
     private var recognizer: SFSpeechRecognizer?
     private var request: SFSpeechAudioBufferRecognitionRequest?

@@ -165,7 +165,7 @@ final class SidebarPages: ObservableObject {
     }
 
     /// The tabs window a shortcut or menu item would show a page in: the front window, when
-    /// it's a window of tabs (a board has no rail, so its tools stay windows).
+    /// it's a window of tabs.
     static var frontTabs: TerminalController? {
         TerminalWindows.controller(of: NSApp.keyWindow ?? NSApp.mainWindow) as? TerminalController
     }

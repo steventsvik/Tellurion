@@ -6,6 +6,15 @@ enum TellurionLaunch {
     private static var started = false
     private static var observer: NSObjectProtocol?
 
+    /// The Board layout is gone: whoever had picked it opens in tabs. Their board files stay
+    /// where they are, unread. Called before the first window opens.
+    static func retireBoardEdition() {
+        let key = "ExtremeEdition"
+        if UserDefaults.standard.string(forKey: key) == "board" {
+            UserDefaults.standard.set("classic", forKey: key)
+        }
+    }
+
     static func start() {
         guard !started else { return }
         started = true

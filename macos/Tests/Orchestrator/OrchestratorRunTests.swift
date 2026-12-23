@@ -267,7 +267,7 @@ struct OrchestratorRunTests {
         defer { try? FileManager.default.removeItem(at: folder) }
         let header = header()
         let journal = OrchestratorJournal(header, in: folder)
-        journal.add(.init(turn: BoardTeams.turns, started: header.started, seconds: 1))
+        journal.add(.init(turn: OrchestratorTeams.turns, started: header.started, seconds: 1))
         let host = FakeOrchestratorHost()
         let brain = OrchestratorBrain(host: host, id: host.id)
         brain.journalFolder = folder

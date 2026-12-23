@@ -298,7 +298,7 @@ private final class EditorNavigationGuard: NSObject, WKNavigationDelegate {
     }
 }
 
-/// Keeps AI POV's browser to showing pages, like a board's web tile: only web addresses,
+/// Keeps AI POV's browser to showing pages: only web addresses,
 /// no downloads, no camera or microphone, and a new window opens in the same view.
 private final class BrowserGuard: NSObject, WKNavigationDelegate, WKUIDelegate {
     func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction,

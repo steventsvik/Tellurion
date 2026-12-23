@@ -43,7 +43,7 @@ enum NewSessionKind: CaseIterable, Identifiable {
         }
     }
 
-    /// A new tab beside `owner`, or a new tile when it's a board.
+    /// A new tab beside `owner`.
     func open(from owner: BaseTerminalController) {
         var config = Ghostty.SurfaceConfiguration()
         config.workingDirectory = owner.focusedSurface?.pwd
