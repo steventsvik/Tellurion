@@ -588,7 +588,7 @@ final class SetupChecks: ObservableObject {
         NSWorkspace.shared.open(url)
     }
 
-    /// Opens a new tab (or window, or a tile on a board) that runs `command` in the user's shell.
+    /// Opens a new tab (or window) that runs `command` in the user's shell.
     /// A command with a control character in it isn't typed at all: typed, one acts as a key
     /// and could run something other than the line it's part of.
     static func openTab(running command: String) {

@@ -1,7 +1,7 @@
 #if os(macOS)
 import AppKit
 
-/// A worktree per agent: when a group starts on a board, each of its agents can get its own
+/// A worktree per agent: when agents start on the same project, each of them can get its own
 /// copy of the repository on its own new branch, so they can't overwrite each other.
 ///
 /// The worktrees live under ~/.ghostty-extreme/worktrees, outside the repository. Each

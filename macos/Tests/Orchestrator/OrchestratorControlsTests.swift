@@ -168,7 +168,7 @@ struct OrchestratorControlsTests {
         #expect(before.controls == nil)
         record.controls = OrchestratorControls(models: ["codex": "--x"], starts: nil)
         #expect(record.checked.controls == nil)
-        // A board's team from before has no such key, and reads as it did; one with controls keeps them.
+        // A team saved before controls existed has no such key, and reads as it did; one with controls keeps them.
         var team = OrchestratorTeam(id: UUID())
         let plain = try JSONEncoder().encode(team)
         #expect(!String(decoding: plain, as: UTF8.self).contains("controls"))

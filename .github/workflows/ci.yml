@@ -90,8 +90,7 @@ jobs:
 
   build-and-test:
     name: Build and test the app
-    # The Xcode 27 image, the toolchain the app is built with: Xcode 26's Swift gives up
-    # type-checking one expression in BoardTiles.swift.
+    # The Xcode 27 image, the toolchain the app is built with.
     runs-on: xcode-27
     timeout-minutes: 120
     env:
@@ -155,7 +154,7 @@ jobs:
         working-directory: macos
         timeout-minutes: 40
         env:
-          # The test host is the app itself; this keeps its boards, prompts and hooks out of
+          # The test host is the app itself; this keeps its prompts and hooks out of
           # the runner's home and keeps its welcome window closed.
           TEST_RUNNER_TELLURION_TEST_HOME: ${{ runner.temp }}/tellurion-home
         run: |

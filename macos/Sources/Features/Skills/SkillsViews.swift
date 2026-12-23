@@ -14,7 +14,7 @@ enum SkillsWindow {
         }
     }
 
-    /// For the focused terminal of the frontmost window (a tab, or a tile on a board).
+    /// For the focused terminal of the frontmost window (a tab or split).
     static func showForFrontTab() {
         show(folder: TerminalWindows.front?.focusedSurface?.pwd)
     }

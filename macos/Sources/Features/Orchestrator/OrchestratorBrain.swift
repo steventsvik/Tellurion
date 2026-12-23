@@ -2,7 +2,7 @@
 import AppKit
 import Combine
 
-/// An orchestrator's brain: your Claude Code (or Codex) run headless, like the board's agent.
+/// An orchestrator's brain: your Claude Code (or Codex) run headless (HeadlessAgent).
 /// Each turn it gets your command and the wired agents (status, role, last answer) and
 /// answers with what to send whom, and which agents to start. After a command it keeps
 /// going by itself: when wired agents finish, it reads their answers and hands out the next

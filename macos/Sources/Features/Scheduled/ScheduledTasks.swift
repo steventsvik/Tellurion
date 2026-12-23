@@ -164,8 +164,7 @@ final class ScheduledTasks: ObservableObject {
     /// a schedule, and it isn't one of the agent's runs.
     ///
     /// An agent whose program can run a turn without a terminal chats in a pane of the window
-    /// (`AgentChats`), so nothing is opened or switched; `inTab` asks for the terminal anyway,
-    /// and a board, which has no pages, always gets it.
+    /// (`AgentChats`), so nothing is opened or switched; `inTab` asks for the terminal anyway.
     func chat(_ id: UUID, inTab: Bool = false) {
         if !inTab, let task = tasks.first(where: { $0.id == id }), AgentChats.inPane(task), let tabs = SidebarPages.frontTabs {
             AgentChats.shared.open(task, over: tabs.window)

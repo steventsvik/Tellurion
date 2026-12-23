@@ -10,8 +10,8 @@ import Foundation
 ///   in;
 /// - a worktree the app made of a project that agent already trusts.
 ///
-/// Nothing else is ever trusted for you: not a folder a board's file names (any program can
-/// write that file), not the folder a terminal happens to be in, and never your home folder,
+/// Nothing else is ever trusted for you: not a folder some file of the app's names (any
+/// program can write that file), not the folder a terminal happens to be in, and never your home folder,
 /// Downloads, a temporary folder, or anything macOS marked as downloaded. Those still get the
 /// agent's own question.
 ///

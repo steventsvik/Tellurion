@@ -8,7 +8,7 @@ import Foundation
 /// checks the app for leftovers, so a shipped app has none of these.
 enum TestHooks {
     /// `TELLURION_TEST_HOME=<folder>`: where a test copy keeps `.ghostty-extreme`
-    /// instead of the home folder, so it never touches the user's boards, hooks or designs.
+    /// instead of the home folder, so it never touches the user's prompts, hooks or designs.
     /// Honored in every build: release.sh's launch test relies on it, and a test copy made
     /// from a release build must stay apart too.
     static let home: String? = {

@@ -20,8 +20,8 @@ enum ClassicPanes {
 }
 
 /// An orchestrator for one project in the classic layout: the panes wired to it (tabs and
-/// splits, in any window), its goal, and the brain that hands them work. Unlike a board's it
-/// has no card: it shows in the sidebar's Orchestrator section and in a window of its own.
+/// splits, in any window), its goal, and the brain that hands them work. It shows in the
+/// sidebar's Orchestrator section and in a window of its own.
 final class ClassicOrchestrator: ObservableObject, Identifiable, OrchestratorHost {
     let id: UUID
     /// The project it's for: a git root, or a plain folder.
@@ -47,7 +47,7 @@ final class ClassicOrchestrator: ObservableObject, Identifiable, OrchestratorHos
         self.root = root
         self.owner = owner
         team = OrchestratorTeam(id: id, goal: record?.goal, turns: record?.turns, controls: record?.controls)
-        // Its own engine, kept with the project; a board's choice stays the board's.
+        // Its own engine, kept with the project; choosing one here doesn't change the default.
         chosenEngine = record?.engine.flatMap(HeadlessAgent.Engine.init(rawValue:))
         brain.remembersEngine = false
         brain.preferredEngine = chosenEngine
@@ -229,7 +229,7 @@ final class ClassicOrchestrator: ObservableObject, Identifiable, OrchestratorHos
 
     func paneFolder(_ pane: UUID) -> String? { surface(of: pane)?.pwd ?? launchFolders[pane] }
 
-    /// Tabs aren't paused; that's a board's.
+    /// Tabs are never paused.
     func isPaused(_ pane: UUID) -> Bool { false }
 
     func mentionedPanes(in text: String, for id: UUID) -> (panes: [UUID], rest: String) {
@@ -258,7 +258,7 @@ final class ClassicOrchestrator: ObservableObject, Identifiable, OrchestratorHos
         }
         config.initialInput = command
         AgentTrust.prepare(folder: config.workingDirectory, agent: agent?.kind)
-        // Agents get a short name, as on a board, so you can tell them apart and @mention them.
+        // Agents get a short name, so you can tell their tabs apart.
         let name = agent == nil ? nil : AgentNames.next(taken: Set(TerminalController.all.compactMap(\.titleOverride)))
         // A new tab is always selected: note where you were, and go back there right after.
         let selected = parentWindow.tabGroup?.selectedWindow ?? parentWindow

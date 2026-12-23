@@ -2,8 +2,8 @@
 import Foundation
 
 /// What you've set for an orchestrator besides its goal and turn limit: the model its brain
-/// runs on, and which agents it may start by itself. Kept with its team (a board's file, or
-/// the project's record), so everything in it is checked where it's used: those files are
+/// runs on, and which agents it may start by itself. Kept with its team (the project's
+/// record), so everything in it is checked where it's used: those files are
 /// plain JSON that any program running as you can write.
 struct OrchestratorControls: Codable, Equatable {
     /// The model per engine (`HeadlessAgent.Engine`'s name). An engine that isn't here runs

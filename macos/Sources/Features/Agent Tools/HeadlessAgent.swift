@@ -1,8 +1,8 @@
 #if os(macOS)
 import Foundation
 
-/// Your installed Claude Code or Codex run headless with no tools, for the board's agent and
-/// orchestrators: it reads a prompt and answers with JSON, which the board acts on.
+/// Your installed Claude Code or Codex run headless with no tools, for orchestrators: it reads
+/// a prompt and answers with JSON, which the orchestrator acts on.
 enum HeadlessAgent {
     enum Engine: String, CaseIterable, Identifiable {
         case claude, codex
@@ -44,7 +44,7 @@ enum HeadlessAgent {
                           images: [URL] = [], model: String? = nil, live: Bool = false) -> [String] {
         switch engine {
         case .claude:
-            // No tools, MCP servers, hooks or settings: it can only answer, and the board acts.
+            // No tools, MCP servers, hooks or settings: it can only answer, and the app acts.
             let streamed = live || !images.isEmpty
             var arguments = ["-p", "--output-format", streamed ? "stream-json" : "json", "--model", model ?? "sonnet", "--tools", "",
                              "--strict-mcp-config", "--setting-sources", "",

@@ -10,7 +10,7 @@
 # which opens its first window, behind whatever is in front and without taking the keyboard:
 # then the sidebar, the terminal and the app's own health monitor are all running, in "/", a
 # folder outside any repository (the case that once sent a lookup past the top of the disk
-# and grew the app until the Mac ran out of memory). Its boards, prompts and hooks go to the
+# and grew the app until the Mac ran out of memory). Its prompts and hooks go to the
 # folder given.
 # Exit: 0 fine, 1 the app failed the test (said why), 2 the test couldn't run.
 set -uo pipefail

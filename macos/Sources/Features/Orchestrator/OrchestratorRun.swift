@@ -12,7 +12,7 @@ struct OrchestratorRun: Identifiable, Equatable {
     struct Header: Codable, Equatable {
         var id: UUID
         var goal: String
-        /// The project's root (tabs), or the board's name.
+        /// The project's root (older runs may hold a board's name).
         var project: String
         var engine: String?
         var model: String?

@@ -399,7 +399,7 @@ fi
 # Its program is started directly, which opens its first window behind whatever you have in
 # front and without taking the keyboard: that way the sidebar, the terminal and the app's own
 # health monitor are running while it's watched, not just an empty app (see launch-test.sh).
-# Its boards, prompts and hooks go to a folder of its own, not yours.
+# Its prompts and hooks go to a folder of its own, not yours.
 TEST_HOME=$OUT/launch-test-home
 rm -rf $TEST_HOME && mkdir -p $TEST_HOME
 LAUNCH=$(./launch-test.sh --window $TEST $TEST_HOME 60 2>&1)

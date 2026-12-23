@@ -58,7 +58,7 @@ struct AgentRaceScoreTests {
             ("Fix the crash in the parser and add a test for it", .bugFix),
             ("Add CSV export to the reports page", .feature),
             ("Implement password reset by email", .feature),
-            ("Add a button to duplicate a board", .feature),
+            ("Add a button to duplicate a tab", .feature),
             ("Let users pin a tab", .feature),
             ("Support for multiple accounts", .feature),
             ("Create a webhook endpoint for Stripe events", .feature),

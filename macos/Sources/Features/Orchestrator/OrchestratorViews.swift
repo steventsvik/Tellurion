@@ -2,8 +2,7 @@
 import AppKit
 import SwiftUI
 
-/// The pieces an orchestrator's panel is made of, shared by a board's orchestrator card and a
-/// project's orchestrator window: a log entry, the whole log, a wired agent's row and the
+/// The pieces an orchestrator's panel is made of: a log entry, the whole log, a wired agent's row and the
 /// command row's round buttons.
 
 /// One line of the conversation, set as a terminal agent's transcript: your command after a

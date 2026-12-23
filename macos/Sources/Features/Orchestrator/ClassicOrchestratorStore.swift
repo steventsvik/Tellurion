@@ -21,7 +21,7 @@ struct ClassicOrchestratorRecord: Codable, Equatable {
     /// The run it's on (see `OrchestratorJournal`), so it comes back with its log.
     var run: String?
 
-    /// The turn limits on offer, as on a board.
+    /// The turn limits on offer.
     static let turnChoices = [4, 8, 12, 20, 40]
 
     /// The record as it's safe to use: the file is plain JSON that any program running as

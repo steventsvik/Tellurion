@@ -5,9 +5,9 @@ import AppKit
 /// an agent CLI with a long prompt in a new tab or split.
 enum AgentTools {
     /// Where races and handoff prompts are kept (no spaces, so paths paste cleanly into shells).
-    /// Boards and the board agent's files live here too. Test-only: `TELLURION_TEST_HOME`
-    /// moves it, as it does the hooks, so a test copy stays out of your boards (an app's
-    /// NSHomeDirectory ignores HOME).
+    /// The orchestrators' files live here too. Test-only: `TELLURION_TEST_HOME` moves it, as
+    /// it does the hooks, so a test copy stays out of your files (an app's NSHomeDirectory
+    /// ignores HOME).
     static let root = URL(fileURLWithPath: HookInstaller.home).appendingPathComponent(".ghostty-extreme", isDirectory: true)
 
     /// The app's folder in Application Support (`GhosttyEXTREME`). Test-only:
@@ -19,7 +19,7 @@ enum AgentTools {
     }
 
     /// At launch: both of the app's folders are yours alone. They hold prompts, logs of your
-    /// dev servers, snapshots of project files and boards, and macOS makes new folders
+    /// dev servers and snapshots of project files, and macOS makes new folders
     /// readable by every account on the Mac.
     static func keepFoldersPrivate() {
         for folder in [root, supportFolder] {

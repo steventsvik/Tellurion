@@ -59,7 +59,7 @@ protocol OrchestratorHost: AnyObject {
     /// The agent programs running in panes that haven't reported a status, by pane.
     func detectAgents(in panes: Set<UUID>, done: @escaping ([UUID: String]) -> Void)
 
-    /// What its runs are filed under: the project's folder, or the board's name.
+    /// What its runs are filed under: the project's folder.
     func orchestratorProject(_ id: UUID) -> String
     /// The run it's on changed (nil: it has none), for a host that keeps it between launches.
     func orchestratorRun(_ run: UUID?, for id: UUID)

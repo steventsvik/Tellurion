@@ -77,7 +77,7 @@ final class FakeOrchestratorHost: OrchestratorHost {
     func detectAgents(in panes: Set<UUID>, done: @escaping ([UUID: String]) -> Void) { done(running.filter { panes.contains($0.key) }) }
 }
 
-/// What the brain is told about the wired agents (shared by boards and classic windows).
+/// What the brain is told about the wired agents.
 struct OrchestratorContextTests {
     @Test func nothingWiredSaysSo() {
         let host = FakeOrchestratorHost()
@@ -141,7 +141,7 @@ struct OrchestratorContextTests {
     }
 }
 
-/// What the brain's actions do (shared by boards and classic windows), and what they never do.
+/// What the brain's actions do, and what they never do.
 struct OrchestratorActionTests {
     private func handles(_ host: FakeOrchestratorHost) -> [String: UUID] {
         host.orchestratorContext(host.id, agents: []).handles

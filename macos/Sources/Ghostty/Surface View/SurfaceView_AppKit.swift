@@ -385,7 +385,7 @@ extension Ghostty {
 
             // Setup our surface. This will also initialize all the terminal IO.
             var surface_cfg = baseConfig ?? SurfaceConfiguration()
-            // Tellurion: lets a board find this terminal's processes (to pause and resume them).
+            // Tellurion: lets the app find this terminal's processes (to pause and resume them).
             surface_cfg.environmentVariables[PanePause.surfaceKey] = self.id.uuidString
             let surface = surface_cfg.withCValue(view: self) { surface_cfg_c in
                 ghostty_surface_new(app, &surface_cfg_c)
@@ -481,9 +481,8 @@ extension Ghostty {
             }
         }
 
-        /// Points to pixels. In a window this is the window's scale and nothing else: a board
-        /// tile sits in a magnified scroll view, and `convertToBacking` would include that zoom
-        /// (the compositor scales the layer instead).
+        /// Points to pixels: the window's scale and nothing else, so a view that's ever magnified
+        /// doesn't fold its zoom in, as `convertToBacking` would.
         private func backingSize(_ size: CGSize) -> CGSize {
             guard let scale = window?.backingScaleFactor else { return convertToBacking(size) }
             return CGSize(width: size.width * scale, height: size.height * scale)
