@@ -5,7 +5,6 @@
     "macos/Sources/Ghostty/Surface View/SurfaceView.swift": 1
   },
   "timeline-view": {
-    "macos/Sources/Features/Board/BoardMissionMap.swift": 1,
     "macos/Sources/Features/Localhost/LocalhostManager.swift": 1,
     "macos/Sources/Features/Localhost/LocalhostViews.swift": 1,
     "macos/Sources/Features/Tellurion Style/TellurionBranding.swift": 2,
@@ -20,11 +19,6 @@
     "macos/Sources/App/AppDelegate.swift": 1,
     "macos/Sources/Features/Activity/ActivityDashboard.swift": 1,
     "macos/Sources/Features/Agent Tools/AgentRace.swift": 1,
-    "macos/Sources/Features/Board/BoardAgentMap.swift": 1,
-    "macos/Sources/Features/Board/BoardCardViews.swift": 1,
-    "macos/Sources/Features/Board/BoardController.swift": 1,
-    "macos/Sources/Features/Board/BoardViews.swift": 1,
-    "macos/Sources/Features/Board/SketchCanvas.swift": 1,
     "macos/Sources/Features/Glasses/GlassesProtocol.swift": 1,
     "macos/Sources/Features/Localhost/LocalhostSessions.swift": 1,
     "macos/Sources/Features/Orchestrator/ClassicOrchestrators.swift": 1,

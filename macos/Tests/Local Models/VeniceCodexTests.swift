@@ -4,21 +4,6 @@ import Testing
 
 /// A pane on Venice stays on Venice: what's saved for it, and what's typed into it.
 struct VeniceCodexTests {
-    @Test func accountsSavedBeforeVeniceStillLoad() throws {
-        let saved = #"{"id":"6E1C5E3E-8F6A-4F3B-9E55-111111111111","provider":"codex","name":"Personal"}"#
-        let account = try JSONDecoder().decode(BoardAccount.self, from: Data(saved.utf8))
-        #expect(account.name == "Personal")
-        #expect(!account.isVenice)
-        #expect(account.veniceModel == nil)
-    }
-
-    @Test func aVeniceAccountSurvivesBeingSaved() throws {
-        let account = BoardAccount(provider: .codex, name: "Venice · DeepSeek", veniceModel: "deepseek-x", venicePrivate: true)
-        let back = try JSONDecoder().decode(BoardAccount.self, from: JSONEncoder().encode(account))
-        #expect(back == account)
-        #expect(back.isVenice && back.used)
-    }
-
     @Test func aVeniceSessionAsksForAProjectRatherThanStartingAnywhere() {
         #expect(VeniceCodex.needsFolder(nil, home: "/Users/me"))
         #expect(VeniceCodex.needsFolder("", home: "/Users/me"))
@@ -41,27 +26,6 @@ struct VeniceCodexTests {
         }
     }
 
-    @Test func switchingToVeniceClearsTheProfileFolder() {
-        let venice = BoardAccount(provider: .codex, name: "V", veniceModel: "model-1", venicePrivate: true)
-        let line = VeniceCodex.switchLine(to: venice, provider: .codex)
-        #expect(line.hasPrefix("unset CODEX_HOME; export TELLURION_CODEX_BACKEND=venice TELLURION_VENICE_MODEL="))
-        #expect(line.contains("model-1"))
-        #expect(line.contains("venice codex"))
-    }
-
-    @Test func switchingAwayFromVeniceClearsItSoNothingStaysOnIt() {
-        let usual = VeniceCodex.switchLine(to: nil, provider: .codex)
-        #expect(usual == "unset TELLURION_CODEX_BACKEND TELLURION_VENICE_MODEL CODEX_HOME; codex")
-        let profile = BoardAccount(provider: .codex, name: "P")
-        let line = VeniceCodex.switchLine(to: profile, provider: .codex)
-        #expect(line.hasPrefix("unset TELLURION_CODEX_BACKEND TELLURION_VENICE_MODEL; export CODEX_HOME="))
-        #expect(line.hasSuffix("; codex"))
-    }
-
-    @Test func switchingClaudeAccountsIsUntouched() {
-        #expect(VeniceCodex.switchLine(to: nil, provider: .claude) == "unset CLAUDE_CONFIG_DIR; claude")
-    }
-
     @Test func aResumePlanFromBeforeVeniceStillLoads() throws {
         let saved = #"{"kind":"codex","surface":"s","cwd":null,"value":"v"}"#
         let entry = try JSONDecoder().decode(ResumeAfterUpdate.Entry.self, from: Data(saved.utf8))
@@ -78,12 +42,5 @@ struct VeniceCodexTests {
         let line = VeniceCodex.resumeLine("s1")
         #expect(line.hasPrefix(" "))
         #expect(line.hasSuffix(" venice codex resume s1\n"))
-    }
-
-    @Test func aRemovedVeniceModelStartsNothing() {
-        let line = VeniceCodex.removedAccountLine
-        #expect(line.hasPrefix(" printf "))
-        #expect(!line.contains("; codex"))
-        #expect(VeniceCodex.adapted(line) == line)
     }
 }

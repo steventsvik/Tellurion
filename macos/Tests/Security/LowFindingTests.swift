@@ -71,15 +71,6 @@ struct LowFindingTests {
         #expect(String(decoding: AppHealth.withoutFreeText(Data("not json".utf8)), as: UTF8.self) == "{}")
     }
 
-    @Test func aDocumentTooBigToLayOutIsShownAsText() {
-        #expect(MarkdownHTML.bounded("# Title\n\nSome *words*.").contains("<h1"))
-        // Was: one very long line of brackets kept the main thread busy for minutes.
-        let long = String(repeating: "[", count: MarkdownHTML.longestLine + 1)
-        let shown = MarkdownHTML.bounded(long)
-        #expect(shown.contains("<pre>") && !shown.contains("<h1"))
-        #expect(MarkdownHTML.bounded("<script>" + long).contains("&lt;script&gt;"))
-    }
-
     @Test func onlyThePlanTheAppWroteIsCarriedOut() {
         let plan = Data(#"{"saved":0,"entries":[]}"#.utf8)
         #expect(ResumeAfterUpdate.seal(plan) == ResumeAfterUpdate.seal(plan))

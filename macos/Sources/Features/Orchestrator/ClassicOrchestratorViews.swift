@@ -577,7 +577,7 @@ struct ClassicOrchestratorView: View {
         HStack(spacing: 6) {
             Text(verbatim: "❯").font(Tellurion.mono(.body)).foregroundColor(brain.busy ? Tellurion.dim : accent)
                 .padding(.trailing, 2).accessibilityHidden(true)
-            BoardAssistantField(text: $text, placeholder: placeholder, controller: nil, mentions: [], names: mentionNames,
+            BoardAssistantField(text: $text, placeholder: placeholder, names: mentionNames,
                                 onSubmit: submit, onRecall: recall, onHold: { $0 ? startDictation() : dictation.stop() })
                 .frame(height: 20)
             if brain.running || brain.busy {

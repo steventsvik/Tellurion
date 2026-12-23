@@ -2,17 +2,13 @@
 import AppKit
 import SwiftUI
 
-/// The bar's text field (and an orchestrator's): Return sends, ↑ recalls, Escape goes back to
-/// the board, @ lists the tiles, and holding Space in an empty field dictates. Where `onImages`
-/// is set, pasting a picture hands it over instead of pasting (see BoardFieldEditor).
+/// An orchestrator's command field: Return sends, ↑ recalls, @ lists the names it can be
+/// pointed at, and holding Space in an empty field dictates. Where `onImages` is set,
+/// pasting a picture hands it over instead of pasting (see BoardFieldEditor).
 struct BoardAssistantField: NSViewRepresentable {
     @Binding var text: String
     let placeholder: String
-    /// The board it's on; nil for an orchestrator's field in a window of its own.
-    let controller: BoardController?
-    /// An orchestrator's field: @ lists only these tiles, and ⌘L stays with the bar.
-    var mentions: Set<UUID>?
-    /// Off a board: the names @ lists, each with what it says when pointed at.
+    /// The names @ lists, each with what it says when pointed at.
     var names: (() -> [(label: String, tip: String?)])?
     /// Takes the pictures pasted into the field, if it takes any.
     var onImages: (([ImageAttachment]) -> Void)?
@@ -28,21 +24,16 @@ struct BoardAssistantField: NSViewRepresentable {
         field.isBordered = false
         field.drawsBackground = false
         field.focusRingType = .none
-        field.font = .systemFont(ofSize: 13.5)
+        field.font = .systemFont(ofSize: 12.5)
         field.textColor = Tellurion.chrome.text.nsColor
         field.lineBreakMode = .byTruncatingHead
         field.cell?.isScrollable = true
         field.cell?.wraps = false
         field.delegate = context.coordinator
-        field.setAccessibilityLabel(mentions == nil ? "Ask the board" : "Command the orchestrator")
+        field.setAccessibilityLabel("Command the orchestrator")
         field.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         field.setContentHuggingPriority(.defaultLow, for: .horizontal)
         context.coordinator.field = field
-        if mentions == nil {
-            controller?.assistantField = field
-        } else {
-            field.font = .systemFont(ofSize: 12.5)
-        }
         return field
     }
 
@@ -51,7 +42,7 @@ struct BoardAssistantField: NSViewRepresentable {
         (field as? BoardAssistantTextField)?.onImages = onImages
         if field.stringValue != text { field.stringValue = text }
         field.placeholderAttributedString = NSAttributedString(string: placeholder, attributes: [
-            .foregroundColor: Tellurion.chrome.dim.nsColor, .font: NSFont.systemFont(ofSize: mentions == nil ? 13.5 : 12.5),
+            .foregroundColor: Tellurion.chrome.dim.nsColor, .font: NSFont.systemFont(ofSize: 12.5),
         ])
     }
 
@@ -138,48 +129,16 @@ struct BoardAssistantField: NSViewRepresentable {
             let value = field.stringValue
             parent.text = value
             defer { lastLength = value.count }
-            // Typed "@" at the start or after a space: pick a tile.
+            // Typed "@" at the start or after a space: pick a name.
             guard value.count == lastLength + 1, let editor = field.currentEditor() as? NSTextView else { return }
             let caret = editor.selectedRange().location
             let string = value as NSString
             guard caret >= 1, string.substring(with: NSRange(location: caret - 1, length: 1)) == "@",
                   caret == 1 || string.substring(with: NSRange(location: caret - 2, length: 1)) == " " else { return }
-            showTiles(in: editor, at: caret)
+            showNames(in: editor, at: caret)
         }
 
-        private func showTiles(in editor: NSTextView, at caret: Int) {
-            guard let board = parent.controller else { return showNames(in: editor, at: caret) }
-            let only = parent.mentions
-            let tiles = board.tileLabels().filter { only?.contains($0.id) ?? true }
-            let groups = only == nil ? board.model.groups : []
-            guard let field, !tiles.isEmpty || !groups.isEmpty else { return }
-            let menu = NSMenu()
-            // Groups first: @Backend reaches every tile in it.
-            for group in groups {
-                let item = NSMenuItem(title: group.name, action: #selector(pick(_:)), keyEquivalent: "")
-                item.target = self
-                item.representedObject = group.name
-                item.image = NSImage(systemSymbolName: "square.grid.2x2", accessibilityDescription: nil)
-                item.toolTip = "Every tile in \(group.name) (\(group.tiles.count))"
-                menu.addItem(item)
-            }
-            if !groups.isEmpty, !tiles.isEmpty { menu.addItem(.separator()) }
-            for tile in tiles {
-                let item = NSMenuItem(title: tile.label, action: #selector(pick(_:)), keyEquivalent: "")
-                item.target = self
-                item.representedObject = tile.label
-                if let info = VerticalTabsAgents.shared.info(for: tile.surface) {
-                    item.image = NSImage(systemSymbolName: "sparkle", accessibilityDescription: nil)
-                    item.toolTip = info.activity.label
-                }
-                menu.addItem(item)
-            }
-            let glyph = editor.firstRect(forCharacterRange: NSRange(location: caret, length: 0), actualRange: nil)
-            let inWindow = field.window?.convertPoint(fromScreen: glyph.origin) ?? .zero
-            menu.popUp(positioning: nil, at: field.convert(inWindow, from: nil), in: field)
-        }
-
-        /// The same menu off a board, from `names`.
+        /// The names to pick from, from `names`.
         private func showNames(in editor: NSTextView, at caret: Int) {
             guard let field, let names = parent.names?(), !names.isEmpty else { return }
             let menu = NSMenu()
@@ -211,14 +170,6 @@ struct BoardAssistantField: NSViewRepresentable {
             case #selector(NSResponder.moveUp(_:)):
                 parent.onRecall()
                 return true
-            case #selector(NSResponder.cancelOperation(_:)):
-                guard let board = parent.controller else { return false }
-                if let surface = board.focusedSurface ?? board.model.focused?.value {
-                    Ghostty.moveFocus(to: surface)
-                } else {
-                    control.window?.makeFirstResponder(board.canvas)
-                }
-                return true
             default:
                 return false
             }
@@ -226,7 +177,7 @@ struct BoardAssistantField: NSViewRepresentable {
     }
 }
 
-/// The bar's and the orchestrators' text field; it edits with BoardFieldEditor.
+/// The orchestrators' text field; it edits with BoardFieldEditor.
 final class BoardAssistantTextField: NSTextField {
     /// Takes the pictures pasted into the field; nil where the field takes text only.
     var onImages: (([ImageAttachment]) -> Void)?
