@@ -15,22 +15,26 @@ enum AgentLauncher {
     }
 
     /// Opens a tab named `name` in `folder` (or, with `worktree`, in a new branch and worktree
-    /// named for it) and types the agent's command with `prompt` as its one argument.
-    /// `done` is called on the main thread. The tab you were on stays the one shown.
+    /// named for it) and types the agent's command with `prompt` as its one argument. With
+    /// `askFirst` the agent is started in its asking mode or not at all, and its prompt is only
+    /// ever read from a file. `done` is called on the main thread. The tab you were on stays
+    /// the one shown.
     static func start(name: String, agent: String, prompt: String, folder: String, worktree: Bool, dollars: Double? = nil, profile: String? = nil,
                       askFirst: Bool = false, done: @escaping (Result<Started, Refusal>) -> Void) {
         guard FileManager.default.fileExists(atPath: folder) else {
             done(.failure(Refusal(message: "The project's folder is gone.")))
             return
         }
-        // Checked before a worktree is made for it: an agent that can't be made to ask is not
-        // started some other way.
-        guard !askFirst || StartableAgent.named(agent)?.askingFirst() != nil else {
-            done(.failure(Refusal(message: "That agent can't be started so that it asks first.")))
-            return
+        // Ready before a worktree is made for it, so a refusal leaves nothing behind.
+        var asking: String?
+        if askFirst {
+            switch askingLine(agent: agent, prompt: prompt) {
+            case .success(let line): asking = line
+            case .failure(let refusal): return done(.failure(refusal))
+            }
         }
         guard worktree else {
-            done(open(name: name, line: line(agent: agent, prompt: prompt, profile: profile, askFirst: askFirst), folder: folder, branch: nil, dollars: dollars))
+            done(open(name: name, line: asking ?? line(agent: agent, prompt: prompt, profile: profile), folder: folder, branch: nil, dollars: dollars))
             return
         }
         let group = AgentWorktrees.slug(String(name.prefix(40)), fallback: "task")
@@ -49,7 +53,7 @@ enum AgentLauncher {
                     AgentWorktreeList.shared.add(records)
                     // The project's setup command first, if the user allowed it.
                     let line = ProjectSetup.line(setup: ProjectSetupApprovals.shared.command(for: record.root),
-                                                 then: line(agent: agent, prompt: prompt, profile: profile, askFirst: askFirst))
+                                                 then: asking ?? line(agent: agent, prompt: prompt, profile: profile))
                     done(open(name: name, line: line, folder: record.start ?? record.path, branch: record.branch, dollars: dollars))
                 }
             }
@@ -61,13 +65,23 @@ enum AgentLauncher {
 
     /// The line typed to start `agent` on `prompt`. Only a known agent's own command is ever
     /// typed; a long prompt, or one of several lines, is read from a file.
-    static func line(agent: String, prompt: String, profile: String? = nil, askFirst: Bool = false) -> String? {
-        let named = StartableAgent.named(agent)
-        // Asked to ask first, an agent with no asking mode gets no line at all.
-        let started = askFirst ? named?.askingFirst() : named?.on(profile: profile)
-        return started?.line(starting: prompt) { text in
-            AgentTools.writePrompt(text, folder: promptFolder, name: UUID().uuidString + ".md")
+    static func line(agent: String, prompt: String, profile: String? = nil) -> String? {
+        StartableAgent.named(agent)?.on(profile: profile).line(starting: prompt, write: savePrompt)
+    }
+
+    /// The line that starts `agent` in its asking mode, or why there is none.
+    static func askingLine(agent: String, prompt: String, write: (String) -> URL? = savePrompt) -> Result<String, Refusal> {
+        guard let asking = StartableAgent.named(agent)?.askingFirst() else {
+            return .failure(Refusal(message: "That agent can't be started so that it asks first."))
         }
+        guard let line = asking.line(onlyFromFile: prompt, write: write) else {
+            return .failure(Refusal(message: "The message couldn't be saved for the agent, so nothing was started. Check that the disk isn't full."))
+        }
+        return .success(line)
+    }
+
+    private static func savePrompt(_ text: String) -> URL? {
+        AgentTools.writePrompt(text, folder: promptFolder, name: UUID().uuidString + ".md")
     }
 
     private static func open(name: String, line: String?, folder: String, branch: String?, dollars: Double?) -> Result<Started, Refusal> {

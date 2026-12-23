@@ -51,7 +51,8 @@ struct StartableAgentLineTests {
         #expect(claude.line(prompt: "Fix it") == " command claude --permission-mode default 'Fix it'\n")
         let codex = try #require(StartableAgent.named("codex")?.askingFirst())
         #expect(codex.line(promptFile: file) == " 'codex' --sandbox read-only --ask-for-approval on-request \"$(cat '/tmp/p.md')\"\n")
-        #expect(AgentLauncher.line(agent: "claude", prompt: "Fix it", askFirst: true) == claude.line(prompt: "Fix it"))
+        #expect(try AgentLauncher.askingLine(agent: "claude", prompt: " Fix it\n", write: { $0 == "Fix it" ? file : nil }).get()
+            == claude.line(promptFile: file))
         // Nothing that skips asking is ever part of such a line.
         for line in [claude.line(prompt: "x"), codex.line(prompt: "x")] {
             for skipping in ["bypass", "dangerously", "never", "auto", "acceptEdits", "dontAsk"] { #expect(!line.contains(skipping)) }
@@ -82,12 +83,19 @@ struct StartableAgentLineTests {
     }
 
     @Test func anAgentWithNoAskingModeIsNotStartedWhenAskedToAskFirst() {
+        let saved = URL(fileURLWithPath: "/tmp/p.md")
         for id in ["hermes", "opencode", "goose"] {
             #expect(StartableAgent.named(id)?.askingFirst() == nil)
-            #expect(AgentLauncher.line(agent: id, prompt: "Fix it", askFirst: true) == nil)
+            #expect(throws: AgentLauncher.Refusal.self) { try AgentLauncher.askingLine(agent: id, prompt: "Fix it", write: { _ in saved }).get() }
             // As before when nobody asked for it.
             #expect(AgentLauncher.line(agent: id, prompt: "Fix it") != nil)
         }
-        #expect(AgentLauncher.line(agent: "nobody", prompt: "Fix it", askFirst: true) == nil)
+        #expect(throws: AgentLauncher.Refusal.self) { try AgentLauncher.askingLine(agent: "nobody", prompt: "Fix it", write: { _ in saved }).get() }
+    }
+
+    @Test func aPromptThatCannotBeSavedIsNeverTypedWhenAskedToAskFirst() {
+        for prompt in ["Fix it", "one\ntwo", String(repeating: "'; id; '", count: 400)] {
+            #expect(throws: AgentLauncher.Refusal.self) { try AgentLauncher.askingLine(agent: "claude", prompt: prompt, write: { _ in nil }).get() }
+        }
     }
 }

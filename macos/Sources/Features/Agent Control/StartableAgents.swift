@@ -84,6 +84,13 @@ struct StartableAgent: Identifiable, Equatable {
         return line(promptFile: file)
     }
 
+    /// The line for a prompt that is only ever read from a file, whatever its length: nil when
+    /// it couldn't be saved. For a prompt that quotes text someone else wrote, since a terminal
+    /// that drops part of a long line can drop a closing quote with it.
+    func line(onlyFromFile prompt: String, write: (String) -> URL?) -> String? {
+        write(prompt.trimmingCharacters(in: .whitespacesAndNewlines)).map(line(promptFile:))
+    }
+
     /// The longest prompt typed as it is.
     static let typedWhole = 400
 
