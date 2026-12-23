@@ -194,7 +194,6 @@ final class ClassicOrchestrator: ObservableObject, Identifiable, OrchestratorHos
 
     // MARK: The brain's host
 
-    var orchestratorPlace: OrchestratorPlace { .tabs }
     /// A tab it opens is undone as any new tab is; there's no step of its own.
     var orchestratorUndo: UndoManager? { nil }
 
@@ -247,7 +246,7 @@ final class ClassicOrchestrator: ObservableObject, Identifiable, OrchestratorHos
         config.workingDirectory = folder ?? root
         var command = agent.map { $0.binary + "\n" }
         if let agent, let task, !task.isEmpty {
-            let prompt = OrchestratorPrompt.memberIntro(role: role, orchestrator: orchestratorName(id), place: .tabs) + "\n\nYour task: " + task
+            let prompt = OrchestratorPrompt.memberIntro(role: role, orchestrator: orchestratorName(id)) + "\n\nYour task: " + task
             if agent.kind == .claude || agent.kind == .codex,
                // Unique: one reply can spawn several agents in the same second.
                let file = AgentTools.writePrompt(prompt, folder: "board-prompts",

@@ -13,7 +13,6 @@ final class FakeOrchestratorHost: OrchestratorHost {
     var paused: Set<UUID> = []
     var answers: [UUID: String] = [:]
     var checks: [UUID: String] = [:]
-    var place = OrchestratorPlace.tabs
 
     var delivered: [(pane: UUID, text: String, label: String)] = []
     var typed: [(pane: UUID, line: String)] = []
@@ -44,7 +43,6 @@ final class FakeOrchestratorHost: OrchestratorHost {
         return pane
     }
 
-    var orchestratorPlace: OrchestratorPlace { place }
     var orchestratorUndo: UndoManager? { nil }
     func orchestrator(_ id: UUID) -> BoardTeam? { id == team.id ? team : nil }
     func ensureTeam(_ id: UUID) -> BoardTeam? { orchestrator(id) }

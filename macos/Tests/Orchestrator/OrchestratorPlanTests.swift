@@ -159,7 +159,7 @@ struct OrchestratorPlanTests {
         #expect(host.delivered.isEmpty && host.spawned.isEmpty)
     }
 
-    @Test @MainActor func withoutTheChoiceOrOnABoardItActsAtOnce() async {
+    @Test @MainActor func withoutTheChoiceItActsAtOnce() async {
         let host = FakeOrchestratorHost()
         _ = host.wire("Ada", kind: .claude)
         let brain = OrchestratorBrain(host: host, id: host.id)
@@ -168,15 +168,6 @@ struct OrchestratorPlanTests {
         await settle(brain)
         #expect(brain.proposed == nil && host.delivered.count == 1 && brain.lastBody?.contains("don't act") == false)
         brain.stop(quietly: true)
-
-        let (board, _) = reviewing()
-        board.place = .board
-        let other = OrchestratorBrain(host: board, id: board.id)
-        other.canned = [OrchestratorReply(say: "", actions: [OrchestratorAction(type: "send", agent: "A1", text: "Fix it")], done: false)]
-        other.command("Ship it")
-        await settle(other)
-        #expect(other.proposed == nil && board.delivered.count == 1)
-        other.stop(quietly: true)
     }
 
     @Test @MainActor func aPlanThatWaitedThroughAQuitIsStillWaiting() async throws {

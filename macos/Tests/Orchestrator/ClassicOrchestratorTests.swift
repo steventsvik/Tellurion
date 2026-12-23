@@ -212,7 +212,6 @@ struct ClassicOrchestratorTests {
         #expect(web.ensureTeam(web.id) != nil)
         #expect(web.orchestrator(UUID()) == nil)
         #expect(web.ensureTeam(UUID()) == nil)
-        #expect(web.orchestratorPlace == .tabs)
         #expect(!web.isPaused(UUID()))
         // Nothing from a reply is typed anywhere when nothing is wired.
         #expect(web.performOrchestration(OrchestratorAction(type: "broadcast", text: "hello"), for: web.id, handles: [:]) == nil)

@@ -22,22 +22,15 @@ struct OrchestratorAction: Codable, Equatable {
 }
 
 enum OrchestratorPrompt {
-    /// The board's instructions.
-    static let instructions = instructions(for: .board)
-
-    /// What the brain is told about its job. Only where it lives differs: a board's canvas of
-    /// terminals, or a classic window's tabs.
-    static func instructions(for place: OrchestratorPlace) -> String {
-        let opening = place == .board
-            ? "You are an orchestrator on the user's Tellurion board, a canvas of terminals in a macOS app."
-            : "You are an orchestrator in the user's Tellurion terminal: several tabs, each with a coding agent, in a macOS app."
-        let hands = place == .board ? "the board" : "Tellurion"
+    /// What the brain is told about its job.
+    static let instructions: String = {
+        let opening = "You are an orchestrator in the user's Tellurion terminal: several tabs, each with a coding agent, in a macOS app."
         return """
         \(opening) Several coding agents (Claude Code, Codex and others, each in its own terminal) are \
         wired to you. The user gives you a command; you split it into tasks, hand them to the \
         agents, read what they answer when they finish, and hand out the next steps until the \
         command is done. You can't run commands or read files yourself; you act only through \
-        the actions below, and \(hands) carries them out.
+        the actions below, and Tellurion carries them out.
 
         Each message lists the wired agents with handles (A1, A2…), their role, status, folder \
         and their last answer. Use only handles from the latest message. Agents can't see each \
@@ -68,12 +61,12 @@ enum OrchestratorPrompt {
         Only when a message asks for a plan, add "plan": [{"agent": ..., "task": ...}] and \
         leave "actions" empty. When a message carries a plan the user approved, work to it.
         """
-    }
+    }()
 
     /// What an agent the orchestrator starts is told first.
-    static func memberIntro(role: String?, orchestrator: String, place: OrchestratorPlace) -> String {
+    static func memberIntro(role: String?, orchestrator: String) -> String {
         "You're " + (role.map { "the \($0)" } ?? "an agent") + " working for \(orchestrator), which coordinates several coding "
-            + "agents " + (place == .board ? "on the user's Tellurion board" : "in the user's Tellurion terminal")
+            + "agents in the user's Tellurion terminal"
             + ". It sees your final answer each turn, so end each turn with a short "
             + "summary of what you did and anything you need."
     }

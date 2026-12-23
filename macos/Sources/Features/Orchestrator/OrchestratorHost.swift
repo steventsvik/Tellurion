@@ -1,12 +1,6 @@
 #if os(macOS)
 import AppKit
 
-/// Where an orchestrator lives: a card on a board, or a project's tabs in a classic window.
-enum OrchestratorPlace {
-    case board
-    case tabs
-}
-
 /// A wired pane, as an orchestrator sees it.
 struct OrchestratorAgent {
     /// The pane's id (its terminal's).
@@ -26,10 +20,9 @@ struct OrchestratorAgent {
 }
 
 /// What an orchestrator's brain needs from where it lives: its team, the panes wired to it,
-/// and ways to message them and start new ones. A board is one (its orchestrator cards), a
-/// project's classic orchestrator another. Everything here is called on the main thread.
+/// and ways to message them and start new ones: a project's classic orchestrator. Everything
+/// here is called on the main thread.
 protocol OrchestratorHost: AnyObject {
-    var orchestratorPlace: OrchestratorPlace { get }
     /// Groups what one reply did into one step to undo, where there is undo.
     var orchestratorUndo: UndoManager? { get }
 
