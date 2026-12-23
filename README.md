@@ -31,20 +31,16 @@
 </p>
 
 <p align="center">
-  <a href="CHANGELOG.md#200"><img src="images/readme/2.0.png" alt="Tellurion 2.0: the logo with a pixel 2.0 beside it" width="218"></a>
+  <a href="https://steventsvik.github.io/Tellurion/#film"><img src="images/readme/film.webp" alt="The Tellurion film, one minute: Claude Code and Codex working across several projects, a security test of a demo store finding that one customer can open another's order, an agent fixing it, the change approved, local and Venice models, flight rules, standing agents, and a wall of every feature" width="100%"></a>
 </p>
+
+<p align="center"><sub>Real app, demo projects, some clips sped up. <a href="https://steventsvik.github.io/Tellurion/#film">Watch it in full quality, with sound</a>.</sub></p>
 
 <p align="center">
-  <b>New in 2.0:</b> <a href="#flight-rules">flight rules</a>, night shift, refereed races, a model lab, and an
-  <a href="#orchestrator">orchestrator</a> that plans first, survives a quit and shows what every turn cost.
-  <a href="CHANGELOG.md#200">Everything that changed</a>.
+  <b>Lately:</b> <a href="#security-test-your-own-app">security tests of your own app</a> with a model on your Mac,
+  <a href="#standing-agents">standing agents</a> you can chat with, an <a href="#inbox">Inbox</a> for GitHub and Linear, and
+  <a href="#scheduled-tasks">scheduled tasks</a>. <a href="CHANGELOG.md">Everything that changed</a>.
 </p>
-
-<p align="center">
-  <a href="images/readme/demo.mp4"><img src="images/readme/demo.gif" alt="A 52-second launch-style tour: real Claude Code and Codex sessions shown in a floating window, the editor following the agent, Mission Control, the review inbox, Visual Fix, a local model chat through Ollama, an agent race, and undoing a turn, with typographic feature cards between scenes" width="100%"></a>
-</p>
-
-<p align="center"><sub>Real app, real agents, demo projects. The full tour, as a GIF. <a href="images/readme/demo.mp4">Watch it in higher quality</a>.</sub></p>
 
 **Tellurion is a macOS terminal for developers who run several AI coding agents,
 like Claude Code, Codex, Gemini CLI and Copilot CLI, across several projects at once.** It's a fork of
@@ -52,7 +48,8 @@ like Claude Code, Codex, Gemini CLI and Copilot CLI, across several projects at 
 doing, live: the code it's writing as it writes it, where it is in your project, what part
 of your backend it touches, and when it needs you. Agents share what they learn about each
 project, hand work to each other, and leave their changes in a review inbox you can undo
-from. Answer them from your phone, and chat with models that run on your own Mac.
+from. Answer them from your phone, chat with models that run on your own Mac, and
+security test the apps you build before someone else does.
 
 Everything Ghostty does still works, and your Ghostty config works as-is. This fork tracks
 official Ghostty releases and adds its features on top.
@@ -77,7 +74,7 @@ Run Claude Code, Codex, Gemini CLI, Copilot CLI or another agent in a tab, the w
 already do. Tellurion follows each one as it works.
 
 <p align="center">
-  <img src="images/readme/main-window.png" alt="Tellurion with a live Claude Code agent: the agent sidebar, the terminal, the code editor typing in the agent's edit, and the code map tracing its path" width="100%">
+  <img src="images/readme/main-window.webp" alt="Tellurion with a live Claude Code agent: the agent sidebar, the terminal, the code editor typing in the agent's edit, and the code map tracing its path" width="100%">
 </p>
 
 | As the agent… | …you see |
@@ -107,6 +104,16 @@ and logo when you start them.
 ## Features
 
 <table>
+<tr>
+<td width="33%" valign="top"><b><a href="#security-test-your-own-app">Security tests</a></b><br><sub>Attack your own app, get proof, have an agent fix it</sub></td>
+<td width="33%" valign="top"><b><a href="#standing-agents">Standing agents</a></b><br><sub>Agents with a name, a purpose, a memory and a chat</sub></td>
+<td width="33%" valign="top"><b><a href="#inbox">Inbox</a></b><br><sub>GitHub and Linear issues, one click from an agent</sub></td>
+</tr>
+<tr>
+<td valign="top"><b><a href="#scheduled-tasks">Scheduled tasks</a></b><br><sub>Start an agent by the clock, or from GitHub</sub></td>
+<td valign="top"><b><a href="#agents-that-work-together">Agents together</a></b><br><sub>They start tasks, message each other and ask you</sub></td>
+<td valign="top"><b><a href="#journal">Journal</a></b><br><sub>One record of everything that happened</sub></td>
+</tr>
 <tr>
 <td width="33%" valign="top"><b><a href="#every-agent-at-a-glance">Agent sidebar</a></b><br><sub>Live status for every agent in every tab</sub></td>
 <td width="33%" valign="top"><b><a href="#mission-control">Mission Control</a></b><br><sub>Every agent in every window on one screen</sub></td>
@@ -171,6 +178,61 @@ and logo when you start them.
 
 <br>
 
+### Security test your own app
+
+<p align="center">
+  <img src="images/readme/finding.webp" alt="A finding in a demo store: the orders endpoint returns another customer's order, with the request and evidence, and Confirm, Dismiss and Retest" width="90%">
+</p>
+
+The Pentest page runs [ARTEX](https://github.com/BaaRai/ARTEX), an open-source platform whose planner
+and workers test a target and report what they find. Only test what you own or have written permission to test.
+
+- **You set the scope:** the target, what else is in scope and what isn't. ARTEX may reach that and nothing else, and a scope it refuses stops the launch.
+- **A model on your Mac, or on Venice.** Pick one to plan and another to do the work. With local models in Ollama that can call tools, a test costs nothing. ARTEX never gets your Venice key.
+- **Behind a login:** up to four test accounts, and it checks whether one can read what belongs to another.
+- **Your rules go with the test:** what's forbidden, the request rate, documents about the target, and a recorded browser session (HAR) to start from. Rules guide the model; the scope is what's enforced.
+- **Proof, not guesses:** each finding comes with the request and response behind it. **Confirm**, **Dismiss** or **Retest** it.
+- **Then fix it.** Export what you confirmed as Markdown, have Claude Code or Codex read the report and fix it with a regression test, and approve the change in [Review](#review-changes). Tellurion never sends a report anywhere.
+- **Off until you turn it on** in **Settings → Features**. It needs Docker, and the first start builds ARTEX's images, which takes a while.
+
+<p align="center">
+  <img src="images/readme/fix-approve.webp" alt="Review Changes: both files of the fix approved, with the new regression tests" width="90%">
+</p>
+
+### Standing agents
+
+<p align="center">
+  <img src="images/readme/standing-agents.webp" alt="The Agents page: Scout, which watches CI and keeps tests green, with Chat, Run Now and its schedule" width="90%">
+</p>
+
+- **An agent with a job:** a name, a purpose in your words, a schedule, and a memory of its earlier runs. Purpose and memory are plain files you can edit.
+- **Chat with it in the window:** write to it, attach files, and open any turn to see each file it read and command it ran. You choose how much it may do.
+- **Start from a template:** code reviewer, bug investigator, security checker, CI watcher, issue triager, dependency keeper and more.
+- **It proposes, you approve:** ask for something on a schedule and it shows when it would run and exactly what it would be told.
+- **Bring the ones you have:** Claude Code subagents, OpenCode agents and Hermes.
+
+### Scheduled tasks
+
+Start an agent with a prompt you wrote: at a time of day on the weekdays you choose, every few hours, when a GitHub issue gets a label you name, or when a GitHub Actions run fails on a branch. Each run is an ordinary session in its own tab, by default on its own branch, under your flight rules and budgets. Tasks run while Tellurion is open.
+
+### Inbox
+
+<p align="center">
+  <img src="images/readme/inbox.webp" alt="The Inbox with demo issues: Start Task and Review buttons beside each" width="80%">
+</p>
+
+- **Three lists:** **Needs you** (issues assigned to you, reviews asked of you), **Mine** (your pull requests and their checks) and **All open**.
+- **Start Task** puts an agent on an issue, on a branch and worktree named for it. **Review** has one read a pull request and tell you what it found, without posting. **Fix Checks** has one repair a failing pull request, and stops before pushing.
+- **GitHub and Linear:** GitHub is read through your own `gh`. The Linear key stays in your Keychain and goes only to Linear.
+
+### Agents that work together
+
+From a Tellurion terminal, an agent can start another (`tellurion task create`), read or message a session (`tellurion session`), leave you a note, and ask you a question with answers to pick (`tellurion ask`). You allow it per project. Agents stay inside their own project, can't answer a permission prompt, and can't change your rules or budgets.
+
+### Journal
+
+One record across every project of what each agent was asked and when it finished, what standing agents did, and the notes and answers in between. Read it by day, search it, or brief an agent from it. It's written on your Mac, by no model, into plain files.
+
 ### Every agent, at a glance
 
 <p align="center">
@@ -202,7 +264,7 @@ detail.
 ### Mission Control
 
 <p align="center">
-  <img src="images/readme/mission-control.png" alt="Mission Control: Codex and two Claude Code agents in three projects, each with its task, last action and terminal" width="100%">
+  <img src="images/readme/mission-control.webp" alt="Mission Control: Codex and two Claude Code agents in three projects, each with its task, last action and terminal" width="100%">
 </p>
 
 ⌃⌘M shows every agent (or every pane) in every window as a live card: status, task, last
@@ -396,7 +458,7 @@ One search box across every Claude Code and Codex session on this Mac (View → 
 ### Review changes
 
 <p align="center">
-  <img src="images/readme/review.png" alt="Review Changes: turns from Codex and Claude Code in two projects, with Codex's new route shown as a diff" width="100%">
+  <img src="images/readme/review.webp" alt="Review Changes: turns from Codex and Claude Code in two projects, with Codex's new route shown as a diff" width="100%">
 </p>
 
 When an agent finishes working in a git repository, its changes land in an inbox (⌃⌘I).
