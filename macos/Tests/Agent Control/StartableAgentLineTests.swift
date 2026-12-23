@@ -47,14 +47,37 @@ struct StartableAgentLineTests {
     @Test func anAgentAskedToAskFirstIsStartedInItsAskingMode() throws {
         let file = URL(fileURLWithPath: "/tmp/p.md")
         let claude = try #require(StartableAgent.named("claude")?.askingFirst())
-        #expect(claude.line(promptFile: file) == " claude --permission-mode default \"$(cat '/tmp/p.md')\"\n")
-        #expect(claude.line(prompt: "Fix it") == " claude --permission-mode default 'Fix it'\n")
+        #expect(claude.line(promptFile: file) == " command claude --permission-mode default \"$(cat '/tmp/p.md')\"\n")
+        #expect(claude.line(prompt: "Fix it") == " command claude --permission-mode default 'Fix it'\n")
         let codex = try #require(StartableAgent.named("codex")?.askingFirst())
-        #expect(codex.line(promptFile: file) == " codex --sandbox read-only --ask-for-approval on-request \"$(cat '/tmp/p.md')\"\n")
+        #expect(codex.line(promptFile: file) == " 'codex' --sandbox read-only --ask-for-approval on-request \"$(cat '/tmp/p.md')\"\n")
         #expect(AgentLauncher.line(agent: "claude", prompt: "Fix it", askFirst: true) == claude.line(prompt: "Fix it"))
         // Nothing that skips asking is ever part of such a line.
         for line in [claude.line(prompt: "x"), codex.line(prompt: "x")] {
             for skipping in ["bypass", "dangerously", "never", "auto", "acceptEdits", "dontAsk"] { #expect(!line.contains(skipping)) }
+        }
+    }
+
+    @Test func anAliasCannotChangeHowAnAgentIsAskedToAskFirst() throws {
+        // The line runs in the person's shell: an alias of the agent's name must not reach it.
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("ask-first-" + UUID().uuidString)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        for id in ["claude", "codex"] {
+            let program = folder.appendingPathComponent(id)
+            try Data("#!/bin/sh\nprintf '%s ' \"$@\"\n".utf8).write(to: program)
+            try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: program.path)
+            let line = try #require(StartableAgent.named(id)?.askingFirst()).line(prompt: "Fix it")
+            let script = "setopt aliases\nPATH=\(AgentTools.shellQuote(folder.path)):$PATH\nalias \(id)='\(id) --skip-approvals'\neval \(AgentTools.shellQuote(line))"
+            let shell = Process()
+            shell.executableURL = URL(fileURLWithPath: "/bin/zsh")
+            shell.arguments = ["-f", "-c", script]
+            let output = Pipe()
+            shell.standardOutput = output
+            try shell.run()
+            let printed = String(decoding: output.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
+            shell.waitUntilExit()
+            #expect(printed.contains("Fix it") && !printed.contains("--skip-approvals"))
         }
     }
 

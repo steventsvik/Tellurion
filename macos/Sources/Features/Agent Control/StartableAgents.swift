@@ -43,19 +43,23 @@ struct StartableAgent: Identifiable, Equatable {
         }
     }
 
-    /// The agent started so that it asks before it changes a file or runs a command, whatever
-    /// its own settings say; nil for an agent with no such way to be started. Claude Code is
-    /// given its asking mode by name. Codex is kept from writing at all, so each change is one
-    /// it has to ask for.
+    /// The agent started in the mode where it asks before it changes a file or runs a command;
+    /// nil for an agent with no such way to be started. Claude Code is given its asking mode by
+    /// name. Codex is kept from writing at all, so each change is one it has to ask for. What
+    /// the person already allowed in the agent's own settings still runs without asking.
     func askingFirst() -> StartableAgent? {
-        guard let flags = Self.askFirstFlags[id] else { return nil }
-        return StartableAgent(id: id, title: title, withPrompt: "\(id) \(flags) ", alone: "\(id) \(flags)")
+        guard let command = Self.askFirstCommands[id] else { return nil }
+        return StartableAgent(id: id, title: title, withPrompt: command + " ", alone: command)
     }
 
-    /// What each agent that can be made to ask first is started with.
-    static let askFirstFlags = [
-        "claude": "--permission-mode default",
-        "codex": "--sandbox read-only --ask-for-approval on-request",
+    /// How each agent that can be made to ask first is started. The line is typed into the
+    /// person's own shell, where `claude` or `codex` may be an alias that adds a flag that skips
+    /// approvals, so neither name is typed bare. `command` passes over aliases and functions.
+    /// Codex's name is quoted instead, which passes over aliases only: Tellurion's own `codex`
+    /// function, which ties the session to its pane, has to run.
+    static let askFirstCommands = [
+        "claude": "command claude --permission-mode default",
+        "codex": "'codex' --sandbox read-only --ask-for-approval on-request",
     ]
 
     /// The line typed into the new session's shell. A leading space keeps it out of history.
