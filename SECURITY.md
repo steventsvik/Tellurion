@@ -24,9 +24,9 @@ Only the latest release gets security fixes. Tellurion updates itself through
   What goes elsewhere is what your agents send through their own sign-ins, and what a feature
   you turned on sends to the service you chose for it: chats and Codex sessions on a Venice
   account you connected, web searches (to Exa, or to a SearXNG of your own), downloads of
-  local models, the skills directory when you browse it, web pages you open in a board, and
-  your phone over your own Tailscale network if you set that up. The app also checks this
-  project's releases on GitHub for updates.
+  local models, the skills directory when you browse it, and your phone over your own
+  Tailscale network if you set that up. The app also checks this project's releases on
+  GitHub for updates.
 - **Agent activity stays in files on your Mac.** Tracking reads the session files Claude Code
   and Codex already write, and Tellurion keeps a record of each session's activity of its own
   (prompts, tool calls) in its folder, `~/.ghostty-extreme/`, readable only by you. Those
