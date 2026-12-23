@@ -30,11 +30,9 @@
   <a href="#security-and-privacy">Security</a>
 </p>
 
-<p align="center">
-  <a href="https://steventsvik.github.io/Tellurion/#film"><img src="images/readme/film.webp" alt="The Tellurion film, one minute: Claude Code and Codex working across several projects, a security test of a demo store finding that one customer can open another's order, an agent fixing it, the change approved, local and Venice models, flight rules, standing agents, and a wall of every feature" width="100%"></a>
-</p>
+https://github.com/user-attachments/assets/554ad950-4dfc-410e-9ba8-ca028d778a12
 
-<p align="center"><sub>Real app, demo projects, some clips sped up. <a href="https://steventsvik.github.io/Tellurion/#film">Watch it in full quality, with sound</a>.</sub></p>
+<p align="center"><sub>Real app, demo projects, some clips sped up. <a href="https://steventsvik.github.io/Tellurion/#film">Watch it in full HD</a>.</sub></p>
 
 <p align="center">
   <b>Lately:</b> <a href="#security-test-your-own-app">security tests of your own app</a> with a model on your Mac,
