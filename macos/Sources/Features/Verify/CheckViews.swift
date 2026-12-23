@@ -169,7 +169,7 @@ private struct CheckLogView: View {
             .help(agent.map { "Types the command, how it ended and its last \(CheckOutput.promptLines) lines to \($0) once it's between turns" }
                   ?? "Open this from a Claude Code or Codex card to send it there")
             Button("Run again") { checks.runNow(root, from: surface.value) }
-                .disabled(checks.isRunning(root) || checks.store.check(for: root) == nil)
+                .disabled(checks.isRunning(root) || checks.check(forRun: root) == nil)
             Spacer()
             Button("Show in Finder") {
                 NSWorkspace.shared.activateFileViewerSelecting([ProjectChecks.logFile(for: root)])
@@ -245,14 +245,18 @@ final class ChecksWindowModel: ObservableObject {
         }
         if let folder { folders.append((folder, nil)) }
         let saved = ProjectChecks.shared.store.checks.keys.sorted()
+        let worktrees = AgentWorktreeList.shared.records.map { CheckOwner.Worktree(project: $0.root, path: $0.path) }
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
             var found: [String: Project] = [:]
             var known: [(folder: String, root: String)] = []
             var looked: [String: String?] = [:]
             for item in folders {
                 if looked[item.folder] == nil { looked[item.folder] = AgentTools.repoRoot(of: item.folder).map(ProjectCheckStore.key) }
-                guard let root = looked[item.folder] ?? nil else { continue }
-                known.append((item.folder, root))
+                guard let top = looked[item.folder] ?? nil else { continue }
+                known.append((item.folder, top))
+                // A worktree Tellurion made is listed under its project, unless it has a check of its own.
+                let above = CheckOwner.projects(above: top, in: worktrees)
+                let root = saved.contains(top) ? top : above.first(where: saved.contains) ?? above.last ?? top
                 var project = found[root] ?? Project(root: root)
                 if let agent = item.agent, !project.agents.contains(agent) { project.agents.append(agent) }
                 found[root] = project

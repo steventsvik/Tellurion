@@ -220,13 +220,26 @@ enum AgentTools {
         }
     }
 
-    /// Saves a prompt under ~/.ghostty-extreme/<folder>/ and returns its file.
+    /// Saves a prompt under ~/.ghostty-extreme/<folder>/ and returns its file. Prompts can
+    /// carry a project's code or what a tested site sent, so the file is yours alone (0600),
+    /// and so is each folder on the way to it (0700), also one that was already there.
     static func writePrompt(_ text: String, folder: String, name: String) -> URL? {
-        let dir = root.appendingPathComponent(folder, isDirectory: true)
+        writePrompt(text, folder: folder, name: name, under: root)
+    }
+
+    /// `writePrompt` under `base` in place of `root`, for tests.
+    static func writePrompt(_ text: String, folder: String, name: String, under base: URL) -> URL? {
+        let dir = base.appendingPathComponent(folder, isDirectory: true)
         do {
-            try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+            try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+            var step = base
+            try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: step.path)
+            for part in folder.split(separator: "/") {
+                step.appendPathComponent(String(part), isDirectory: true)
+                try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: step.path)
+            }
             let file = dir.appendingPathComponent(name)
-            try text.write(to: file, atomically: true, encoding: .utf8)
+            try StoredFile.writePrivately(Data(text.utf8), to: file)
             return file
         } catch {
             return nil

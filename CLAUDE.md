@@ -66,6 +66,7 @@ The maintainer runs Tellurion all day with live agent sessions.
   (see `DemoDirector.swift`),
   `TELLURION_TEST_LOG=<file>`, `TELLURION_TEST_VENICE=<url>` (a mock in place of Venice),
   `TELLURION_TEST_LINEAR=<url>` (a mock in place of Linear, asked without a key),
+  `TELLURION_TEST_ARTEX=<url>` (a stand-in for ARTEX's API: the Pentest window asks it with a fixed session and never runs Docker),
   `TELLURION_TEST_SIMCTL=<program>` (run in place of `xcrun` by the Simulator pane),
   `TELLURION_TEST_CHAT=<program>` (run in place of the agent's own program for a chat in the window),
   `TELLURION_TEST_HEALTH=critical|stall` (the health monitor sees critical memory, or one main-thread stall),

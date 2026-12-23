@@ -43,6 +43,27 @@ enum StoredFile {
         return encoder
     }
 
+    /// Writes `data` to `url` readable only by you (0600), atomically: the bytes go into a new
+    /// file beside it, made 0600 as it is created, which is then renamed over `url`. A reader
+    /// never sees half of it, and it is never readable by others, not even for a moment.
+    static func writePrivately(_ data: Data, to url: URL) throws {
+        let folder = url.deletingLastPathComponent()
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+        let temporary = folder.appendingPathComponent(".\(url.lastPathComponent).\(UUID().uuidString)")
+        let descriptor = open(temporary.path, O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, 0o600)
+        guard descriptor >= 0 else { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
+        let handle = FileHandle(fileDescriptor: descriptor, closeOnDealloc: true)
+        do {
+            try handle.write(contentsOf: data)
+            try handle.close()
+            guard rename(temporary.path, url.path) == 0 else { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
+        } catch {
+            try? handle.close()
+            unlink(temporary.path)
+            throw error
+        }
+    }
+
     /// Removes a file that may not be there; anything other than "not there" is logged.
     static func remove(_ url: URL, what: String, log: Logger) {
         do {

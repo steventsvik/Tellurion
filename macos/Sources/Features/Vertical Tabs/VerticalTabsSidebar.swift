@@ -111,6 +111,7 @@ struct VerticalTabsLayout<Content: View>: View {
             ReviewInbox.start()
             TurnCheckpoints.start()
             ProjectChecks.start()
+            ArtexFixModel.start()
             ClassicOrchestrators.start()
             VerticalTabsTestSupport.openTestTabsIfRequested(from: controller)
         }
