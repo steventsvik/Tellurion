@@ -225,7 +225,7 @@ enum OrchestratorModels {
             guard let name = model["slug"] as? String, OrchestratorControls.isModelName(name),
                   (model["visibility"] as? String ?? "list") == "list", seen.insert(name).inserted else { return nil }
             let title = (model["display_name"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines)
-            return Choice(name: name, title: title.flatMap { $0.isEmpty ? nil : BoardTeams.clip($0, 40) } ?? name)
+            return Choice(name: name, title: title.flatMap { $0.isEmpty ? nil : OrchestratorTeams.clip($0, 40) } ?? name)
         }
         return Array(choices.prefix(most))
     }

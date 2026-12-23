@@ -30,7 +30,7 @@ struct OrchestratorPlanSheet: View {
             VStack(alignment: .leading, spacing: 3) {
                 Text("The plan").font(Tellurion.font(.heading, weight: .semibold)).foregroundColor(Tellurion.text)
                 if let goal {
-                    Text(verbatim: BoardTeams.clip(goal, 160)).font(Tellurion.font(.label)).foregroundColor(Tellurion.muted).lineLimit(2)
+                    Text(verbatim: OrchestratorTeams.clip(goal, 160)).font(Tellurion.font(.label)).foregroundColor(Tellurion.muted).lineLimit(2)
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)

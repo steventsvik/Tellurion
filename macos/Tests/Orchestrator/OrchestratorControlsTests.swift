@@ -169,12 +169,12 @@ struct OrchestratorControlsTests {
         record.controls = OrchestratorControls(models: ["codex": "--x"], starts: nil)
         #expect(record.checked.controls == nil)
         // A board's team from before has no such key, and reads as it did; one with controls keeps them.
-        var team = BoardTeam(id: UUID())
+        var team = OrchestratorTeam(id: UUID())
         let plain = try JSONEncoder().encode(team)
         #expect(!String(decoding: plain, as: UTF8.self).contains("controls"))
-        #expect(try JSONDecoder().decode(BoardTeam.self, from: plain) == team)
+        #expect(try JSONDecoder().decode(OrchestratorTeam.self, from: plain) == team)
         team.controls = OrchestratorControls(models: ["claude": "opus"], starts: ["codex", "shell"])
-        #expect(try JSONDecoder().decode(BoardTeam.self, from: JSONEncoder().encode(team)) == team)
+        #expect(try JSONDecoder().decode(OrchestratorTeam.self, from: JSONEncoder().encode(team)) == team)
     }
 
     // MARK: Spawns

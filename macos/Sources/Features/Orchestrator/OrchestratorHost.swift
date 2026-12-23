@@ -27,9 +27,9 @@ protocol OrchestratorHost: AnyObject {
     var orchestratorUndo: UndoManager? { get }
 
     /// The orchestrator's team: who is wired, their roles, the goal and the turn limit.
-    func orchestrator(_ id: UUID) -> BoardTeam?
+    func orchestrator(_ id: UUID) -> OrchestratorTeam?
     /// The same, made on the spot if it's missing; nil when the orchestrator is gone.
-    func ensureTeam(_ id: UUID) -> BoardTeam?
+    func ensureTeam(_ id: UUID) -> OrchestratorTeam?
     func setGoal(_ goal: String, for id: UUID)
     func orchestratorName(_ id: UUID) -> String
     /// Everything wired, each pane once.
@@ -81,7 +81,7 @@ extension OrchestratorHost {
         guard let surface = surface(of: pane), let result = ProjectChecks.shared.result(for: surface),
               result.state == .failed else { return nil }
         let summary = result.summary.replacingOccurrences(of: "\n", with: " ").trimmingCharacters(in: .whitespaces)
-        return summary.isEmpty ? result.command : BoardTeams.clip(summary, 200)
+        return summary.isEmpty ? result.command : OrchestratorTeams.clip(summary, 200)
     }
 
     func deliver(_ text: String, toAgentIn pane: UUID, label: String) {
@@ -174,7 +174,7 @@ extension OrchestratorHost {
             }
             lines.append("- " + parts.joined(separator: "; "))
             if let answer = lastAnswer(of: agent.pane), info?.activity != .working {
-                lines.append("  Last answer: " + BoardTeams.clip(answer.replacingOccurrences(of: "\n", with: " "), 600))
+                lines.append("  Last answer: " + OrchestratorTeams.clip(answer.replacingOccurrences(of: "\n", with: " "), 600))
             }
         }
         lines.append(OrchestratorControls.startLine(installed: installed.map(\.binary), controls: orchestrator(id)?.controls))
@@ -231,24 +231,24 @@ extension OrchestratorHost {
         case "send":
             guard let agent = target(action.agent), let text = action.text, !text.isEmpty else { return nil }
             guard send(text, to: agent) else { return failed("\(paneLabel(agent.pane)) has no agent running; not sent") }
-            return did("Sent \(paneLabel(agent.pane)): " + BoardTeams.clip(text.replacingOccurrences(of: "\n", with: " "), 120))
+            return did("Sent \(paneLabel(agent.pane)): " + OrchestratorTeams.clip(text.replacingOccurrences(of: "\n", with: " "), 120))
         case "broadcast":
             guard let text = action.text, !text.isEmpty, !wired.isEmpty else { return nil }
             let skipped = wired.filter { !send(text, to: $0) }.map { paneLabel($0.pane) }
             if skipped.count == wired.count { return failed("Not sent: no agent running in \(skipped.joined(separator: ", "))") }
-            if !skipped.isEmpty { return did("Sent everyone with an agent (not \(skipped.joined(separator: ", "))): " + BoardTeams.clip(text.replacingOccurrences(of: "\n", with: " "), 100)) }
-            return did("Sent everyone: " + BoardTeams.clip(text.replacingOccurrences(of: "\n", with: " "), 120))
+            if !skipped.isEmpty { return did("Sent everyone with an agent (not \(skipped.joined(separator: ", "))): " + OrchestratorTeams.clip(text.replacingOccurrences(of: "\n", with: " "), 100)) }
+            return did("Sent everyone: " + OrchestratorTeams.clip(text.replacingOccurrences(of: "\n", with: " "), 120))
         case "spawn":
-            guard wired.count < BoardTeams.maxAgents else { return failed("Can't start more than \(BoardTeams.maxAgents) agents") }
+            guard wired.count < OrchestratorTeams.maxAgents else { return failed("Can't start more than \(OrchestratorTeams.maxAgents) agents") }
             // Only what you let it start, whatever its brain asks for.
             if let refusal = spawnRefusal(action, for: id) { return failed(refusal) }
             let name = OrchestratorSpawn.name(action, controls: orchestrator(id)?.controls) ?? "claude"
             let agent = AgentCLI.catalog.first { $0.binary == name || $0.kind.rawValue == name }
             guard agent != nil || name == "shell" else {
-                return failed("Not started: there's no agent called \"\(BoardTeams.clip(name, 40))\". The agent to start goes in \"agent\" (claude, codex…), what it's for in \"role\"")
+                return failed("Not started: there's no agent called \"\(OrchestratorTeams.clip(name, 40))\". The agent to start goes in \"agent\" (claude, codex…), what it's for in \"role\"")
             }
             let folder = action.folder.map { ($0 as NSString).expandingTildeInPath }
-            if let folder, !FileManager.default.fileExists(atPath: folder) { return failed("Not started: no folder \(BoardTeams.clip(action.folder ?? "", 200))") }
+            if let folder, !FileManager.default.fileExists(atPath: folder) { return failed("Not started: no folder \(OrchestratorTeams.clip(action.folder ?? "", 200))") }
             let role = action.role?.isEmpty == false ? action.role : nil
             guard spawnWired(agent, role: role, task: action.task, folder: folder, for: id) != nil else { return nil }
             return did("Started " + (agent?.kind.displayName ?? "a terminal") + (role.map { " · \($0)" } ?? ""))

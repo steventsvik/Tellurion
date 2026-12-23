@@ -142,7 +142,7 @@ final class OrchestratorBrain: ObservableObject {
         self.id = id
     }
 
-    var limit: Int { host?.orchestrator(id)?.turns ?? BoardTeams.turns }
+    var limit: Int { host?.orchestrator(id)?.turns ?? OrchestratorTeams.turns }
 
     /// Whether a command starts with a plan for you to approve.
     private var reviewsPlan: Bool {
@@ -258,7 +258,7 @@ final class OrchestratorBrain: ObservableObject {
     private func begin(_ goal: String) {
         guard let host else { return }
         let engine = self.engine
-        let header = OrchestratorRun.Header(id: UUID(), goal: BoardTeams.clip(goal, 4000), project: host.orchestratorProject(id),
+        let header = OrchestratorRun.Header(id: UUID(), goal: OrchestratorTeams.clip(goal, 4000), project: host.orchestratorProject(id),
                                             engine: engine?.rawValue,
                                             model: engine.flatMap { host.orchestrator(id)?.controls?.model(for: $0) }, started: Date())
         journal = OrchestratorJournal(header, in: journalFolder)
@@ -372,7 +372,7 @@ final class OrchestratorBrain: ObservableObject {
         if let detail = update.detail, update.activity == .needsPermission { line += " (\(detail))" }
         if let check = update.failedCheck { line += "; its project check failed: \(check)" }
         if let answer = update.answer {
-            line += ". Its answer:\n" + BoardTeams.clip(answer, 2500)
+            line += ". Its answer:\n" + OrchestratorTeams.clip(answer, 2500)
         } else if update.activity == .done || update.activity == .ready || update.activity == .needsInput {
             line += " (its answer couldn't be read; ask it if you need it)"
         }
@@ -715,7 +715,7 @@ final class OrchestratorBrain: ObservableObject {
         log.append(entry)
         if log.count > 80 { log.removeFirst(log.count - 80) }
         if journal != nil {
-            let kept = OrchestratorRun.Entry(at: entry.at, turn: entry.turn, kind: Self.name(of: kind), text: BoardTeams.clip(text, 8000), images: images)
+            let kept = OrchestratorRun.Entry(at: entry.at, turn: entry.turn, kind: Self.name(of: kind), text: OrchestratorTeams.clip(text, 8000), images: images)
             journal?.add(kept)
             record?.entries.append(kept)
             // In memory a long run keeps its newest entries; the file has them all.

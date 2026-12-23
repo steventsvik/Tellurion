@@ -5,7 +5,7 @@ import Testing
 /// A host with nothing behind it: it says who is wired and what state they're in, and notes
 /// what the shared orchestrator logic asks it to do.
 final class FakeOrchestratorHost: OrchestratorHost {
-    var team: BoardTeam
+    var team: OrchestratorTeam
     var agents: [OrchestratorAgent] = []
     var infos: [UUID: VerticalTabAgentInfo] = [:]
     var labels: [UUID: String] = [:]
@@ -27,7 +27,7 @@ final class FakeOrchestratorHost: OrchestratorHost {
     }
 
     init() {
-        team = BoardTeam(id: UUID())
+        team = OrchestratorTeam(id: UUID())
     }
 
     var id: UUID { team.id }
@@ -44,8 +44,8 @@ final class FakeOrchestratorHost: OrchestratorHost {
     }
 
     var orchestratorUndo: UndoManager? { nil }
-    func orchestrator(_ id: UUID) -> BoardTeam? { id == team.id ? team : nil }
-    func ensureTeam(_ id: UUID) -> BoardTeam? { orchestrator(id) }
+    func orchestrator(_ id: UUID) -> OrchestratorTeam? { id == team.id ? team : nil }
+    func ensureTeam(_ id: UUID) -> OrchestratorTeam? { orchestrator(id) }
     func setGoal(_ goal: String, for id: UUID) { team.goal = goal }
     func orchestratorName(_ id: UUID) -> String { "Orchestrator" }
     func orchestratorAgents(_ id: UUID) -> [OrchestratorAgent] { id == team.id ? agents : [] }
@@ -277,7 +277,7 @@ struct OrchestratorActionTests {
 
     @Test func spawnStopsAtTheCap() {
         let host = FakeOrchestratorHost()
-        for index in 0..<BoardTeams.maxAgents { host.wire("Agent \(index)") }
+        for index in 0..<OrchestratorTeams.maxAgents { host.wire("Agent \(index)") }
         let said = host.performOrchestration(OrchestratorAction(type: "spawn", agent: "claude"), for: host.id, handles: [:])
         #expect(said == "Can't start more than 24 agents")
         #expect(host.spawned.isEmpty)

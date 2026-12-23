@@ -305,8 +305,8 @@ final class OrchestratorJournal {
             if let header = line.run {
                 guard run == nil, id == nil || header.id == id else { continue }
                 var header = header
-                header.goal = BoardTeams.clip(header.goal, 4000)
-                header.project = BoardTeams.clip(header.project, 1024)
+                header.goal = OrchestratorTeams.clip(header.goal, 4000)
+                header.project = OrchestratorTeams.clip(header.project, 1024)
                 header.engine = header.engine.flatMap { HeadlessAgent.Engine(rawValue: $0)?.rawValue }
                 header.model = header.model.flatMap { OrchestratorControls.isModelName($0) ? $0 : nil }
                 run = OrchestratorRun(header: header)
@@ -315,7 +315,7 @@ final class OrchestratorJournal {
             guard run != nil else { continue }
             if var entry = line.entry, (run?.entries.count ?? 0) < mostEntries,
                ["user", "say", "action", "event", "error"].contains(entry.kind) {
-                entry.text = BoardTeams.clip(entry.text, 8000)
+                entry.text = OrchestratorTeams.clip(entry.text, 8000)
                 entry.turn = min(max(entry.turn, 0), 10_000)
                 entry.images = min(max(entry.images, 0), 20)
                 run?.entries.append(entry)
@@ -334,7 +334,7 @@ final class OrchestratorJournal {
             // What agents used is added up after the fact: it doesn't reopen a run that ended.
             if var spend = line.spend, (run?.spends.count ?? 0) < mostSpends, spend.tokens > 0 {
                 spend.turn = min(max(spend.turn, 0), 10_000)
-                spend.name = BoardTeams.clip(spend.name.replacingOccurrences(of: "\n", with: " "), 80)
+                spend.name = OrchestratorTeams.clip(spend.name.replacingOccurrences(of: "\n", with: " "), 80)
                 spend.tokens = min(spend.tokens, 1_000_000_000_000)
                 spend.dollars = spend.dollars.flatMap { $0.isFinite && $0 >= 0 && $0 < 100_000 ? $0 : nil }
                 run?.add(spend)

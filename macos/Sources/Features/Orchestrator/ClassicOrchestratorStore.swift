@@ -29,14 +29,14 @@ struct ClassicOrchestratorRecord: Codable, Equatable {
     /// pane ids must be real.
     var checked: ClassicOrchestratorRecord {
         var record = self
-        record.goal = goal.map { BoardTeams.clip($0.trimmingCharacters(in: .whitespacesAndNewlines), 4000) }
+        record.goal = goal.map { OrchestratorTeams.clip($0.trimmingCharacters(in: .whitespacesAndNewlines), 4000) }
         if record.goal?.isEmpty == true { record.goal = nil }
         record.turns = turns.flatMap { Self.turnChoices.contains($0) ? $0 : nil }
         record.engine = engine.flatMap { HeadlessAgent.Engine(rawValue: $0)?.rawValue }
         var seen = Set<String>()
-        record.members = members?.prefix(BoardTeams.maxAgents).compactMap { member in
+        record.members = members?.prefix(OrchestratorTeams.maxAgents).compactMap { member in
             guard let id = UUID(uuidString: member.pane), seen.insert(id.uuidString).inserted else { return nil }
-            let role = member.role.map { BoardTeams.clip($0.trimmingCharacters(in: .whitespacesAndNewlines), 60) }
+            let role = member.role.map { OrchestratorTeams.clip($0.trimmingCharacters(in: .whitespacesAndNewlines), 60) }
             return Member(pane: id.uuidString, role: role?.isEmpty == false ? role : nil)
         }
         if record.members?.isEmpty == true { record.members = nil }

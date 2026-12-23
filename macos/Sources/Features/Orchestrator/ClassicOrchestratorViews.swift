@@ -548,7 +548,7 @@ struct ClassicOrchestratorView: View {
                             Button {
                                 reading = run
                             } label: {
-                                Text(verbatim: "\(BoardTeams.clip(run.header.goal, 50)) · \(OrchestratorTimeline.outcome(run)) · "
+                                Text(verbatim: "\(OrchestratorTeams.clip(run.header.goal, 50)) · \(OrchestratorTimeline.outcome(run)) · "
                                      + run.header.started.formatted(date: .abbreviated, time: .shortened))
                             }
                         }
@@ -673,13 +673,13 @@ struct ClassicOrchestratorView: View {
 enum OrchestratorRoleMenu {
     static func popUp(current: String?, choose: @escaping (String?) -> Void) {
         let menu = NSMenu()
-        for role in BoardTeams.roles {
+        for role in OrchestratorTeams.roles {
             let item = ClosureMenuItem(role, image: nil) { choose(role) }
             item.state = current == role ? .on : .off
             menu.addItem(item)
         }
         let other = ClosureMenuItem("Other…", image: nil) { ask(current: current, done: choose) }
-        if let current, !BoardTeams.roles.contains(current) { other.state = .on }
+        if let current, !OrchestratorTeams.roles.contains(current) { other.state = .on }
         menu.addItem(other)
         menu.addItem(.separator())
         let none = ClosureMenuItem("No Role", image: nil) { choose(nil) }

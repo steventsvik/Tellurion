@@ -27,7 +27,7 @@ final class ClassicOrchestrator: ObservableObject, Identifiable, OrchestratorHos
     /// The project it's for: a git root, or a plain folder.
     let root: String
     /// Who is wired, their roles, the goal and the turn limit.
-    @Published private(set) var team: BoardTeam
+    @Published private(set) var team: OrchestratorTeam
     private(set) lazy var brain = OrchestratorBrain(host: self, id: id)
     /// The window it was started from: new agents open as tabs there.
     weak var origin: TerminalController?
@@ -46,7 +46,7 @@ final class ClassicOrchestrator: ObservableObject, Identifiable, OrchestratorHos
         self.id = id
         self.root = root
         self.owner = owner
-        team = BoardTeam(id: id, goal: record?.goal, turns: record?.turns, controls: record?.controls)
+        team = OrchestratorTeam(id: id, goal: record?.goal, turns: record?.turns, controls: record?.controls)
         // Its own engine, kept with the project; a board's choice stays the board's.
         chosenEngine = record?.engine.flatMap(HeadlessAgent.Engine.init(rawValue:))
         brain.remembersEngine = false
@@ -90,7 +90,7 @@ final class ClassicOrchestrator: ObservableObject, Identifiable, OrchestratorHos
     func wire(_ panes: [UUID], role: String? = nil) {
         let fresh = panes.filter { !isWired($0) }
         guard !fresh.isEmpty else { return }
-        team.members += fresh.map { BoardTeam.Member(tile: $0, role: role) }
+        team.members += fresh.map { OrchestratorTeam.Member(tile: $0, role: role) }
         leftOut.subtract(fresh)
         for pane in fresh { owner?.wiredPane(pane) }
         changed()
@@ -113,7 +113,7 @@ final class ClassicOrchestrator: ObservableObject, Identifiable, OrchestratorHos
     }
 
     func setTurns(_ turns: Int) {
-        team.turns = turns == BoardTeams.turns ? nil : turns
+        team.turns = turns == OrchestratorTeams.turns ? nil : turns
         changed()
         owner?.choicesChanged(self)
     }
@@ -197,9 +197,9 @@ final class ClassicOrchestrator: ObservableObject, Identifiable, OrchestratorHos
     /// A tab it opens is undone as any new tab is; there's no step of its own.
     var orchestratorUndo: UndoManager? { nil }
 
-    func orchestrator(_ id: UUID) -> BoardTeam? { id == self.id ? team : nil }
+    func orchestrator(_ id: UUID) -> OrchestratorTeam? { id == self.id ? team : nil }
 
-    func ensureTeam(_ id: UUID) -> BoardTeam? {
+    func ensureTeam(_ id: UUID) -> OrchestratorTeam? {
         guard id == self.id, owner == nil || owner?.list.contains(where: { $0 === self }) == true else { return nil }
         return team
     }
@@ -318,7 +318,7 @@ struct OrchestratorStatus: Equatable {
     /// Its brain is thinking.
     var busy = false
     var turn = 0
-    var limit = BoardTeams.turns
+    var limit = OrchestratorTeams.turns
     /// How many wired agents are working.
     var working = 0
     /// The wired agents waiting for your permission, by name.
@@ -752,7 +752,7 @@ final class ClassicOrchestrators: ObservableObject {
             let name = ClassicPanes.name(surface, in: controller)
             // A named tab also says which agent it is.
             let kind = info.flatMap { $0.kind.displayName == name ? nil : $0.kind.displayName }
-            let doing = info?.task.map { BoardTeams.clip($0, 40) } ?? folder?.abbreviatedPath
+            let doing = info?.task.map { OrchestratorTeams.clip($0, 40) } ?? folder?.abbreviatedPath
             let detail = [kind, doing].compactMap { $0 }.joined(separator: " · ")
             groups[folder.map(root(of:)) ?? "", default: []].append(
                 OrchestratorWireChoice(id: surface.id, label: name, detail: detail.isEmpty ? nil : detail, isAgent: info != nil))
