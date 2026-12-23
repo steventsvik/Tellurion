@@ -188,6 +188,8 @@ class AppDelegate: NSObject,
     // MARK: - NSApplicationDelegate
 
     func applicationWillFinishLaunching(_ notification: Notification) {
+        // Tellurion: before any window opens, so someone who used the Board layout gets tabs.
+        TellurionLaunch.retireBoardEdition()
         #if DEBUG
         if
             let suite = UserDefaults.ghosttySuite,
@@ -401,14 +403,7 @@ class AppDelegate: NSObject,
             // is possible to have other windows in a few scenarios:
             //   - if we're opening a URL since `application(_:openFile:)` is called before this.
             //   - if we're restoring from persisted state
-            if TellurionEdition.current == .board {
-                // Boards reopen themselves; restored classic windows stay as they were.
-                if BoardController.all.isEmpty && derivedConfig.initialWindow {
-                    undoManager.disableUndoRegistration()
-                    Board.openAtLaunch(ghostty)
-                    undoManager.enableUndoRegistration()
-                }
-            } else if TerminalController.all.isEmpty && derivedConfig.initialWindow {
+            if TerminalController.all.isEmpty && derivedConfig.initialWindow {
                 undoManager.disableUndoRegistration()
                 _ = TerminalController.newWindow(ghostty)
                 undoManager.enableUndoRegistration()
@@ -493,7 +488,7 @@ class AppDelegate: NSObject,
         // This is possible with flag set to false if there a race where the
         // window is still initializing and is not visible but the user clicked
         // the dock icon.
-        guard TerminalController.all.isEmpty && BoardController.all.isEmpty else { return true }
+        guard TerminalController.all.isEmpty else { return true }
 
         // If the application isn't active yet then we don't want to process
         // this because we're not ready. This happens sometimes in Xcode runs
@@ -524,11 +519,7 @@ class AppDelegate: NSObject,
         }
 
         // No visible windows, open a new one.
-        if TellurionEdition.current == .board {
-            Board.openAtLaunch(ghostty)
-        } else {
-            _ = TerminalController.newWindow(ghostty)
-        }
+        _ = TerminalController.newWindow(ghostty)
         return false
     }
 
@@ -627,7 +618,6 @@ class AppDelegate: NSObject,
 
         switch ghostty.config.macosDockDropBehavior {
         case .new_tab:
-            // A tile when the front window is a board.
             TerminalWindows.newTerminal(ghostty, from: TerminalWindows.front, config: config)
         case .new_window: _ = TerminalController.newWindow(ghostty, withBaseConfig: config)
         }
@@ -844,10 +834,6 @@ class AppDelegate: NSObject,
     @objc private func ghosttyNewWindow(_ notification: Notification) {
         let configAny = notification.userInfo?[Ghostty.Notification.NewSurfaceConfigKey]
         let config = configAny as? Ghostty.SurfaceConfiguration
-        if TellurionEdition.current == .board {
-            Board.newBoard(ghostty, folder: config?.workingDirectory)
-            return
-        }
         _ = TerminalController.newWindow(ghostty, withBaseConfig: config)
     }
 
@@ -1105,10 +1091,6 @@ class AppDelegate: NSObject,
     }
 
     @IBAction func newWindow(_ sender: Any?) {
-        if TellurionEdition.current == .board {
-            Board.newBoard(ghostty)
-            return
-        }
         _ = TerminalController.newWindow(ghostty)
     }
 
@@ -1121,7 +1103,6 @@ class AppDelegate: NSObject,
 
     @IBAction func closeAllWindows(_ sender: Any?) {
         TerminalController.closeAllWindows()
-        for board in BoardController.all { board.window?.performClose(nil) }
         AboutController.shared.hide()
     }
 
@@ -1333,8 +1314,8 @@ extension AppDelegate {
         // Copy and Paste keep ⌘C and ⌘V when the config has nothing to show for them, which is
         // the default: their bindings are performable (the terminal passes ⌘C on when there's no
         // selection), and the config's reverse lookup leaves performable bindings out, so the
-        // items came up with no shortcut and ⌘V reached no text field (an orchestrator's command,
-        // the board's bar). A focused terminal still sees its own bindings before the menu does.
+        // items came up with no shortcut and ⌘V reached no text field (an orchestrator's
+        // command). A focused terminal still sees its own bindings before the menu does.
         syncMenuShortcut(config, action: "copy_to_clipboard", menuItem: self.menuCopy,
                          fallback: KeyboardShortcut("c", modifiers: .command))
         syncMenuShortcut(config, action: "paste_from_clipboard", menuItem: self.menuPaste,

@@ -100,7 +100,7 @@ final class AgentConflicts: ObservableObject {
         return found
     }
 
-    /// The name a pane's agent goes by: its tile's or tab's name, or else the agent's.
+    /// The name a pane's agent goes by: its tab's name, or else the agent's.
     static func name(of surface: Ghostty.SurfaceView) -> String? {
         guard let info = VerticalTabsAgents.shared.info(for: surface) else { return nil }
         return TerminalWindows.title(of: surface, in: TerminalWindows.controller(for: surface)) ?? info.name

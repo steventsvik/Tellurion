@@ -294,10 +294,6 @@ enum VeniceCodex {
         " " + command("resume \(id)") + "\n"
     }
 
-    /// What a tile whose Venice model was removed comes back to. Nothing starts: its usual
-    /// sign-in is another provider, and the work shouldn't go there without being asked.
-    static let removedAccountLine = #" printf '%s\n' "This tile's Venice model was removed, so Codex wasn't started. Choose an account in the tile's menu.""# + "\n"
-
     static func environment(model: String) -> [String: String] {
         [backendVariable: "venice", modelVariable: model]
     }
@@ -344,21 +340,6 @@ enum VeniceCodex {
         case LocalCodex.backend: config.initialInput = adapted(line, command: LocalCodex.command)
         default: break
         }
-    }
-
-    /// What's typed to take a running pane's shell to an account: it clears what the last one
-    /// set, so a session never stays on the wrong provider.
-    static func switchLine(to account: BoardAccount?, provider: BoardAccount.Provider) -> String {
-        guard provider == .codex else {
-            let line = account.map { "export \(provider.variable)=\(AgentTools.shellQuote($0.folder.path))" } ?? "unset \(provider.variable)"
-            return line + "; claude"
-        }
-        if let model = account?.veniceModel {
-            return "unset \(provider.variable); export \(backendVariable)=venice \(modelVariable)=\(AgentTools.shellQuote(model)); " + command()
-        }
-        let clear = "unset \(backendVariable) \(modelVariable)"
-        guard let account else { return clear + " \(provider.variable); codex" }
-        return clear + "; export \(provider.variable)=\(AgentTools.shellQuote(account.folder.path)); codex"
     }
 }
 #endif

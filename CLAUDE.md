@@ -63,9 +63,10 @@ The maintainer runs Tellurion all day with live agent sessions.
   maintainer's go-ahead first; they may be using the Mac. Screenshots and recordings
   capture a single window (`screencapture -l <window id>`), never the whole screen.
 - Test-only switches: `TELLURION_TEST_TABS=N`, `TELLURION_DEMO=<script>`
-  (see `DemoDirector.swift`), `TELLURION_TEST_BOARD=<script>` (see `BoardTest.swift`),
+  (see `DemoDirector.swift`),
   `TELLURION_TEST_LOG=<file>`, `TELLURION_TEST_VENICE=<url>` (a mock in place of Venice),
   `TELLURION_TEST_LINEAR=<url>` (a mock in place of Linear, asked without a key),
+  `TELLURION_TEST_ARTEX=<url>` (a stand-in for ARTEX's API: the Pentest window asks it with a fixed session and never runs Docker),
   `TELLURION_TEST_SIMCTL=<program>` (run in place of `xcrun` by the Simulator pane),
   `TELLURION_TEST_CHAT=<program>` (run in place of the agent's own program for a chat in the window),
   `TELLURION_TEST_HEALTH=critical|stall` (the health monitor sees critical memory, or one main-thread stall),
@@ -77,11 +78,10 @@ The maintainer runs Tellurion all day with live agent sessions.
   in builds made with the `TELLURION_TEST_HOOKS` flag: Debug, and ReleaseLocal as built
   above. `release.sh` builds without it and checks that the shipped app has none of them.
 - Always set `TELLURION_TEST_HOME=<empty folder>` on a test copy: it moves
-  `~/.ghostty-extreme` (boards, prompts, hooks) there. It works in every build, the release
+  `~/.ghostty-extreme` (prompts, hooks) there. It works in every build, the release
   included. Setting `HOME` alone does nothing,
   since an app's `NSHomeDirectory()` ignores it, and the copy would then write into the
-  maintainer's boards. The copy's preferences are its own bundle id's domain:
-  `defaults write com.steventsvik.ghostty-extreme.test ExtremeEdition board` picks its edition.
+  maintainer's files. The copy's preferences are its own bundle id's domain.
 
 ## Performance rules
 
@@ -121,9 +121,6 @@ The sidebar and chrome are in every tab's window, so small costs multiply.
   paths never leave the repository, and its `setup` command runs only after the user allowed
   that exact command (`ProjectSetupApprovals`). Never run it, or anything else from the file, unasked.
 - The editor's web view only loads its own `ghostty-editor://` pages.
-- Board web tiles may load any http(s) site, sandboxed (`BoardWebTile.swift`): their own website
-  data store, no script message handlers, downloads refused, new windows kept in the tile,
-  camera and microphone denied. Keep it that way; never add a bridge into the app there.
 - The Backend view runs providers' own CLIs, read-only, and never reads credentials or
   env values (names only).
 - Never commit paths into the maintainer's home folder, tokens or personal data;

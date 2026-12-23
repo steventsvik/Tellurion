@@ -10,9 +10,8 @@ import UserNotifications
 /// (see `TranscriptMeter`), off the main thread: when the agent reports something, and every
 /// `tick` seconds while one is working. With no budget set anywhere, nothing is read.
 ///
-/// At the cap the agent is frozen the way a board's Pause all freezes a tile (`BoardPause`):
-/// its processes are stopped, never killed, and carry on when the budget is raised or
-/// removed. Nothing is ever typed into the agent.
+/// At the cap the agent is frozen (`PanePause`): its processes are stopped, never killed,
+/// and carry on when the budget is raised or removed. Nothing is ever typed into the agent.
 final class AgentBudgets: ObservableObject {
     static let shared = AgentBudgets()
 
@@ -51,7 +50,7 @@ final class AgentBudgets: ObservableObject {
 
     /// Weak keys: a closed pane's session goes with it.
     private let sessions = NSMapTable<Ghostty.SurfaceView, Session>.weakToStrongObjects()
-    /// Panes in classic windows that a budget froze. A board keeps its own (`model.paused`).
+    /// Panes that a budget froze.
     private var pausedPanes: Set<UUID> = []
     private var timer: Timer?
     private var observers: [NSObjectProtocol] = []
@@ -77,7 +76,7 @@ final class AgentBudgets: ObservableObject {
         // A frozen process can't quit with the app; let it go first.
         observers.append(center.addObserver(forName: NSApplication.willTerminateNotification, object: nil, queue: .main) { [weak self] _ in
             guard let self, !self.pausedPanes.isEmpty else { return }
-            BoardPause.set(false, surfaces: self.pausedPanes)
+            PanePause.set(false, surfaces: self.pausedPanes)
         })
     }
 
@@ -219,7 +218,7 @@ final class AgentBudgets: ObservableObject {
             // Off, or nothing set: whatever a budget froze carries on.
             let frozen = pausedPanes
             pausedPanes = []
-            if !frozen.isEmpty { BoardPause.queue.async { BoardPause.set(false, surfaces: frozen) } }
+            if !frozen.isEmpty { PanePause.queue.async { PanePause.set(false, surfaces: frozen) } }
         }
         startTimerIfNeeded()
     }
@@ -327,7 +326,7 @@ final class AgentBudgets: ObservableObject {
             let fraction = budget.fraction(spent: reading.usage.spent, tokens: reading.usage.tokens)
             session.resolved = resolved
             session.usage = reading.usage
-            // Resumed from somewhere else (a board's own Resume): it isn't paused any more.
+            // Resumed from somewhere else: it isn't paused any more.
             if session.progress.paused, !isFrozen(surface) { session.progress.paused = false }
             let event = session.progress.update(fraction: fraction)
             if session.progress.paused, fraction < 1 { release(surface) }
@@ -367,23 +366,15 @@ final class AgentBudgets: ObservableObject {
 
     /// Whether the pane's processes are stopped right now.
     private func isFrozen(_ surface: Ghostty.SurfaceView) -> Bool {
-        if let board = TerminalWindows.controller(for: surface) as? BoardController {
-            return board.model.paused.contains(surface.id)
-        }
-        return pausedPanes.contains(surface.id)
+        pausedPanes.contains(surface.id)
     }
 
-    /// Stops or continues everything running in the pane: the board's own pause for a tile,
-    /// so the tile shows it and Resume all works, and the same signals for a classic pane.
+    /// Stops or continues everything running in the pane.
     private func setFrozen(_ frozen: Bool, _ surface: Ghostty.SurfaceView) {
-        if let board = TerminalWindows.controller(for: surface) as? BoardController {
-            board.setPaused(frozen, [surface.id])
-            return
-        }
         let id = surface.id
         guard pausedPanes.contains(id) != frozen else { return }
         if frozen { pausedPanes.insert(id) } else { pausedPanes.remove(id) }
-        BoardPause.queue.async { BoardPause.set(frozen, surfaces: [id]) }
+        PanePause.queue.async { PanePause.set(frozen, surfaces: [id]) }
         startTimerIfNeeded()
     }
 
@@ -443,7 +434,7 @@ final class AgentBudgets: ObservableObject {
         let gone = pausedPanes.subtracting(live.map(\.id))
         if !gone.isEmpty {
             pausedPanes.subtract(gone)
-            BoardPause.queue.async { BoardPause.set(false, surfaces: gone) }
+            PanePause.queue.async { PanePause.set(false, surfaces: gone) }
         }
         queue.async { [weak self] in
             guard let self else { return }

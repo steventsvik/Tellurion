@@ -5,9 +5,9 @@ import AppKit
 /// an agent CLI with a long prompt in a new tab or split.
 enum AgentTools {
     /// Where races and handoff prompts are kept (no spaces, so paths paste cleanly into shells).
-    /// Boards and the board agent's files live here too. Test-only: `TELLURION_TEST_HOME`
-    /// moves it, as it does the hooks, so a test copy stays out of your boards (an app's
-    /// NSHomeDirectory ignores HOME).
+    /// The orchestrators' files live here too. Test-only: `TELLURION_TEST_HOME` moves it, as
+    /// it does the hooks, so a test copy stays out of your files (an app's NSHomeDirectory
+    /// ignores HOME).
     static let root = URL(fileURLWithPath: HookInstaller.home).appendingPathComponent(".ghostty-extreme", isDirectory: true)
 
     /// The app's folder in Application Support (`GhosttyEXTREME`). Test-only:
@@ -19,7 +19,7 @@ enum AgentTools {
     }
 
     /// At launch: both of the app's folders are yours alone. They hold prompts, logs of your
-    /// dev servers, snapshots of project files and boards, and macOS makes new folders
+    /// dev servers and snapshots of project files, and macOS makes new folders
     /// readable by every account on the Mac.
     static func keepFoldersPrivate() {
         for folder in [root, supportFolder] {
@@ -182,6 +182,23 @@ enum AgentTools {
         return Ghostty.Shell.containsControlCharacters(body) ? nil : line
     }
 
+    /// The whole text on one line, with its line breaks and any other control character
+    /// shown: what you confirm is what's typed.
+    nonisolated static func visible(_ text: String) -> String {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines).replacingOccurrences(of: "\r\n", with: "\n")
+        var shown = ""
+        for scalar in trimmed.unicodeScalars {
+            switch scalar.value {
+            case 0x0A, 0x0D: shown += " ⏎ "
+            case 0x00...0x1F: shown.unicodeScalars.append(Unicode.Scalar(0x2400 + scalar.value) ?? scalar)
+            case 0x7F: shown += "␡"
+            case 0x80...0x9F: shown += "\\u{\(String(scalar.value, radix: 16))}"
+            default: shown.unicodeScalars.append(scalar)
+            }
+        }
+        return shown
+    }
+
     /// The shell line that starts `agent` with the prompt stored in `promptFile`. The prompt
     /// is read by the shell, so it can be any length and contain any characters. The `--`
     /// keeps it a prompt whatever it starts with: without it, one beginning with a dash is
@@ -203,13 +220,26 @@ enum AgentTools {
         }
     }
 
-    /// Saves a prompt under ~/.ghostty-extreme/<folder>/ and returns its file.
+    /// Saves a prompt under ~/.ghostty-extreme/<folder>/ and returns its file. Prompts can
+    /// carry a project's code or what a tested site sent, so the file is yours alone (0600),
+    /// and so is each folder on the way to it (0700), also one that was already there.
     static func writePrompt(_ text: String, folder: String, name: String) -> URL? {
-        let dir = root.appendingPathComponent(folder, isDirectory: true)
+        writePrompt(text, folder: folder, name: name, under: root)
+    }
+
+    /// `writePrompt` under `base` in place of `root`, for tests.
+    static func writePrompt(_ text: String, folder: String, name: String, under base: URL) -> URL? {
+        let dir = base.appendingPathComponent(folder, isDirectory: true)
         do {
-            try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+            try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+            var step = base
+            try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: step.path)
+            for part in folder.split(separator: "/") {
+                step.appendPathComponent(String(part), isDirectory: true)
+                try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: step.path)
+            }
             let file = dir.appendingPathComponent(name)
-            try text.write(to: file, atomically: true, encoding: .utf8)
+            try StoredFile.writePrivately(Data(text.utf8), to: file)
             return file
         } catch {
             return nil

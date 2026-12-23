@@ -16,7 +16,7 @@ struct LowFindingTests {
         let notes = folder.appendingPathComponent("notes.txt")
         try Data("hello".utf8).write(to: notes)
         #expect(!ProjectFileOpen.wouldRun(notes.path))
-        // Was: double-clicking these in the agent map ran them.
+        // Was: double-clicking one of these opened it, and so ran it.
         let script = folder.appendingPathComponent("setup.command")
         try Data("#!/bin/sh\n".utf8).write(to: script)
         #expect(ProjectFileOpen.wouldRun(script.path))
@@ -69,15 +69,6 @@ struct LowFindingTests {
         #expect(!text.contains("secret path") && !text.contains("terminationReason"))
         #expect(text.contains("callStackTree") && text.contains("signal"))
         #expect(String(decoding: AppHealth.withoutFreeText(Data("not json".utf8)), as: UTF8.self) == "{}")
-    }
-
-    @Test func aDocumentTooBigToLayOutIsShownAsText() {
-        #expect(MarkdownHTML.bounded("# Title\n\nSome *words*.").contains("<h1"))
-        // Was: one very long line of brackets kept the main thread busy for minutes.
-        let long = String(repeating: "[", count: MarkdownHTML.longestLine + 1)
-        let shown = MarkdownHTML.bounded(long)
-        #expect(shown.contains("<pre>") && !shown.contains("<h1"))
-        #expect(MarkdownHTML.bounded("<script>" + long).contains("&lt;script&gt;"))
     }
 
     @Test func onlyThePlanTheAppWroteIsCarriedOut() {

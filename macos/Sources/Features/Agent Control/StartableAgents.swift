@@ -43,6 +43,25 @@ struct StartableAgent: Identifiable, Equatable {
         }
     }
 
+    /// The agent started in the mode where it asks before it changes a file or runs a command;
+    /// nil for an agent with no such way to be started. Claude Code is given its asking mode by
+    /// name. Codex is kept from writing at all, so each change is one it has to ask for. What
+    /// the person already allowed in the agent's own settings still runs without asking.
+    func askingFirst() -> StartableAgent? {
+        guard let command = Self.askFirstCommands[id] else { return nil }
+        return StartableAgent(id: id, title: title, withPrompt: command + " ", alone: command)
+    }
+
+    /// How each agent that can be made to ask first is started. The line is typed into the
+    /// person's own shell, where `claude` or `codex` may be an alias that adds a flag that skips
+    /// approvals, so neither name is typed bare. `command` passes over aliases and functions.
+    /// Codex's name is quoted instead, which passes over aliases only: Tellurion's own `codex`
+    /// function, which ties the session to its pane, has to run.
+    static let askFirstCommands = [
+        "claude": "command claude --permission-mode default",
+        "codex": "'codex' --sandbox read-only --ask-for-approval on-request",
+    ]
+
     /// The line typed into the new session's shell. A leading space keeps it out of history.
     /// For a short prompt of one line; see `line(starting:write:)` for any other.
     func line(prompt: String?) -> String {
@@ -63,6 +82,13 @@ struct StartableAgent: Identifiable, Equatable {
         let text = prompt.trimmingCharacters(in: .whitespacesAndNewlines)
         guard text.count > Self.typedWhole || text.contains(where: \.isNewline), let file = write(text) else { return line(prompt: text) }
         return line(promptFile: file)
+    }
+
+    /// The line for a prompt that is only ever read from a file, whatever its length: nil when
+    /// it couldn't be saved. For a prompt that quotes text someone else wrote, since a terminal
+    /// that drops part of a long line can drop a closing quote with it.
+    func line(onlyFromFile prompt: String, write: (String) -> URL?) -> String? {
+        write(prompt.trimmingCharacters(in: .whitespacesAndNewlines)).map(line(promptFile:))
     }
 
     /// The longest prompt typed as it is.

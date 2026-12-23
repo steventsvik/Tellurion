@@ -128,12 +128,6 @@ private struct TellurionSettingsView: View {
 
     @ViewBuilder private var general: some View {
         VStack(alignment: .leading, spacing: 10) {
-            TellurionSectionLabel("Edition")
-            EditionPicker()
-            Text("Decides what a new window is. Switching to Board opens a board; your open windows stay.")
-                .font(Tellurion.font(.caption)).foregroundColor(Tellurion.muted)
-        }
-        VStack(alignment: .leading, spacing: 10) {
             TellurionSectionLabel("Start from")
             FeaturePresetPicker()
             Text("Sets every feature at once. Each one has its own switch under Features.")

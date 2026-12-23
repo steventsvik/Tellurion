@@ -68,7 +68,7 @@ struct ClassicOrchestratorTests {
         api.setTurns(20)
         #expect(web.team.goal == "Ship the form")
         #expect(api.team.goal == nil)
-        #expect(web.brain.limit == BoardTeams.turns)
+        #expect(web.brain.limit == OrchestratorTeams.turns)
         #expect(api.brain.limit == 20)
     }
 
@@ -112,7 +112,7 @@ struct ClassicOrchestratorTests {
         let orchestrators = ClassicOrchestrators(store: ClassicOrchestratorStore(file: file))
         let web = orchestrators.open(root: "/tmp/web")
         web.setTurns(20)
-        web.setTurns(BoardTeams.turns)
+        web.setTurns(OrchestratorTeams.turns)
         let pane = UUID()
         web.wire([pane], role: "Coder")
         web.setRole("", for: pane)
@@ -212,7 +212,6 @@ struct ClassicOrchestratorTests {
         #expect(web.ensureTeam(web.id) != nil)
         #expect(web.orchestrator(UUID()) == nil)
         #expect(web.ensureTeam(UUID()) == nil)
-        #expect(web.orchestratorPlace == .tabs)
         #expect(!web.isPaused(UUID()))
         // Nothing from a reply is typed anywhere when nothing is wired.
         #expect(web.performOrchestration(OrchestratorAction(type: "broadcast", text: "hello"), for: web.id, handles: [:]) == nil)

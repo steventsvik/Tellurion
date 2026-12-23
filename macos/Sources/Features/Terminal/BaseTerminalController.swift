@@ -794,7 +794,7 @@ class BaseTerminalController: NSWindowController,
         }
     }
 
-    /// Tellurion: puts this window in front (a board takes the front board's place instead).
+    /// Tellurion: puts this window in front.
     func bringForward() {
         window?.makeKeyAndOrderFront(nil)
     }

@@ -217,7 +217,7 @@ struct ClassicOrchestratorView: View {
     /// Under the page's map, which already shows the orchestrator and its agents: only the
     /// conversation, its controls and the command field.
     var embedded = false
-    @StateObject private var dictation = BoardDictation()
+    @StateObject private var dictation = OrchestratorDictation()
     @State private var text = ""
     @State private var spokenAfter: String?
     @State private var rows: [OrchestratorRow] = []
@@ -283,7 +283,7 @@ struct ClassicOrchestratorView: View {
 
     private var header: some View {
         HStack(spacing: 12) {
-            BoardAssistantOrb(busy: brain.busy, listening: dictation.listening).frame(width: 26, height: 26)
+            OrchestratorOrb(busy: brain.busy, listening: dictation.listening).frame(width: 26, height: 26)
             VStack(alignment: .leading, spacing: 2) {
                 Text("Orchestrator").font(Tellurion.font(.title, weight: .semibold)).foregroundColor(Tellurion.text)
                 Text(verbatim: orchestrator.projectName).font(Tellurion.font(.label)).foregroundColor(Tellurion.muted)
@@ -503,7 +503,7 @@ struct ClassicOrchestratorView: View {
     private var conversation: some View {
         if brain.log.isEmpty, brain.live == nil {
             VStack(spacing: 10) {
-                BoardAssistantOrb(busy: false, listening: false).frame(width: 34, height: 34)
+                OrchestratorOrb(busy: false, listening: false).frame(width: 34, height: 34)
                 Text(orchestrator.team.goal == nil ? "Give it a command" : "Ready to carry on")
                     .font(Tellurion.font(.heading, weight: .semibold)).foregroundColor(Tellurion.text)
                 Text("Your own Claude Code (or Codex) splits the work, sends each wired agent its part, reads what they "
@@ -548,7 +548,7 @@ struct ClassicOrchestratorView: View {
                             Button {
                                 reading = run
                             } label: {
-                                Text(verbatim: "\(BoardTeams.clip(run.header.goal, 50)) · \(OrchestratorTimeline.outcome(run)) · "
+                                Text(verbatim: "\(OrchestratorTeams.clip(run.header.goal, 50)) · \(OrchestratorTimeline.outcome(run)) · "
                                      + run.header.started.formatted(date: .abbreviated, time: .shortened))
                             }
                         }
@@ -577,7 +577,7 @@ struct ClassicOrchestratorView: View {
         HStack(spacing: 6) {
             Text(verbatim: "❯").font(Tellurion.mono(.body)).foregroundColor(brain.busy ? Tellurion.dim : accent)
                 .padding(.trailing, 2).accessibilityHidden(true)
-            BoardAssistantField(text: $text, placeholder: placeholder, controller: nil, mentions: [], names: mentionNames,
+            OrchestratorCommandField(text: $text, placeholder: placeholder, names: mentionNames,
                                 onSubmit: submit, onRecall: recall, onHold: { $0 ? startDictation() : dictation.stop() })
                 .frame(height: 20)
             if brain.running || brain.busy {
@@ -633,7 +633,7 @@ struct ClassicOrchestratorView: View {
         if now != status { status = now }
     }
 
-    private func start(_ agent: BoardAgent?) {
+    private func start(_ agent: AgentCLI?) {
         _ = orchestrator.spawnWired(agent, role: nil, task: nil, folder: nil, for: orchestrator.id)
     }
 
@@ -673,13 +673,13 @@ struct ClassicOrchestratorView: View {
 enum OrchestratorRoleMenu {
     static func popUp(current: String?, choose: @escaping (String?) -> Void) {
         let menu = NSMenu()
-        for role in BoardTeams.roles {
+        for role in OrchestratorTeams.roles {
             let item = ClosureMenuItem(role, image: nil) { choose(role) }
             item.state = current == role ? .on : .off
             menu.addItem(item)
         }
         let other = ClosureMenuItem("Other…", image: nil) { ask(current: current, done: choose) }
-        if let current, !BoardTeams.roles.contains(current) { other.state = .on }
+        if let current, !OrchestratorTeams.roles.contains(current) { other.state = .on }
         menu.addItem(other)
         menu.addItem(.separator())
         let none = ClosureMenuItem("No Role", image: nil) { choose(nil) }

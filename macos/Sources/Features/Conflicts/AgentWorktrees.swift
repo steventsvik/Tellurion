@@ -1,7 +1,7 @@
 #if os(macOS)
 import AppKit
 
-/// A worktree per agent: when a group starts on a board, each of its agents can get its own
+/// A worktree per agent: when agents start on the same project, each of them can get its own
 /// copy of the repository on its own new branch, so they can't overwrite each other.
 ///
 /// The worktrees live under ~/.ghostty-extreme/worktrees, outside the repository. Each
@@ -40,6 +40,7 @@ enum AgentWorktrees {
         /// The group it was made for, and the agent in it.
         let group: String
         let agent: String
+        /// Noted by the Board layout, which is gone; kept so older records read and save as they were.
         var board: UUID?
         var groupID: UUID?
         var tile: UUID?
@@ -131,7 +132,7 @@ enum AgentWorktrees {
 
     /// The branches and folders for a group's agents: `tellurion/<group>/<agent>` and
     /// `<directory>/<repository>-<group>-<stamp>/<agent>/<repository>` (the folder is named
-    /// after the repository, so a tile still says which project it's in). Names that are
+    /// after the repository, so a tab still says which project it's in). Names that are
     /// taken, by a branch that exists or by an earlier agent in the same group, get a number.
     static func plan(group: String, agents: [String], root: String, takenBranches: Set<String>,
                      stamp: String, directory: URL) -> [Planned] {
@@ -427,17 +428,6 @@ final class AgentWorktreeList: ObservableObject {
 
     func add(_ new: [AgentWorktrees.Record]) {
         records.append(contentsOf: new)
-        save()
-    }
-
-    /// Notes which board, group and tiles a group's worktrees went to, once they've started.
-    func attach(_ ids: [UUID], board: UUID, group: UUID?, tiles: [UUID]) {
-        for (offset, id) in ids.enumerated() {
-            guard let index = records.firstIndex(where: { $0.id == id }) else { continue }
-            records[index].board = board
-            records[index].groupID = group
-            if offset < tiles.count { records[index].tile = tiles[offset] }
-        }
         save()
     }
 

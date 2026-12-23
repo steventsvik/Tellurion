@@ -376,13 +376,13 @@ final class NightShiftRunner: ObservableObject {
             } else if cap > 0, let dollars = task.dollars, dollars >= cap {
                 // Budgets is switched off, so nothing else holds it to the cap.
                 let pane = surface.id
-                BoardPause.queue.async { BoardPause.set(true, surfaces: [pane]) }
+                PanePause.queue.async { PanePause.set(true, surfaces: [pane]) }
                 settle(task.id, .overBudget, note: "It reached the cap for one task and was frozen there. Its tab is still open.")
             } else if cap > 0, task.dollars == nil, task.tokens >= Self.tokens(for: cap) {
                 // Its model has no price here, so dollars can't be counted and neither the
                 // cap above nor Budgets would ever stop it: the cap holds as tokens instead.
                 let pane = surface.id
-                BoardPause.queue.async { BoardPause.set(true, surfaces: [pane]) }
+                PanePause.queue.async { PanePause.set(true, surfaces: [pane]) }
                 settle(task.id, .overBudget, note: "Its model has no price Tellurion knows, so its cap was counted in tokens (\(Self.tokens(for: cap) / 1_000_000) million) and it was frozen there. Its tab is still open.")
             } else if let silence = Self.silence(opened: opened[task.id], heard: heard[task.id], hasAgent: info != nil, now: now) {
                 settle(task.id, .failed, note: silence)

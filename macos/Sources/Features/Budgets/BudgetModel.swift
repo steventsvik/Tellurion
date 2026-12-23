@@ -3,7 +3,7 @@ import Foundation
 
 /// What happens when an agent reaches its budget.
 enum BudgetAction: String, Codable, CaseIterable, Identifiable {
-    /// Freeze the agent and everything it started, the way a board's Pause all does.
+    /// Freeze the agent and everything it started (PanePause).
     case pause
     /// Leave it running and only say so.
     case notify

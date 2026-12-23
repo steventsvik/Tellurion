@@ -457,3 +457,82 @@ struct CheckRunnerTests {
         #expect(ProjectChecks.label(agent: "Claude Code", task: nil) == "Claude Code's turn")
     }
 }
+
+struct CheckOwnerTests {
+    private let worktrees = [
+        CheckOwner.Worktree(project: "/work/app", path: "/home/.ghostty-extreme/worktrees/app-fix-1/claude/app"),
+        CheckOwner.Worktree(project: "/work/app/", path: "/home/.ghostty-extreme/worktrees/app-fix-2/codex/app"),
+    ]
+
+    @Test func aFolderInAKnownWorktreeTakesItsProjectsCheckAndRunsInTheWorktree() {
+        let folder = "/home/.ghostty-extreme/worktrees/app-fix-1/claude/app/src"
+        let worktree = CheckOwner.worktree(containing: folder, in: worktrees)
+        // It runs in the worktree's own top folder…
+        #expect(worktree?.path == "/home/.ghostty-extreme/worktrees/app-fix-1/claude/app")
+        // …with the check saved for the project.
+        let owner = CheckOwner.project(of: worktree?.path ?? "", saved: { $0 == "/work/app" }, worktrees: worktrees)
+        #expect(owner == "/work/app")
+    }
+
+    @Test func aWorktreeWithItsOwnCheckKeepsIt() {
+        let top = "/home/.ghostty-extreme/worktrees/app-fix-1/claude/app"
+        #expect(CheckOwner.project(of: top, saved: { $0 == top || $0 == "/work/app" }, worktrees: worktrees) == top)
+    }
+
+    @Test func aWorktreeMadeFromAWorktreeTakesTheFirstProjectsCheck() {
+        let second = CheckOwner.Worktree(project: worktrees[0].path, path: "/home/.ghostty-extreme/worktrees/app-fix-3/claude/app")
+        let all = worktrees + [second]
+        #expect(CheckOwner.projects(above: second.path + "/src", in: all) == [worktrees[0].path, "/work/app"])
+        #expect(CheckOwner.projects(above: "/work/app", in: all).isEmpty)
+        #expect(CheckOwner.project(of: second.path, saved: { $0 == "/work/app" }, worktrees: all) == "/work/app")
+        // The nearest one with a check wins, and a list that leads back to itself ends.
+        #expect(CheckOwner.project(of: second.path, saved: { $0 != second.path }, worktrees: all) == worktrees[0].path)
+        let loop = [CheckOwner.Worktree(project: "/b", path: "/a"), CheckOwner.Worktree(project: "/a", path: "/b")]
+        #expect(CheckOwner.projects(above: "/a", in: loop) == ["/b", "/a"])
+    }
+
+    @Test func anUnrelatedFolderGetsNone() {
+        #expect(CheckOwner.worktree(containing: "/work/other", in: worktrees) == nil)
+        #expect(CheckOwner.project(of: "/work/other", saved: { $0 == "/work/app" }, worktrees: worktrees) == nil)
+        // A folder that only starts with a worktree's name isn't in it.
+        #expect(CheckOwner.worktree(containing: "/home/.ghostty-extreme/worktrees/app-fix-1/claude/app-2", in: worktrees) == nil)
+        // Nor does a project without a saved check lend one.
+        #expect(CheckOwner.project(of: worktrees[0].path, saved: { _ in false }, worktrees: worktrees) == nil)
+    }
+
+    @Test func aRaceCopyOrANightShiftWorktreeGetsNoFallback() {
+        let race = "/home/.ghostty-extreme/races/r1/claude-1"
+        let refereed = CheckOwner.isInside(race + "/src", anyOf: [race])
+        #expect(refereed)
+        #expect(CheckOwner.project(of: race, saved: { $0 == "/work/app" }, worktrees: [], main: "/work/app", refereed: true) == nil)
+        let night = worktrees[1].path
+        #expect(CheckOwner.project(of: night, saved: { $0 == "/work/app" }, worktrees: worktrees, refereed: true) == nil)
+        // Its own saved check still applies.
+        #expect(CheckOwner.project(of: race, saved: { $0 == race }, worktrees: [], refereed: true) == race)
+        // An ordinary worktree still takes its project's.
+        #expect(!CheckOwner.isInside(worktrees[0].path, anyOf: [race]))
+        #expect(CheckOwner.project(of: worktrees[0].path, saved: { $0 == "/work/app" }, worktrees: worktrees, refereed: false) == "/work/app")
+    }
+
+    @Test func aWorktreeTheListForgotFindsItsProjectThroughGit() {
+        let top = "/tmp/elsewhere/app"
+        #expect(CheckOwner.mainCheckout(commonDir: "/work/app/.git\n") == "/work/app")
+        #expect(CheckOwner.mainCheckout(commonDir: "/srv/app.git") == nil)
+        #expect(CheckOwner.project(of: top, saved: { $0 == "/work/app" }, worktrees: [], main: "/work/app") == "/work/app")
+        #expect(CheckOwner.project(of: "/work/app", saved: { _ in false }, worktrees: [], main: "/work/app") == nil)
+    }
+
+    @Test func twoWorktreesOfOneProjectRunApartWithLogsOfTheirOwn() throws {
+        var scheduler = CheckScheduler<String>()
+        #expect(scheduler.request(worktrees[0].path, "first") == "first")
+        #expect(scheduler.request(worktrees[1].path, "second") == "second")
+        #expect(scheduler.isRunning(worktrees[0].path) && scheduler.isRunning(worktrees[1].path))
+        #expect(scheduler.finished(worktrees[0].path) == nil)
+        #expect(scheduler.isRunning(worktrees[1].path))
+        let folder = URL(fileURLWithPath: "/tmp/checks")
+        let one = ProjectChecks.logFile(for: worktrees[0].path, in: folder)
+        let two = ProjectChecks.logFile(for: worktrees[1].path, in: folder)
+        #expect(one != two)
+        #expect(one != ProjectChecks.logFile(for: "/work/app", in: folder))
+    }
+}

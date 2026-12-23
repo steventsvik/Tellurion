@@ -136,13 +136,13 @@ struct SecurityPassTests {
 
     @Test func anAgentIsItsProgramNotAFileOfItsName() {
         let binaries: Set<String> = ["claude", "codex", "gemini"]
-        #expect(BoardPause.agent(in: ["codex", "resume"], among: binaries) == "codex")
-        #expect(BoardPause.agent(in: ["/opt/homebrew/bin/gemini"], among: binaries) == "gemini")
-        #expect(BoardPause.agent(in: ["node", "/usr/local/lib/node_modules/@openai/codex/bin/codex.js"], among: binaries) == "codex")
-        #expect(BoardPause.agent(in: ["tail", "-f", "codex.log"], among: binaries) == nil)
-        #expect(BoardPause.agent(in: ["less", "claude.md"], among: binaries) == nil)
-        #expect(BoardPause.agent(in: ["vim", "codex"], among: binaries) == nil)
-        #expect(BoardPause.agent(in: [], among: binaries) == nil)
+        #expect(PanePause.agent(in: ["codex", "resume"], among: binaries) == "codex")
+        #expect(PanePause.agent(in: ["/opt/homebrew/bin/gemini"], among: binaries) == "gemini")
+        #expect(PanePause.agent(in: ["node", "/usr/local/lib/node_modules/@openai/codex/bin/codex.js"], among: binaries) == "codex")
+        #expect(PanePause.agent(in: ["tail", "-f", "codex.log"], among: binaries) == nil)
+        #expect(PanePause.agent(in: ["less", "claude.md"], among: binaries) == nil)
+        #expect(PanePause.agent(in: ["vim", "codex"], among: binaries) == nil)
+        #expect(PanePause.agent(in: [], among: binaries) == nil)
     }
 
     @Test func aQuestionOnScreenIsntTypedOver() {
@@ -167,8 +167,8 @@ struct SecurityPassTests {
     }
 
     @Test func theCodexBrainHasNoToolsOfItsOwn() {
-        let fresh = HeadlessAgent.arguments(.codex, instructions: "", schema: "{}", session: nil, images: [])
-        let resumed = HeadlessAgent.arguments(.codex, instructions: "", schema: "{}", session: "abc", images: [])
+        let fresh = HeadlessAgent.arguments(.codex, instructions: "", schema: "{}", session: nil)
+        let resumed = HeadlessAgent.arguments(.codex, instructions: "", schema: "{}", session: "abc")
         for arguments in [fresh, resumed] {
             #expect(arguments.contains("mcp_servers={}"))
             #expect(arguments.contains("sandbox_mode=\"read-only\""))

@@ -61,18 +61,17 @@ struct OrchestratorLiveTests {
     @Test func aLiveTurnAsksClaudeForAStreamOfWhatItWrites() {
         let live = HeadlessAgent.arguments(.claude, instructions: "i", schema: "{}", session: nil, live: true)
         #expect(live.contains("stream-json") && live.contains("--verbose") && live.contains("--include-partial-messages"))
-        // The prompt still goes in as plain text unless there are pictures.
+        // The prompt goes in as plain text.
         #expect(!live.contains("--input-format"))
         let plain = HeadlessAgent.arguments(.claude, instructions: "i", schema: "{}", session: nil)
         #expect(!plain.contains("--include-partial-messages") && !plain.contains("--verbose"))
-        let both = HeadlessAgent.arguments(.claude, instructions: "i", schema: "{}", session: nil, images: [URL(fileURLWithPath: "/tmp/a.png")], live: true)
-        #expect(both.contains("--input-format") && both.filter { $0 == "--verbose" }.count == 1)
+        #expect(live.filter { $0 == "--verbose" }.count == 1)
     }
 
     @Test func theAnswerOpensWithItsReasoningAndItIsKeptAsALine() throws {
         let schema = try #require(JSONSerialization.jsonObject(with: Data(OrchestratorPrompt.schema.utf8)) as? [String: Any])
         #expect((schema["required"] as? [String])?.first == "thinking")
-        #expect(OrchestratorPrompt.instructions(for: .tabs).contains(#"Write "thinking" first"#))
+        #expect(OrchestratorPrompt.instructions.contains(#"Write "thinking" first"#))
         // An answer without it (an older conversation picked up again) still reads.
         let reply = try JSONDecoder().decode(OrchestratorReply.self, from: Data(#"{"say":"ok","actions":[],"done":true}"#.utf8))
         #expect(reply.thinking == nil)

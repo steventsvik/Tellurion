@@ -188,7 +188,7 @@ private struct PortRow: View {
     }
 
     /// The terminal working in the server's project: its localhost session, or one whose
-    /// folder is inside the project (a tab, or a tile on a board).
+    /// folder is inside the project (a tab or split).
     private var ownerSurface: Ghostty.SurfaceView? {
         if let id = entry.sessionID, let session = LocalhostSessions.shared.sessions.first(where: { $0.id == id }) {
             return LocalhostSessions.shared.surface(for: session)

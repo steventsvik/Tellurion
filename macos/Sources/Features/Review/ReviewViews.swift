@@ -122,6 +122,7 @@ private struct ReviewInboxView: View {
 private struct ReviewItemRow: View {
     let item: ReviewItem
     let selected: Bool
+    @ObservedObject private var fixes = ArtexFixModel.shared
     private static let ages = RelativeDateTimeFormatter()
 
     var body: some View {
@@ -136,6 +137,9 @@ private struct ReviewItemRow: View {
             }
             if let task = item.task {
                 Text(task).font(Tellurion.font(.label)).foregroundColor(Tellurion.text.opacity(0.8)).lineLimit(2)
+            }
+            if let fix = fixes.reviewLine(for: item) {
+                Text(fix).font(Tellurion.font(.caption)).foregroundColor(Tellurion.muted).lineLimit(1)
             }
             HStack(spacing: 6) {
                 stageChip
@@ -538,16 +542,6 @@ private struct ReviewLineRow: View {
 }
 
 // MARK: - Sidebar
-
-/// Sidebar header button: opens the review window, with the number of new reviews.
-struct ReviewHeaderButton: View {
-    @ObservedObject private var inbox = ReviewInbox.shared
-
-    var body: some View {
-        TellurionIconButton(icon: .inbox, help: "Review changes (⌃⌘I)", tint: Tellurion.gold,
-                          badge: inbox.unseenCount, badgeColor: Tellurion.gold, action: ReviewInbox.toggle)
-    }
-}
 
 /// "Review 3 files" on a pane's row when its agent has changes waiting.
 struct ReviewPaneChip: View {

@@ -364,16 +364,20 @@ struct AgentWorktreesTests {
         // A record is kept when it could be the app's own: a real commit, inside the list's folder.
         let base = String(repeating: "ab", count: 20)
         #expect(list.records.isEmpty)
-        let ada = AgentWorktrees.Record(root: "/srv/shop", path: top.appendingPathComponent("a/shop").path, branch: "tellurion/team/ada", base: base,
+        var ada = AgentWorktrees.Record(root: "/srv/shop", path: top.appendingPathComponent("a/shop").path, branch: "tellurion/team/ada", base: base,
                                         group: "Team", agent: "Ada")
         var otto = AgentWorktrees.Record(root: "/srv/shop", path: top.appendingPathComponent("o/shop").path, branch: "tellurion/team/otto", base: base,
                                          group: "Team", agent: "Otto")
         otto.baseBranch = "main"
         otto.start = top.appendingPathComponent("o/shop/src").path
-        list.add([ada, otto])
+        // What a board noted on its records, kept and read back as it was.
         let board = UUID(), group = UUID(), tile = UUID()
-        // One tile for two worktrees: the second just has none.
-        list.attach([ada.id, otto.id], board: board, group: group, tiles: [tile])
+        ada.board = board
+        ada.groupID = group
+        ada.tile = tile
+        otto.board = board
+        otto.groupID = group
+        list.add([ada, otto])
 
         let loaded = AgentWorktreeList(file: file).records
         #expect(loaded.map(\.id) == [ada.id, otto.id])

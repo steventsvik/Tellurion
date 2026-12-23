@@ -8,7 +8,7 @@ import Foundation
 /// checks the app for leftovers, so a shipped app has none of these.
 enum TestHooks {
     /// `TELLURION_TEST_HOME=<folder>`: where a test copy keeps `.ghostty-extreme`
-    /// instead of the home folder, so it never touches the user's boards, hooks or designs.
+    /// instead of the home folder, so it never touches the user's prompts, hooks or designs.
     /// Honored in every build: release.sh's launch test relies on it, and a test copy made
     /// from a release build must stay apart too.
     static let home: String? = {
@@ -42,6 +42,8 @@ enum TestHooks {
     static var updateFeed: String? { value("TELLURION_TEST_FEED") }
     /// `TELLURION_TEST_VENICE=<url>`: points a test copy's Venice models at a local server.
     static var veniceServer: String? { value("TELLURION_TEST_VENICE") }
+    /// `TELLURION_TEST_ARTEX=<url>`: a stand-in for ARTEX's API; the Pentest window asks it, and never Docker.
+    static var artexServer: String? { value("TELLURION_TEST_ARTEX") }
     /// `TELLURION_TEST_LINEAR=<url>`: points a test copy's inbox at a local stand-in for Linear.
     static var linearServer: String? { value("TELLURION_TEST_LINEAR") }
     /// `TELLURION_TEST_SIMCTL=<program>`: run in place of `xcrun` for the Simulator pane.
@@ -97,6 +99,7 @@ enum TestHooks {
     static var log: String? { nil }
     static var updateFeed: String? { nil }
     static var veniceServer: String? { nil }
+    static var artexServer: String? { nil }
     static var linearServer: String? { nil }
     static var simulatorTool: String? { nil }
     static var phonePairingKind: String? { nil }

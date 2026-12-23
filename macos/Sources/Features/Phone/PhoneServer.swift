@@ -69,7 +69,7 @@ final class PhoneServer: ObservableObject {
         }
     }
 
-    /// Classic windows and boards that are open now.
+    /// Terminal windows that are open now.
     var openControllers: [BaseTerminalController] {
         TerminalWindows.all.filter { controller in
             guard let window = controller.window else { return false }
@@ -433,7 +433,7 @@ final class PhoneServer: ObservableObject {
                 let info = VerticalTabsAgents.shared.info(for: surface)
                 states.append(TabState(
                     id: surface.id,
-                    title: TerminalWindows.title(of: surface, in: controller as? BoardController) ?? surface.title,
+                    title: surface.title,
                     pwd: surface.pwd,
                     focused: controller === key && controller.focusedSurface === surface,
                     localhost: server.map { $0.url?.absoluteString ?? "" },

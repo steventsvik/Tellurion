@@ -385,8 +385,8 @@ extension Ghostty {
 
             // Setup our surface. This will also initialize all the terminal IO.
             var surface_cfg = baseConfig ?? SurfaceConfiguration()
-            // Tellurion: lets a board find this terminal's processes (to pause and resume them).
-            surface_cfg.environmentVariables[BoardPause.surfaceKey] = self.id.uuidString
+            // Tellurion: lets the app find this terminal's processes (to pause and resume them).
+            surface_cfg.environmentVariables[PanePause.surfaceKey] = self.id.uuidString
             let surface = surface_cfg.withCValue(view: self) { surface_cfg_c in
                 ghostty_surface_new(app, &surface_cfg_c)
             }
@@ -481,9 +481,8 @@ extension Ghostty {
             }
         }
 
-        /// Points to pixels. In a window this is the window's scale and nothing else: a board
-        /// tile sits in a magnified scroll view, and `convertToBacking` would include that zoom
-        /// (the compositor scales the layer instead).
+        /// Points to pixels: the window's scale and nothing else, so a view that's ever magnified
+        /// doesn't fold its zoom in, as `convertToBacking` would.
         private func backingSize(_ size: CGSize) -> CGSize {
             guard let scale = window?.backingScaleFactor else { return convertToBacking(size) }
             return CGSize(width: size.width * scale, height: size.height * scale)
@@ -1346,7 +1345,7 @@ extension Ghostty {
             //
             // Being focused isn't enough: a surface starts out focused and only hears
             // otherwise when it resigns first responder, so a surface that never had the
-            // keyboard (a board tile beside the one in use) would take ⌘V from the field
+            // keyboard (a split beside the one in use) would take ⌘V from the field
             // that does. The keyboard has to be here.
             if !focused || window?.firstResponder !== self {
                 return false

@@ -45,8 +45,8 @@ enum OrchestratorPlan {
             let task = step.task.trimmingCharacters(in: .whitespacesAndNewlines)
             guard !task.isEmpty else { return nil }
             var kept = step
-            kept.who = BoardTeams.clip(oneLine(step.who), longestWho)
-            kept.task = BoardTeams.clip(task, longestTask)
+            kept.who = OrchestratorTeams.clip(oneLine(step.who), longestWho)
+            kept.task = OrchestratorTeams.clip(task, longestTask)
             return kept
         }
         .prefix(mostSteps).map { $0 }
