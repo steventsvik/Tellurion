@@ -539,16 +539,6 @@ private struct ReviewLineRow: View {
 
 // MARK: - Sidebar
 
-/// Sidebar header button: opens the review window, with the number of new reviews.
-struct ReviewHeaderButton: View {
-    @ObservedObject private var inbox = ReviewInbox.shared
-
-    var body: some View {
-        TellurionIconButton(icon: .inbox, help: "Review changes (⌃⌘I)", tint: Tellurion.gold,
-                          badge: inbox.unseenCount, badgeColor: Tellurion.gold, action: ReviewInbox.toggle)
-    }
-}
-
 /// "Review 3 files" on a pane's row when its agent has changes waiting.
 struct ReviewPaneChip: View {
     let surface: Ghostty.SurfaceView?

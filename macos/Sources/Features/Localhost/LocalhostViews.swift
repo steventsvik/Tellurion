@@ -332,39 +332,6 @@ struct LocalhostTabCard: View {
     }
 }
 
-/// Sidebar header button: opens the localhost manager, with the live count.
-struct LocalhostHeaderButton: View {
-    @ObservedObject private var store = LocalhostSessions.shared
-    @State private var hovering = false
-
-    var body: some View {
-        Button(action: LocalhostManager.toggle) {
-            ZStack(alignment: .topTrailing) {
-                Image(systemName: "globe")
-                    .font(.system(size: 12, weight: .semibold))
-                    .foregroundStyle(store.liveCount > 0
-                        ? AnyShapeStyle(LinearGradient(colors: [.cyan, .purple], startPoint: .topLeading, endPoint: .bottomTrailing))
-                        : AnyShapeStyle(Color.primary))
-                    .frame(width: 30, height: 26)
-                    .background(RoundedRectangle(cornerRadius: Tellurion.Radius.control).fill(Color.primary.opacity(hovering ? 0.08 : 0.03)))
-                    .overlay(RoundedRectangle(cornerRadius: Tellurion.Radius.control).stroke(Color.primary.opacity(0.14), lineWidth: 1))
-                if store.liveCount > 0 {
-                    Text("\(store.liveCount)")
-                        .font(.system(size: 8.5, weight: .heavy))
-                        .foregroundColor(.black)
-                        .frame(minWidth: 13, minHeight: 13)
-                        .background(Circle().fill(Color(red: 0.25, green: 0.92, blue: 0.55)))
-                        .offset(x: 4, y: -4)
-                }
-            }
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .onHover { hovering = $0 }
-        .help("Localhost manager (⌃⌘L)")
-    }
-}
-
 // MARK: - Toast
 
 /// "Your app is live" pop-up shown over the terminal when a session starts listening.

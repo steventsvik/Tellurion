@@ -24,17 +24,11 @@ enum AgentWorktreesWindow {
         guard isOffered else { return nil }
         return CommandOption(
             title: "Worktrees",
-            description: "The copies of a repository made for a group's agents: open, compare or remove them",
+            description: "The copies of a repository made for agents: open, compare or remove them",
             leadingIcon: "arrow.triangle.branch"
         ) {
             show()
         }
-    }
-
-    /// A group's menu gets "Worktrees…".
-    static func addMenuItem(to menu: NSMenu) {
-        guard isOffered else { return }
-        menu.addItem(ClosureMenuItem("Worktrees…", image: nil) { show() })
     }
 
     /// Everything a worktree's agent changed since it started, in a window of its own.
@@ -56,7 +50,7 @@ private struct AgentWorktreesView: View {
     var body: some View {
         VStack(spacing: 0) {
             HStack {
-                TellurionWindowTitle(icon: nil, title: "Worktrees", subtitle: "A copy of the repository for each agent of a group, on its own branch")
+                TellurionWindowTitle(icon: nil, title: "Worktrees", subtitle: "A copy of the repository for each agent, on its own branch")
                 Spacer()
                 Button("Refresh", action: reload).controlSize(.small)
             }

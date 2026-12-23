@@ -170,44 +170,4 @@ struct SetupCheckRow: View {
         .tellurionPanel(fill: compact ? Tellurion.raised : Tellurion.panel)
     }
 }
-
-/// In the sidebar: a warning when agent status needs setting up, and a short confirmation
-/// when a live test arrives. Nothing at all while everything's fine.
-struct SetupSidebarChip: View {
-    @ObservedObject private var store = SetupChecks.shared
-    @State private var hovering = false
-
-    var body: some View {
-        if store.showLivePass {
-            chip(color: Tellurion.live, text: "Agent status works · test event arrived", symbol: "checkmark")
-        } else if let first = store.problems.first {
-            let count = store.problems.count
-            chip(color: Tellurion.danger,
-                 text: count == 1 ? first.title : "Agent status: \(count) things to fix",
-                 symbol: "chevron.right")
-        }
-    }
-
-    private func chip(color: Color, text: String, symbol: String) -> some View {
-        Button(action: SetupCheckWindow.show) {
-            HStack(spacing: 6) {
-                PixelDot(color: color, size: 5)
-                Text(text)
-                    .font(Tellurion.font(.caption, weight: .medium))
-                    .lineLimit(1)
-                    .truncationMode(.tail)
-                Spacer(minLength: 0)
-                Image(systemName: symbol).font(.system(size: 9, weight: .semibold))
-            }
-            .foregroundColor(hovering ? Tellurion.gold : color)
-            .padding(.horizontal, 10).padding(.vertical, 6)
-            .background(RoundedRectangle(cornerRadius: Tellurion.Radius.card, style: .continuous).fill(color.opacity(hovering ? 0.16 : 0.1)))
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .onHover { hovering = $0 }
-        .help("Open Setup Check")
-        .transition(.opacity)
-    }
-}
 #endif
