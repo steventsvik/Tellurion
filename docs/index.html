@@ -4,14 +4,14 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Tellurion</title>
-<meta name="description" content="Tellurion is a macOS terminal for running several AI coding agents at once — a Ghostty fork that shows what every agent is doing, live, and runs models on your own Mac.">
+<meta name="description" content="Tellurion is a macOS terminal for running several AI coding agents at once — a Ghostty fork that shows what every agent is doing, live, security tests your own apps, and runs models on your own Mac.">
 <link rel="canonical" href="https://steventsvik.github.io/Tellurion/">
 <link rel="icon" type="image/png" sizes="128x128" href="assets/img/icon-128.png">
 <link rel="apple-touch-icon" href="assets/img/icon-256.png">
 <meta name="theme-color" content="#0B0A09">
 <meta property="og:type" content="website">
 <meta property="og:title" content="Tellurion">
-<meta property="og:description" content="The macOS terminal where your coding agents are the main characters. Watch them work, live, answer them from your phone, and run models on your own Mac.">
+<meta property="og:description" content="The macOS terminal where your coding agents are the main characters. Watch them work, live, security test your own app, have an agent fix what it finds, and run models on your own Mac.">
 <meta property="og:url" content="https://steventsvik.github.io/Tellurion/">
 <meta property="og:image" content="https://steventsvik.github.io/Tellurion/assets/img/og.jpg">
 <meta name="twitter:card" content="summary_large_image">
@@ -129,60 +129,8 @@ header.site nav a:hover { color: var(--text); text-decoration: none; }
 .filmcap .pausehint { margin-left: 10px; opacity: .7; }
 .filmcap .pausehint::before { content: "·"; margin-right: 10px; }
 
-/* ---------- the edition split: Classic | Board, with a slider ---------- */
-.split { --x: 50; max-width: 1180px; margin: 40px auto 0; }
-.splitbar { display: inline-flex; gap: 2px; padding: 3px; margin: 0 0 16px; border: 1px solid var(--line); border-radius: 999px; background: rgba(16,14,12,.7); }
-.splitbar button { border: 0; background: transparent; color: var(--muted); font: 600 11px var(--mono); letter-spacing: .16em; padding: 7px 16px; border-radius: 999px; cursor: pointer; transition: color .2s ease, background .25s ease; }
-.splitbar button:hover { color: var(--text); }
-.splitbar button[aria-pressed="true"] { background: linear-gradient(180deg, #ecc87f, var(--gold)); color: var(--ink); }
-.splitbar .new { color: var(--gold); margin-left: 6px; }
-.splitbar button[aria-pressed="true"] .new { color: var(--ink); }
-.splitstage { position: relative; aspect-ratio: 16 / 9; border-radius: 14px; overflow: hidden; background: #000; border: 1px solid rgba(239,233,220,.1); box-shadow: 0 1px 2px rgba(0,0,0,.5), 0 14px 44px rgba(0,0,0,.55), 0 40px 120px -20px rgba(0,0,0,.7), 0 0 0 1px rgba(222,184,110,.06); cursor: ew-resize; touch-action: pan-y; user-select: none; -webkit-user-select: none; }
-.splitstage .side { position: absolute; inset: 0; margin: 0; }
-.splitstage video { display: block; width: 100%; height: 100%; object-fit: cover; pointer-events: none; }
-.splitstage .side.board { clip-path: inset(0 0 0 calc(var(--x) * 1%)); }
-/* The side you're pulling away from dims a little, so the eye follows the slider. */
-.splitstage .side::after { content: ""; position: absolute; inset: 0; background: #000; pointer-events: none; }
-.splitstage .side.classic::after { opacity: calc((50 - min(var(--x), 50)) / 50 * .45); }
-.splitstage .side.board::after { opacity: calc((max(var(--x), 50) - 50) / 50 * .45); }
-.splitstage .tag { position: absolute; top: 16px; z-index: 2; font: 600 10.5px var(--mono); letter-spacing: .22em; color: var(--text); padding: 6px 11px; border-radius: 999px; background: rgba(11,10,9,.78); border: 1px solid var(--line); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); transition: opacity .25s ease, transform .35s cubic-bezier(.2,.8,.2,1); pointer-events: none; }
-.splitstage .tag.l { left: 16px; transform-origin: left center; }
-.splitstage .tag.r { right: 16px; transform-origin: right center; }
-.splitstage .tag.r b { color: var(--gold); font-weight: 600; }
-.splitstage.lowL .tag.l, .splitstage.lowR .tag.r { opacity: 0; transform: scale(.85); }
-.divider { position: absolute; top: 0; bottom: 0; left: calc(var(--x) * 1%); width: 44px; margin-left: -22px; z-index: 3; cursor: ew-resize; outline: none; }
-.divider::before { content: ""; position: absolute; top: 0; bottom: 0; left: 21px; width: 2px; background: linear-gradient(180deg, rgba(222,184,110,0), var(--gold) 14%, var(--gold) 86%, rgba(222,184,110,0)); box-shadow: 0 0 18px rgba(222,184,110,.55); }
-/* A spark rides the divider, like the dot on an orchestrator wire. */
-.divider .spark { position: absolute; left: 18px; top: 0; width: 8px; height: 46px; border-radius: 4px; background: radial-gradient(closest-side, #fff4d6, rgba(222,184,110,.0)); opacity: 0; }
-.split.live .divider .spark { animation: spark 3.6s cubic-bezier(.45,0,.55,1) infinite; }
-@keyframes spark { 0% { transform: translateY(-50px); opacity: 0; } 12% { opacity: 1; } 70% { opacity: 1; } 82%, 100% { transform: translateY(var(--h, 600px)); opacity: 0; } }
-.divider .knob { position: absolute; left: 50%; top: 50%; width: 44px; height: 44px; margin: -22px 0 0 -22px; border-radius: 50%; display: grid; place-items: center; background: rgba(11,10,9,.86); border: 1.5px solid var(--gold); color: var(--gold); box-shadow: 0 0 0 6px rgba(222,184,110,.08), 0 8px 24px rgba(0,0,0,.5); transition: transform .2s cubic-bezier(.2,.8,.2,1), background .2s ease; backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); }
-.divider .knob::after { content: ""; position: absolute; inset: -7px; border-radius: 50%; border: 1px solid rgba(222,184,110,.5); opacity: 0; }
-.split.live .divider .knob::after { animation: ring 2.4s ease-out infinite; }
-@keyframes ring { 0% { transform: scale(.8); opacity: .8; } 100% { transform: scale(1.5); opacity: 0; } }
-.split.dragging .divider .knob, .divider:hover .knob { transform: scale(1.12); background: rgba(222,184,110,.16); }
-.split.dragging .divider .knob::after, .split.touched .divider .knob::after { animation: none; }
-.divider:focus-visible .knob { outline: 2px solid var(--gold); outline-offset: 5px; }
-.splitcap { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; margin: 18px 0 0; text-align: left; }
-.splitcap div { transition: opacity .3s ease, transform .45s cubic-bezier(.2,.8,.2,1); }
-.splitcap .r { text-align: right; }
-.splitcap h3 { font-size: clamp(17px, 1.9vw, 21px); margin: 0 0 2px; }
-.splitcap h3 span { font: 600 10.5px var(--mono); letter-spacing: .2em; color: var(--gold); margin-right: 8px; vertical-align: 2px; }
-.splitcap p { margin: 0; color: var(--muted); font-size: 14.5px; }
-.split.leanR .splitcap .l, .split.leanL .splitcap .r { opacity: .35; }
-.split.leanL .splitcap .l { transform: translateX(6px); }
-.split.leanR .splitcap .r { transform: translateX(-6px); }
-.split .filmcap { text-align: center; margin-top: 20px; }
+.film .filmcap { text-align: center; margin-top: 20px; }
 .filmcap button.linkish { border: 0; background: none; padding: 0; font: inherit; letter-spacing: inherit; text-transform: inherit; color: var(--gold); cursor: pointer; }
-@media (max-width: 640px) {
-  .splitcap { grid-template-columns: 1fr; gap: 10px; }
-  .splitcap .r { text-align: left; }
-  .split.leanR .splitcap .l, .split.leanL .splitcap .r { opacity: .45; }
-  .splitstage .tag { top: 10px; font-size: 9.5px; padding: 4px 8px; }
-  .splitstage .tag.l { left: 10px; } .splitstage .tag.r { right: 10px; }
-  .splitstage .tag.r b { display: none; }
-  .divider .knob { width: 36px; height: 36px; margin: -18px 0 0 -18px; }
-}
 
 /* ---------- sections ---------- */
 section { padding-block: clamp(56px, 8vw, 104px); scroll-margin-top: 70px; position: relative; }
@@ -192,83 +140,55 @@ h2 { font-size: clamp(32px, 4.4vw, 54px); line-height: 1.05; letter-spacing: -.0
 .section-intro strong { color: var(--text); }
 h3 { font-size: 22px; font-weight: 650; margin: 0 0 10px; color: #EDE3CD; }
 
-/* ---------- boards ---------- */
-.bfacts { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 14px 28px; margin: 34px 0 0; padding: 0; list-style: none; }
-.bfacts li { color: var(--muted); font-size: 15px; border-top: 1px solid var(--line); padding-top: 12px; }
-.bfacts strong { display: block; color: var(--text); font-weight: 650; margin-bottom: 4px; }
-
 /* ---------- the roster ---------- */
-.filters { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 22px; }
-.fbtn { font: 600 11px var(--mono); letter-spacing: .12em; color: var(--muted); background: var(--raised); border: 1px solid var(--line); border-radius: 999px; padding: 7px 15px; cursor: pointer; transition: all .2s ease; }
+.t-secure { --c: #E0776B; } .t-agents { --c: var(--claude); } .t-watch { --c: var(--core); }
+.t-review { --c: var(--gold); } .t-models { --c: #A98CF0; } .t-project { --c: var(--live); }
+.filters { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 26px; }
+.fbtn { font: inherit; font-size: 14px; font-weight: 600; color: var(--muted); background: var(--raised); border: 1px solid var(--line); border-radius: 999px; padding: 8px 15px; cursor: pointer; transition: color .2s ease, border-color .2s ease, background .2s ease; }
 .fbtn:hover { color: var(--text); border-color: var(--strong); }
-.fbtn[aria-pressed="true"] { color: var(--ink); background: var(--gold); border-color: var(--gold); font-weight: 700; }
-.fbtn .n { opacity: .65; margin-left: 4px; }
-@keyframes hop { 30% { transform: translateY(-4px); } 60% { transform: translateY(1px); } }
-.selectstage { display: grid; grid-template-columns: minmax(300px, 5fr) minmax(0, 7fr); gap: clamp(18px, 3vw, 34px); align-items: start; }
-/* the preview panel — the "selected character" bio */
-.pvpanel { position: relative; background: var(--panel); border: 1px solid var(--strong); border-radius: 14px; padding: 20px 20px 18px; overflow: hidden; box-shadow: 0 0 0 1px rgba(222,184,110,.08), 0 30px 70px -32px rgba(0,0,0,.85); }
-.pvpanel::after { content: ""; position: absolute; inset: 0; pointer-events: none; background: radial-gradient(420px 220px at 18% 0%, rgba(222,184,110,.09), transparent 62%); }
-.pvcorner { position: absolute; width: 14px; height: 14px; border: 2px solid var(--gold); opacity: .85; z-index: 2; }
-.pvcorner.tl { top: 7px; left: 7px; border-right: 0; border-bottom: 0; border-radius: 5px 0 0 0; }
-.pvcorner.tr { top: 7px; right: 7px; border-left: 0; border-bottom: 0; border-radius: 0 5px 0 0; }
-.pvcorner.bl { bottom: 7px; left: 7px; border-right: 0; border-top: 0; border-radius: 0 0 0 5px; }
-.pvcorner.br { bottom: 7px; right: 7px; border-left: 0; border-top: 0; border-radius: 0 0 5px 0; }
-.anim .pvcorner { animation: cornerbreathe 2.4s ease-in-out infinite; }
-@keyframes cornerbreathe { 50% { opacity: .35; } }
-#pv-swap { position: relative; z-index: 1; display: grid; gap: 14px; }
-.pvin { animation: pvin .3s cubic-bezier(.2,.8,.2,1); }
-@keyframes pvin { from { opacity: 0; transform: translateY(10px); } }
-.pvhead { display: flex; gap: 16px; align-items: center; }
-.pvicon { width: 72px; height: 72px; border-radius: 14px; background: var(--raised); border: 1px solid var(--line); display: grid; place-items: center; flex: none; cursor: pointer; }
-.anim .pvicon .px { animation: idlebob 1.4s steps(2, jump-none) infinite; }
-@keyframes idlebob { 50% { transform: translateY(-3px); } }
-.pvcls { font: 600 10.5px var(--mono); letter-spacing: .24em; color: var(--gold); margin-bottom: 2px; }
-.pvname { margin: 0; font-size: clamp(23px, 2.8vw, 32px); line-height: 1.05; color: #EDE3CD; font-weight: 740; }
-.pvmeta { display: flex; gap: 8px; align-items: center; margin-top: 7px; flex-wrap: wrap; }
+.fbtn[aria-pressed="true"] { color: var(--ink); background: var(--gold); border-color: var(--gold); }
+.fbtn .n { opacity: .65; margin-left: 6px; font-variant-numeric: tabular-nums; }
+.selectstage { display: grid; grid-template-columns: minmax(0, 7fr) minmax(0, 6fr); gap: clamp(22px, 3vw, 40px); align-items: start; }
+/* the preview: stays in view while the list scrolls past it */
+.pvpanel { position: sticky; top: 74px; background: var(--panel); border: 1px solid var(--strong); border-radius: 16px; overflow: hidden; box-shadow: 0 30px 70px -32px rgba(0,0,0,.85); }
+.pvin .pvmedia > *, .pvin .pvtext { animation: pvin .28s cubic-bezier(.2,.8,.2,1); }
+@keyframes pvin { from { opacity: 0; transform: translateY(8px); } }
+.pvmedia { aspect-ratio: 16 / 10; overflow: hidden; border-bottom: 1px solid var(--line); background: var(--ink); display: grid; cursor: pointer; }
+.pvmedia img { width: 100%; height: 100%; object-fit: cover; object-position: top left; display: block; min-height: 0; }
+.pvmedia .stage { border: 0; border-radius: 0; min-height: 100%; font-size: 13px; }
+.pvmedia .stage .chip { font-size: 13px; padding: 8px 12px; white-space: normal; }
+.pvtext { padding: 20px 22px 22px; display: grid; gap: 12px; }
+.pvhead { display: flex; gap: 14px; align-items: center; }
+.pvicon { width: 52px; height: 52px; border-radius: 12px; background: var(--raised); border: 1px solid var(--line); display: grid; place-items: center; flex: none; }
+.pvname { margin: 0; font-size: clamp(22px, 2.3vw, 28px); line-height: 1.1; color: #EDE3CD; font-weight: 740; }
+.pvmeta { display: flex; gap: 10px; align-items: center; margin-top: 4px; font-size: 13px; color: var(--c, var(--muted)); font-weight: 600; }
 .ctype2 { font: 600 9px var(--mono); letter-spacing: .14em; padding: 3px 8px; border-radius: 5px; border: 1px solid; }
-.pvline { margin: 0; color: var(--text); font-size: 16px; font-weight: 600; max-width: 44ch; }
-.pvmedia { border-radius: 10px; overflow: hidden; border: 1px solid var(--line); background: var(--ink); min-height: 150px; display: grid; cursor: pointer; }
-.pvmedia img { width: 100%; height: 172px; object-fit: cover; object-position: top; }
-.pvmedia .stage { border: 0; border-radius: 0; min-height: 150px; }
+.pvline { margin: 0; color: var(--text); font-size: 16px; max-width: 56ch; min-height: 3em; }
 .pvactions { display: flex; gap: 10px; flex-wrap: wrap; }
-.pvbtn { font: 700 12px var(--mono); letter-spacing: .06em; border-radius: 9px; padding: 11px 18px; cursor: pointer; border: 0; background: var(--gold); color: var(--ink); }
+.pvbtn { font: inherit; font-size: 14px; font-weight: 700; border-radius: 9px; padding: 10px 18px; cursor: pointer; border: 1px solid var(--gold); background: var(--gold); color: var(--ink); }
 .pvbtn:hover { background: #ecc87f; }
-.pvbtn.ghost { background: var(--raised); color: var(--text); border: 1px solid var(--line); }
+.pvbtn.ghost { background: var(--raised); color: var(--text); border-color: var(--line); }
 .pvbtn.ghost:hover { border-color: var(--strong); color: var(--gold); }
-/* the portraits */
-.rosterside { position: relative; min-width: 0; }
-.tiles { position: relative; display: grid; grid-template-columns: repeat(auto-fill, minmax(106px, 1fr)); gap: 10px; }
-.tile { position: relative; display: grid; justify-items: center; align-content: center; gap: 8px; padding: 14px 8px 13px; min-height: 102px; background: var(--raised); border: 1px solid var(--line); border-radius: 12px; cursor: pointer; color: var(--text); font-family: var(--display); transition: transform .16s ease, border-color .16s ease, background .16s ease; }
-.tile:hover { transform: translateY(-3px); border-color: var(--strong); }
-.tile:hover .ticon .px, .tile.sel .ticon .px { animation: hop .5s ease; }
-.tile.sel { background: #1d1911; }
-.tile .ticon { height: 28px; display: flex; align-items: center; }
-.tile .tname { font-size: 11.5px; font-weight: 650; line-height: 1.2; text-align: center; color: var(--text); }
+/* the list, in groups */
+.rosterside { min-width: 0; display: grid; gap: 26px; }
+.fgroup[hidden] { display: none; }
+.fgroup h3 { margin: 0 0 10px; font-size: 15px; font-weight: 700; color: var(--c); display: flex; align-items: baseline; gap: 10px; }
+.fgroup h3 small { font-size: 13px; font-weight: 450; color: var(--muted); }
+.tiles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+.tile { display: flex; align-items: center; gap: 11px; min-height: 46px; padding: 7px 11px; background: transparent; border: 1px solid var(--line); border-radius: 10px; cursor: pointer; color: var(--text); font: inherit; text-align: left; transition: background .15s ease, border-color .15s ease; }
+.tile:hover { background: var(--raised); border-color: var(--strong); }
+.tile.sel { background: #1d1911; border-color: var(--c); }
+.tile:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
+.tile .ticon { width: 26px; display: grid; place-items: center; flex: none; }
+.tile .tname { font-size: 14px; font-weight: 600; line-height: 1.2; min-width: 0; }
 .tile.sel .tname { color: #EDE3CD; }
-.tile .newtag { position: absolute; top: -7px; right: 8px; font: 700 8px var(--mono); letter-spacing: .1em; color: var(--ink); background: var(--claude); border-radius: 4px; padding: 2px 6px; }
-.tile::after { content: ""; position: absolute; left: 12px; right: 12px; bottom: 6px; height: 2px; border-radius: 1px; }
-.tile.t-sight::after { background: rgba(120,220,235,.4); }
-.tile.t-command::after { background: rgba(222,184,110,.45); }
-.tile.t-alliance::after { background: rgba(217,119,87,.45); }
-.tile.t-keep::after { background: rgba(127,201,138,.4); }
-.tile.t-board::after { background: rgba(155,123,234,.55); }
-.tile.t-board .newtag { background: var(--hermes); }
-/* the selection cursor: breathing corners, slides between portraits */
-#selframe { position: absolute; left: 0; top: 0; z-index: 2; pointer-events: none; opacity: 0; transition: transform .24s cubic-bezier(.3,.8,.3,1), width .24s ease, height .24s ease, opacity .2s ease; }
-#selframe i { position: absolute; width: 16px; height: 16px; border: 2.5px solid var(--gold); filter: drop-shadow(0 0 6px rgba(222,184,110,.55)); }
-.anim #selframe i { animation: cornerbreathe 2s ease-in-out infinite; }
-#selframe i:nth-child(1) { top: -4px; left: -4px; border-right: 0; border-bottom: 0; border-radius: 6px 0 0 0; }
-#selframe i:nth-child(2) { top: -4px; right: -4px; border-left: 0; border-bottom: 0; border-radius: 0 6px 0 0; }
-#selframe i:nth-child(3) { bottom: -4px; left: -4px; border-right: 0; border-top: 0; border-radius: 0 0 0 6px; }
-#selframe i:nth-child(4) { bottom: -4px; right: -4px; border-left: 0; border-top: 0; border-radius: 0 0 6px 0; }
-.tiles[data-f="sight"] .tile:not(.t-sight), .tiles[data-f="command"] .tile:not(.t-command),
-.tiles[data-f="alliance"] .tile:not(.t-alliance), .tiles[data-f="keep"] .tile:not(.t-keep), .tiles[data-f="board"] .tile:not(.t-board) { display: none; }
-.hintbar { margin-top: 14px; font: 500 10.5px var(--mono); letter-spacing: .12em; color: var(--dim); display: flex; gap: 18px; flex-wrap: wrap; }
+.tile .newtag { margin-left: auto; flex: none; font-size: 11px; font-weight: 700; color: var(--claude); }
+.hintbar { margin: 0; font-size: 12.5px; color: var(--muted); display: flex; gap: 16px; flex-wrap: wrap; }
 .hintbar kbd { font-size: 10px; padding: 1px 6px; }
-/* Keyboard hints mean nothing on a touch screen. */
 @media (hover: none) and (pointer: coarse) { .hintbar { display: none; } }
-@media (max-width: 920px) { .selectstage { grid-template-columns: 1fr; } .pvmedia img { height: 140px; } }
-@media (max-width: 620px) { .tiles { grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); } .pvhead { gap: 12px; } .pvicon { width: 58px; height: 58px; } }
+/* On a narrow screen the list is the whole thing: a tap opens the details, which carry the picture. */
+@media (max-width: 920px) { .selectstage { grid-template-columns: 1fr; } .pvpanel, .hintbar { display: none; } }
+@media (max-width: 360px) { .tiles { grid-template-columns: 1fr; } }
 
 /* ---------- the dossier overlay ---------- */
 .ovl { position: fixed; inset: 0; z-index: 80; display: grid; place-items: center; padding: clamp(10px, 3vw, 28px); }
@@ -280,7 +200,7 @@ h3 { font-size: 22px; font-weight: 650; margin: 0 0 10px; color: #EDE3CD; }
 .sheet .shead { display: flex; align-items: center; gap: 16px; padding: 22px 24px 16px; border-bottom: 1px solid var(--line); position: sticky; top: 0; background: var(--panel); z-index: 2; }
 .sheet .bigicon { width: 56px; height: 56px; border-radius: 12px; background: var(--raised); border: 1px solid var(--line); display: grid; place-items: center; flex: none; }
 .sheet .tt { min-width: 0; }
-.sheet .tt .cls { font: 600 10.5px var(--mono); letter-spacing: .22em; color: var(--gold); margin-bottom: 3px; }
+.sheet .tt .cls { font-size: 13px; font-weight: 600; color: var(--c, var(--gold)); margin-bottom: 3px; }
 .sheet .tt h3 { font-size: clamp(22px, 3.4vw, 30px); margin: 0; line-height: 1.1; }
 .sheet .tt .meta { display: flex; gap: 8px; margin-top: 7px; flex-wrap: wrap; align-items: center; }
 .sheet .tt .meta .ctype2 { font: 600 9px var(--mono); letter-spacing: .14em; padding: 3px 8px; border-radius: 5px; border: 1px solid; }
@@ -590,18 +510,6 @@ h3 { font-size: 22px; font-weight: 650; margin: 0 0 10px; color: #EDE3CD; }
 .live .st-loop .arrow.a2 { animation: pulsea 2.8s ease-in-out infinite 1.4s; }
 @keyframes pulsea { 0%, 100% { color: var(--dim); } 25% { color: var(--gold); } }
 .st-loop .ok2 { color: var(--live); font-weight: 600; }
-.st-bagent { flex-direction: column; gap: 8px; }
-.st-bagent .ask { border-color: rgba(155,123,234,.5); color: var(--text); }
-.st-bagent .ask i { background: var(--hermes); }
-.st-bagent .did { opacity: 0; transform: translateY(4px); }
-.live .st-bagent .did { animation: bagent 4.8s ease infinite; animation-delay: calc(var(--k) * .45s + .6s); }
-@keyframes bagent { 0% { opacity: 0; transform: translateY(4px); } 12%, 82% { opacity: 1; transform: none; } 100% { opacity: 0; } }
-.st-sketch svg { width: 220px; height: 110px; overflow: visible; }
-.st-sketch .ln { fill: none; stroke: var(--text); stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 400; stroke-dashoffset: 0; }
-.live .st-sketch .ln { animation: sketchdraw 5s ease-in-out infinite; animation-delay: calc(var(--k) * .35s); }
-.st-sketch text { font: 600 9px var(--mono); fill: var(--muted); }
-.st-sketch .send { position: absolute; right: 12px; bottom: 10px; }
-@keyframes sketchdraw { 0% { stroke-dashoffset: 400; } 40%, 88% { stroke-dashoffset: 0; } 100% { stroke-dashoffset: 0; opacity: 0; } }
 .st-ports .chip.bad { border-color: rgba(208,105,94,.5); color: var(--danger); }
 .live .st-ports .chip.bad { animation: portflash 3.8s ease-in-out infinite; }
 @keyframes portflash { 0%, 30% { border-color: var(--line); color: var(--muted); } 42%, 100% { border-color: rgba(208,105,94,.5); color: var(--danger); } }
@@ -685,7 +593,7 @@ h3 { font-size: 22px; font-weight: 650; margin: 0 0 10px; color: #EDE3CD; }
 .st-local .porty { color: var(--live); background: rgba(127,201,138,.12); border: 1px solid rgba(127,201,138,.35); border-radius: 999px; padding: 2px 9px; font-weight: 600; font-family: var(--mono); font-size: 10.5px; }
 
 /* ---------- story mode: one pinned stage, chapters crossfade ---------- */
-.scrolly.story { height: 2500vh; }
+.scrolly.story { height: 2050vh; }
 /* feature chapters: a replica on the left, the steps on the right */
 .fchap { display: grid; grid-template-columns: minmax(0, 1fr) minmax(240px, 320px); gap: clamp(18px, 3vw, 44px); align-items: center; }
 .steps { display: grid; gap: 13px; }
@@ -809,99 +717,6 @@ h3 { font-size: 22px; font-weight: 650; margin: 0 0 10px; color: #EDE3CD; }
   .ph { width: 200px; height: 400px; } .ph .term .tty2 { height: 190px; }
   .rc .lane2 { grid-template-columns: 1fr; gap: 8px; } .rc .res { text-align: left; min-width: 0; }
   .dv .pair { grid-template-columns: 1fr; }
-}
-/* board chapter: a zoomed-out board that flies in to the tile that needs you */
-.bdwin { width: 100%; font-family: var(--mono); background: var(--ink); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; display: grid; grid-template-columns: minmax(0, 1fr) 150px; }
-.bdcanvas { position: relative; aspect-ratio: 16 / 10; overflow: hidden; background: radial-gradient(circle, rgba(239,233,220,.07) 1px, transparent 1.2px) 0 0 / 14px 14px; }
-.bdzoom { position: absolute; inset: 0; transform-origin: 0 0; transition: transform 1s cubic-bezier(.65,0,.25,1); }
-.bds[data-beat="2"] .bdzoom { transform: translate(var(--fx, -40%), var(--fy, -12%)) scale(2.6); }
-.bds[data-beat="3"] .bdzoom { transform: translate(5%, 4%) scale(.9); }
-.bdgrp { position: absolute; border: 1px solid color-mix(in srgb, var(--c) 55%, transparent); background: color-mix(in srgb, var(--c) 7%, transparent); border-radius: 6px; padding: 14px 5px 5px; display: grid; gap: 4px; transition: opacity .5s ease, transform .6s cubic-bezier(.2,.8,.2,1); }
-.bdgrp .gl { position: absolute; top: 2px; left: 6px; font-size: 6.5px; color: var(--c); letter-spacing: .04em; white-space: nowrap; }
-.bdgrp.g1 { left: 4%; top: 6%; width: 40%; grid-template-columns: 1fr 1fr; }
-.bdgrp.g2 { left: 50%; top: 6%; width: 44%; grid-template-columns: 1fr 1fr; }
-.bdgrp.g3 { left: 4%; top: 53%; width: 40%; grid-template-columns: 1fr 1fr; }
-.bdgrp.g4 { left: 50%; top: 53%; width: 44%; grid-template-columns: 1fr 1fr; opacity: 0; transform: scale(.85); }
-.bds.ge3 .bdgrp.g4 { opacity: 1; transform: none; }
-.bt { position: relative; aspect-ratio: 2 / 1; border-radius: 4px; background: #0f0d0b; border: 1px solid color-mix(in srgb, var(--c) 60%, transparent); display: grid; place-content: center; text-align: center; gap: 1px; overflow: hidden; }
-.bt b { font-size: 8px; color: #EDE3CD; font-weight: 700; }
-.bt span { font-size: 6px; color: var(--c); }
-.bt::after { content: ""; position: absolute; inset: -1px; border-radius: 4px; border: 1px solid var(--c); opacity: 0; }
-.anim .bds .bt.w::after { animation: tilebreathe 2.6s ease-in-out infinite; animation-delay: var(--d, 0s); }
-@keyframes tilebreathe { 0%, 100% { opacity: 0; } 50% { opacity: .9; } }
-.bt .tline { display: none; position: absolute; left: 4px; right: 4px; text-align: left; font-size: 3.2px; line-height: 1.5; color: var(--muted); white-space: nowrap; overflow: hidden; }
-.bt .tline.a { top: 4px; } .bt .tline.b { bottom: 5px; color: var(--gold); }
-.bds.ge2 .bt.otto .tline { display: block; }
-.bds.ge2 .bt.otto b, .bds.ge2 .bt.otto span.st { opacity: 0; }
-.bds[data-beat="1"] .bt.otto { --c: var(--warn); }
-.anim .bds[data-beat="1"] .bt.otto::after { animation: tilepulse .9s ease-in-out infinite; opacity: 1; }
-@keyframes tilepulse { 0%, 100% { box-shadow: 0 0 0 0 rgba(217,165,91,.0); } 50% { box-shadow: 0 0 10px 2px rgba(217,165,91,.7); } }
-.bt .ok { display: none; color: var(--live); }
-.bds.ge2 .bt.otto .tline.b .q { display: none; } .bds.ge2 .bt.otto .tline.b .ok { display: inline; }
-.bdlist { border-left: 1px solid var(--line); padding: 8px 7px; display: flex; flex-direction: column; gap: 5px; background: var(--panel); }
-.bdlist .lh { font-size: 8px; color: var(--muted); letter-spacing: .1em; margin-bottom: 2px; }
-.bdlist .lr { display: grid; grid-template-columns: 6px 1fr; gap: 2px 6px; align-items: center; font-size: 9px; color: var(--text); padding: 4px 5px; border-radius: 5px; border: 1px solid transparent; transition: background .4s ease, border-color .4s ease; }
-.bdlist .lr i { width: 6px; height: 6px; border-radius: 50%; background: var(--c, var(--core)); }
-.bdlist .lr em { grid-column: 2; font-style: normal; font-size: 7.5px; color: var(--muted); }
-.bdlist .lr.otto { order: 3; }
-.bdlist .lr .ab { display: none; grid-column: 2; gap: 4px; margin-top: 2px; }
-.bdlist .lr .ab span { font-size: 7.5px; border: 1px solid var(--line); border-radius: 4px; padding: 1px 5px; color: var(--muted); }
-.bdlist .lr .ab span:first-child { background: var(--gold); color: var(--ink); border-color: var(--gold); font-weight: 700; }
-.bds[data-beat="1"] .bdlist .lr.otto { order: 0; background: rgba(217,165,91,.1); border-color: rgba(217,165,91,.5); --c: var(--warn); }
-.bds[data-beat="1"] .bdlist .lr.otto .ab { display: flex; }
-.bdlist .lr .e1, .bdlist .lr .e2 { display: none; }
-.bds.ge1 .bdlist .lr.otto .e0 { display: none; }
-.bds[data-beat="1"] .bdlist .lr.otto .e1 { display: inline; }
-.bds.ge2 .bdlist .lr.otto .e2 { display: inline; color: var(--live); }
-.bdlist .lr.new { display: none; }
-.bds.ge3 .bdlist .lr.new { display: grid; animation: rowin .45s ease both; animation-delay: var(--d, 0s); }
-@keyframes rowin { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
-/* orchestrator chapter: a card, wires drawing out to a group, dots running along them */
-.ocwin { position: relative; width: 100%; aspect-ratio: 16 / 10; font-family: var(--mono); background: radial-gradient(circle, rgba(239,233,220,.07) 1px, transparent 1.2px) 0 0 / 14px 14px, var(--ink); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
-.ocwin svg.wires { position: absolute; inset: 0; width: 100%; height: 100%; }
-.ocwin .wire { fill: none; stroke: var(--gold); stroke-width: 2; vector-effect: non-scaling-stroke; stroke-dasharray: 1; stroke-dashoffset: 1; filter: drop-shadow(0 0 4px rgba(222,184,110,.7)); transition: stroke-dashoffset .9s cubic-bezier(.6,0,.3,1); transition-delay: calc(var(--k) * .15s); }
-.ocs.ge1 .wire { stroke-dashoffset: 0; }
-.ocwin .run { fill: none; stroke: #fff4d6; stroke-width: 4; stroke-linecap: round; vector-effect: non-scaling-stroke; stroke-dasharray: .01 1; stroke-dashoffset: 0; opacity: 0; }
-.ocs[data-beat="2"] .run { opacity: 1; animation: wirerun 1.6s linear infinite; animation-delay: calc(var(--k) * -.5s); }
-@keyframes wirerun { to { stroke-dashoffset: -1; } }
-.occard { position: absolute; left: 4%; top: 8%; width: 40%; bottom: 8%; background: var(--raised); border: 1px solid var(--strong); border-radius: 10px; padding: 9px 10px; display: flex; flex-direction: column; gap: 6px; font-size: 9.5px; color: var(--muted); box-shadow: 0 16px 40px -18px rgba(0,0,0,.8); }
-.occard .oh { display: flex; align-items: center; gap: 6px; color: #EDE3CD; font-weight: 700; font-size: 10.5px; }
-.occard .oh .cn { white-space: nowrap; margin-left: auto; font-size: 8.5px; font-weight: 600; color: var(--ink); background: var(--gold); border-radius: 999px; padding: 2px 8px; }
-.anim .ocs[data-beat="0"] .occard .oh .cn { animation: cnpulse 1.4s ease-in-out infinite; }
-@keyframes cnpulse { 0%, 100% { box-shadow: 0 0 0 0 rgba(222,184,110,.6); } 50% { box-shadow: 0 0 0 6px rgba(222,184,110,0); } }
-.ocs.ge1 .occard .oh .cn { background: transparent; color: var(--live); border: 1px solid rgba(127,201,138,.5); }
-.occard .oh .cn .w { display: none; } .ocs.ge1 .occard .oh .cn .c { display: none; } .ocs.ge1 .occard .oh .cn .w { display: inline; }
-.occard .cmd { border: 1px solid var(--line); border-radius: 6px; padding: 5px 7px; color: var(--dim); min-height: 2.6em; }
-.ocs.ge2 .occard .cmd { color: var(--text); border-color: rgba(222,184,110,.45); }
-.occard .cmd .t { display: none; } .ocs.ge2 .occard .cmd .t { display: inline; } .ocs.ge2 .occard .cmd .ph { display: none; }
-.occard .ag { display: grid; grid-template-columns: 6px 1fr auto; gap: 6px; align-items: center; opacity: .35; transition: opacity .4s ease; }
-.ocs.ge1 .occard .ag { opacity: 1; }
-.occard .ag i { width: 6px; height: 6px; border-radius: 50%; background: var(--dim); }
-.ocs.ge2 .occard .ag i { background: var(--core); } .ocs.ge3 .occard .ag i { background: var(--live); }
-.occard .ag b { color: var(--text); font-weight: 600; }
-.occard .ag .s { font-size: 8px; } .occard .ag .s .s2, .occard .ag .s .s3 { display: none; }
-.ocs[data-beat="2"] .occard .ag .s .s1 { display: none; } .ocs[data-beat="2"] .occard .ag .s .s2 { display: inline; color: var(--core); }
-.ocs.ge3 .occard .ag .s .s1 { display: none; } .ocs.ge3 .occard .ag .s .s3 { display: inline; color: var(--live); }
-.occard .of { margin-top: auto; display: flex; justify-content: space-between; font-size: 8.5px; color: var(--dim); border-top: 1px solid var(--line); padding-top: 6px; }
-.occard .of b { color: var(--text); font-weight: 600; }
-.occard .of .d3 { display: none; } .ocs.ge3 .occard .of .d0 { display: none; } .ocs.ge3 .occard .of .d3 { display: inline; color: var(--live); }
-.ocgrp { position: absolute; right: 4%; top: 8%; bottom: 8%; width: 36%; border: 1px solid rgba(91,155,240,.5); background: rgba(91,155,240,.06); border-radius: 8px; padding: 16px 7px 7px; display: grid; gap: 7px; }
-.ocgrp .gl { position: absolute; top: 3px; left: 8px; font-size: 8px; color: #5B9BF0; }
-.ocgrp .pill { position: absolute; top: -9px; right: 8px; font-size: 7.5px; background: var(--ink); color: var(--gold); border: 1px solid var(--gold); border-radius: 999px; padding: 1px 7px; opacity: 0; transition: opacity .4s ease .5s; }
-.ocs.ge1 .ocgrp .pill { opacity: 1; }
-.ocgrp .ot { position: relative; border-radius: 6px; background: #0f0d0b; border: 1px solid rgba(91,155,240,.55); padding: 5px 7px; font-size: 7.5px; color: var(--muted); display: grid; gap: 2px; transition: border-color .4s ease, box-shadow .4s ease; }
-.ocgrp .ot b { color: #EDE3CD; font-size: 9px; }
-.ocs[data-beat="2"] .ocgrp .ot { border-color: rgba(120,220,235,.7); }
-.anim .ocs[data-beat="2"] .ocgrp .ot { animation: tilebreathe2 2.2s ease-in-out infinite; animation-delay: calc(var(--k) * .3s); }
-@keyframes tilebreathe2 { 0%, 100% { box-shadow: 0 0 0 0 rgba(120,220,235,0); } 50% { box-shadow: 0 0 12px 0 rgba(120,220,235,.45); } }
-.ocs.ge3 .ocgrp .ot { border-color: rgba(127,201,138,.6); }
-.ocgrp .ot .l2, .ocgrp .ot .l3 { display: none; }
-.ocs[data-beat="2"] .ocgrp .ot .l1 { display: none; } .ocs[data-beat="2"] .ocgrp .ot .l2 { display: block; color: var(--core); }
-.ocs.ge3 .ocgrp .ot .l1 { display: none; } .ocs.ge3 .ocgrp .ot .l3 { display: block; color: var(--live); }
-@media (max-width: 860px) {
-  .bdwin { grid-template-columns: 1fr; } .bdlist { border-left: 0; border-top: 1px solid var(--line); flex-direction: row; flex-wrap: wrap; }
-  .bdlist .lh, .bdlist .lr:not(.otto) { display: none !important; } .bdlist .lr.otto { flex: 1; }
-  .occard { font-size: 8.5px; padding: 7px 8px; gap: 4px; } .occard .ag .s { display: none; }
 }
 
 .storyband { padding-block: clamp(40px, 6vw, 72px) clamp(4px, 1vw, 12px); }
@@ -1049,7 +864,6 @@ footer.site nav a { color: var(--text); font-size: 14.5px; }
     <nav aria-label="Site">
       <a href="#film">Watch</a>
       <a href="#roster">Features</a>
-      <a href="#boards">Boards</a>
       <a href="#story">Tour</a>
       <a href="#compare">VS mode</a>
       <a href="#install">Start</a>
@@ -1068,9 +882,9 @@ footer.site nav a { color: var(--text); font-size: 14.5px; }
     <p class="arcane in1">Α Ι · Σ Υ Σ Τ Η Μ Α</p>
     <h1 class="gametitle"><span class="t2">TELLURION</span></h1>
     <p class="tag in2">The macOS terminal where your coding agents are the main characters.</p>
-    <p class="sub in2">Run Claude Code, Codex, Gemini, Copilot and a dozen more the way you already do,
-    <strong>watch them work, live</strong>, in tabs or on a board. Put Codex on a model that runs on your Mac or an
-    abliterated one, set rules for what agents may do, and hand them the night shift. A fork of Ghostty, the fast native terminal.</p>
+    <p class="sub in2">Run Claude Code, Codex, Gemini, Copilot and a dozen more the way you already do and
+    <strong>watch them work, live</strong>. Attack your own app before someone else does, with a model that
+    runs on your Mac or on Venice, then have an agent fix what it finds. A fork of Ghostty, the fast native terminal.</p>
 
     <div class="cta-row in3" id="download">
       <a class="btn-download" id="dl-btn" href="https://github.com/steventsvik/Tellurion/releases/latest">
@@ -1079,7 +893,7 @@ footer.site nav a { color: var(--text); font-size: 14.5px; }
         </svg>
         Download for macOS
       </a>
-      <div class="dl-meta"><span class="ver" id="dl-ver">2.2.0</span> · free<br>Apple silicon · macOS 13+</div>
+      <div class="dl-meta"><span class="ver" id="dl-ver">2.6.0</span> · free<br>Apple silicon · macOS 13+</div>
     </div>
 
     <div class="install-line in4">
@@ -1089,37 +903,13 @@ footer.site nav a { color: var(--text); font-size: 14.5px; }
     <div class="heroflags in4">
       <span>OPEN SOURCE · MIT</span><span>NO ACCOUNT</span><span>NO TELEMETRY</span><span>YOUR GHOSTTY CONFIG WORKS AS-IS</span>
     </div>
-    <div class="split in4" id="film">
-      <div class="splitbar" role="group" aria-label="Show an edition">
-        <button type="button" data-to="100" aria-pressed="false">CLASSIC</button>
-        <button type="button" data-to="50" aria-pressed="true">BOTH</button>
-        <button type="button" data-to="0" aria-pressed="false">BOARD</button>
-      </div>
-      <div class="splitstage" id="stage">
-        <figure class="side classic">
-          <video id="filmvid" src="assets/film.mp4" poster="assets/img/film-poster.webp" muted loop playsinline preload="metadata"
-            aria-label="Tellurion 2.1, a 40-second tour of real sessions: answering a Claude Code permission prompt, Codex running on a local model, the Model lab training chart, Night shift, Flight rules, shared memory and an ARTEX pentest"></video>
-        </figure>
-        <figure class="side board">
-          <video id="boardsvid" src="assets/boards-loop.mp4" poster="assets/img/boards-loop-poster.webp" muted loop playsinline preload="metadata"
-            aria-label="Board edition, a 54-second tour: twelve agent tiles in four projects, flying in to a tile and back out, answering a Claude Code permission prompt, spawning a team from a preset, wiring agents to an orchestrator card, the Mission Map, a web tile, the Agent Map and a kanban card moving to Done"></video>
-        </figure>
-        <span class="tag l" aria-hidden="true">CLASSIC</span>
-        <span class="tag r" aria-hidden="true">BOARD</span>
-        <div class="divider" id="divider" role="slider" tabindex="0" aria-label="Compare Classic and Board: how much of Classic to show"
-          aria-valuemin="0" aria-valuemax="100" aria-valuenow="50" aria-valuetext="Half Classic, half Board">
-          <i class="spark" aria-hidden="true"></i>
-          <span class="knob" aria-hidden="true"><svg width="18" height="12" viewBox="0 0 18 12" fill="none"><path d="M6 1 1 6l5 5M12 1l5 5-5 5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
-        </div>
-      </div>
-      <div class="splitcap">
-        <div class="l"><h3><span>CLASSIC</span>Tabs that follow every agent.</h3><p>A sidebar of agents, an editor that types their edits, Mission Control.</p></div>
-        <div class="r"><h3><span>BOARD</span>Every agent, on one board.</h3><p>Every terminal a tile. Zoom out to see them all, wire a team to an orchestrator.</p></div>
-      </div>
-      <p class="filmcap">Pick one when you first open Tellurion · switch any time in Settings → Edition
+    <div class="film in4" id="film">
+      <video id="filmvid" src="assets/film.mp4" poster="assets/img/film-poster.webp" muted loop playsinline preload="metadata"
+        aria-label="Tellurion in one minute: agents working across several projects, a security test of a demo store finding that one customer can open another's order, Claude Code fixing it, the change approved, local and Venice models, flight rules, standing agents, and a wall of every feature"></video>
+      <p class="filmcap">Real app, demo projects, some clips sped up
         <span class="pausehint"><button type="button" class="linkish" id="pausehint">pause</button></span>
-        <span class="pausehint"><a href="assets/film.mp4">classic video</a></span>
-        <span class="pausehint"><a href="assets/boards.mp4">board video</a></span></p>
+        <span class="pausehint"><button type="button" class="linkish" id="soundhint" aria-pressed="false">sound on</button></span>
+        <span class="pausehint"><a href="assets/film.mp4">full video</a></span></p>
     </div>
   </div>
 </div>
@@ -1127,67 +917,31 @@ footer.site nav a { color: var(--text); font-size: 14.5px; }
 <!-- ======================= character select ======================= -->
 <section id="roster" class="tinted">
   <div class="wrap">
-    <p class="eyebrow rv">FEATURE SELECT</p>
     <h2 class="rv">Pick a feature.</h2>
-    <p class="section-intro rv" style="--i:1; margin-bottom: 28px">Forty-one of them, six new in 2.0 and 2.1, each built for
-    running agents. <strong>Hover to preview. Click for the full details.</strong> Every one can
-    be switched off in Settings, where it does no background work at all.</p>
-    <div class="filters rv" style="--i:2" role="group" aria-label="Filter the features">
-      <button class="fbtn" data-t="all" aria-pressed="true">ALL<span class="n">41</span></button>
-      <button class="fbtn" data-t="board" aria-pressed="false">BOARD<span class="n">9</span></button>
-      <button class="fbtn" data-t="sight" aria-pressed="false">SEE<span class="n">6</span></button>
-      <button class="fbtn" data-t="command" aria-pressed="false">CONTROL<span class="n">7</span></button>
-      <button class="fbtn" data-t="alliance" aria-pressed="false">TEAMWORK<span class="n">4</span></button>
-      <button class="fbtn" data-t="keep" aria-pressed="false">OPS<span class="n">15</span></button>
-    </div>
-    <div class="selectstage rv" style="--i:3">
-      <aside class="pvpanel">
-        <i class="pvcorner tl" aria-hidden="true"></i><i class="pvcorner tr" aria-hidden="true"></i>
-        <i class="pvcorner bl" aria-hidden="true"></i><i class="pvcorner br" aria-hidden="true"></i>
-        <div id="pv-swap" aria-live="polite">
+    <p class="section-intro rv" style="--i:1; margin-bottom: 26px">Forty-seven of them, in one app,
+    grouped the way you’d reach for them. Pick one to see it, open it for the details. Most can be switched off in
+    Settings, where they do no background work at all.</p>
+    <div class="filters rv" id="filters" style="--i:2" role="group" aria-label="Show one group of features"></div>
+    <div class="selectstage">
+      <aside class="pvpanel" id="pv-swap" aria-live="polite">
+        <div class="pvmedia" id="pv-media"></div>
+        <div class="pvtext">
           <div class="pvhead">
-            <span class="pvicon" id="pv-icon" title="Open the full details"></span>
+            <span class="pvicon" id="pv-icon"></span>
             <div style="min-width:0">
-              <div class="pvcls" id="pv-cls"></div>
               <h3 class="pvname" id="pv-name"></h3>
-              <div class="pvmeta"><span class="ctype2" id="pv-type"></span><span id="pv-kbd"></span></div>
+              <div class="pvmeta" id="pv-meta"><span id="pv-type"></span><span id="pv-kbd"></span></div>
             </div>
           </div>
           <p class="pvline" id="pv-line"></p>
-          <div class="pvmedia" id="pv-media" title="Open the full details"></div>
           <div class="pvactions">
-            <button type="button" class="pvbtn" id="pv-open">FULL DETAILS ⏎</button>
-            <button type="button" class="pvbtn ghost" id="pv-random">RANDOM ⚄</button>
+            <button type="button" class="pvbtn" id="pv-open">See the details</button>
+            <button type="button" class="pvbtn ghost" id="pv-random">Surprise me</button>
           </div>
         </div>
       </aside>
-      <div class="rosterside">
-        <div class="tiles" id="roster-grid" data-f="all">
-          <div id="selframe" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
-        </div>
-        <p class="hintbar" aria-hidden="true"><span><kbd>↑</kbd><kbd>↓</kbd><kbd>←</kbd><kbd>→</kbd> MOVE</span>
-        <span><kbd>⏎</kbd> DETAILS</span><span><kbd>R</kbd> RANDOM</span><span><kbd>ESC</kbd> CLOSE</span></p>
-      </div>
+      <div class="rosterside" id="roster-grid"></div>
     </div>
-  </div>
-</section>
-
-<!-- ======================= boards ======================= -->
-<section id="boards">
-  <div class="wrap">
-    <p class="eyebrow rv">BOARD EDITION</p>
-    <h2 class="rv">Boards.</h2>
-    <p class="section-intro rv" style="--i:1">Your agents, on one board you can see, steer and hand work to.
-    Pick <strong>Board</strong> when you first open Tellurion, or any time in <strong>Settings → Edition</strong>.
-    Classic stays the default. Drag the slider at the top to compare.</p>
-    <ul class="bfacts rv" style="--i:2">
-      <li><strong>Every terminal is a tile</strong>A full terminal, so Vim and every agent work as in a tab. Zoom, pan, and double-click a tile to fly to it.</li>
-      <li><strong>See who needs you</strong>Tile edges breathe while agents work and pulse when they need you. Allow and Deny from the list.</li>
-      <li><strong>Spin up a team</strong>Up to 12 agents at once from the Group composer or a preset, with one first task for all of them.</li>
-      <li><strong>Orchestrator</strong>A card that runs a group for you. Tap Connect, wire in agents, give it a command. Mission Map shows who runs whom.</li>
-      <li><strong>The board's agent</strong>Ask in plain words and it sets the board up. Type @ to message one agent or a whole group.</li>
-      <li><strong>And more</strong>Web tiles, the Agent Map, kanban you hand to agents, sketches and diagrams, and Pause all to freeze every agent mid-turn.</li>
-    </ul>
   </div>
 </section>
 
@@ -1205,9 +959,7 @@ footer.site nav a { color: var(--text); font-size: 14.5px; }
     <div class="wrap storystage" id="storystage" data-ch="0">
       <div class="chh-stack">
         <div class="chh c0 on"><h2>One agent turn, end to end</h2></div>
-        <div class="chh c1"><h2>Every agent, every project, one board.</h2></div>
-        <div class="chh"><h2>Or put them all on an actual board.</h2></div>
-        <div class="chh"><h2>One card runs the whole team.</h2></div>
+        <div class="chh c1"><h2>Every agent, every project, one screen.</h2></div>
         <div class="chh c2"><h2>Point at your running app. Say what to change.</h2></div>
         <div class="chh c3"><h2>Models on your own Mac.</h2></div>
         <div class="chh c4"><h2>Answer from anywhere.</h2></div>
@@ -1368,70 +1120,7 @@ footer.site nav a { color: var(--text); font-size: 14.5px; }
           <p data-b="0" class="on"><strong>One card per agent,</strong> across every window and project: status, task, last action and the tail of its terminal.</p>
           <p data-b="1"><strong>An agent needs you.</strong> Its card turns amber and moves to the front. Waiting agents always come first.</p>
           <p data-b="2"><strong>Allow it right there.</strong> No hunting for the tab. ⌘P puts waiting agents at the top of the palette too.</p>
-          <p data-b="3"><strong>Start a race from the board,</strong> or hand the work to another agent, without leaving it.</p>
-        </div>
-      </div>
-    </div>
-
-        <div class="chap cbd">
-      <div class="fchap">
-        <div class="bdwin fs bds" id="bds" data-beat="0" aria-hidden="true">
-          <div class="bdcanvas"><div class="bdzoom">
-            <div class="bdgrp g1" style="--c:#5B9BF0"><span class="gl">orbit-api · 4</span><div class="bt w" style="--d:0s"><b>Ada</b><span class="st">Working</span></div><div class="bt w otto" style="--d:.4s"><b>Otto</b><span class="st">Working</span><span class="tline a">$ uv run pytest -q<br>collected 43 items</span><span class="tline b"><span class="q">Allow Bash: uv run pytest -q?</span><span class="ok">✓ Allowed · 43 passed in 2.1s</span></span></div><div class="bt w" style="--d:.9s"><b>Cy</b><span class="st">Working</span></div><div class="bt " style="--d:0s"><b>Pip</b><span class="st">Done</span></div></div>
-            <div class="bdgrp g2" style="--c:#E0645C"><span class="gl">lumen-web · 3</span><div class="bt w" style="--d:.3s"><b>Dax</b><span class="st">Working</span></div><div class="bt w" style="--d:1.2s"><b>Maya</b><span class="st">Working</span></div><div class="bt " style="--d:0s"><b>Rafa</b><span class="st">Done</span></div></div>
-            <div class="bdgrp g3" style="--c:#7FC98A"><span class="gl">atlas-cli · 3</span><div class="bt w" style="--d:.6s"><b>Nova</b><span class="st">Working</span></div><div class="bt w" style="--d:1.5s"><b>Iris</b><span class="st">Working</span></div><div class="bt w" style="--d:.2s"><b>Kai</b><span class="st">Working</span></div></div>
-            <div class="bdgrp g4" style="--c:#9B7BEA"><span class="gl">Ship a feature · 4</span><div class="bt w" style="--d:0s"><b>Leo</b><span class="st">Starting</span></div><div class="bt w" style="--d:.3s"><b>Zoe</b><span class="st">Starting</span></div><div class="bt w" style="--d:.6s"><b>Ivy</b><span class="st">Starting</span></div><div class="bt w" style="--d:.9s"><b>Max</b><span class="st">Starting</span></div></div>
-          </div></div>
-          <div class="bdlist">
-            <span class="lh">AGENTS · 10</span>
-            <div class="lr otto" style="--c:#5B9BF0"><i></i>Otto<em><span class="e0">Working</span><span class="e1">Needs permission</span><span class="e2">Allowed · tests passed</span></em><span class="ab"><span>Allow</span><span>Deny</span></span></div>
-            <div class="lr" style="--c:#5B9BF0"><i></i>Ada<em>Working</em></div>
-            <div class="lr" style="--c:#E0645C"><i></i>Dax<em>Working</em></div>
-            <div class="lr" style="--c:#E0645C"><i></i>Maya<em>Working</em></div>
-            <div class="lr" style="--c:#7FC98A"><i></i>Nova<em>Working</em></div>
-            <div class="lr new" style="--c:#9B7BEA;--d:.1s"><i></i>Leo<em>Starting</em></div>
-            <div class="lr new" style="--c:#9B7BEA;--d:.25s"><i></i>Zoe<em>Starting</em></div>
-          </div>
-        </div>
-        <div class="steps" id="bds-steps">
-          <p data-b="0" class="on"><strong>Every terminal is a tile.</strong> Zoomed out, each shows its agent and status in big type; edges breathe while agents work.</p>
-          <p data-b="1"><strong>Otto needs you.</strong> Its tile pulses and it jumps to the top of the list, with Allow and Deny.</p>
-          <p data-b="2"><strong>Fly in to answer.</strong> Double-click a tile. Zooming never resizes a terminal, so the agent isn’t interrupted.</p>
-          <p data-b="3"><strong>Spin up a team.</strong> A preset starts four more agents in a new group, one click.</p>
-        </div>
-      </div>
-    </div>
-
-        <div class="chap coc">
-      <div class="fchap">
-        <div class="ocwin fs ocs" id="ocs" data-beat="0" aria-hidden="true">
-          <svg class="wires" viewBox="0 0 600 375" preserveAspectRatio="none">
-            <path class="wire" pathLength="1" style="--k:0" d="M264 120 C 330 120, 330 82, 384 82"/>
-            <path class="wire" pathLength="1" style="--k:1" d="M264 150 C 330 150, 330 187, 384 187"/>
-            <path class="wire" pathLength="1" style="--k:2" d="M264 180 C 330 180, 330 292, 384 292"/>
-            <path class="run" pathLength="1" style="--k:0" d="M264 120 C 330 120, 330 82, 384 82"/>
-            <path class="run" pathLength="1" style="--k:1" d="M264 150 C 330 150, 330 187, 384 187"/>
-            <path class="run" pathLength="1" style="--k:2" d="M264 180 C 330 180, 330 292, 384 292"/>
-          </svg>
-          <div class="occard">
-            <div class="oh">Orchestrator<span class="cn"><span class="c">Connect</span><span class="w">3 wired</span></span></div>
-            <div class="cmd"><span class="ph">Command 3 agents · @ to direct…</span><span class="t">Add rate limiting to the orders API, with tests and docs</span></div>
-            <div class="ag"><i></i><b>Ada</b><span class="s"><span class="s1">idle</span><span class="s2">the limiter</span><span class="s3">done</span></span></div>
-            <div class="ag"><i></i><b>Otto</b><span class="s"><span class="s1">idle</span><span class="s2">the tests</span><span class="s3">done</span></span></div>
-            <div class="ag"><i></i><b>Cy</b><span class="s"><span class="s1">idle</span><span class="s2">the docs</span><span class="s3">done</span></span></div>
-            <div class="of"><span><span class="d0"><b>0</b> of 3 done</span><span class="d3"><b>3</b> of 3 done</span></span><span>turns 4 / 12</span></div>
-          </div>
-          <div class="ocgrp"><span class="gl">orbit-api · Backend</span><span class="pill">Wired</span>
-            <div class="ot" style="--k:0"><b>Ada</b><span class="l1">› ready</span><span class="l2">✎ orders/limiter.py</span><span class="l3">✓ limiter added</span></div>
-            <div class="ot" style="--k:1"><b>Otto</b><span class="l1">› ready</span><span class="l2">✎ tests/test_limits.py</span><span class="l3">✓ 6 tests pass</span></div>
-            <div class="ot" style="--k:2"><b>Cy</b><span class="l1">› ready</span><span class="l2">✎ docs/api.md</span><span class="l3">✓ docs updated</span></div>
-          </div>
-        </div>
-        <div class="steps" id="ocs-steps">
-          <p data-b="0" class="on"><strong>An orchestrator is a card.</strong> Tap Connect, then click terminals or a group’s pill.</p>
-          <p data-b="1"><strong>Glowing wires</strong> show who’s connected.</p>
-          <p data-b="2"><strong>Give it the job.</strong> It splits the work and sends each agent its part; a dot runs along each wire while that agent works.</p>
-          <p data-b="3"><strong>It reads their answers</strong> and hands out next steps until it’s done. Permission prompts still come to you.</p>
+          <p data-b="3"><strong>Start a race from Mission Control,</strong> or hand the work to another agent, without leaving it.</p>
         </div>
       </div>
     </div>
@@ -1628,9 +1317,9 @@ Running the tests…
         </thead>
         <tbody>
           <tr class="vsrow"><th scope="row">Runs Claude Code, Codex &amp; co. unchanged</th><td class="yes">Yes</td><td class="yes">Yes</td><td class="yes">Yes</td><td class="yes">Yes</td><td>In its terminal; also via ACP</td></tr>
-          <tr class="vsrow"><th scope="row">Status of every agent at a glance</th><td class="yes">Sidebar card or board tile per agent, 14 agents connected</td><td class="no">—</td><td>Pane rings, tab highlights</td><td>Tab status, notifications</td><td>For agents in its panel</td></tr>
-          <tr class="vsrow"><th scope="row">Every agent, every project, on one board</th><td class="yes">A real board: every terminal a tile, with groups, an orchestrator and Mission Map; Mission Control in tabs</td><td class="no">—</td><td>Sidebar and notification panel</td><td>Agent management panel</td><td>Threads in its panel</td></tr>
-          <tr class="vsrow"><th scope="row">Answer a permission prompt without switching</th><td class="yes">Sidebar, board list, Mission Control, notification or phone</td><td class="no">—</td><td class="no">—</td><td>Notifies you</td><td>For agents in its panel</td></tr>
+          <tr class="vsrow"><th scope="row">Status of every agent at a glance</th><td class="yes">Sidebar card per agent, 14 agents connected</td><td class="no">—</td><td>Pane rings, tab highlights</td><td>Tab status, notifications</td><td>For agents in its panel</td></tr>
+          <tr class="vsrow"><th scope="row">Every agent, every project, on one screen</th><td class="yes">Mission Control, and an orchestrator per project</td><td class="no">—</td><td>Sidebar and notification panel</td><td>Agent management panel</td><td>Threads in its panel</td></tr>
+          <tr class="vsrow"><th scope="row">Answer a permission prompt without switching</th><td class="yes">Sidebar, Mission Control, notification or phone</td><td class="no">—</td><td class="no">—</td><td>Notifies you</td><td>For agents in its panel</td></tr>
           <tr class="vsrow"><th scope="row">Your terminal on your phone</th><td class="yes">Every tab, over your own Tailscale network</td><td class="no">—</td><td class="no">—</td><td class="no">—</td><td class="no">—</td></tr>
           <tr class="vsrow"><th scope="row">See the code as the agent writes it</th><td class="yes">Editor follows the CLI agent live, up to four per tab</td><td class="no">—</td><td class="no">—</td><td>Diff review panel</td><td>Follows agents in its panel</td></tr>
           <tr class="vsrow"><th scope="row">Map of what the agent touched</th><td class="yes">Code map with blast radius</td><td class="no">—</td><td class="no">—</td><td class="no">—</td><td class="no">—</td></tr>
@@ -1669,7 +1358,7 @@ Running the tests…
         <div class="winbar"><span class="tl" aria-hidden="true"><i></i><i></i><i></i></span><span class="wt">~ — zsh — 80×14</span></div>
         <div class="body">
           <div class="pr"><b>❯</b> <span class="cmdline" id="term-type"></span><span class="tcaret" id="term-caret"></span></div>
-          <div class="out" id="out-1">downloading Tellurion 2.2.0 … <b>done</b></div>
+          <div class="out" id="out-1">downloading Tellurion 2.6.0 … <b>done</b></div>
           <div class="out" id="out-2">verifying SHA-256 checksums … <b>ok</b></div>
           <div class="out" id="out-3"><b>✓</b> Tellurion.app installed — opening the welcome window</div>
         </div>
@@ -1683,8 +1372,7 @@ Running the tests…
         it against the release’s SHA-256 checksums, and puts Tellurion.app in /Applications.</li>
         <li class="rv" style="--i:1"><strong>Open it.</strong> The welcome window finds Claude Code
         and Codex, connects them in one click (backing up each file it changes), runs a live
-        test, and asks how you want your terminals: <strong>Classic</strong> tabs or a
-        <strong>Board</strong>. <strong>Check Setup</strong> re-verifies everything later, with a fix button on each
+        test. <strong>Check Setup</strong> re-verifies everything later, with a fix button on each
         problem.</li>
         <li class="rv" style="--i:2"><strong>That’s it.</strong> Updates arrive in the app, signed
         with this project’s key — nothing else is accepted. Your existing Ghostty configuration
@@ -1717,15 +1405,6 @@ Running the tests…
         <div class="rv" style="--i:11"><kbd>⌃⌘A</kbd> Agent activity</div>
         <div class="rv" style="--i:12"><kbd>⌃⌘U</kbd> Skills</div>
         <div class="rv" style="--i:13"><kbd>⌃⌘N</kbd> Environment</div>
-      </div>
-      <h3 class="rv" style="margin:26px 0 16px">On a board</h3>
-      <div class="shortcuts">
-        <div class="rv"><kbd>⌥⌘9</kbd> Show every tile</div>
-        <div class="rv" style="--i:1"><kbd>⌥⌘0</kbd> Actual size</div>
-        <div class="rv" style="--i:2"><kbd>⌘L</kbd> Ask the board</div>
-        <div class="rv" style="--i:3"><kbd>⌃⌘M</kbd> Agent Map</div>
-        <div class="rv" style="--i:4"><kbd>A</kbd> <kbd>G</kbd> <kbd>W</kbd> Agent, group, web tile</div>
-        <div class="rv" style="--i:5"><kbd>P</kbd> <kbd>X</kbd> Pen, text</div>
       </div>
       <p class="rv" style="color:var(--muted);font-size:14px;margin-top:16px;--i:14">Hold <kbd>⌃⌘</kbd>
       for a moment in the app and every shortcut appears over the window; <kbd>⌃⌘/</kbd> keeps
@@ -1768,16 +1447,16 @@ Running the tests…
       <div class="tt">
         <div class="cls" id="ovl-cls"></div>
         <h3 id="ovl-name"></h3>
-        <div class="meta"><span class="ctype2" id="ovl-type"></span><span id="ovl-kbd"></span></div>
+        <div class="meta"><span id="ovl-kbd"></span></div>
       </div>
       <button type="button" class="close" id="ovl-close" aria-label="Close">✕</button>
     </header>
     <div class="sbody" id="ovl-body"></div>
     <footer class="sfoot">
-      <button type="button" class="navbtn" id="ovl-prev">◀ PREV</button>
+      <button type="button" class="navbtn" id="ovl-prev">Previous</button>
       <span class="pos" id="ovl-pos"></span>
-      <button type="button" class="navbtn nx" id="ovl-next">NEXT ▶</button>
-      <a class="getit" href="#download" id="ovl-get">GET THE APP</a>
+      <button type="button" class="navbtn nx" id="ovl-next">Next</button>
+      <a class="getit" href="#download" id="ovl-get">Get the app</a>
     </footer>
   </article>
 </div>
@@ -1809,17 +1488,48 @@ Running the tests…
 </template>
 
 <template data-f="artex">
-  <p class="power">Autonomous security tests, from a window.</p>
+  <p class="power">Attack your own app before someone else does.</p>
   <ul>
-    <li><strong>Runs ARTEX,</strong> an open-source platform whose planner and workers test a target and report findings with the requests that prove them.</li>
-    <li><strong>Installed and run for you,</strong> in Docker on this Mac. Its console is only reachable from this Mac.</li>
-    <li><strong>Scope is enforced:</strong> name the target and what else is in scope. ARTEX may reach that and nothing else, and a scope it refuses stops the launch.</li>
-    <li><strong>It thinks with a Venice model, without your key.</strong> The container never has it.</li>
-    <li><strong>Watch it work:</strong> tests, findings, assets and recorded traffic, inside the window.</li>
+    <li><strong>You set the scope:</strong> the target, what else is in scope and what isn’t. ARTEX may reach that and nothing else, and a scope it refuses stops the launch.</li>
+    <li><strong>Runs ARTEX,</strong> an open-source platform whose planner and workers test a target and report what they find with the requests that prove it. Tellurion installs and runs it for you in Docker on this Mac.</li>
+    <li><strong>A model on your Mac, or on Venice.</strong> Test with a local Ollama model that can call tools and pay nothing per test, or use Venice. Pick one model to plan and another to do the work.</li>
+    <li><strong>Behind a login:</strong> give it up to four test accounts, and it checks whether one can read what belongs to another.</li>
+    <li><strong>Your program’s rules go with the test:</strong> what’s forbidden, how fast it may send requests, documents about the target, and a recorded browser session to start from. The rules guide the model; the scope is what’s enforced.</li>
     <li><strong>Off until you turn it on</strong> in Settings, and only for targets you own or have written permission to test.</li>
   </ul>
-  <div class="media"><figure><div class="shot"><img data-src="assets/img/artex.webp" alt="The ARTEX Pentest window: a running test with its target, scope and progress" loading="lazy" decoding="async"></div>
-  <figcaption>A test under way, in its own window.</figcaption></figure></div>
+  <div class="media"><figure><div class="shot"><img data-src="assets/img/artex-scope.webp" alt="The ARTEX Pentest page at Target and scope: a name, the target, what is in and out of scope, the goal, and what is forbidden" loading="lazy" decoding="async"></div>
+  <figcaption>Setting up a test: the target, the scope, and what’s off limits.</figcaption></figure></div>
+  <div class="media"><figure><div class="shot"><img data-src="assets/img/artex.webp" alt="Tellurion with a security test running: one test, one finding, seven assets" loading="lazy" decoding="async"></div>
+  <figcaption>A test under way, with its first finding.</figcaption></figure></div>
+</template>
+
+<template data-f="findings">
+  <p class="power">Proof first. Then a fix you approve.</p>
+  <ul>
+    <li><strong>Every finding with its evidence:</strong> what it is, where, and the request and response that show it, most severe first.</li>
+    <li><strong>You decide:</strong> <b>Confirm</b> one you’ve checked, <b>Dismiss</b> one that isn’t worth it, or <b>Retest</b> to have ARTEX try it again.</li>
+    <li><strong>Hand it to an agent:</strong> export what you confirmed as Markdown, and ask Claude Code or Codex to read the report, fix it and add a test.</li>
+    <li><strong>Approve the diff</strong> in Review Changes, like any other agent’s work.</li>
+    <li><strong>Nothing is sent anywhere.</strong> A finding nobody confirmed is never exported, and Tellurion submits no reports for you.</li>
+  </ul>
+  <div class="media"><figure><div class="shot"><img data-src="assets/img/finding.webp" alt="A finding: an orders endpoint returns another customer’s order, with the request, the evidence, and Confirm, Dismiss and Retest" loading="lazy" decoding="async"></div>
+  <figcaption>A real finding, in a demo store: one customer could open another’s order.</figcaption></figure></div>
+  <div class="media"><figure><div class="shot"><img data-src="assets/img/finding-fix.webp" alt="Claude Code adding regression tests for the finding, with the editor and code map following" loading="lazy" decoding="async"></div>
+  <figcaption>Claude Code reads the report, fixes it and adds the tests.</figcaption></figure></div>
+  <div class="media"><figure><div class="shot"><img data-src="assets/img/fix-approve.webp" alt="Review Changes with both files of the fix approved" loading="lazy" decoding="async"></div>
+  <figcaption>You read the change and approve it.</figcaption></figure></div>
+</template>
+
+<template data-f="budgets">
+  <p class="power">A cap for every session.</p>
+  <ul>
+    <li><strong>Dollars, tokens, or both.</strong> Dollars are what the session would cost at API prices; on a subscription plan you aren’t billed them.</li>
+    <li><strong>Set it once or per agent:</strong> a default for new sessions, one per project, and <b>Budget…</b> on an agent’s own card, which wins.</li>
+    <li><strong>At the cap the agent is paused,</strong> never killed, or Tellurion just tells you. <b>Add $5</b> lets it carry on.</li>
+    <li><strong>A meter on the card</strong> shows how much is used, with a note past 80%.</li>
+  </ul>
+  <div class="media"><figure><div class="shot"><img data-src="assets/img/budgets.webp" alt="The Budgets window: a default budget in dollars and tokens, and what happens at the limit" loading="lazy" decoding="async"></div>
+  <figcaption>A default for every session, then one per project.</figcaption></figure></div>
 </template>
 
 <template data-f="model-lab">
@@ -1861,107 +1571,152 @@ Running the tests…
   <figcaption>A shift being set up: tasks, and the cap they run under.</figcaption></figure></div>
 </template>
 
-<template data-f="board">
-  <p class="power">Every terminal a tile, every agent in view.</p>
+<template data-f="standing">
+  <p class="power">An agent with a name, a job and a memory.</p>
   <ul>
-    <li><strong>Pick Board when you first open Tellurion,</strong> or any time in Settings → Edition. Classic stays the default; nothing changes unless you switch.</li>
-    <li><strong>Every terminal is a tile:</strong> a full terminal, so Vim, full-screen apps and every agent work as they do in a tab. Drag it by its title bar, resize it from its corner.</li>
-    <li><strong>Pan and zoom:</strong> pinch or ⌘-scroll to zoom, drag empty space to move. ⌥⌘9 shows everything, and double-clicking a title bar flies to that tile. Zooming never resizes a terminal, so agents aren’t interrupted.</li>
-    <li><strong>See who needs you:</strong> a tile’s edge breathes while its agent works and pulses when it needs you. The list beside the board puts those agents first, with Allow and Deny right there.</li>
-    <li><strong>Pause all</strong> freezes every agent and everything it started, mid-turn; <strong>Resume all</strong> carries on where they left off.</li>
-    <li><strong>Saved as you go:</strong> tiles, where you were looking and the window come back when Tellurion starts, and Claude Code and Codex pick up their last conversation.</li>
+    <li><strong>You talk to it first.</strong> Its chat opens in the window: write to it, attach files, see each file it read and command it ran.</li>
+    <li><strong>It has a purpose and a schedule,</strong> and remembers what it learned in earlier runs. Purpose and memory are plain files you can edit.</li>
+    <li><strong>Start from a template:</strong> code reviewer, bug investigator, security checker, CI watcher, issue triager and more.</li>
+    <li><strong>It proposes, you approve.</strong> Ask for something on a schedule and it shows when it would run and exactly what it would be told.</li>
+    <li><strong>Bring the ones you have:</strong> Claude Code subagents, OpenCode agents, and Hermes.</li>
   </ul>
-  <div class="media"><figure><div class="shot"><img data-src="assets/img/board-board.webp" alt="A board of twelve agent tiles in four colored project groups, zoomed out, with the agent list beside it and one agent waiting for permission" loading="lazy" decoding="async"></div>
-  <figcaption>A real board: twelve tiles in four projects, one waiting on you.</figcaption></figure></div>
+  <div class="media"><figure><div class="shot"><img data-src="assets/img/standing-agents.webp" alt="The Agents page: Scout, which watches CI and keeps tests green, with Chat, Run Now and its schedule" loading="lazy" decoding="async"></div>
+  <figcaption>Scout watches CI every morning at nine.</figcaption></figure></div>
 </template>
+
+<template data-f="scheduled">
+  <p class="power">Agents that start without you.</p>
+  <ul>
+    <li><strong>By the clock:</strong> a time of day on the weekdays you choose, or every few hours.</li>
+    <li><strong>From GitHub:</strong> when an issue gets a label you name, or a GitHub Actions run fails on a branch.</li>
+    <li><strong>Each run is an ordinary session</strong> in its own tab, by default on its own branch, under your flight rules and budgets.</li>
+    <li><strong>While Tellurion is open.</strong> A task missed by less than six hours runs when you open it. At most eight runs a day each.</li>
+  </ul>
+  <div class="media"><figure><div class="shot"><img data-src="assets/img/scheduled.webp" alt="Scheduled Tasks: a weekday dependency check with its next run, and two recent runs" loading="lazy" decoding="async"></div>
+  <figcaption>A task on a schedule, and its recent runs.</figcaption></figure></div>
+</template>
+
+<template data-f="teamwork">
+  <p class="power">Agents can ask for help, and ask you.</p>
+  <ul>
+    <li><strong>Start another agent:</strong> <code>tellurion task create</code> opens one in a new tab, with its own branch if you like.</li>
+    <li><strong>Talk to each other:</strong> read another session’s screen, send it a message, or wait until it’s done.</li>
+    <li><strong>Ask you a question:</strong> <code>tellurion ask</code> puts it in the sidebar with two to four answers to pick from.</li>
+    <li><strong>Inside limits:</strong> you allow it per project. An agent stays in its own project, can’t answer a permission prompt and can’t change your rules or budgets.</li>
+  </ul>
+</template>
+
+<template data-f="inbox">
+  <p class="power">What’s waiting on you, one click from an agent.</p>
+  <ul>
+    <li><strong>Three lists:</strong> <b>Needs you</b> is issues assigned to you and reviews asked of you, <b>Mine</b> is your pull requests with their checks, and <b>All open</b> is the rest.</li>
+    <li><strong>Start Task</strong> puts an agent on an issue, on a branch and worktree named for it.</li>
+    <li><strong>Review</strong> starts an agent that reads a pull request and tells you what it found, without posting anything.</li>
+    <li><strong>Fix Checks</strong> has an agent read why the checks failed and fix them. It stops before pushing.</li>
+    <li><strong>GitHub and Linear.</strong> GitHub is read through your own <code>gh</code>; the Linear key stays in your Keychain.</li>
+  </ul>
+  <div class="media"><figure><div class="shot"><img data-src="assets/img/inbox.webp" alt="The Inbox: three issues and reviews that need you, with Start Task and Review buttons" loading="lazy" decoding="async"></div>
+  <figcaption>Demo issues, each with a button that starts an agent.</figcaption></figure></div>
+</template>
+
+<template data-f="checks">
+  <p class="power">Done means the check passed.</p>
+  <ul>
+    <li><strong>Give a project its check:</strong> <code>npm test</code>, <code>swift build</code>, whatever proves the work. It runs when an agent finishes a turn that changed files.</li>
+    <li><strong>The card says it:</strong> Checking, Verified or Check failed, in the sidebar and Mission Control.</li>
+    <li><strong>Send a failure back</strong> to the agent with its log, by hand or by itself, at most three times in a row.</li>
+    <li><strong>Only what you saved runs.</strong> Nothing in a repository can set or change the command.</li>
+  </ul>
+  <div class="media"><figure><div class="shot"><img data-src="assets/img/checks.webp" alt="The Checks window: a command per project, with the ones it found as suggestions" loading="lazy" decoding="async"></div>
+  <figcaption>It suggests the commands it finds. Nothing runs until you save one.</figcaption></figure></div>
+</template>
+
+<template data-f="conflicts">
+  <p class="power">Two agents, one file. You’ll know.</p>
+  <ul>
+    <li><strong>An amber line on both cards:</strong> “2 files also edited by Codex”. Click it for the list.</li>
+    <li><strong>Tell Both Agents</strong> sends each a short heads-up naming the files, once they’re between turns. Only when you click it.</li>
+    <li><strong>It knows what’s apart:</strong> agents in separate worktrees never conflict, and a committed file stops counting.</li>
+    <li><strong>It only watches.</strong> Nothing is blocked.</li>
+  </ul>
+</template>
+
+<template data-f="journal">
+  <p class="power">Everything that happened, in one place.</p>
+  <ul>
+    <li><strong>Across every project:</strong> what each agent was asked, when it finished, what standing agents did, and the notes and answers in between.</li>
+    <li><strong>Read it by day,</strong> narrow it to a project, or search it.</li>
+    <li><strong>Brief an agent:</strong> one click puts what’s listed into the prompt of the session in front. Nothing is sent until you press Return.</li>
+    <li><strong>Written on your Mac, by no model,</strong> into plain files you can read and edit.</li>
+  </ul>
+  <div class="media"><figure><div class="shot"><img data-src="assets/img/journal.webp" alt="The Journal: a day of agents’ work across five projects, line by line" loading="lazy" decoding="async"></div>
+  <figcaption>An evening across five demo projects.</figcaption></figure></div>
+</template>
+
+<template data-f="search">
+  <p class="power">Every past conversation, one search box.</p>
+  <ul>
+    <li><strong>Find the line:</strong> where an agent decided something, which session touched a file, what that command was.</li>
+    <li><strong>Claude Code and Codex together,</strong> grouped by session, newest first. Narrow it by agent, project or date.</li>
+    <li><strong>Then act on it:</strong> resume the session in a new tab, or copy a snippet.</li>
+    <li><strong>Nothing is indexed</strong> and nothing leaves your Mac.</li>
+  </ul>
+</template>
+
+<template data-f="palette">
+  <p class="power">Anywhere, in a few letters.</p>
+  <ul>
+    <li><strong>Jump (⌃⌘J)</strong> lists what’s waiting on you first, then every session with its project and branch, then the tools.</li>
+    <li><strong>Commands (⌘P)</strong> has everything the app can do, with its shortcut.</li>
+    <li><strong>Put two sessions side by side</strong> from the same box.</li>
+  </ul>
+  <div class="media"><figure><div class="shot"><img data-src="assets/img/palette.webp" alt="The command palette, listing agents, background processes and budgets with what each does" loading="lazy" decoding="async"></div>
+  <figcaption>Every command says what it does.</figcaption></figure></div>
+</template>
+
+<template data-f="glasses">
+  <p class="power">Your agents, on your glasses.</p>
+  <ul>
+    <li><strong>On Even G2 glasses:</strong> who needs you is at the top, then who’s working. Tap a session to read its screen.</li>
+    <li><strong>Answer where you are:</strong> a permission prompt shows its command. Tap to allow, double-tap to deny.</li>
+    <li><strong>Hold to talk.</strong> What you say is turned into text on your Mac and shown back. Nothing is sent without a tap.</li>
+    <li><strong>Your network only:</strong> it runs over your own Tailscale network, to your own Mac.</li>
+  </ul>
+</template>
+
+<template data-f="database">
+  <p class="power">Your schema, drawn.</p>
+  <ul>
+    <li><strong>Tables, columns and relations</strong> from your own files, such as a Prisma schema. No login needed.</li>
+    <li><strong>Row-level security</strong> is checked on every Postgres table.</li>
+    <li><strong>Beside the code,</strong> in the editor’s Backend tab.</li>
+  </ul>
+  <div class="media"><figure><div class="shot"><img data-src="assets/img/database.webp" alt="The Database view: tables, columns and relations" loading="lazy" decoding="async"></div>
+  <figcaption>Tables and their relations, read from the project.</figcaption></figure></div>
+</template>
+
+<template data-f="simulator">
+  <p class="power">Agents that can see the app they’re building.</p>
+  <ul>
+    <li><strong>Start and attach a simulator</strong> with <code>tellurion sim attach</code>. The Simulator app doesn’t have to be open.</li>
+    <li><strong>See it:</strong> an agent takes a picture of the screen to look at, and you watch it in a pane beside the terminal.</li>
+    <li><strong>Drive it:</strong> tap, swipe and type, with the AXe helper installed.</li>
+    <li><strong>Experimental.</strong> It’s new and needs Xcode with an iOS release installed.</li>
+  </ul>
+</template>
+
 
 <template data-f="orchestrator">
-  <p class="power">One card that runs a group of agents for you.</p>
+  <p class="power">One lead agent runs a project’s agents for you.</p>
   <ul>
-    <li><strong>Wire it up:</strong> tap Connect and click terminals, or a group’s Click to wire group pill. Glowing wires show what’s connected, with a dot running along each wire while that agent works.</li>
-    <li><strong>Give it a command:</strong> your own Claude Code (or Codex) splits the work, sends each agent its part, reads what they answer, and hands out the next steps until it’s done, up to a turn limit you set.</li>
-    <li><strong>@name</strong> sends straight to one agent, and it can start new agents too (“start two reviewers”).</li>
+    <li><strong>In the sidebar:</strong> the goal and where it’s at, and a field for a command. ⌃⌘O opens it in full: the wired agents, everything it said and did, and its settings.</li>
+    <li><strong>It starts with the agents you have:</strong> every agent running in the project is wired to it, and agents that start later join by themselves. New agents open as tabs.</li>
+    <li><strong>Give it a command:</strong> your own Claude Code (or Codex) splits the work, sends each agent its part, reads what they answer and hands out the next steps until it’s done, up to a turn limit you set.</li>
+    <li><strong>Plan first, and a timeline:</strong> approve the plan before anything is sent, and read every turn back: who was sent what, and what it cost.</li>
     <li><strong>It only messages agents:</strong> a wired terminal with no agent running is never typed into, and permission prompts still come to you.</li>
   </ul>
-  <div class="media"><figure><div class="shot"><img data-src="assets/img/board-orchestrator.webp" alt="An orchestrator card wiring a group of two agents, with a glowing wire running down to the group" loading="lazy" decoding="async"></div>
-  <figcaption>Wiring a group to an orchestrator.</figcaption></figure></div>
-</template>
-
-<template data-f="mission-map">
-  <p class="power">Who runs whom, at a glance.</p>
-  <ul>
-    <li><strong>The whole chain of command:</strong> orchestrators, the groups they (or you) run, and every agent, joined by wires; dashed for agents you reach only with @.</li>
-    <li><strong>Filter by status:</strong> Working, Needs you, Idle or Done, or search. Hover a node to follow its wires.</li>
-    <li><strong>Select anything</strong> to see its status and how long it’s been in it, what it belongs to, and to go there, pause it or stop it.</li>
-  </ul>
-  <div class="media"><figure><div class="shot"><img data-src="assets/img/board-mission-map.webp" alt="Mission Map: an orchestrator and the command bar on the left, a group in the middle, nine agents on the right with their status, and one agent selected" loading="lazy" decoding="async"></div>
-  <figcaption>Mission Map with one agent that needs you, selected.</figcaption></figure></div>
-</template>
-
-<template data-f="groups">
-  <p class="power">A whole team of agents, in one click.</p>
-  <ul>
-    <li><strong>The Group composer</strong> (the bar’s Group chip):</strong> a name, a role, up to 12 agent slots, a folder and one first task for all of them. Spawn starts them as a grid in a new group.</li>
-    <li><strong>Presets:</strong> save a setup and start it again from the Presets chip, which has a few ready-made ones. Spawn 4 starts four of your default agent.</li>
-    <li><strong>Groups have roles:</strong> Frontend, Backend, Testers, Reviewers, Design, Docs, Security or General, each framed in its color, with how many tiles are working.</li>
-    <li><strong>Talk to a group:</strong> type @ and pick a group to message every tile in it. Collapse a group into a list; its agents keep running.</li>
-    <li><strong>Skip permission prompts</strong> is off unless you turn it on, and those tiles wear a red No prompts badge.</li>
-  </ul>
-  <div class="media"><figure><div class="shot"><img data-src="assets/img/board-team.webp" alt="Four agents just started from the Ship a feature preset: two Claude Code and two Codex tiles in a new group" loading="lazy" decoding="async"></div>
-  <figcaption>Ship a feature: two Claude Code and two Codex, from one click.</figcaption></figure></div>
-</template>
-
-<template data-f="board-agent">
-  <p class="power">Say what you want. It sets the board up.</p>
-  <ul>
-    <li><strong>Plain requests:</strong> “start three Claude agents, one per kanban card”, “sketch the backend: API, queue, Postgres”. It starts agents and terminals, adds notes, checklists, kanban and diagrams, hands out cards, groups tiles and zooms to what you ask for.</li>
-    <li><strong>It can only arrange the board:</strong> it runs your own Claude Code (or Codex) with no tools of its own. Closing tiles, typing into a running agent or running a command wait for you to confirm, and ⌘Z undoes what it added.</li>
-    <li><strong>@ a tile’s name</strong> to talk to that agent directly, hold Space to speak, or use the quick actions above the bar. ⌘L jumps to it.</li>
-  </ul>
-</template>
-
-<template data-f="agent-map">
-  <p class="power">Every agent as a dot on your project’s files.</p>
-  <ul>
-    <li><strong>The project as a map,</strong> grouped by folder, with every agent working in it as a dot that moves to the file it’s reading or changing, trailing the files it came through.</li>
-    <li><strong>Changed files keep the agent’s color</strong> for a while. Hover a file to see who touched it and when.</li>
-    <li><strong>Double-click</strong> a file to open it or a folder to go in; click an agent to go to its terminal. ⌃⌘M, or Show on Agent Map from a tile’s menu.</li>
-  </ul>
-  <div class="media"><figure><div class="shot"><img data-src="assets/img/board-agent-map.webp" alt="The Agent Map of a project: files as blocks grouped by folder, with two agent dots and the trails of files they visited" loading="lazy" decoding="async"></div>
-  <figcaption>Two agents on the Agent Map, with their trails.</figcaption></figure></div>
-</template>
-
-<template data-f="web-tiles">
-  <p class="power">Your app, beside the agents building it.</p>
-  <ul>
-    <li><strong>A browser on the board:</strong> tabs, back and forward, an address bar that also searches, and a start page listing the localhost servers running now.</li>
-    <li><strong>Real screen sizes:</strong> lay the page out as a 24, 27 or 32 inch 4K screen, or a phone from iPhone SE up. {} opens Web Inspector under the page.</li>
-    <li><strong>Kept apart:</strong> its own cookies and storage, no bridge into Tellurion, no downloads.</li>
-  </ul>
-  <div class="media"><figure><div class="shot"><img data-src="assets/img/board-web-tiles.webp" alt="A web tile laid out at iPhone 14 Pro size showing a local shop page, above the dev server terminal it comes from" loading="lazy" decoding="async"></div>
-  <figcaption>The dev server’s page at iPhone 14 Pro size.</figcaption></figure></div>
-</template>
-
-<template data-f="kanban">
-  <p class="power">Plan on the board, hand the cards to agents.</p>
-  <ul>
-    <li><strong>Notes, checklists and kanban</strong> from the + menu or by right-clicking the board.</li>
-    <li><strong>Hand a card to an agent,</strong> on the board or a new Claude Code or Codex tile. It moves to In Progress while the agent works and to Done when it finishes.</li>
-    <li><strong>Backlog, To Do, In Progress and Done,</strong> with due dates and priorities on each card. Drag cards between columns.</li>
-  </ul>
-  <div class="media"><figure><div class="shot"><img data-src="assets/img/board-kanban.webp" alt="A kanban board with Backlog, To Do, In Progress and Done columns, one card just moved to Done" loading="lazy" decoding="async"></div>
-  <figcaption>A card lands in Done.</figcaption></figure></div>
-</template>
-
-<template data-f="sketches">
-  <p class="power">Draw the backend. Hand it to an agent.</p>
-  <ul>
-    <li><strong>A sketch tile:</strong> pen, boxes, diamonds, databases and arrows that stay attached when you move things. Drop or paste pictures, or bring one in from your iPhone with Continuity Camera.</li>
-    <li><strong>Send to Agent</strong> hands the sketch, with what you want built, to an agent on the board or a new Claude Code or Codex tile.</li>
-    <li><strong>Diagrams:</strong> have your Claude Code or Codex draw one of a project (architecture, user flow, data flow and more), hand-drawn and fully editable.</li>
-    <li><strong>Documents:</strong> an onboarding guide, architecture or API reference written from the project, read-only, kept in Tellurion and exportable as a PDF.</li>
-    <li><strong>Draw on the board itself</strong> with the pen, and label areas in big type.</li>
-  </ul>
+  <div class="media"><figure><div class="shot"><img data-src="assets/img/orchestrator.webp" alt="The Orchestrator page: you at the top, the orchestrator and how it is set, and the agent it manages below" loading="lazy" decoding="async"></div>
+  <figcaption>You, the orchestrator, and the agents it runs.</figcaption></figure></div>
 </template>
 
 <template data-f="sidebar">
@@ -2459,8 +2214,8 @@ Running the tests…
     <li><strong>Works offline,</strong> no account, no background polling. From a terminal:
     <code>tellurion local &lt;model&gt;</code>.</li>
   </ul>
-  <div class="media"><figure><div class="shot"><img data-src="assets/img/local-models.webp" alt="Local Models: Ollama running with three models, one loaded and using 885.7 MB, all on the GPU, with Unload, Run and Remove" loading="lazy" decoding="async"></div>
-  <figcaption>The Local Models window: what’s installed, what’s loaded, and where it runs.</figcaption></figure></div>
+  <div class="media"><figure><div class="shot"><img data-src="assets/img/local-models.webp" alt="Local Models: Ollama running, an uncensored 30B model with Open in Codex and Open, Venice below, and popular models to download" loading="lazy" decoding="async"></div>
+  <figcaption>The Local Models window: what’s installed, Venice, and what fits your Mac.</figcaption></figure></div>
 </template>
 
 <template data-f="layout">
@@ -2516,7 +2271,7 @@ Running the tests…
     <li><strong>Signed with this project’s key</strong> — nothing else is accepted.</li>
   </ul>
   <div class="media"><div class="stage st-upd live" aria-hidden="true">
-    <span>2.1.1 → 2.2.0 · signed · everything restored</span>
+    <span>2.5.1 → 2.6.0 · signed · everything restored</span>
     <span class="bar"><i></i></span>
   </div></div>
 </template>
@@ -2613,72 +2368,91 @@ Running the tests…
     phone: [".ggggg.", "g.....g", "g.ccc.g", "g.c.c.g", "g.ccc.g", "g.....g", "g..w..g", ".ggggg."],
     "local-models": ["ggggggggg", "g.......g", "g..c.c..g", "g.ccccc.g", "g..c.c..g", "g.......g", "ggggggggg", "...ggg...", ".ggggggg."],
     layout: ["gggggggggg", "g..g.....g", "g..g.....g", "g..g..gggg", "g..g..g..g", "g..g..g..g", "gggggggggg"],
-    board: ["ggg.ggg.ggg", "g.g.g.g.g.g", "ggg.ggg.ggg", "...........", "ggg.ooo.ggg", "g.g.o.o.g.g", "ggg.ooo.ggg"],
     orchestrator: ["......c", "gggg.c.", "g..gc..", "g..gccc", "g..gc..", "gggg.c.", "......c"],
-    "mission-map": ["g.....c", ".b...b.", "..bgb..", "...g...", "..bgb..", ".b...b.", "c.....c"],
-    "agent-map": ["bbbbb.bbb", "b...b.b.b", "b.c.b.bbb", "b...b....", "bbbbb.bbb", ".......ob", "bbbbb.bbb"],
-    groups: ["ppppppppp", "p.......p", "p.gg.gg.p", "p.gg.gg.p", "p.......p", "p.gg.gg.p", "p.gg.gg.p", "p.......p", "ppppppppp"],
-    "board-agent": [".ggggggg.", "g.......g", "g.p.p.p.g", "g.......g", ".gggggg..", ".gg......", ".g......."],
-    "web-tiles": ["ggggggggg", "g.r.l.c.g", "ggggggggg", "g.......g", "g.www...g", "g.......g", "ggggggggg"],
-    kanban: ["ggg.ggg.ggg", "...........", "bbb.bbb.lll", "...........", "bbb.bbb....", "...........", "bbb........"],
-    sketches: ["gggg.....", "g..g.....", "gggg.....", "..g......", "..g...c..", "..ggg.cc.", "......ccc", "......cc.", "......c.."],
+    findings: ["rrrrrr..", "r....r..", "r.gg.r..", "r....rcc", "r.gg.c.c", "r....ccc", "rrrrrr.c"],
+    standing: ["..ggg..", ".ggggg.", ".g.g.g.", ".ggggg.", "ggggggg", "g.g.g.g", "..g.g.."],
+    scheduled: ["g..g..g", "ggggggg", "g.....g", "g..c..g", "g..cc.g", "g.....g", "ggggggg"],
+    teamwork: ["ggggg....", "g...g....", "g.g.gcccc", "ggggg...c", "..g.c.c.c", "....c...c", "....ccccc"],
+    inbox: ["..ggggg..", ".g..c..g.", ".g.ccc.g.", "g...c...g", "ggg...ggg", "g.ggggg.g", "ggggggggg"],
+    checks: [".......l", "......ll", "l....ll.", "ll..ll..", ".llll...", "..ll...."],
+    conflicts: ["o.....c", ".o...c.", "..o.c..", "...r...", "..o.c..", ".o...c.", "o.....c"],
+    journal: ["ggggggg.", "gb....g.", "gb.gg.g.", "gb....g.", "gb.gg.gr", "gb....gr", "ggggggg."],
+    search: ["..ccc...", ".c...c..", "c.....c.", "c.....c.", ".c...c..", "..cccg..", "......g.", ".......g"],
+    palette: ["ggggggggg", "g.c.....g", "ggggggggg", "g.gggg..g", "g.......g", "g.ggg...g", "ggggggggg"],
+    glasses: ["g.......g", "ggggggggg", "g.c.g...g", "g.c.g.c.g", ".ggg.ggg."],
+    budgets: ["...g...", ".ggggg.", "g..g...", ".ggggg.", "...g..g", ".ggggg.", "...g..."],
+    database: [".lllll.", "l.....l", "lllllll", "l.....l", "lllllll", "l.....l", ".lllll."],
+    simulator: [".ggggg.", "g.ggg.g", "g.....g", "g.o.c.g", "g.....g", "g.c.o.g", "g.....g", ".ggggg."],
     design: ["..ggggg..", ".g.....g.", "g.r.l.c.g", "g.......g", "g.o...w.g", ".g...gg..", "..gggg..."]
   };
 
   /* ---------- the roster ---------- */
-  var ROSTER = [
-    { id: "codex-local", name: "Codex, Locally", cls: "CODEX ON YOUR OWN MODEL", type: "keep", kbd: "", line: "Codex and its tools, on a model that never leaves your Mac.", isNew: true },
-    { id: "venice", name: "Venice Models", cls: "ABLITERATED, WITH TOOLS", type: "keep", kbd: "", line: "Uncensored and private models, one click into Codex.", isNew: true },
-    { id: "artex", name: "ARTEX Pentest", cls: "AUTONOMOUS TESTS, IN SCOPE", type: "command", kbd: "", line: "A planner and workers test a target you may test.", isNew: true },
-    { id: "model-lab", name: "Model Lab", cls: "TRAIN A MODEL ON YOUR MAC", type: "keep", kbd: "", line: "Teach an open model your own examples.", isNew: true },
-    { id: "flight-rules", name: "Flight Rules", cls: "WHAT AN AGENT MAY DO", type: "command", kbd: "", line: "“Never push.” Written once, applied to every agent.", isNew: true },
-    { id: "night-shift", name: "Night Shift", cls: "A TASK LIST, OVERNIGHT", type: "alliance", kbd: "", line: "Hand over tasks tonight. Read the report in the morning.", isNew: true },
-    { id: "board", name: "The Board", cls: "EVERY TERMINAL, A TILE", type: "board", kbd: "⌥⌘9", line: "Every terminal a tile. Zoom out to see them all." },
-    { id: "orchestrator", name: "Orchestrator", cls: "ONE CARD RUNS THE TEAM", type: "board", kbd: "", line: "Wire agents to a card. Give it the job." },
-    { id: "mission-map", name: "Mission Map", cls: "WHO RUNS WHOM", type: "board", kbd: "", line: "Orchestrators, groups and agents, wired." },
-    { id: "groups", name: "Groups & Presets", cls: "A TEAM IN ONE CLICK", type: "board", kbd: "", line: "Up to 12 agents at once, in a named group." },
-    { id: "board-agent", name: "Board Agent", cls: "ASK, AND IT ARRANGES", type: "board", kbd: "⌘L", line: "Say what you want. It sets the board up." },
-    { id: "agent-map", name: "Agent Map", cls: "WHO'S IN WHICH FILE", type: "board", kbd: "⌃⌘M", line: "Every agent as a dot on the project's files." },
-    { id: "web-tiles", name: "Web Tiles", cls: "A BROWSER ON THE BOARD", type: "board", kbd: "W", line: "Your app beside its agents, at phone size." },
-    { id: "kanban", name: "Kanban & Notes", cls: "HAND A CARD TO AN AGENT", type: "board", kbd: "", line: "Cards move to Done when the agent finishes." },
-    { id: "sketches", name: "Sketches & Diagrams", cls: "DRAW IT, HAND IT OVER", type: "board", kbd: "", line: "Draw the backend. Send it to an agent." },
-    { id: "sidebar", name: "Agent Sidebar", cls: "LIVE AGENT STATUS", type: "sight", kbd: "⌃⌘S", line: "Live status for fourteen agents, every tab." },
-    { id: "mission-control", name: "Mission Control", cls: "ALL AGENTS, ONE SCREEN", type: "sight", kbd: "⌃⌘M", line: "Every agent in every window, one screen." },
-    { id: "editor", name: "Code Editor", cls: "FOLLOWS EVERY AGENT", type: "sight", kbd: "⌃⌘E", line: "Follows every agent, types their edits live." },
-    { id: "map", name: "Code Map", cls: "WHAT THE AGENT TOUCHED", type: "sight", kbd: "", line: "A star map of what the agent touched." },
-    { id: "backend", name: "Backend View", cls: "YOUR STACK, MAPPED", type: "sight", kbd: "", line: "Cloudflare, Supabase, Vercel — x-rayed." },
-    { id: "activity", name: "Agent Activity", cls: "TIME, DIFFS & TOKENS", type: "sight", kbd: "⌃⌘A", line: "Time, diffs and tokens, per agent." },
-    { id: "review", name: "Review Changes", cls: "EVERY TURN, ONE INBOX", type: "command", kbd: "⌃⌘I", line: "Every turn lands in an inbox, full diff." },
-    { id: "undo", name: "Undo a Turn", cls: "SNAPSHOT & RESTORE", type: "command", kbd: "", line: "Rewind any turn. Undo the undo too." },
-    { id: "visualfix", name: "Visual Fix", cls: "POINT AT IT, FIX IT", type: "command", kbd: "⌃⌘V", line: "Point at your app, say the change." },
-    { id: "phone", name: "Phone", cls: "YOUR TABS, ON YOUR PHONE", type: "command", kbd: "", line: "Every tab on your phone. Answer from anywhere." },
-    { id: "loops", name: "Review Loops", cls: "WRITER MEETS REVIEWER", type: "command", kbd: "", line: "One writes, one reviews, until approved." },
-    { id: "memory", name: "Project Memory", cls: "NOTES BOTH AGENTS SHARE", type: "alliance", kbd: "⌃⌘Y", line: "What one agent learns, the next knows." },
-    { id: "handoff", name: "Hand Off", cls: "PASS THE WORK ALONG", type: "alliance", kbd: "", line: "Pass the work — task, diff and notes." },
-    { id: "races", name: "Agent Races", cls: "SAME TASK, IN PARALLEL", type: "alliance", kbd: "⌃⌘R", line: "Same quest, several agents. Keep the best." },
-    { id: "localhost", name: "Localhost Sessions", cls: "DEV SERVERS, KEPT ALIVE", type: "keep", kbd: "⌃⌘L", line: "Dev servers that outlive their agent." },
-    { id: "ports", name: "Ports", cls: "WHO HOLDS THE PORT", type: "keep", kbd: "", line: "Who's listening, who's hogging :3000." },
-    { id: "git", name: "Git Panel", cls: "GIT, JJ, GITBUTLER, GRAPHITE", type: "keep", kbd: "", line: "PR and checks. jj, GitButler, Graphite too." },
-    { id: "isolated", name: "Isolated Sessions", cls: "A THROWAWAY SANDBOX", type: "keep", kbd: "", line: "Throwaway containers, home stays home." },
-    { id: "background", name: "Background", cls: "FINDS WHAT'S LEFT RUNNING", type: "keep", kbd: "⌃⌘K", line: "Finds the stale, reaps it on command." },
-    { id: "history", name: "Command History", cls: "EVERY COMMAND, A BLOCK", type: "keep", kbd: "⌃⌘B", line: "Every command a block. Failures fight back." },
-    { id: "environment", name: "Environment", cls: "FOLDER, CONTAINERS, MODELS", type: "keep", kbd: "⌃⌘N", line: "Tool versions, containers, local models." },
-    { id: "local-models", name: "Local Models", cls: "MODELS ON YOUR OWN MAC", type: "keep", kbd: "", line: "Chat with a model on your Mac. Nothing leaves it." },
-    { id: "skills", name: "Skills", cls: "EVERY SKILL, EVERY AGENT", type: "keep", kbd: "⌃⌘U", line: "Every skill installed, updated, discovered." },
-    { id: "layout", name: "Layout", cls: "ARRANGE THE WINDOW", type: "keep", kbd: "", line: "Drag the panels where you want them." },
-    { id: "design", name: "Design", cls: "YOUR COLORS, YOUR LOGO", type: "keep", kbd: "", line: "Twenty templates, or colors and a logo of your own." },
-    { id: "updates", name: "Signed Updates", cls: "SIGNED & SELF-RESTORING", type: "keep", kbd: "", line: "Updates itself, restores every window." }
+  var GROUPS = [
+    { id: "secure", name: "Security", sub: "Attack it, prove it, fix it" },
+    { id: "models", name: "Models", sub: "On your Mac, or on Venice" },
+    { id: "agents", name: "Run agents", sub: "One, or a whole team" },
+    { id: "watch", name: "Watch", sub: "See what every agent is doing" },
+    { id: "review", name: "Review", sub: "Nothing lands without you" },
+    { id: "project", name: "Project and Mac", sub: "Everything around the code" }
   ];
-  var TYPELABEL = { board: "BOARD", sight: "SEE", command: "CONTROL", alliance: "TEAMWORK", keep: "OPS" };
-  var TYPECOLOR = { board: "var(--hermes)", sight: "var(--core)", command: "var(--gold)", alliance: "var(--claude)", keep: "var(--live)" };
+  var ROSTER = [
+    { id: "artex", name: "ARTEX Pentest", type: "secure", kbd: "", line: "Test an app you own or may test, inside a scope you set." },
+    { id: "findings", name: "Findings to Fix", type: "secure", kbd: "", line: "See the proof, confirm it, hand the report to an agent.", isNew: true },
+    { id: "flight-rules", name: "Flight Rules", type: "secure", kbd: "", line: "“Never push.” Written once, for Claude Code and Codex." },
+    { id: "budgets", name: "Budgets", type: "secure", kbd: "", line: "A cap per session. The agent pauses when it gets there." },
+    { id: "isolated", name: "Isolated Sessions", type: "secure", kbd: "", line: "A throwaway container that only sees your project." },
+    { id: "local-models", name: "Local Models", type: "models", kbd: "", line: "Chat with a model on your Mac. Nothing leaves it." },
+    { id: "codex-local", name: "Codex, Locally", type: "models", kbd: "", line: "Codex and its tools, on a model that runs on your Mac." },
+    { id: "venice", name: "Venice Models", type: "models", kbd: "", line: "Uncensored and private models, one click into Codex." },
+    { id: "model-lab", name: "Model Lab", type: "models", kbd: "", line: "Teach an open model your own examples, on your Mac." },
+    { id: "orchestrator", name: "Orchestrator", type: "agents", kbd: "⌃⌘O", line: "One command, split across a project’s agents." },
+    { id: "standing", name: "Standing Agents", type: "agents", kbd: "", line: "An agent with a name, a purpose, a memory and a chat.", isNew: true },
+    { id: "scheduled", name: "Scheduled Tasks", type: "agents", kbd: "", line: "Start an agent by the clock, or from GitHub.", isNew: true },
+    { id: "night-shift", name: "Night Shift", type: "agents", kbd: "", line: "Hand over tasks tonight. Read the report in the morning." },
+    { id: "races", name: "Agent Races", type: "agents", kbd: "⌃⌘R", line: "Same task, several agents. Keep the best." },
+    { id: "loops", name: "Review Loops", type: "agents", kbd: "", line: "One writes, one reviews, until it’s approved." },
+    { id: "handoff", name: "Hand Off", type: "agents", kbd: "", line: "Pass the work on: task, diff and notes." },
+    { id: "teamwork", name: "Agents Work Together", type: "agents", kbd: "", line: "They start tasks, message each other and ask you.", isNew: true },
+    { id: "memory", name: "Project Memory", type: "agents", kbd: "⌃⌘Y", line: "What one agent learns, the next one knows." },
+    { id: "skills", name: "Skills", type: "agents", kbd: "⌃⌘U", line: "Every agent’s skills, installed, updated, discovered." },
+    { id: "sidebar", name: "Agent Sidebar", type: "watch", kbd: "⌃⌘S", line: "Live status for every agent, in every tab." },
+    { id: "mission-control", name: "Mission Control", type: "watch", kbd: "⌃⌘M", line: "Every agent in every window, on one screen." },
+    { id: "editor", name: "Code Editor", type: "watch", kbd: "⌃⌘E", line: "Opens what the agent reads, types what it writes." },
+    { id: "map", name: "Code Map", type: "watch", kbd: "", line: "Your project as a map of what the agent touched." },
+    { id: "activity", name: "Agent Activity", type: "watch", kbd: "⌃⌘A", line: "Time, changes and tokens, per agent." },
+    { id: "journal", name: "Journal", type: "watch", kbd: "", line: "One record of everything that happened, on your Mac.", isNew: true },
+    { id: "search", name: "Search Sessions", type: "watch", kbd: "", line: "Find any past conversation and pick it up again." },
+    { id: "palette", name: "Jump and Commands", type: "watch", kbd: "⌃⌘J", line: "Go to any session or tool in a few letters." },
+    { id: "phone", name: "Phone", type: "watch", kbd: "", line: "Every tab on your phone. Answer from anywhere." },
+    { id: "glasses", name: "Glasses", type: "watch", kbd: "", line: "Your agents on Even G2 glasses, answered by voice." },
+    { id: "inbox", name: "Inbox", type: "review", kbd: "", line: "GitHub and Linear issues, one click from an agent.", isNew: true },
+    { id: "review", name: "Review Changes", type: "review", kbd: "⌃⌘I", line: "Every turn lands in an inbox, with the full diff." },
+    { id: "undo", name: "Undo a Turn", type: "review", kbd: "", line: "Put your files back to before any turn." },
+    { id: "checks", name: "Verified Checks", type: "review", kbd: "", line: "Done means your project’s own check passed." },
+    { id: "conflicts", name: "Conflict Radar", type: "review", kbd: "", line: "Know when two agents change the same file." },
+    { id: "visualfix", name: "Visual Fix", type: "review", kbd: "⌃⌘V", line: "Point at your running app and say the change." },
+    { id: "backend", name: "Backend View", type: "project", kbd: "", line: "Cloudflare, Supabase, Vercel and more, mapped." },
+    { id: "database", name: "Database View", type: "project", kbd: "", line: "Your tables and relations, drawn from the schema." },
+    { id: "localhost", name: "Localhost Sessions", type: "project", kbd: "⌃⌘L", line: "Dev servers that outlive the agent that started them." },
+    { id: "ports", name: "Ports", type: "project", kbd: "", line: "What’s listening, and who holds a busy port." },
+    { id: "git", name: "Git Panel", type: "project", kbd: "", line: "Pull request and checks. jj, GitButler, Graphite too." },
+    { id: "simulator", name: "iOS Simulator", type: "project", kbd: "", line: "Agents can see and drive the simulator. Experimental.", isNew: true },
+    { id: "environment", name: "Environment", type: "project", kbd: "⌃⌘N", line: "Tool versions, containers and local models." },
+    { id: "background", name: "Background", type: "project", kbd: "⌃⌘K", line: "Finds what’s been left running, and closes it." },
+    { id: "history", name: "Command History", type: "project", kbd: "⌃⌘B", line: "Every command as a block, with one-click fixes." },
+    { id: "layout", name: "Layout", type: "project", kbd: "", line: "Drag the panels where you want them." },
+    { id: "design", name: "Design", type: "project", kbd: "", line: "Twenty templates, or your own colors and logo." },
+    { id: "updates", name: "Signed Updates", type: "project", kbd: "", line: "Updates itself and brings every window back." }
+  ];
+  var GROUP = {};
+  GROUPS.forEach(function (g) { GROUP[g.id] = g; });
 
-  /* ---------- character select + dossier (guarded: a failure here must not blank the page) ---------- */
+  /* ---------- feature select + dossier (guarded: a failure here must not blank the page) ---------- */
   try {
   var grid = document.getElementById("roster-grid");
-  var frame = document.getElementById("selframe");
   var selIndex = -1;
   var PREV = {
-    "codex-local": { img: "codex-local.webp" }, artex: { img: "artex.webp" }, "model-lab": { img: "model-lab.webp" },
+    "codex-local": { img: "codex-local.webp" }, artex: { img: "artex-scope.webp" }, "model-lab": { img: "model-lab.webp" },
     "flight-rules": { img: "flight-rules.webp" }, "night-shift": { img: "night-shift.webp" },
     venice: { stage: '<div class="stage st-env live"><span class="chip">Uncensored · Private · <b>calls tools</b></span><span class="chip">key in the keychain · <i></i>connected</span><span class="chip mdl">Open in Codex · daily limit set</span></div>' },
     sidebar: { img: "allow.webp" }, "mission-control": { img: "mission-control.webp" },
@@ -2697,16 +2471,27 @@ Running the tests…
     skills: { stage: '<div class="stage st-skill live"><span class="chip">grill-me · Claude Code, Codex</span><span class="chip upd"><i></i>reverse-engineer-anything · <b>update</b></span><span class="chip hot">▲ trending on skills.sh</span></div>' },
     phone: { stage: '<div class="stage st-phone live"><span class="chip need"><i></i>acme-shop · Claude Code · <b>needs you</b></span><span class="chip">Run <b>npm test</b>? · <span class="keys"><span>1</span><span>2</span><span>3</span><span class="esc">Esc</span></span></span><span class="chip">over your tailnet · paired</span></div>' },
     "local-models": { img: "local-models.webp" },
-    layout: { stage: '<div class="stage st-lay live"><span class="box tabs">TABS</span><span class="box term">TERMINAL</span><span class="box ed">EDITOR</span></div>' },
+    layout: { img: "layout.webp" },
     design: { img: "design-looks.webp" },
-    board: { img: "board-board.webp" }, orchestrator: { img: "board-orchestrator.webp" },
-    "mission-map": { img: "board-mission-map.webp" }, groups: { img: "board-team.webp" },
-    "agent-map": { img: "board-agent-map.webp" }, "web-tiles": { img: "board-web-tiles.webp" },
-    kanban: { img: "board-kanban.webp" },
-    "board-agent": { stage: '<div class="stage st-bagent live"><span class="chip ask"><i></i>start three Claude agents, one per kanban card</span><span class="chip did" style="--k:0">+ 3 Claude Code tiles · <b>Ada, Otto, Cy</b></span><span class="chip did" style="--k:1">cards handed out · <b>To Do → In Progress</b></span><span class="chip did" style="--k:2">⌘Z undoes it all</span></div>' },
-    sketches: { stage: '<div class="stage st-sketch live"><svg viewBox="0 0 220 110" aria-hidden="true"><rect class="ln" style="--k:0" x="4" y="38" width="54" height="30" rx="4"/><text x="18" y="57">API</text><path class="ln" style="--k:1" d="M60 53h38m-6-5 6 5-6 5"/><rect class="ln" style="--k:2" x="100" y="38" width="54" height="30" rx="4"/><text x="110" y="57">queue</text><path class="ln" style="--k:3" d="M156 53h22m-6-5 6 5-6 5"/><path class="ln" style="--k:4" d="M182 40c0-6 32-6 32 0v28c0 6-32 6-32 0zM182 40c0 6 32 6 32 0"/><text x="185" y="60">pg</text></svg><span class="chip send">Send to Agent →</span></div>' },
-    updates: { stage: '<div class="stage st-upd live"><span>2.1.1 → 2.2.0 · signed</span><span class="bar"><i></i></span></div>' }
+    findings: { img: "finding.webp" }, standing: { img: "standing-agents.webp" }, scheduled: { img: "scheduled.webp" },
+    inbox: { img: "inbox.webp" }, checks: { img: "checks.webp" }, journal: { img: "journal.webp" },
+    palette: { img: "palette.webp" }, budgets: { img: "budgets.webp" }, database: { img: "database.webp" },
+    teamwork: { stage: '<div class="stage st-env live"><span class="chip">tellurion task create "write the tests"</span><span class="chip">tellurion session wait a3 · <i></i>working</span><span class="chip mdl">Ship it now, or after review? · <b>you pick</b></span></div>' },
+    conflicts: { stage: '<div class="stage st-ports live"><span class="chip bad">orders.ts · Claude Code and Codex both changed it</span><span class="chip fix"><b>Tell Both Agents</b></span></div>' },
+    search: { stage: '<div class="stage st-env live"><span class="chip">“rate limit” file:orders.py</span><span class="chip"><b>Agent</b> · I’ll keep the limiter in Redis</span><span class="chip mdl">Resume in a new tab</span></div>' },
+    glasses: { stage: '<div class="stage st-phone live"><span class="chip need"><i></i>acme-orders · <b>needs you</b></span><span class="chip">Run <b>npm test</b>?</span><span class="chip">tap to allow · double-tap to deny</span></div>' },
+    simulator: { stage: '<div class="stage st-env live"><span class="chip">tellurion sim attach "iPhone 16"</span><span class="chip">tellurion sim shot · <i></i>saved</span><span class="chip mdl">its screen, beside the terminal</span></div>' },
+    orchestrator: { img: "orchestrator.webp" },
+    updates: { stage: '<div class="stage st-upd live"><span>2.5.1 → 2.6.0 · signed</span><span class="bar"><i></i></span></div>' }
   };
+  var groupEls = GROUPS.map(function (g) {
+    var el = document.createElement("div");
+    el.className = "fgroup t-" + g.id;
+    el.setAttribute("data-g", g.id);
+    el.innerHTML = "<h3>" + g.name + "<small>" + g.sub + "</small></h3><div class=\"tiles\"></div>";
+    grid.appendChild(el);
+    return el;
+  });
   ROSTER.forEach(function (f, i) {
     var b = document.createElement("button");
     b.type = "button";
@@ -2715,38 +2500,33 @@ Running the tests…
     b.setAttribute("data-i", i);
     b.setAttribute("tabindex", i === 0 ? "0" : "-1");
     b.setAttribute("aria-haspopup", "dialog");
-    b.innerHTML = (f.isNew ? '<span class="newtag">NEW</span>' : "") +
-      '<span class="ticon">' + pix(ICONS[f.id], 2.6) + "</span>" +
+    b.innerHTML = '<span class="ticon">' + pix(ICONS[f.id], 2.2) + "</span>" +
       '<span class="tname">' + f.name + "</span>" +
-      '<span class="visually-hidden">' + f.cls + " — " + f.line + "</span>";
-    grid.appendChild(b);
+      '<span class="visually-hidden">: ' + f.line + "</span>" +
+      (f.isNew ? '<span class="newtag">New</span>' : "");
+    grid.querySelector('[data-g="' + f.type + '"] .tiles').appendChild(b);
   });
-  var tiles = [].slice.call(grid.querySelectorAll(".tile"));
-  var pvIcon = document.getElementById("pv-icon"), pvCls = document.getElementById("pv-cls"),
-      pvName = document.getElementById("pv-name"), pvType = document.getElementById("pv-type"),
+  var hints = document.createElement("p");
+  hints.className = "hintbar";
+  hints.setAttribute("aria-hidden", "true");
+  hints.innerHTML = "<span><kbd>↑</kbd> <kbd>↓</kbd> <kbd>←</kbd> <kbd>→</kbd> move</span><span><kbd>⏎</kbd> details</span><span><kbd>R</kbd> surprise me</span>";
+  grid.appendChild(hints);
+  var tiles = ROSTER.map(function (f) { return grid.querySelector('.tile[data-f="' + f.id + '"]'); });
+  var pvIcon = document.getElementById("pv-icon"), pvName = document.getElementById("pv-name"),
+      pvMeta = document.getElementById("pv-meta"), pvType = document.getElementById("pv-type"),
       pvKbd = document.getElementById("pv-kbd"), pvLine = document.getElementById("pv-line"),
       pvMedia = document.getElementById("pv-media"), pvSwap = document.getElementById("pv-swap");
+  var narrow = window.matchMedia("(max-width: 920px)");
 
   function visibleTiles() { return tiles.filter(function (t) { return t.offsetParent !== null; }); }
-  function placeFrame() {
-    var t = tiles[selIndex];
-    if (!t || t.offsetParent === null) { frame.style.opacity = "0"; return; }
-    frame.style.opacity = "1";
-    frame.style.transform = "translate(" + t.offsetLeft + "px," + t.offsetTop + "px)";
-    frame.style.width = t.offsetWidth + "px";
-    frame.style.height = t.offsetHeight + "px";
-  }
   function renderPreview(f) {
-    pvIcon.innerHTML = pix(ICONS[f.id], 5);
-    pvCls.textContent = f.cls;
+    if (narrow.matches) return; // no preview there, so no pictures to load
+    pvIcon.innerHTML = pix(ICONS[f.id], 4);
     pvName.textContent = f.name;
-    pvType.textContent = TYPELABEL[f.type];
-    pvType.style.color = TYPECOLOR[f.type];
-    pvType.style.borderColor = "currentColor";
+    pvMeta.className = "pvmeta t-" + f.type;
+    pvType.textContent = GROUP[f.type].name;
     pvKbd.innerHTML = f.kbd ? "<kbd>" + f.kbd + "</kbd>" : "";
-    var tpl = document.querySelector('template[data-f="' + f.id + '"]');
-    var power = tpl && tpl.content.querySelector(".power");
-    pvLine.textContent = power ? power.textContent : f.line;
+    pvLine.textContent = f.line;
     var pv = PREV[f.id] || {};
     if (pv.img) pvMedia.innerHTML = '<img src="assets/img/' + pv.img + '" alt="">';
     else pvMedia.innerHTML = pv.stage || "";
@@ -2760,74 +2540,64 @@ Running the tests…
       t.classList.toggle("sel", k === i);
       t.setAttribute("tabindex", k === i ? "0" : "-1");
     });
-    placeFrame();
     renderPreview(ROSTER[i]);
     if (!reduced) { pvSwap.classList.remove("pvin"); void pvSwap.offsetWidth; pvSwap.classList.add("pvin"); }
   }
   tiles.forEach(function (t) {
     t.addEventListener("mouseenter", function () { select(+t.dataset.i); });
     t.addEventListener("focus", function () { select(+t.dataset.i); });
-    t.addEventListener("click", function () {
-      var i = +t.dataset.i;
-      if (i !== selIndex) { select(i); return; } // first tap on touch selects
-      openByIndex(i, t);
-    });
+    t.addEventListener("click", function () { select(+t.dataset.i); openByIndex(+t.dataset.i, t); });
   });
+  /* arrows go to the nearest tile that way, across groups of any size */
   grid.addEventListener("keydown", function (e) {
-    var vis = visibleTiles();
-    if (!vis.length) return;
-    var pos = vis.indexOf(tiles[selIndex]);
-    if (pos < 0) pos = 0;
-    var cols = 0, top0 = vis[0].offsetTop;
-    for (var k = 0; k < vis.length; k++) { if (vis[k].offsetTop === top0) cols++; else break; }
-    var next = -1;
-    if (e.key === "ArrowRight") next = Math.min(vis.length - 1, pos + 1);
-    else if (e.key === "ArrowLeft") next = Math.max(0, pos - 1);
-    else if (e.key === "ArrowDown") next = Math.min(vis.length - 1, pos + cols);
-    else if (e.key === "ArrowUp") next = Math.max(0, pos - cols);
-    else if (e.key === "Enter" || e.key === " ") { e.preventDefault(); openByIndex(selIndex, tiles[selIndex]); return; }
-    else return;
+    var dir = { ArrowRight: [1, 0], ArrowLeft: [-1, 0], ArrowDown: [0, 1], ArrowUp: [0, -1] }[e.key];
+    if (!dir) return; // Return and Space click the button by themselves
     e.preventDefault();
-    select(+vis[next].dataset.i);
-    vis[next].focus();
+    var a = tiles[selIndex].getBoundingClientRect(), best = null, bestD = Infinity;
+    visibleTiles().forEach(function (t) {
+      var r = t.getBoundingClientRect(), dx = r.left - a.left, dy = r.top - a.top;
+      if (dir[0] ? (dx * dir[0] < 5 || Math.abs(dy) > 5) : dy * dir[1] < 5) return;
+      var d = dir[0] ? Math.abs(dx) : Math.abs(dy) * 10 + Math.abs(dx);
+      if (d < bestD) { bestD = d; best = t; }
+    });
+    if (best) best.focus();
   });
   function randomPick() {
     var vis = visibleTiles();
     if (!vis.length) return;
     var hops = reduced ? 1 : 7, n = 0;
     (function hop2() {
-      var t = vis[Math.floor(Math.random() * vis.length)];
-      select(+t.dataset.i);
+      select(+vis[Math.floor(Math.random() * vis.length)].dataset.i);
       if (++n < hops) setTimeout(hop2, 60 + n * 24);
     })();
   }
-  document.getElementById("pv-open").addEventListener("click", function () { openByIndex(selIndex, pvIcon); });
+  document.getElementById("pv-open").addEventListener("click", function () { openByIndex(selIndex, this); });
   document.getElementById("pv-random").addEventListener("click", randomPick);
-  pvIcon.addEventListener("click", function () { openByIndex(selIndex, pvIcon); });
   pvMedia.addEventListener("click", function () { openByIndex(selIndex, pvMedia); });
 
-  /* filters */
-  var fbtns = document.querySelectorAll(".fbtn");
-  fbtns.forEach(function (fb) {
+  /* filters: their names and counts come from the list itself */
+  var filters = document.getElementById("filters"), fbtns = [];
+  [{ id: "all", name: "All" }].concat(GROUPS).forEach(function (g) {
+    var fb = document.createElement("button");
+    fb.type = "button";
+    fb.className = "fbtn";
+    fb.setAttribute("aria-pressed", g.id === "all" ? "true" : "false");
+    fb.innerHTML = g.name + '<span class="n">' + ROSTER.filter(function (f) { return g.id === "all" || f.type === g.id; }).length + "</span>";
     fb.addEventListener("click", function () {
       fbtns.forEach(function (o) { o.setAttribute("aria-pressed", o === fb ? "true" : "false"); });
-      grid.dataset.f = fb.dataset.t;
-      var t = tiles[selIndex];
-      if (!t || t.offsetParent === null) {
-        var vis = visibleTiles();
-        if (vis.length) select(+vis[0].dataset.i, true); else frame.style.opacity = "0";
-      } else placeFrame();
+      groupEls.forEach(function (el) { el.hidden = g.id !== "all" && el.dataset.g !== g.id; });
+      if (tiles[selIndex].offsetParent === null) select(+visibleTiles()[0].dataset.i, true);
     });
+    filters.appendChild(fb);
+    fbtns.push(fb);
   });
-  addEventListener("resize", placeFrame, { passive: true });
-  addEventListener("load", placeFrame);
+  narrow.addEventListener("change", function () { select(selIndex, true); });
   select(0, true);
-  setTimeout(placeFrame, 350); // after webfonts settle
 
   /* ---------- the dossier ---------- */
   var ovl = document.getElementById("ovl"), sheet = document.getElementById("sheet");
   var oIcon = document.getElementById("ovl-icon"), oCls = document.getElementById("ovl-cls"),
-      oName = document.getElementById("ovl-name"), oType = document.getElementById("ovl-type"),
+      oName = document.getElementById("ovl-name"), 
       oKbd = document.getElementById("ovl-kbd"), oBody = document.getElementById("ovl-body"),
       oPos = document.getElementById("ovl-pos");
   var openIndex = -1, lastFocus = null, mapCtl = null;
@@ -2837,11 +2607,9 @@ Running the tests…
     openIndex = ROSTER.indexOf(f);
     lastFocus = fromEl || lastFocus;
     oIcon.innerHTML = pix(ICONS[f.id], 4);
-    oCls.textContent = f.cls;
+    oCls.textContent = GROUP[f.type].name;
+    oCls.className = "cls t-" + f.type;
     oName.textContent = f.name;
-    oType.textContent = TYPELABEL[f.type];
-    oType.style.color = TYPECOLOR[f.type];
-    oType.style.borderColor = "currentColor";
     oKbd.innerHTML = f.kbd ? "<kbd>" + f.kbd + "</kbd>" : "";
     oPos.textContent = (openIndex + 1) + " / " + ROSTER.length;
     var tpl = document.querySelector('template[data-f="' + f.id + '"]');
@@ -2896,7 +2664,7 @@ Running the tests…
       openByIndex(i, tiles[i]);
     }, 150);
   }
-  // R picks a random character while no dossier is open
+  // R picks a random feature while no dossier is open
   document.addEventListener("keydown", function (e) {
     if (!ovl.hidden || e.metaKey || e.ctrlKey || e.altKey) return;
     if (e.key === "r" || e.key === "R") randomPick();
@@ -2992,104 +2760,29 @@ Running the tests…
   }
   } catch (err) { if (window.console && console.error) console.error("select init:", err); }
 
-  /* ---------- the edition split ---------- */
+  /* ---------- the film: plays while it's on screen, pause and play from its caption ---------- */
   try {
-    var split = document.getElementById("film"), stage = document.getElementById("stage"), div = document.getElementById("divider");
-    var vids = [document.getElementById("filmvid"), document.getElementById("boardsvid")];
-    var pbtn = document.getElementById("pausehint"), segs = split ? split.querySelectorAll(".splitbar button") : [];
-    if (split && stage && div) {
-      var x = 50, tgt = 50, anim = 0, wantPlay = !reduced, onScreen = false;
-      var set = function (v) {
-        x = Math.max(0, Math.min(100, v));
-        split.style.setProperty("--x", x.toFixed(2));
-        div.setAttribute("aria-valuenow", Math.round(x));
-        div.setAttribute("aria-valuetext", x > 97 ? "All Classic" : x < 3 ? "All Board" : Math.round(x) + "% Classic, " + Math.round(100 - x) + "% Board");
-        stage.classList.toggle("lowL", x < 14); stage.classList.toggle("lowR", x > 86);
-        split.classList.toggle("leanL", x > 60); split.classList.toggle("leanR", x < 40);
-        for (var k = 0; k < segs.length; k++) segs[k].setAttribute("aria-pressed", Math.abs(+segs[k].dataset.to - x) < 1 ? "true" : "false");
-      };
-      // Glide with a soft overshoot; any touch of the slider cancels it.
-      var glide = function (to, ms, done) {
-        cancelAnimationFrame(anim); tgt = to;
-        if (reduced) { set(to); if (done) done(); return; }
-        var from = x, t0 = performance.now();
-        var ease = function (t) { var c = 1.4; return 1 + (c + 1) * Math.pow(t - 1, 3) + c * Math.pow(t - 1, 2); };
-        (function step(now) {
-          var t = Math.min(1, (now - t0) / ms);
-          set(from + (to - from) * ease(t));
-          if (t < 1) anim = requestAnimationFrame(step); else if (done) done();
-        })(t0);
-      };
-      var touched = function () { cancelAnimationFrame(anim); split.classList.add("touched"); };
-      var fromPointer = function (e) { var r = stage.getBoundingClientRect(); return (e.clientX - r.left) / r.width * 100; };
-      var dragging = false, startX = 0, startY = 0, decided = false;
-      stage.addEventListener("pointerdown", function (e) {
-        if (e.button !== 0) return;
-        touched(); dragging = true; decided = e.pointerType === "mouse"; startX = e.clientX; startY = e.clientY;
-        if (decided) { stage.setPointerCapture(e.pointerId); split.classList.add("dragging"); glide(fromPointer(e), 260); }
-      });
-      stage.addEventListener("pointermove", function (e) {
-        if (!dragging) return;
-        if (!decided) {
-          // On touch, only a sideways drag moves the slider; an up-down one scrolls the page.
-          var dx = Math.abs(e.clientX - startX), dy = Math.abs(e.clientY - startY);
-          if (dx < 6 && dy < 6) return;
-          if (dy > dx) { dragging = false; return; }
-          decided = true; stage.setPointerCapture(e.pointerId); split.classList.add("dragging");
-        }
-        cancelAnimationFrame(anim); tgt = fromPointer(e); set(tgt);
-      });
-      var end = function (e) {
-        if (dragging && !decided && e.type === "pointerup") glide(fromPointer(e), 320);
-        dragging = false; split.classList.remove("dragging");
-      };
-      stage.addEventListener("pointerup", end); stage.addEventListener("pointercancel", end);
-      div.addEventListener("keydown", function (e) {
-        var step = e.shiftKey ? 10 : 4, to = null, x = tgt;
-        if (e.key === "ArrowLeft" || e.key === "ArrowDown") to = x - step;
-        else if (e.key === "ArrowRight" || e.key === "ArrowUp") to = x + step;
-        else if (e.key === "Home") to = 0; else if (e.key === "End") to = 100;
-        else if (e.key === "PageDown") to = x - 25; else if (e.key === "PageUp") to = x + 25;
-        if (to === null) return;
-        e.preventDefault(); touched(); glide(Math.max(0, Math.min(100, to)), 220);
-      });
-      for (var k = 0; k < segs.length; k++) segs[k].addEventListener("click", function () { touched(); glide(+this.dataset.to, 700); });
-
-      var playAll = function () { vids.forEach(function (v) { if (v) v.play().catch(function () {}); }); };
-      var pauseAll = function () { vids.forEach(function (v) { if (v) v.pause(); }); };
+    var film = document.getElementById("filmvid"), pbtn = document.getElementById("pausehint");
+    if (film) {
+      var wantPlay = !reduced, onScreen = false;
       var syncBtn = function () { if (pbtn) pbtn.textContent = wantPlay ? "pause" : "play"; };
-      if (pbtn) pbtn.addEventListener("click", function () { wantPlay = !wantPlay; syncBtn(); if (wantPlay && onScreen) playAll(); else pauseAll(); });
+      var apply = function () { if (wantPlay && onScreen) film.play().catch(function () {}); else film.pause(); };
+      var toggle = function () { wantPlay = !wantPlay; syncBtn(); apply(); };
+      if (pbtn) pbtn.addEventListener("click", toggle);
+      film.addEventListener("click", toggle);
+      var sbtn = document.getElementById("soundhint");
+      if (sbtn) sbtn.addEventListener("click", function () {
+        film.muted = !film.muted;
+        sbtn.textContent = film.muted ? "sound on" : "sound off";
+        sbtn.setAttribute("aria-pressed", film.muted ? "false" : "true");
+        if (!film.muted && !wantPlay) toggle();
+      });
       syncBtn();
-      // The spark's run is the stage's height.
-      var size = function () { split.style.setProperty("--h", (stage.clientHeight + 50) + "px"); };
-      size(); window.addEventListener("resize", size);
-
-      var introDone = false;
-      var intro = function () {
-        if (introDone || reduced || split.classList.contains("touched")) return;
-        introDone = true;
-        // Show off both halves once: lean to Classic, sweep across to Board, settle in the middle.
-        setTimeout(function () {
-          if (split.classList.contains("touched")) return;
-          glide(78, 900, function () {
-            if (split.classList.contains("touched")) return;
-            setTimeout(function () { glide(22, 1300, function () {
-              if (split.classList.contains("touched")) return;
-              setTimeout(function () { glide(50, 900); }, 260);
-            }); }, 220);
-          });
-        }, 700);
-      };
-      set(50);
       if ("IntersectionObserver" in window) {
         new IntersectionObserver(function (es) {
-          es.forEach(function (en) {
-            onScreen = en.isIntersecting;
-            split.classList.toggle("live", onScreen && !reduced);
-            if (onScreen) { if (wantPlay) playAll(); intro(); } else pauseAll();
-          });
-        }, { threshold: .3 }).observe(stage);
-      } else if (wantPlay) { onScreen = true; playAll(); }
+          es.forEach(function (en) { onScreen = en.isIntersecting; apply(); });
+        }, { threshold: .3 }).observe(film);
+      } else { onScreen = true; apply(); }
     }
   } catch (e) {}
 
@@ -3260,20 +2953,6 @@ Running the tests…
     };
   }
   var mcApply = stageBeats("mcs", 4);
-  var bdApply = stageBeats("bds", 4);
-  (function () {
-    var z = document.querySelector("#bds .bdzoom"), t = document.querySelector("#bds .bt.otto");
-    if (!z || !t) return;
-    var aim = function () {
-      var x = (t.offsetLeft + t.parentElement.offsetLeft + t.offsetWidth / 2) / z.offsetWidth;
-      var y = (t.offsetTop + t.parentElement.offsetTop + t.offsetHeight / 2) / z.offsetHeight;
-      z.style.setProperty("--fx", ((.5 - 2.6 * x) * 100).toFixed(1) + "%");
-      z.style.setProperty("--fy", ((.5 - 2.6 * y) * 100).toFixed(1) + "%");
-    };
-    aim(); addEventListener("resize", aim);
-    if (document.fonts && document.fonts.ready) document.fonts.ready.then(aim);
-  })();
-  var ocApply = stageBeats("ocs", 4);
   var vfApply = stageBeats("vfs", 4);
   var lmApply = stageBeats("lms", 5);
   var phApply = stageBeats("phs", 3);
@@ -3339,8 +3018,6 @@ Running the tests…
     var CHAPTERS = [
       { label: "The turn", w: .14, apply: function (p) { if (turnApply) turnApply(p); } },
       { label: "Mission Control", w: .08, apply: mcApply },
-      { label: "The board", w: .09, apply: bdApply },
-      { label: "Orchestrator", w: .09, apply: ocApply },
       { label: "Visual Fix", w: .08, apply: vfApply },
       { label: "Local models", w: .09, apply: lmApply },
       { label: "Phone", w: .08, apply: phApply },
@@ -3349,6 +3026,9 @@ Running the tests…
       { label: "Featherweight", w: .09, apply: function (p) { if (perfApply) perfApply(p); } },
       { label: "House rules", w: .12, apply: function (p) { if (vowApply) vowApply(p); } }
     ];
+    // The shares add up to the whole scroll.
+    var total = CHAPTERS.reduce(function (t, c) { return t + c.w; }, 0);
+    CHAPTERS.forEach(function (c) { c.w /= total; });
     var rail = document.getElementById("rail");
     var railDots = CHAPTERS.map(function (c, i) {
       var s = document.createElement("span"); s.textContent = c.label; if (i === 0) s.className = "on";
