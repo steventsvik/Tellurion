@@ -282,7 +282,7 @@ struct OrchestratorMap: View {
         let waiting = OrchestratorProject.needsYou(status)
         return VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 10) {
-                BoardAssistantOrb(busy: brain.busy, listening: false).frame(width: 28, height: 28)
+                OrchestratorOrb(busy: brain.busy, listening: false).frame(width: 28, height: 28)
                 VStack(alignment: .leading, spacing: 1) {
                     Text("Orchestrator").font(Tellurion.font(.body, weight: .semibold)).foregroundColor(Tellurion.text)
                     Text(verbatim: orchestrator.projectName).font(Tellurion.font(.caption)).foregroundColor(Tellurion.muted).lineLimit(1)

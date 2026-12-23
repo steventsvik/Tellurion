@@ -2,20 +2,20 @@
 import AppKit
 import SwiftUI
 
-/// The board agent's mark: a disc in the AI's color that turns while it works and swells
+/// The orchestrator's mark: a disc in the AI's color that turns while it works and swells
 /// while it listens. Core Animation, and only while busy or listening.
-struct BoardAssistantOrb: NSViewRepresentable {
+struct OrchestratorOrb: NSViewRepresentable {
     var busy: Bool
     var listening: Bool
 
-    func makeNSView(context: Context) -> BoardAssistantOrbView { BoardAssistantOrbView() }
+    func makeNSView(context: Context) -> OrchestratorOrbView { OrchestratorOrbView() }
 
-    func updateNSView(_ view: BoardAssistantOrbView, context: Context) {
+    func updateNSView(_ view: OrchestratorOrbView, context: Context) {
         view.set(busy: busy, listening: listening)
     }
 }
 
-final class BoardAssistantOrbView: NSView {
+final class OrchestratorOrbView: NSView {
     private let disc = CAGradientLayer()
     private let shine = CAGradientLayer()
     private var busy = false

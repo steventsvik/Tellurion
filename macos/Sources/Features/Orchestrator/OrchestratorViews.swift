@@ -197,7 +197,7 @@ struct OrchestratorWiredRow: View {
                     icon(actions[index].symbol, actions[index].help, action: actions[index].run)
                 }
             } else if row.paused {
-                BoardPausedPill()
+                PausedPill()
             } else if row.kind != nil {
                 AgentStatusPill(activity: row.activity)
             }

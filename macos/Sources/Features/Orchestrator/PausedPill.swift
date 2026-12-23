@@ -1,8 +1,8 @@
 #if os(macOS)
 import SwiftUI
 
-/// A paused tile's badge, in place of its agent's status.
-struct BoardPausedPill: View {
+/// A paused terminal's badge, in place of its agent's status.
+struct PausedPill: View {
     var body: some View {
         Label("Paused", systemImage: "pause.fill")
             .font(Tellurion.font(.caption, weight: .semibold))

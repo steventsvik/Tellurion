@@ -217,7 +217,7 @@ struct ClassicOrchestratorView: View {
     /// Under the page's map, which already shows the orchestrator and its agents: only the
     /// conversation, its controls and the command field.
     var embedded = false
-    @StateObject private var dictation = BoardDictation()
+    @StateObject private var dictation = OrchestratorDictation()
     @State private var text = ""
     @State private var spokenAfter: String?
     @State private var rows: [OrchestratorRow] = []
@@ -283,7 +283,7 @@ struct ClassicOrchestratorView: View {
 
     private var header: some View {
         HStack(spacing: 12) {
-            BoardAssistantOrb(busy: brain.busy, listening: dictation.listening).frame(width: 26, height: 26)
+            OrchestratorOrb(busy: brain.busy, listening: dictation.listening).frame(width: 26, height: 26)
             VStack(alignment: .leading, spacing: 2) {
                 Text("Orchestrator").font(Tellurion.font(.title, weight: .semibold)).foregroundColor(Tellurion.text)
                 Text(verbatim: orchestrator.projectName).font(Tellurion.font(.label)).foregroundColor(Tellurion.muted)
@@ -503,7 +503,7 @@ struct ClassicOrchestratorView: View {
     private var conversation: some View {
         if brain.log.isEmpty, brain.live == nil {
             VStack(spacing: 10) {
-                BoardAssistantOrb(busy: false, listening: false).frame(width: 34, height: 34)
+                OrchestratorOrb(busy: false, listening: false).frame(width: 34, height: 34)
                 Text(orchestrator.team.goal == nil ? "Give it a command" : "Ready to carry on")
                     .font(Tellurion.font(.heading, weight: .semibold)).foregroundColor(Tellurion.text)
                 Text("Your own Claude Code (or Codex) splits the work, sends each wired agent its part, reads what they "
@@ -577,7 +577,7 @@ struct ClassicOrchestratorView: View {
         HStack(spacing: 6) {
             Text(verbatim: "❯").font(Tellurion.mono(.body)).foregroundColor(brain.busy ? Tellurion.dim : accent)
                 .padding(.trailing, 2).accessibilityHidden(true)
-            BoardAssistantField(text: $text, placeholder: placeholder, names: mentionNames,
+            OrchestratorCommandField(text: $text, placeholder: placeholder, names: mentionNames,
                                 onSubmit: submit, onRecall: recall, onHold: { $0 ? startDictation() : dictation.stop() })
                 .frame(height: 20)
             if brain.running || brain.busy {

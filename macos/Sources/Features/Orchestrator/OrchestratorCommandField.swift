@@ -4,7 +4,7 @@ import SwiftUI
 
 /// An orchestrator's command field: Return sends, ↑ recalls, @ lists the names it can be
 /// pointed at, and holding Space in an empty field dictates.
-struct BoardAssistantField: NSViewRepresentable {
+struct OrchestratorCommandField: NSViewRepresentable {
     @Binding var text: String
     let placeholder: String
     /// The names @ lists, each with what it says when pointed at.
@@ -46,7 +46,7 @@ struct BoardAssistantField: NSViewRepresentable {
     }
 
     final class Coordinator: NSObject, NSTextFieldDelegate {
-        var parent: BoardAssistantField
+        var parent: OrchestratorCommandField
         weak var field: NSTextField? {
             didSet { installMonitor() }
         }
@@ -57,7 +57,7 @@ struct BoardAssistantField: NSViewRepresentable {
         private var hold: DispatchWorkItem?
         private var lastLength = 0
 
-        init(_ parent: BoardAssistantField) {
+        init(_ parent: OrchestratorCommandField) {
             self.parent = parent
         }
 

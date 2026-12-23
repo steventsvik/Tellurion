@@ -2,9 +2,9 @@
 import AVFoundation
 import Speech
 
-/// Speech to text for the board's bar: hold Space (or click the microphone) and talk. Runs on
+/// Speech to text for the orchestrator's command field: hold Space (or click the microphone) and talk. Runs on
 /// the Mac when it can, and asks for the microphone and speech recognition once.
-final class BoardDictation: ObservableObject {
+final class OrchestratorDictation: ObservableObject {
     @Published private(set) var listening = false
     /// The last couple of seconds of loudness (0…1), newest last, for the waveform. Only
     /// updated while listening, about 20 times a second.
