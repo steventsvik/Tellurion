@@ -17,7 +17,7 @@ struct OrchestratorControls: Codable, Equatable {
 
     static let shell = "shell"
     /// Everything that can be allowed, in the order it's listed.
-    static var startable: [String] { BoardAgent.catalog.map(\.binary) + [shell] }
+    static var startable: [String] { AgentCLI.catalog.map(\.binary) + [shell] }
 
     var isEmpty: Bool { models == nil && starts == nil && reviewsPlan != true }
 
@@ -111,7 +111,7 @@ extension OrchestratorHost {
         }
         // One we don't know is turned away as before, by name.
         guard let program = OrchestratorSpawn.program(name), !controls.mayStart(program) else { return nil }
-        let what = BoardAgent.catalog.first { $0.binary == program }?.kind.displayName ?? "plain terminals"
+        let what = AgentCLI.catalog.first { $0.binary == program }?.kind.displayName ?? "plain terminals"
         return "Not started: this orchestrator may not start \(what) (see its controls)"
     }
 }
@@ -128,7 +128,7 @@ enum OrchestratorSpawn {
     /// The program a name stands for (`shell` for a plain terminal); nil for one we don't know.
     static func program(_ name: String) -> String? {
         if name == OrchestratorControls.shell { return name }
-        return BoardAgent.catalog.first { $0.binary == name || $0.kind.rawValue == name }?.binary
+        return AgentCLI.catalog.first { $0.binary == name || $0.kind.rawValue == name }?.binary
     }
 }
 

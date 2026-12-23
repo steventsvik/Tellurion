@@ -74,7 +74,7 @@ final class OrchestratorBrain: ObservableObject {
     @Published private(set) var plan: [OrchestratorPlan.Step]?
     @Published private(set) var engines: [Engine]?
     /// The agent CLIs on this Mac, for starting new agents.
-    @Published private(set) var installed: [BoardAgent] = []
+    @Published private(set) var installed: [AgentCLI] = []
     /// The models Codex lists for your account, for choosing the one it thinks with.
     @Published private(set) var codexModels: [OrchestratorModels.Choice] = []
     @Published var engine: Engine? {

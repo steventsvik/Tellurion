@@ -235,7 +235,7 @@ struct OrchestratorControlsTests {
 
     @Test func theBrainIsToldWhatItMayStart() {
         let host = restricted(["codex"])
-        let text = host.orchestratorContext(host.id, agents: BoardAgent.catalog.filter { ["claude", "codex"].contains($0.binary) }).text
+        let text = host.orchestratorContext(host.id, agents: AgentCLI.catalog.filter { ["claude", "codex"].contains($0.binary) }).text
         #expect(text.hasSuffix("You may start only: codex. That's the user's choice; a spawn of anything else is refused."))
         #expect(!text.contains("Installed agents"))
     }

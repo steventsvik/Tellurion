@@ -633,7 +633,7 @@ struct ClassicOrchestratorView: View {
         if now != status { status = now }
     }
 
-    private func start(_ agent: BoardAgent?) {
+    private func start(_ agent: AgentCLI?) {
         _ = orchestrator.spawnWired(agent, role: nil, task: nil, folder: nil, for: orchestrator.id)
     }
 

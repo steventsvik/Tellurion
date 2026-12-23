@@ -238,7 +238,7 @@ final class ClassicOrchestrator: ObservableObject, Identifiable, OrchestratorHos
 
     /// A new tab in the window the orchestrator was started from, in the project's folder,
     /// named and wired, without taking you out of the tab you're in.
-    func spawnWired(_ agent: BoardAgent?, role: String?, task: String?, folder: String?, for id: UUID) -> UUID? {
+    func spawnWired(_ agent: AgentCLI?, role: String?, task: String?, folder: String?, for id: UUID) -> UUID? {
         guard id == self.id, TellurionSettings.isOn(.orchestrator),
               let parent = origin ?? TerminalWindows.front as? TerminalController ?? TerminalController.all.first,
               let parentWindow = parent.window else { return nil }

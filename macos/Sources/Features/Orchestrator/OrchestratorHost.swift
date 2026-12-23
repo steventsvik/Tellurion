@@ -55,7 +55,7 @@ protocol OrchestratorHost: AnyObject {
     /// One line typed into a pane, then Enter.
     func typeLine(_ line: String, into pane: UUID)
     /// Starts an agent (or, with none, a plain terminal) wired to the orchestrator.
-    func spawnWired(_ agent: BoardAgent?, role: String?, task: String?, folder: String?, for id: UUID) -> UUID?
+    func spawnWired(_ agent: AgentCLI?, role: String?, task: String?, folder: String?, for id: UUID) -> UUID?
     /// The agent programs running in panes that haven't reported a status, by pane.
     func detectAgents(in panes: Set<UUID>, done: @escaping ([UUID: String]) -> Void)
 
@@ -145,7 +145,7 @@ struct OrchestratorContext {
 
 extension OrchestratorHost {
     /// `detected`: agents found running by process in panes that haven't reported any status.
-    func orchestratorContext(_ id: UUID, agents installed: [BoardAgent], detected: [UUID: String] = [:]) -> OrchestratorContext {
+    func orchestratorContext(_ id: UUID, agents installed: [AgentCLI], detected: [UUID: String] = [:]) -> OrchestratorContext {
         var handles: [String: UUID] = [:]
         var lines: [String] = []
         let wired = orchestratorAgents(id)
@@ -161,7 +161,7 @@ extension OrchestratorHost {
                 parts.append("\(info.kind.displayName), \(info.activity.label.lowercased())")
                 if let detail = info.detail, AgentAlerts.isWaiting(info.activity) { parts.append("waiting on: \(detail)") }
             } else if let binary = detected[agent.pane] {
-                let name = BoardAgent.catalog.first { $0.binary == binary }?.kind.displayName ?? binary
+                let name = AgentCLI.catalog.first { $0.binary == binary }?.kind.displayName ?? binary
                 parts.append("\(name), running (it hasn't reported a status yet; it takes messages)")
             } else {
                 parts.append("terminal (no agent)")
@@ -243,7 +243,7 @@ extension OrchestratorHost {
             // Only what you let it start, whatever its brain asks for.
             if let refusal = spawnRefusal(action, for: id) { return failed(refusal) }
             let name = OrchestratorSpawn.name(action, controls: orchestrator(id)?.controls) ?? "claude"
-            let agent = BoardAgent.catalog.first { $0.binary == name || $0.kind.rawValue == name }
+            let agent = AgentCLI.catalog.first { $0.binary == name || $0.kind.rawValue == name }
             guard agent != nil || name == "shell" else {
                 return failed("Not started: there's no agent called \"\(BoardTeams.clip(name, 40))\". The agent to start goes in \"agent\" (claude, codex…), what it's for in \"role\"")
             }

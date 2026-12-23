@@ -83,10 +83,10 @@ enum HeadlessAgent {
 
     /// Claude Code, Codex and the other agents on this Mac, found once (off the main thread)
     /// and shared; `done` runs on the main queue.
-    static func lookUp(_ done: @escaping (_ engines: [Engine], _ agents: [BoardAgent]) -> Void) {
+    static func lookUp(_ done: @escaping (_ engines: [Engine], _ agents: [AgentCLI]) -> Void) {
         if let found { return done(found.engines, found.agents) }
         DispatchQueue.global(qos: .userInitiated).async {
-            let result = (engines: Engine.installed(), agents: BoardAgent.installed())
+            let result = (engines: Engine.installed(), agents: AgentCLI.installed())
             DispatchQueue.main.async {
                 found = result
                 done(result.engines, result.agents)
@@ -94,7 +94,7 @@ enum HeadlessAgent {
         }
     }
 
-    private static var found: (engines: [Engine], agents: [BoardAgent])?
+    private static var found: (engines: [Engine], agents: [AgentCLI])?
 
     /// The prompt for one turn: Codex's first one starts with the instructions.
     static func prompt(_ engine: Engine, instructions: String, session: String?, body: String) -> String {

@@ -61,13 +61,13 @@ enum BoardPause {
 }
 
 extension BoardPause {
-    /// The agent CLI running in each of these terminals (BoardAgent binaries), found by their
+    /// The agent CLI running in each of these terminals (AgentCLI binaries), found by their
     /// processes: for agents started by hand that haven't reported anything yet. Call off the
     /// main thread.
     static func agents(in surfaces: Set<UUID>) -> [UUID: String] {
         guard !surfaces.isEmpty else { return [:] }
         let wanted = Dictionary(uniqueKeysWithValues: surfaces.map { ($0.uuidString, $0) })
-        let binaries = Set(BoardAgent.catalog.map(\.binary))
+        let binaries = Set(AgentCLI.catalog.map(\.binary))
         var found: [UUID: String] = [:]
         for pid in ProcessProbe.userPIDs() where pid != getpid() {
             guard let process = ProcessProbe.procArgs(pid),

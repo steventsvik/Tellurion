@@ -60,7 +60,7 @@ final class FakeOrchestratorHost: OrchestratorHost {
     func deliver(_ text: String, toAgentIn pane: UUID, label: String) { delivered.append((pane, text, label)) }
     func typeLine(_ line: String, into pane: UUID) { typed.append((pane, line)) }
 
-    func spawnWired(_ agent: BoardAgent?, role: String?, task: String?, folder: String?, for id: UUID) -> UUID? {
+    func spawnWired(_ agent: AgentCLI?, role: String?, task: String?, folder: String?, for id: UUID) -> UUID? {
         spawned.append(Spawn(agent: agent?.binary, role: role, task: task, folder: folder))
         return wire(agent?.kind.displayName ?? "Terminal", kind: agent?.kind, role: role)
     }
@@ -92,7 +92,7 @@ struct OrchestratorContextTests {
         let otto = host.wire("Otto", kind: .codex, activity: .done, group: "Backend")
         host.folders[ada] = "/tmp/project"
         host.answers[otto] = "All tests pass.\nNothing else to do."
-        let installed = BoardAgent.catalog.filter { $0.binary == "claude" || $0.binary == "codex" }
+        let installed = AgentCLI.catalog.filter { $0.binary == "claude" || $0.binary == "codex" }
         let context = host.orchestratorContext(host.id, agents: installed)
         #expect(context.handles == ["A1": ada, "A2": otto])
         #expect(context.handle(otto) == "A2")
