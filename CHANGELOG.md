@@ -6,6 +6,17 @@ What changed in each Tellurion (formerly GhosttyEXTREME) release. Work in progre
 
 ## Unreleased
 
+- **The Board layout is gone.** Tellurion is tabs only now, and everything that worked only on a board went with it:
+  - tiles on a zoomable canvas, groups and presets, the Group composer and Pause all;
+  - notes, checklists, kanban, sketches and drawing on the board;
+  - web tiles and media tiles;
+  - Mission Map and the Agent Map;
+  - the board's agent bar, and orchestrator cards;
+  - Documents and Diagrams;
+  - Accounts, which signed each tile in as a different person.
+
+  If you used the Board layout, Tellurion opens in tabs from now on. Your board files, sketches, documents, presets and accounts stay in `~/.ghostty-extreme`, untouched, and are no longer read. The welcome window no longer asks which layout you want, and the Edition choice is gone from Settings. The menu bar item lists your agents and nothing else (no boards, New Sketch, Launch Agents or New Board), and the Shortcuts, Spotlight and Siri actions for boards (Open Board, New Board, Launch Agents on a Board, New Sketch, Arrange Board by Project) are gone. The orchestrator in tabs, Mission Control and everything else in the tabs layout work as before.
+
 ## 2.6.0
 
 - **Lighter on the Mac.** A pass over the whole app for work it did when nobody was looking:
