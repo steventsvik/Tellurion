@@ -254,7 +254,7 @@ final class LocalhostSessions: ObservableObject {
     /// A session that just went live, shown briefly over the terminal.
     @Published var toast: LocalhostSession?
 
-    /// Each session's terminal: a tab of its own, or a tile on a board.
+    /// Each session's terminal: a tab of its own.
     private var tabs: [String: Weak<Ghostty.SurfaceView>] = [:]
     private var timer: Timer?
     private var polling = false
@@ -293,10 +293,9 @@ final class LocalhostSessions: ObservableObject {
 
     var liveCount: Int { sessions.filter { $0.state == .live }.count }
 
-    /// The session a classic tab runs. A board isn't one session; ask about its tiles.
+    /// The session a tab runs.
     func session(for controller: BaseTerminalController) -> LocalhostSession? {
-        guard !(controller is BoardController) else { return nil }
-        return controller.surfaceTree.lazy.compactMap { self.session(for: $0) }.first
+        controller.surfaceTree.lazy.compactMap { self.session(for: $0) }.first
     }
 
     func session(for surface: Ghostty.SurfaceView) -> LocalhostSession? {
@@ -503,7 +502,7 @@ final class LocalhostSessions: ObservableObject {
         return true
     }
 
-    /// Opens the session's terminal beside `owner`: a tab, or a tile when it's a board.
+    /// Opens the session's terminal in a tab beside `owner`.
     private func launch(_ session: LocalhostSession, from owner: BaseTerminalController?, focus: Bool) {
         guard FileManager.default.isExecutableFile(atPath: Self.runner) else {
             let alert = NSAlert()
@@ -517,7 +516,6 @@ final class LocalhostSessions: ObservableObject {
         config.workingDirectory = session.cwd
         // A leading space keeps it out of shell history.
         config.initialInput = Self.runnerLine(session.id) + "\n"
-        let agent = owner.focusedSurface
         guard let surface = TerminalWindows.newTerminal(owner.ghostty, from: owner, config: config,
                                                         title: "localhost · \(session.project.name)") else { return }
         sessions.append(session)
@@ -526,7 +524,6 @@ final class LocalhostSessions: ObservableObject {
         if !focus {
             // Stay with the agent; the sidebar card and toast show the new session.
             owner.window?.makeKeyAndOrderFront(nil)
-            if owner is BoardController, let agent { Ghostty.moveFocus(to: agent) }
         }
         ensureTimer()
         VerticalTabs.setNeedsRefresh()

@@ -45,8 +45,8 @@ enum LocalModelSessions {
         TerminalWindows.newTerminal(owner.ghostty, from: owner, config: config)
     }
 
-    /// Codex, with its usual setup, on a model on this Mac (Ollama or LM Studio): a tab, or a tile
-    /// on a board. Nothing leaves the Mac, so it starts where the pane is, like a chat.
+    /// Codex, with its usual setup, on a model on this Mac (Ollama or LM Studio), in a tab.
+    /// Nothing leaves the Mac, so it starts where the pane is, like a chat.
     static func openCodex(_ model: LocalModel, from owner: BaseTerminalController) {
         guard model.host == .ollama || model.host == .lmStudio, prepare(model) else { return }
         var config = Ghostty.SurfaceConfiguration()
@@ -56,13 +56,8 @@ enum LocalModelSessions {
         TerminalWindows.newTerminal(owner.ghostty, from: owner, config: config)
     }
 
-    /// Codex, with its usual setup, on a Venice model: a tile that stays on it through restarts
-    /// on a board, or a tab in a window.
+    /// Codex, with its usual setup, on a Venice model, in a tab.
     static func openCodex(_ model: LocalModel, name: String, from owner: BaseTerminalController) {
-        if let board = owner as? BoardController {
-            board.connect(BoardAccounts.shared.veniceAccount(model: model.name, name: name, isPrivate: model.isPrivate))
-            return
-        }
         guard prepare(model) else { return }
         guard let folder = VeniceCodex.projectFolder(owner.focusedSurface?.pwd) else { return }
         var config = Ghostty.SurfaceConfiguration()

@@ -94,8 +94,7 @@ final class HermesServer {
     }
 }
 
-/// Tracks which terminals are Hermes sessions (a classic tab, or a tile on a board) and owns
-/// each one's web view.
+/// Tracks which terminals are Hermes sessions and owns each one's web view.
 final class HermesSessions: ObservableObject {
     static let shared = HermesSessions()
 
@@ -121,14 +120,10 @@ final class HermesSessions: ObservableObject {
             .store(in: &cancellables)
     }
 
-    /// Whether a classic tab is a Hermes session, or on a board, whether the tile with the
-    /// cursor is.
+    /// Whether a tab is a Hermes session.
     func isHermes(_ controller: BaseTerminalController) -> Bool {
         // Asked for every tab on every sidebar tick; usually there is no Hermes session at all.
         if tabs.isEmpty { return false }
-        if controller is BoardController {
-            return controller.focusedSurface.map(isHermes(surface:)) ?? false
-        }
         return controller.surfaceTree.contains { isHermes(surface: $0) }
     }
 
@@ -208,7 +203,7 @@ struct HermesSessionView: View {
     }
 }
 
-/// Hermes's own UI in place of a terminal (a Hermes tab, or a Hermes tile on a board).
+/// Hermes's own UI in place of a terminal, in a Hermes tab.
 struct HermesSessionContent: View {
     @ObservedObject var webView: HermesWebView
 
