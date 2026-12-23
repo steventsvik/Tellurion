@@ -24,7 +24,7 @@ What changed in each Tellurion (formerly GhosttyEXTREME) release. Work in progre
   - A fix goes to Claude Code or Codex only, and Tellurion starts them in their asking mode, even when your shell has an alias that adds other flags. What you've already allowed in their settings still runs without asking.
   - A passing check is not a fix. "Ready to review" only means the agent's turn is over; whether the project's check passed, failed or doesn't exist is said separately.
   - Once you've deployed the fix, say so with the button naming the target. Only then does **Retest** ask ARTEX to try the finding again on the original target. Its verdict is ARTEX's judgement and is shown as such: no longer there, still there, or couldn't tell (with the reason). A retest ARTEX was already running for that finding doesn't count.
-  - In the Review window, a fix's changes are marked "Pentest fix" with its stage. A fix whose worktree you deleted no longer stops a new one.
+  - In the Review window, a fix's changes are marked "Pentest fix" with its stage. A fix whose worktree you deleted no longer stops a new one. Removing ARTEX from the Mac forgets the fixes of its findings, but leaves their worktrees and branches.
 
 ## 2.6.0
 
