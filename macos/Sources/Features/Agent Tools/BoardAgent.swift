@@ -31,10 +31,6 @@ struct BoardAgent: Identifiable, Hashable {
         BoardAgent(kind: .crush, binary: "crush", promptFlag: nil, takesPrompt: false),
     ]
 
-    static func forKind(_ kind: VerticalTabAgentKind) -> BoardAgent? {
-        catalog.first { $0.kind == kind }
-    }
-
     /// The agents installed on this Mac. Looks on the login shell's PATH, so call it off the
     /// main thread.
     static func installed() -> [BoardAgent] {

@@ -40,6 +40,7 @@ enum AgentWorktrees {
         /// The group it was made for, and the agent in it.
         let group: String
         let agent: String
+        /// Noted by the Board layout, which is gone; kept so older records read and save as they were.
         var board: UUID?
         var groupID: UUID?
         var tile: UUID?
@@ -427,17 +428,6 @@ final class AgentWorktreeList: ObservableObject {
 
     func add(_ new: [AgentWorktrees.Record]) {
         records.append(contentsOf: new)
-        save()
-    }
-
-    /// Notes which board, group and tiles a group's worktrees went to, once they've started.
-    func attach(_ ids: [UUID], board: UUID, group: UUID?, tiles: [UUID]) {
-        for (offset, id) in ids.enumerated() {
-            guard let index = records.firstIndex(where: { $0.id == id }) else { continue }
-            records[index].board = board
-            records[index].groupID = group
-            if offset < tiles.count { records[index].tile = tiles[offset] }
-        }
         save()
     }
 

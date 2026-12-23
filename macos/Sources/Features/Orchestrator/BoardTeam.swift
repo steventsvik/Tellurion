@@ -34,13 +34,6 @@ enum BoardTeams {
     static let turns = 12
     static let maxAgents = 24
 
-    /// How an orchestrator names a named group it's wired to (project groups are their path).
-    static func groupKey(_ id: UUID) -> String { "group:" + id.uuidString }
-
-    static func groupID(_ key: String) -> UUID? {
-        key.hasPrefix("group:") ? UUID(uuidString: String(key.dropFirst(6))) : nil
-    }
-
     static func clip(_ text: String, _ length: Int) -> String {
         text.count > length ? String(text.prefix(length)) + "…" : text
     }

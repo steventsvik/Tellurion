@@ -3,15 +3,12 @@ import AppKit
 import SwiftUI
 
 /// An orchestrator's command field: Return sends, ↑ recalls, @ lists the names it can be
-/// pointed at, and holding Space in an empty field dictates. Where `onImages` is set,
-/// pasting a picture hands it over instead of pasting (see BoardFieldEditor).
+/// pointed at, and holding Space in an empty field dictates.
 struct BoardAssistantField: NSViewRepresentable {
     @Binding var text: String
     let placeholder: String
     /// The names @ lists, each with what it says when pointed at.
     var names: (() -> [(label: String, tip: String?)])?
-    /// Takes the pictures pasted into the field, if it takes any.
-    var onImages: (([ImageAttachment]) -> Void)?
     let onSubmit: () -> Void
     let onRecall: () -> Void
     let onHold: (Bool) -> Void
@@ -19,8 +16,7 @@ struct BoardAssistantField: NSViewRepresentable {
     func makeCoordinator() -> Coordinator { Coordinator(self) }
 
     func makeNSView(context: Context) -> NSTextField {
-        let field = BoardAssistantTextField()
-        field.onImages = onImages
+        let field = NSTextField()
         field.isBordered = false
         field.drawsBackground = false
         field.focusRingType = .none
@@ -39,7 +35,6 @@ struct BoardAssistantField: NSViewRepresentable {
 
     func updateNSView(_ field: NSTextField, context: Context) {
         context.coordinator.parent = self
-        (field as? BoardAssistantTextField)?.onImages = onImages
         if field.stringValue != text { field.stringValue = text }
         field.placeholderAttributedString = NSAttributedString(string: placeholder, attributes: [
             .foregroundColor: Tellurion.chrome.dim.nsColor, .font: NSFont.systemFont(ofSize: 12.5),
@@ -174,55 +169,6 @@ struct BoardAssistantField: NSViewRepresentable {
                 return false
             }
         }
-    }
-}
-
-/// The orchestrators' text field; it edits with BoardFieldEditor.
-final class BoardAssistantTextField: NSTextField {
-    /// Takes the pictures pasted into the field; nil where the field takes text only.
-    var onImages: (([ImageAttachment]) -> Void)?
-    /// Its field editor, handed to the window when it starts editing.
-    private(set) lazy var editor: BoardFieldEditor = {
-        let editor = BoardFieldEditor()
-        editor.isFieldEditor = true
-        return editor
-    }()
-
-    var acceptsImages: Bool { onImages != nil }
-
-    /// The pasteboard's pictures become attachments; true when there were any.
-    @discardableResult
-    func attach(from pasteboard: NSPasteboard) -> Bool {
-        guard let onImages else { return false }
-        let images = ImageAttachment.read(from: pasteboard)
-        guard !images.isEmpty else { return false }
-        onImages(images)
-        return true
-    }
-}
-
-/// The field editor behind BoardAssistantTextField: a pasted picture attaches to a field that
-/// takes pictures; text pastes as it always did.
-final class BoardFieldEditor: NSTextView {
-    /// Tests: how many pastes reached a field editor.
-    static var pastes = 0
-
-    /// The field being edited. AppKit sets the field as the editor's delegate, which Swift's
-    /// type of `delegate` doesn't show, so the cast goes through AnyObject.
-    private var field: BoardAssistantTextField? { delegate.map { $0 as AnyObject } as? BoardAssistantTextField }
-
-    override func paste(_ sender: Any?) {
-        Self.pastes += 1
-        if let field, field.attach(from: .general) { return }
-        super.paste(sender)
-    }
-
-    override func validateUserInterfaceItem(_ item: any NSValidatedUserInterfaceItem) -> Bool {
-        if item.action == #selector(paste(_:)), let field, field.acceptsImages,
-           ImageAttachment.mayHoldImages(.general) {
-            return true
-        }
-        return super.validateUserInterfaceItem(item)
     }
 }
 #endif

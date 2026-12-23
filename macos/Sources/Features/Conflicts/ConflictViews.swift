@@ -37,28 +37,6 @@ struct AgentConflictLine: View {
     }
 }
 
-/// The same warning, small enough for a board tile's title bar: a triangle and how many
-/// files. The files are in its tooltip, and on the agent's row in the list beside the board.
-struct AgentConflictMark: View {
-    let surface: Ghostty.SurfaceView
-    @ObservedObject private var radar = AgentConflicts.shared
-    @ObservedObject private var settings = TellurionSettings.shared
-
-    var body: some View {
-        let conflicts = settings.isOn(.conflicts) ? radar.conflicts(for: surface) : []
-        if !conflicts.isEmpty {
-            Label("\(conflicts.count)", systemImage: "exclamationmark.triangle.fill")
-                .font(Tellurion.font(.micro, weight: .bold))
-                .foregroundColor(Tellurion.warn)
-                .padding(.horizontal, 6).padding(.vertical, 2)
-                .background(Capsule().fill(Tellurion.warn.opacity(0.14)))
-                .fixedSize()
-                .help(AgentConflictList.tooltip(conflicts))
-                .accessibilityLabel(ConflictText.summary(files: conflicts.count, others: conflicts.flatMap(\.others)))
-        }
-    }
-}
-
 /// The files an agent shares with others, each opening on a click, and a way to tell the
 /// agents themselves.
 struct AgentConflictList: View {

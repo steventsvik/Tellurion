@@ -162,45 +162,4 @@ enum OrchestratorModelPrompt {
         }
     }
 }
-
-/// The same controls as menu items, for an orchestrator card's menu on a board.
-enum OrchestratorControlsMenu {
-    static func items(brain: OrchestratorBrain, controls: OrchestratorControls?,
-                      change: @escaping ((inout OrchestratorControls) -> Void) -> Void) -> [NSMenuItem] {
-        var items: [NSMenuItem] = []
-        if let engine = brain.engine {
-            let chosen = controls?.model(for: engine)
-            let model = NSMenuItem(title: "Model", action: nil, keyEquivalent: "")
-            let menu = NSMenu()
-            for option in OrchestratorModels.options(for: engine, codex: brain.codexModels, chosen: chosen) {
-                let entry = ClosureMenuItem(option.title, image: nil) { change { $0.setModel(option.model, for: engine) } }
-                entry.state = option.isOn ? .on : .off
-                menu.addItem(entry)
-            }
-            menu.addItem(.separator())
-            menu.addItem(ClosureMenuItem("Other…", image: nil) {
-                OrchestratorModelPrompt.ask(engine: engine, current: chosen) { name in change { $0.setModel(name, for: engine) } }
-            })
-            model.submenu = menu
-            items.append(model)
-        }
-        guard brain.engines != nil else { return items }
-        let starts = NSMenuItem(title: "May Start by Itself", action: nil, keyEquivalent: "")
-        let menu = NSMenu()
-        let all = brain.installed.map(\.binary) + [OrchestratorControls.shell]
-        func add(_ title: String, _ program: String) {
-            let allowed = controls?.mayStart(program) ?? true
-            let entry = ClosureMenuItem(title, image: nil) { change { $0.setMayStart(!allowed, program, among: all) } }
-            entry.state = allowed ? .on : .off
-            menu.addItem(entry)
-        }
-        for agent in brain.installed {
-            add(agent.kind.displayName + (OrchestratorControls.maker(of: agent.kind).map { " (\($0))" } ?? ""), agent.binary)
-        }
-        add("Plain Terminal", OrchestratorControls.shell)
-        starts.submenu = menu
-        items.append(starts)
-        return items
-    }
-}
 #endif
