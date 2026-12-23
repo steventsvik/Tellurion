@@ -255,7 +255,8 @@ final class ChecksWindowModel: ObservableObject {
                 guard let top = looked[item.folder] ?? nil else { continue }
                 known.append((item.folder, top))
                 // A worktree Tellurion made is listed under its project, unless it has a check of its own.
-                let root = saved.contains(top) ? top : CheckOwner.worktree(containing: top, in: worktrees)?.project ?? top
+                let above = CheckOwner.projects(above: top, in: worktrees)
+                let root = saved.contains(top) ? top : above.first(where: saved.contains) ?? above.last ?? top
                 var project = found[root] ?? Project(root: root)
                 if let agent = item.agent, !project.agents.contains(agent) { project.agents.append(agent) }
                 found[root] = project

@@ -90,6 +90,7 @@ struct ProjectCheckStore {
             .max { $0.count < $1.count }
     }
 }
+
 /// Which saved check covers a repository, and so where a check runs and whose settings it
 /// takes. A check always runs in the repository's own top folder (a worktree's, for a session
 /// in a worktree), and its run and its log belong to that folder; its command, timeout and
@@ -112,6 +113,19 @@ enum CheckOwner {
         return worktrees.filter { folder == $0.path || folder.hasPrefix($0.path + "/") }.max { $0.path.count < $1.path.count }
     }
 
+    /// The projects `folder`'s worktree was made from, the nearest first: more than one when a
+    /// worktree was made from another. Empty for a folder in none.
+    static func projects(above folder: String, in worktrees: [Worktree]) -> [String] {
+        var found: [String] = []
+        var place = ProjectCheckStore.key(folder)
+        // The list is read from a file, so one that leads back to itself has to end too.
+        while let project = worktree(containing: place, in: worktrees)?.project, project != place, !found.contains(project) {
+            found.append(project)
+            place = project
+        }
+        return found
+    }
+
     /// The folder whose saved check covers the repository whose top folder is `top`: `top`
     /// when one is saved for it; else, for a worktree, its project's (from the worktrees
     /// Tellurion knows, or `main`, the checkout git names as the worktree's own); else none.
@@ -123,7 +137,7 @@ enum CheckOwner {
         let top = ProjectCheckStore.key(top)
         if saved(top) { return top }
         if refereed { return nil }
-        if let known = worktree(containing: top, in: worktrees), saved(known.project) { return known.project }
+        if let known = projects(above: top, in: worktrees).first(where: saved) { return known }
         if let main = main.map(ProjectCheckStore.key), main != top, saved(main) { return main }
         return nil
     }

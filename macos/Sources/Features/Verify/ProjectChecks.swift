@@ -76,7 +76,8 @@ final class ProjectChecks: ObservableObject {
     private var turnSerial: [ObjectIdentifier: Int] = [:]
     /// Folders whose repository is known.
     private var roots = BoundedCache<String, String>(limit: 1024)
-    /// Worktrees whose own checkout git named, for those the worktree list doesn't know.
+    /// The checkout git named for each repository that is neither saved nor in the worktree
+    /// list: another one's for a worktree, its own top folder for any other.
     private var mainCheckouts = BoundedCache<String, String>(limit: 1024)
     private let queue = DispatchQueue(label: "com.steventsvik.ghostty-extreme.checks", qos: .utility)
     private var cancellables: Set<AnyCancellable> = []
@@ -158,9 +159,14 @@ final class ProjectChecks: ObservableObject {
             + (NightShiftRunner.shared.shift?.tasks.compactMap { $0.worktree?.path } ?? [])
     }
 
+    /// The worktrees Tellurion made. Asked for by every pane, so made again only when the
+    /// list changed (two copies of one array compare at once).
     private var knownWorktrees: [CheckOwner.Worktree] {
-        AgentWorktreeList.shared.records.map { CheckOwner.Worktree(project: $0.root, path: $0.path) }
+        let records = AgentWorktreeList.shared.records
+        if records != listed.records { listed = (records, records.map { CheckOwner.Worktree(project: $0.root, path: $0.path) }) }
+        return listed.worktrees
     }
+    private var listed: (records: [AgentWorktrees.Record], worktrees: [CheckOwner.Worktree]) = ([], [])
 
     /// Where a project's log is kept: `~/.ghostty-extreme/checks/logs/<name>-<hash>.log`.
     static func logFile(for root: String, in folder: URL = ProjectCheckStore.folder) -> URL {
@@ -290,31 +296,37 @@ final class ProjectChecks: ObservableObject {
     }
 
     /// Finds the repository `folder` is in (asking git once per folder) and calls back on the
-    /// main thread; right away when it's known.
-    /// For a repository that is neither saved nor in the worktree list, git is also asked
-    /// which checkout it is a worktree of, once.
+    /// main thread; right away when it's known. For a repository that is neither saved nor in
+    /// the worktree list, git is also asked, once, which checkout it is a worktree of.
     private func withRoot(of folder: String, then: @escaping (String?) -> Void) {
-        if let known = roots.peek(folder) {
+        let known = roots.peek(folder)
+        if let known, !needsMainCheckout(known) {
             then(known)
             return
         }
         let worktrees = knownWorktrees
         let saved = Set(store.checks.keys)
         queue.async {
-            let root = AgentTools.repoRoot(of: folder).map(ProjectCheckStore.key)
+            let root = known ?? AgentTools.repoRoot(of: folder).map(ProjectCheckStore.key)
             var main: String?
             if let root, !saved.contains(root), CheckOwner.worktree(containing: root, in: worktrees) == nil {
                 let common = AgentTools.git(["rev-parse", "--path-format=absolute", "--git-common-dir"], in: root)
-                main = common.ok ? CheckOwner.mainCheckout(commonDir: common.output) : nil
+                main = (common.ok ? CheckOwner.mainCheckout(commonDir: common.output) : nil) ?? root
             }
             DispatchQueue.main.async {
                 if let root {
                     self.roots[folder] = root
-                    if let main, main != root { self.mainCheckouts[root] = main }
+                    if let main { self.mainCheckouts[root] = main }
                 }
                 then(root)
             }
         }
+    }
+
+    /// Whether git still has to say which checkout `root` belongs to: the Checks window
+    /// remembers a folder's repository without asking.
+    private func needsMainCheckout(_ root: String) -> Bool {
+        mainCheckouts.peek(root) == nil && store.check(for: root) == nil && CheckOwner.worktree(containing: root, in: knownWorktrees) == nil
     }
 
     // MARK: Running

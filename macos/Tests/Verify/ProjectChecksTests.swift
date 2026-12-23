@@ -479,6 +479,18 @@ struct CheckOwnerTests {
         #expect(CheckOwner.project(of: top, saved: { $0 == top || $0 == "/work/app" }, worktrees: worktrees) == top)
     }
 
+    @Test func aWorktreeMadeFromAWorktreeTakesTheFirstProjectsCheck() {
+        let second = CheckOwner.Worktree(project: worktrees[0].path, path: "/home/.ghostty-extreme/worktrees/app-fix-3/claude/app")
+        let all = worktrees + [second]
+        #expect(CheckOwner.projects(above: second.path + "/src", in: all) == [worktrees[0].path, "/work/app"])
+        #expect(CheckOwner.projects(above: "/work/app", in: all).isEmpty)
+        #expect(CheckOwner.project(of: second.path, saved: { $0 == "/work/app" }, worktrees: all) == "/work/app")
+        // The nearest one with a check wins, and a list that leads back to itself ends.
+        #expect(CheckOwner.project(of: second.path, saved: { $0 != second.path }, worktrees: all) == worktrees[0].path)
+        let loop = [CheckOwner.Worktree(project: "/b", path: "/a"), CheckOwner.Worktree(project: "/a", path: "/b")]
+        #expect(CheckOwner.projects(above: "/a", in: loop) == ["/b", "/a"])
+    }
+
     @Test func anUnrelatedFolderGetsNone() {
         #expect(CheckOwner.worktree(containing: "/work/other", in: worktrees) == nil)
         #expect(CheckOwner.project(of: "/work/other", saved: { $0 == "/work/app" }, worktrees: worktrees) == nil)
