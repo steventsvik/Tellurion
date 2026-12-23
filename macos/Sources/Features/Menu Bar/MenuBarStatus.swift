@@ -2,8 +2,8 @@
 import AppKit
 
 /// Tellurion in the menu bar: a symbol that fills while agents work, with a count when some
-/// need you. Its menu lists the agents (those waiting first; choose one to go to it), your
-/// boards, and new boards, sketches and agents. Off with the Menu bar feature.
+/// need you. Its menu lists the agents (those waiting first; choose one to go to it), and
+/// Settings. Off with the Menu bar feature.
 final class MenuBarStatus: NSObject, NSMenuDelegate {
     static let shared = MenuBarStatus()
 
@@ -105,29 +105,6 @@ final class MenuBarStatus: NSObject, NSMenuDelegate {
         }
 
         menu.addItem(.separator())
-        let boards = BoardStore.all()
-        if !boards.isEmpty {
-            menu.addItem(Self.header("Boards"))
-            let open = Set(BoardController.all.map(\.workspace.id))
-            for board in boards.prefix(8) {
-                let item = ClosureMenuItem(board.name, image: NSImage(systemSymbolName: "square.grid.3x3.square", accessibilityDescription: nil)) {
-                    Self.withApp { Board.reopen($0, board) }
-                }
-                item.state = open.contains(board.id) ? .on : .off
-                menu.addItem(item)
-            }
-            menu.addItem(.separator())
-        }
-        menu.addItem(ClosureMenuItem("New Sketch", image: NSImage(systemSymbolName: "scribble.variable", accessibilityDescription: nil)) {
-            Self.withBoard { $0.addSketch() }
-        })
-        menu.addItem(ClosureMenuItem("Launch Agents…", image: NSImage(systemSymbolName: "sparkles", accessibilityDescription: nil)) {
-            Self.withBoard { $0.model.showComposer = true }
-        })
-        menu.addItem(ClosureMenuItem("New Board", image: NSImage(systemSymbolName: "plus.square.on.square", accessibilityDescription: nil)) {
-            Self.withApp { Board.newBoard($0) }
-        })
-        menu.addItem(.separator())
         menu.addItem(ClosureMenuItem("Settings…", image: nil) {
             NSApp.activate(ignoringOtherApps: true)
             TellurionSettingsWindow.show()
@@ -136,7 +113,7 @@ final class MenuBarStatus: NSObject, NSMenuDelegate {
 
     private func item(for agent: Agent) -> NSMenuItem {
         let name = TerminalWindows.title(of: agent.surface, in: agent.controller) ?? agent.info.name
-        let place = (agent.controller as? BoardController)?.model.name ?? agent.surface.pwd.map { ($0 as NSString).lastPathComponent }
+        let place = agent.surface.pwd.map { ($0 as NSString).lastPathComponent }
         let item = ClosureMenuItem(name, image: Self.dot(NSColor(AgentStatusPill.color(agent.info.activity)))) { [weak surface = agent.surface] in
             guard let surface else { return }
             NSApp.activate(ignoringOtherApps: true)
@@ -161,21 +138,6 @@ final class MenuBarStatus: NSObject, NSMenuDelegate {
             color.setFill()
             NSBezierPath(ovalIn: rect.insetBy(dx: 1, dy: 1)).fill()
             return true
-        }
-    }
-
-    private static func withApp(_ body: (Ghostty.App) -> Void) {
-        guard let delegate = NSApp.delegate as? AppDelegate else { return }
-        NSApp.activate(ignoringOtherApps: true)
-        body(delegate.ghostty)
-    }
-
-    /// The front board, opening one when there's none.
-    private static func withBoard(_ body: @escaping (BoardController) -> Void) {
-        withApp { ghostty in
-            let board = BoardController.front ?? Board.newBoard(ghostty)
-            board.show()
-            DispatchQueue.main.async { body(board) }
         }
     }
 }
