@@ -16,7 +16,7 @@ struct LowFindingTests {
         let notes = folder.appendingPathComponent("notes.txt")
         try Data("hello".utf8).write(to: notes)
         #expect(!ProjectFileOpen.wouldRun(notes.path))
-        // Was: double-clicking these in the agent map ran them.
+        // Was: double-clicking one of these opened it, and so ran it.
         let script = folder.appendingPathComponent("setup.command")
         try Data("#!/bin/sh\n".utf8).write(to: script)
         #expect(ProjectFileOpen.wouldRun(script.path))
