@@ -488,6 +488,20 @@ struct CheckOwnerTests {
         #expect(CheckOwner.project(of: worktrees[0].path, saved: { _ in false }, worktrees: worktrees) == nil)
     }
 
+    @Test func aRaceCopyOrANightShiftWorktreeGetsNoFallback() {
+        let race = "/home/.ghostty-extreme/races/r1/claude-1"
+        let refereed = CheckOwner.isInside(race + "/src", anyOf: [race])
+        #expect(refereed)
+        #expect(CheckOwner.project(of: race, saved: { $0 == "/work/app" }, worktrees: [], main: "/work/app", refereed: true) == nil)
+        let night = worktrees[1].path
+        #expect(CheckOwner.project(of: night, saved: { $0 == "/work/app" }, worktrees: worktrees, refereed: true) == nil)
+        // Its own saved check still applies.
+        #expect(CheckOwner.project(of: race, saved: { $0 == race }, worktrees: [], refereed: true) == race)
+        // An ordinary worktree still takes its project's.
+        #expect(!CheckOwner.isInside(worktrees[0].path, anyOf: [race]))
+        #expect(CheckOwner.project(of: worktrees[0].path, saved: { $0 == "/work/app" }, worktrees: worktrees, refereed: false) == "/work/app")
+    }
+
     @Test func aWorktreeTheListForgotFindsItsProjectThroughGit() {
         let top = "/tmp/elsewhere/app"
         #expect(CheckOwner.mainCheckout(commonDir: "/work/app/.git\n") == "/work/app")

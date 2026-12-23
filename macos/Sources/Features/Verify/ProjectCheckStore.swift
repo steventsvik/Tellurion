@@ -115,12 +115,23 @@ enum CheckOwner {
     /// The folder whose saved check covers the repository whose top folder is `top`: `top`
     /// when one is saved for it; else, for a worktree, its project's (from the worktrees
     /// Tellurion knows, or `main`, the checkout git names as the worktree's own); else none.
-    static func project(of top: String, saved: (String) -> Bool, worktrees: [Worktree], main: String? = nil) -> String? {
+    /// A race's copy or a night shift's worktree (`refereed`) never takes its project's: the
+    /// race and the shift run that check themselves, and a failure sent to one racer would
+    /// change the race.
+    static func project(of top: String, saved: (String) -> Bool, worktrees: [Worktree], main: String? = nil,
+                        refereed: Bool = false) -> String? {
         let top = ProjectCheckStore.key(top)
         if saved(top) { return top }
+        if refereed { return nil }
         if let known = worktree(containing: top, in: worktrees), saved(known.project) { return known.project }
         if let main = main.map(ProjectCheckStore.key), main != top, saved(main) { return main }
         return nil
+    }
+
+    /// Whether `folder` is one of `folders` or inside one.
+    static func isInside(_ folder: String, anyOf folders: [String]) -> Bool {
+        let folder = ProjectCheckStore.key(folder)
+        return folders.map(ProjectCheckStore.key).contains { folder == $0 || folder.hasPrefix($0 + "/") }
     }
 
     /// The checkout that owns git's common directory, as `git rev-parse --git-common-dir`

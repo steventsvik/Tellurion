@@ -148,7 +148,14 @@ final class ProjectChecks: ObservableObject {
     func owner(of root: String) -> String? {
         let key = ProjectCheckStore.key(root)
         return CheckOwner.project(of: key, saved: { self.store.check(for: $0) != nil }, worktrees: knownWorktrees,
-                                  main: mainCheckouts.peek(key))
+                                  main: mainCheckouts.peek(key), refereed: CheckOwner.isInside(key, anyOf: refereedFolders))
+    }
+
+    /// The copies of every race still kept and the worktrees of the night shift: their own
+    /// runner checks them.
+    private var refereedFolders: [String] {
+        AgentRaces.shared.races.flatMap { $0.contestants.map(\.worktree) }
+            + (NightShiftRunner.shared.shift?.tasks.compactMap { $0.worktree?.path } ?? [])
     }
 
     private var knownWorktrees: [CheckOwner.Worktree] {
