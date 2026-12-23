@@ -89,10 +89,11 @@ enum CheckOutput {
     }
 
     /// A code fence longer than any run of backticks in `text`, so nothing in it can close it.
+    /// Counted by scalar: a backtick with an accent on it is a character of its own.
     static func fence(for text: String) -> String {
         var longest = 0, run = 0
-        for character in text {
-            run = character == "`" ? run + 1 : 0
+        for scalar in text.unicodeScalars {
+            run = scalar == "`" ? run + 1 : 0
             longest = max(longest, run)
         }
         return String(repeating: "`", count: max(3, longest + 1))
