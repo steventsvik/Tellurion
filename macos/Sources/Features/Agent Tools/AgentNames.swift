@@ -1,13 +1,13 @@
 #if os(macOS)
 import Foundation
 
-/// Short names for agent tiles ("Otto", "Ada 2"), so you can tell them apart and @mention
-/// them; Restart and Duplicate in a tile's title bar.
-enum BoardAgentNames {
+/// Short names for the agents an orchestrator starts ("Otto", "Ada 2"), so you can tell their
+/// tabs apart.
+enum AgentNames {
     static let pool = ["Ada", "Otto", "Cy", "Pip", "Dax", "Maya", "Rafa", "Nova", "Iris", "Kai", "Zoe", "Leo",
                        "Mila", "Ren", "Juno", "Bex", "Box", "Lux", "Tess", "Ivo"]
 
-    /// The next name not used on this board: the pool first, then "Ada 2", "Otto 2", …
+    /// The next name not already taken: the pool first, then "Ada 2", "Otto 2", …
     static func next(taken: Set<String>) -> String {
         for round in 1... {
             for name in pool {
