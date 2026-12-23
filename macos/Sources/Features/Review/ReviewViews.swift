@@ -122,6 +122,7 @@ private struct ReviewInboxView: View {
 private struct ReviewItemRow: View {
     let item: ReviewItem
     let selected: Bool
+    @ObservedObject private var fixes = ArtexFixModel.shared
     private static let ages = RelativeDateTimeFormatter()
 
     var body: some View {
@@ -136,6 +137,9 @@ private struct ReviewItemRow: View {
             }
             if let task = item.task {
                 Text(task).font(Tellurion.font(.label)).foregroundColor(Tellurion.text.opacity(0.8)).lineLimit(2)
+            }
+            if let fix = fixes.reviewLine(for: item) {
+                Text(fix).font(Tellurion.font(.caption)).foregroundColor(Tellurion.muted).lineLimit(1)
             }
             HStack(spacing: 6) {
                 stageChip

@@ -17,6 +17,13 @@ What changed in each Tellurion (formerly GhosttyEXTREME) release. Work in progre
 
   If you used the Board layout, Tellurion opens in tabs from now on. Your board files, sketches, documents, presets and accounts stay in `~/.ghostty-extreme`, untouched, and are no longer read. The welcome window no longer asks which layout you want, and the Edition choice is gone from Settings. The menu bar item lists your agents and nothing else (no boards, New Sketch, Launch Agents or New Board), and the Shortcuts, Spotlight and Siri actions for boards (Open Board, New Board, Launch Agents on a Board, New Sketch, Arrange Board by Project) are gone. The orchestrator in tabs, Mission Control and everything else in the tabs layout work as before.
 
+- **Pentest: Fix This.** A confirmed finding on the Review page now has a **Fix This** button. It opens a sheet where you pick the project and the agent, can set a spending cap, and read and edit the message the agent gets. **Start Fix** starts the agent in a new worktree of that project, and its changes show in Review like any agent's. Every step after that is a button you press yourself; nothing moves on by itself.
+  - The message holds Tellurion's instructions, then everything ARTEX recorded about the finding in one block marked as untrusted data from the tested site. The agent is told to find the cause, make the smallest sound fix, not to contact the live target, and not to commit, push or deploy.
+  - The evidence goes to the provider behind the agent you choose. Values that look like credentials (authorization and cookie headers, tokens, passwords in forms and JSON, and the test accounts' passwords while the launch form still holds them) are replaced with `[removed]`, and the sheet says how many. Pattern matching misses some, so read the message before you start.
+  - A passing check is not a fix. "Ready to review" only means the agent's turn is over; whether the project's check passed, failed or doesn't exist is said separately.
+  - Once you've deployed the fix, say so with the button naming the target. Only then does **Retest** ask ARTEX to try the finding again on the original target. Its verdict is ARTEX's judgement and is shown as such: no longer there, still there, or couldn't tell (with the reason). A retest ARTEX was already running for that finding doesn't count.
+  - In the Review window, a fix's changes are marked "Pentest fix" with its stage. A fix whose worktree you deleted no longer stops a new one.
+
 ## 2.6.0
 
 - **Lighter on the Mac.** A pass over the whole app for work it did when nobody was looking:
