@@ -35,23 +35,19 @@ enum HeadlessAgent {
 
     /// The command line for one turn. Claude Code gets the instructions as its system prompt
     /// and the schema for structured output; Codex reads them at the top of the first prompt.
-    /// Pictures (PNG files) go to Codex by path; Claude Code gets them inside its prompt (see
-    /// `input`), which it only takes, and answers, as a stream. `model` nil is the usual one:
+    /// The prompt goes in on stdin. `model` nil is the usual one:
     /// Sonnet for Claude Code, and for Codex whatever its own settings say.
     /// `live`: Claude Code answers as a stream of what it writes while it writes it (Codex's
     /// output is a stream of events either way).
     static func arguments(_ engine: Engine, instructions: String, schema: String, session: String?,
-                          images: [URL] = [], model: String? = nil, live: Bool = false) -> [String] {
+                          model: String? = nil, live: Bool = false) -> [String] {
         switch engine {
         case .claude:
             // No tools, MCP servers, hooks or settings: it can only answer, and the app acts.
-            let streamed = live || !images.isEmpty
-            var arguments = ["-p", "--output-format", streamed ? "stream-json" : "json", "--model", model ?? "sonnet", "--tools", "",
+            var arguments = ["-p", "--output-format", live ? "stream-json" : "json", "--model", model ?? "sonnet", "--tools", "",
                              "--strict-mcp-config", "--setting-sources", "",
                              "--system-prompt", instructions, "--json-schema", schema]
-            if streamed { arguments += ["--verbose"] }
-            if !images.isEmpty { arguments += ["--input-format", "stream-json"] }
-            if live { arguments += ["--include-partial-messages"] }
+            if live { arguments += ["--verbose", "--include-partial-messages"] }
             if let session { arguments += ["--resume", session] }
             return arguments
         case .codex:
@@ -60,25 +56,9 @@ enum HeadlessAgent {
             // it away), so exec's options come before "resume", and the setting holds either way.
             let options = ["--json", "--skip-git-repo-check", "--sandbox", "read-only", "-c", "sandbox_mode=\"read-only\"",
                            "-c", "notify=[]", "-c", "mcp_servers={}"] + (model.map { ["--model", $0] } ?? [])
-            // `-i` takes several files: without "--", the session id and the prompt's "-" would be
-            // read as more of them; and before "resume", that word would be.
-            let pictures = images.flatMap { ["-i", $0.path] }
-            if let session { return ["exec"] + options + ["resume"] + pictures + ["--", session, "-"] }
-            return ["exec"] + options + pictures + ["--", "-"]
+            if let session { return ["exec"] + options + ["resume", "--", session, "-"] }
+            return ["exec"] + options + ["--", "-"]
         }
-    }
-
-    /// What goes in on stdin: the prompt, or for Claude Code with pictures, one user message
-    /// (a JSON line) with the prompt and each picture as PNG. Codex takes its pictures as files.
-    static func input(_ engine: Engine, prompt: String, images: [Data]) -> Data {
-        guard engine == .claude, !images.isEmpty else { return Data(prompt.utf8) }
-        var content: [[String: Any]] = [["type": "text", "text": prompt]]
-        for png in images {
-            content.append(["type": "image",
-                            "source": ["type": "base64", "media_type": "image/png", "data": png.base64EncodedString()]])
-        }
-        let message: [String: Any] = ["type": "user", "message": ["role": "user", "content": content]]
-        return ((try? JSONSerialization.data(withJSONObject: message)) ?? Data()) + Data([0x0A])
     }
 
     /// Claude Code, Codex and the other agents on this Mac, found once (off the main thread)
@@ -443,7 +423,7 @@ enum HeadlessAgent {
     }
 
     /// Claude Code's answer object: its whole output (`--output-format json`), or the `result`
-    /// line of a stream (how it answers a prompt with pictures).
+    /// line of a stream (how it answers when `live`).
     static func claudeAnswer(in output: String) -> [String: Any]? {
         if let data = output.data(using: .utf8), let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any] {
             return json

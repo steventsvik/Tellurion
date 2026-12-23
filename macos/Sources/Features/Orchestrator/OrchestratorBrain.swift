@@ -19,7 +19,7 @@ final class OrchestratorBrain: ObservableObject {
         let id = UUID()
         let kind: Kind
         let text: String
-        /// Pictures that went with it.
+        /// Pictures that went with it, in runs from before pictures went (read back from disk).
         var images = 0
         var at = Date()
         /// The turn it came on; 0 before the first.
@@ -126,8 +126,6 @@ final class OrchestratorBrain: ObservableObject {
     private var pass = 0
     /// Wired panes found running an agent that hasn't reported a status (see PanePause.agents).
     private(set) var detected: Set<UUID> = []
-    /// Pictures pasted with the command, for its first turn.
-    private var pictures: [ImageAttachment] = []
     /// Spawns turned away since the last turn, as the next one is told.
     /// The most actions carried out from one reply.
     static let mostActions = 24
@@ -158,6 +156,7 @@ final class OrchestratorBrain: ObservableObject {
             guard let self else { return }
             self.installed = agents
             self.engines = found
+            // `engineKey` holds an older choice, kept so an orchestrator starts on the engine last picked.
             let saved = self.preferredEngine ?? UserDefaults.standard.string(forKey: Self.engineKey).flatMap(Engine.init(rawValue:))
             self.engine = saved.flatMap { found.contains($0) ? $0 : nil } ?? found.first
         }
@@ -165,29 +164,27 @@ final class OrchestratorBrain: ObservableObject {
 
     // MARK: Commands
 
-    /// Your command: to the agents you @mentioned as it is, or to the brain. Pictures pasted
-    /// with it go to the brain in its prompt; an @mentioned agent is told where they're saved.
-    func command(_ raw: String, images: [ImageAttachment] = []) {
+    /// Your command: to the agents you @mentioned as it is, or to the brain.
+    func command(_ raw: String) {
         let text = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         guard let host, !text.isEmpty else { return }
         let (mentioned, rest) = host.mentionedPanes(in: text, for: id)
         if !mentioned.isEmpty {
-            guard let message = Self.mentionMessage(rest, files: ImageAttachment.save(images)) else {
-                add(.error, "Say what to tell them, or paste a picture with the mention.")
+            guard !rest.isEmpty else {
+                add(.error, "Say what to tell them.")
                 return
             }
-            for pane in mentioned { host.deliver(message, toAgentIn: pane, label: "From you") }
-            add(.user, text, images: images.count)
+            for pane in mentioned { host.deliver(rest, toAgentIn: pane, label: "From you") }
+            add(.user, text)
             add(.action, "Sent to " + ListFormatter.localizedString(byJoining: mentioned.map { host.paneLabel($0) }))
             return
         }
         stop(quietly: true)
-        pictures = images
         begin(text)
         // Before its first line is written: your command is the new run's turn 0, whatever
         // turn the last run had reached.
         turn = 0
-        add(.user, text, images: images.count)
+        add(.user, text)
         goal = text
         if host.orchestrator(id)?.goal != text { host.setGoal(text, for: id) }
         ending = nil
@@ -267,18 +264,6 @@ final class OrchestratorBrain: ObservableObject {
         kept = nil
         resuming = false
         host.orchestratorRun(header.id, for: id)
-    }
-
-    /// What an @mentioned agent gets: your words, the pictures' paths, or both; nil when there's
-    /// neither, so nothing is sent without saying so.
-    static func mentionMessage(_ rest: String, files: [URL]) -> String? {
-        let paths = files.map { "Image: \($0.path)" }.joined(separator: "\n")
-        switch (rest.isEmpty, files.isEmpty) {
-        case (true, true): return nil
-        case (false, true): return rest
-        case (true, false): return (files.count == 1 ? "Have a look at this image." : "Have a look at these images.") + "\n\n" + paths
-        case (false, false): return rest + "\n\n" + paths
-        }
     }
 
     func stop(quietly: Bool = false) {
@@ -442,9 +427,6 @@ final class OrchestratorBrain: ObservableObject {
                 + "go on from there, and don't hand out again what is already done or under way."
         }
         lastBody = body
-        let pictures = self.pictures
-        self.pictures = []
-        if !pictures.isEmpty { body += "\n\nThe user attached \(pictures.count) image\(pictures.count == 1 ? "" : "s") to this command." }
         DemoDirector.note("orchestrator turn \(turn): \(body.replacingOccurrences(of: "\n", with: " / "))")
         live = OrchestratorLiveTurn()
         if !canned.isEmpty {
@@ -480,12 +462,9 @@ final class OrchestratorBrain: ObservableObject {
         self.run = run
         let began = Date(), turn = self.turn
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
-            // Off the main thread: the files are written and the PNGs encoded here. Codex reads
-            // the files; for Claude Code the pictures go in its prompt and switch it to a stream.
-            let files = ImageAttachment.save(pictures)
             let arguments = HeadlessAgent.arguments(engine, instructions: instructions,
-                                                    schema: OrchestratorPrompt.schema, session: session, images: files, model: model, live: true)
-            let input = HeadlessAgent.input(engine, prompt: prompt, images: pictures.map(\.png))
+                                                    schema: OrchestratorPrompt.schema, session: session, model: model, live: true)
+            let input = Data(prompt.utf8)
             let reader = OrchestratorLiveReader(engine: engine) { live in
                 DispatchQueue.main.async {
                     guard let self, self.run === run else { return }
@@ -710,12 +689,12 @@ final class OrchestratorBrain: ObservableObject {
         live = OrchestratorLiveTurn(phase: .writing, text: text)
     }
 
-    func add(_ kind: Entry.Kind, _ text: String, images: Int = 0) {
-        let entry = Entry(kind: kind, text: text, images: images, turn: turn)
+    func add(_ kind: Entry.Kind, _ text: String) {
+        let entry = Entry(kind: kind, text: text, turn: turn)
         log.append(entry)
         if log.count > 80 { log.removeFirst(log.count - 80) }
         if journal != nil {
-            let kept = OrchestratorRun.Entry(at: entry.at, turn: entry.turn, kind: Self.name(of: kind), text: OrchestratorTeams.clip(text, 8000), images: images)
+            let kept = OrchestratorRun.Entry(at: entry.at, turn: entry.turn, kind: Self.name(of: kind), text: OrchestratorTeams.clip(text, 8000))
             journal?.add(kept)
             record?.entries.append(kept)
             // In memory a long run keeps its newest entries; the file has them all.

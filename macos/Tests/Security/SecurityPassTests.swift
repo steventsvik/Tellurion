@@ -167,8 +167,8 @@ struct SecurityPassTests {
     }
 
     @Test func theCodexBrainHasNoToolsOfItsOwn() {
-        let fresh = HeadlessAgent.arguments(.codex, instructions: "", schema: "{}", session: nil, images: [])
-        let resumed = HeadlessAgent.arguments(.codex, instructions: "", schema: "{}", session: "abc", images: [])
+        let fresh = HeadlessAgent.arguments(.codex, instructions: "", schema: "{}", session: nil)
+        let resumed = HeadlessAgent.arguments(.codex, instructions: "", schema: "{}", session: "abc")
         for arguments in [fresh, resumed] {
             #expect(arguments.contains("mcp_servers={}"))
             #expect(arguments.contains("sandbox_mode=\"read-only\""))
