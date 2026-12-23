@@ -8,9 +8,9 @@ import SwiftUI
 // Two rules, because SwiftUI re-lays-out the whole sidebar on every animation frame:
 // 1. Endless motion (pulsing dots, spinners, activity bars) runs as Core Animation on
 //    layers, which the system compositor animates without waking the app.
-// 2. Motion that has to be SwiftUI (pixel-art sprites, the living sigil, the wordmark
-//    glint) only runs while its window is on screen: `tellurionMotion` turns false for
-//    background tabs, hidden and minimized windows, so they cost nothing.
+// 2. Motion that has to be SwiftUI (pixel-art sprites, the living sigil) only runs while
+//    its window is on screen: `tellurionMotion` turns false for background tabs, hidden
+//    and minimized windows, so they cost nothing.
 
 // MARK: - Is this window on screen?
 
@@ -220,9 +220,10 @@ struct RadiateDotLayer: NSViewRepresentable {
     func updateNSView(_ view: View, context: Context) {
         CATransaction.begin()
         CATransaction.setDisableActions(true)
-        view.dot.backgroundColor = color.cg
-        view.dot.shadowColor = color.cg
-        view.ring.backgroundColor = NSColor(color).withAlphaComponent(0.55).cgColor
+        let solid = NSColor(color)
+        view.dot.backgroundColor = solid.cgColor
+        view.dot.shadowColor = solid.cgColor
+        view.ring.backgroundColor = solid.withAlphaComponent(0.55).cgColor
         CATransaction.commit()
         if view.size != size { view.size = size; view.needsLayout = true }
         if view.active != active || view.spread != spread || view.period != period {
@@ -285,8 +286,9 @@ struct PulseDotLayer: NSViewRepresentable {
     func updateNSView(_ view: View, context: Context) {
         CATransaction.begin()
         CATransaction.setDisableActions(true)
-        view.dot.backgroundColor = color.cg
-        view.dot.shadowColor = color.cg
+        let solid = color.cg
+        view.dot.backgroundColor = solid
+        view.dot.shadowColor = solid
         CATransaction.commit()
         if view.blinking != blinking || view.interval != interval {
             view.blinking = blinking
@@ -356,8 +358,9 @@ struct SpinnerLayer: NSViewRepresentable {
     func updateNSView(_ view: View, context: Context) {
         CATransaction.begin()
         CATransaction.setDisableActions(true)
-        view.gradient.colors = [NSColor(color).withAlphaComponent(0).cgColor, color.cg]
-        view.spin.shadowColor = color.cg
+        let solid = NSColor(color)
+        view.gradient.colors = [solid.withAlphaComponent(0).cgColor, solid.cgColor]
+        view.spin.shadowColor = solid.cgColor
         CATransaction.commit()
     }
 }
@@ -549,8 +552,8 @@ struct ActivityBarLayer: NSViewRepresentable {
     func updateNSView(_ view: View, context: Context) {
         CATransaction.begin()
         CATransaction.setDisableActions(true)
-        view.track.backgroundColor = NSColor(color).withAlphaComponent(0.12).cgColor
         let solid = NSColor(color)
+        view.track.backgroundColor = solid.withAlphaComponent(0.12).cgColor
         view.sweep.colors = [solid.withAlphaComponent(0).cgColor, solid.cgColor, solid.withAlphaComponent(0).cgColor]
         CATransaction.commit()
     }
@@ -571,30 +574,6 @@ enum TellurionClock {
     /// A schedule on the shared beat; `every` is rounded to a whole number of beats.
     static func schedule(every seconds: TimeInterval) -> PeriodicTimelineSchedule {
         .periodic(from: epoch, by: max(1, (seconds / beat).rounded()) * beat)
-    }
-}
-
-// MARK: - Sparse timelines
-
-/// Ticks only for a short burst (`steps` frames across `burst` seconds) once every
-/// `every` seconds, instead of continuously: for effects that move briefly then rest.
-struct BurstSchedule: TimelineSchedule {
-    let every: TimeInterval
-    let burst: TimeInterval
-    let steps: Int
-
-    func entries(from startDate: Date, mode: TimelineScheduleMode) -> AnyIterator<Date> {
-        let start = startDate.timeIntervalSinceReferenceDate
-        var cycle = (start / every).rounded(.down)
-        var step = 0
-        return AnyIterator {
-            while true {
-                if step > steps { step = 0; cycle += 1 }
-                let date = cycle * every + burst * Double(step) / Double(steps)
-                step += 1
-                if date >= start - 0.001 { return Date(timeIntervalSinceReferenceDate: date) }
-            }
-        }
     }
 }
 #endif

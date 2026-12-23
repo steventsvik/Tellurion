@@ -53,8 +53,9 @@ struct NewTabSplash: View {
     @Environment(\.tellurionMotion) private var motion
 
     private static let duration: TimeInterval = 1.5
-    /// The logo's pixels in a fixed shuffled order, so they appear scattered.
-    private let order: [(x: Int, y: Int, c: Character)] = {
+    /// The logo's pixels in a fixed shuffled order, so they appear scattered. Worked out
+    /// while the splash shows, not each time the window's view is made again.
+    private static func scattered() -> [(x: Int, y: Int, c: Character)] {
         var pixels: [(x: Int, y: Int, c: Character)] = []
         for (y, row) in TellurionSigil.rows.enumerated() {
             for (x, c) in row.enumerated() where c != "." { pixels.append((x, y, c)) }
@@ -62,10 +63,11 @@ struct NewTabSplash: View {
         var generator = SeededGenerator(seed: 0xE7)
         pixels.shuffle(using: &generator)
         return pixels
-    }()
+    }
 
     var body: some View {
         if visible {
+            let order = Self.scattered()
             TimelineView(.animation(minimumInterval: 1.0 / 30, paused: !motion)) { context in
                 // The timeline can tick a moment before `start` is reset on appear.
                 let t = max(0, context.date.timeIntervalSince(start))
@@ -176,33 +178,6 @@ struct PixelNumerals: View {
     }
 }
 
-/// The release as a small gold tag beside the wordmark: a slanted plate with the number cut
-/// out of it in the panel's own colour, and the wordmark's glint passing over it.
-struct ReleaseTag: View {
-    var body: some View {
-        PixelNumerals(text: TellurionRelease.name, pixel: 1.5, color: Tellurion.ink)
-            .padding(.horizontal, 6)
-            .padding(.vertical, 2.5)
-            .background(SlantedPlate().fill(Tellurion.gold))
-            .tellurionGlint(every: 9)
-            .help("Tellurion \(TellurionRelease.name)")
-    }
-}
-
-/// A rectangle leaning to the right, like a tag cut on the slant.
-private struct SlantedPlate: Shape {
-    func path(in rect: CGRect) -> Path {
-        let lean = min(rect.height * 0.3, rect.width / 3)
-        var path = Path()
-        path.move(to: CGPoint(x: rect.minX + lean, y: rect.minY))
-        path.addLine(to: CGPoint(x: rect.maxX, y: rect.minY))
-        path.addLine(to: CGPoint(x: rect.maxX - lean, y: rect.maxY))
-        path.addLine(to: CGPoint(x: rect.minX, y: rect.maxY))
-        path.closeSubpath()
-        return path
-    }
-}
-
 /// A small deterministic random generator (so the splash always assembles the same way).
 private struct SeededGenerator: RandomNumberGenerator {
     private var state: UInt64
@@ -271,45 +246,5 @@ struct AgentLinkSweep: View {
             hadAgent = has
         }
     }
-}
-
-// MARK: - Wordmark glint
-
-/// A slow shine that passes across text every so often, in steps.
-struct GlintModifier: ViewModifier {
-    var every: TimeInterval = 9
-    @Environment(\.tellurionMotion) private var motion
-
-    func body(content: Content) -> some View {
-        if motion && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion {
-            glint(content)
-        } else {
-            content
-        }
-    }
-
-    /// Wakes only for the sweep's 13 steps, then sleeps until the next one.
-    private func glint(_ content: Content) -> some View {
-        content.overlay(
-            TimelineView(BurstSchedule(every: every, burst: 0.9, steps: 12)) { context in
-                GeometryReader { geometry in
-                    let phase = context.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: every)
-                    let progress = min(1, phase / 0.9)
-                    let stepped = (progress * 12).rounded(.down) / 12
-                    let x = -geometry.size.width * 0.3 + stepped * geometry.size.width * 1.6
-                    Rectangle()
-                        .fill(Color.white.opacity(progress < 1 ? 0.75 : 0))
-                        .frame(width: 10)
-                        .rotationEffect(.degrees(20))
-                        .offset(x: x)
-                }
-            }
-            .mask(content)
-            .allowsHitTesting(false))
-    }
-}
-
-extension View {
-    func tellurionGlint(every: TimeInterval = 9) -> some View { modifier(GlintModifier(every: every)) }
 }
 #endif

@@ -151,14 +151,10 @@ private struct PortRow: View {
     private var actions: some View {
         HStack(spacing: 2) {
             if entry.kind != .other {
-                icon("globe", help: "Open http://localhost:\(entry.port)") {
-                    if let url = entry.url { NSWorkspace.shared.open(url) }
-                }
+                icon("globe", help: "Open http://localhost:\(entry.port)", action: openInBrowser)
             }
             if entry.kind == .dev && settings.isOn(.visualFix) {
-                icon("scope", help: "Open in Visual Fix") {
-                    VisualFixPanel.shared.show(from: ownerTab ?? owner, url: entry.url)
-                }
+                icon("scope", help: "Open in Visual Fix", action: openInVisualFix)
             }
             if entry.kind != .container {
                 if armed {

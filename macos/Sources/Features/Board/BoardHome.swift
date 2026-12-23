@@ -110,9 +110,7 @@ struct BoardTopBar: View {
                 Label(project?.name ?? "No project", systemImage: "folder").font(Tellurion.font(.label, weight: .medium))
             }
             .menuStyle(.borderlessButton).menuIndicator(.visible).fixedSize()
-            .padding(.horizontal, 10).frame(height: 28)
-            .background(Capsule().fill(Tellurion.panel.opacity(0.95)))
-            .overlay(Capsule().strokeBorder(Tellurion.lineStrong))
+            .boardPill()
             ForEach(project?.boards ?? [], id: \.id) { board in tab(board) }
             pill { BoardHome.newBoard(in: project?.folder ?? controller.workspace.folder) } label: { Image(systemName: "plus") }
                 .help("New board in this project")
@@ -128,9 +126,7 @@ struct BoardTopBar: View {
             if BoardStore.isReadOnly(controller.workspace.id) {
                 Label("Saved by a newer Tellurion: changes here aren't kept.", systemImage: "lock")
                     .font(Tellurion.font(.label)).foregroundColor(Tellurion.muted)
-                    .padding(.horizontal, 10).frame(height: 28)
-                    .background(Capsule().fill(Tellurion.panel.opacity(0.95)))
-                    .overlay(Capsule().strokeBorder(Tellurion.lineStrong))
+                    .boardPill()
             }
         }
         .fixedSize()
@@ -173,9 +169,7 @@ struct BoardTopBar: View {
             Circle().fill(count > 0 ? Color.green : Tellurion.dim).frame(width: 6, height: 6)
             Text("\(count) live").font(Tellurion.font(.label)).foregroundColor(Tellurion.muted)
         }
-        .padding(.horizontal, 10).frame(height: 28)
-        .background(Capsule().fill(Tellurion.panel.opacity(0.95)))
-        .overlay(Capsule().strokeBorder(Tellurion.lineStrong))
+        .boardPill()
         .help("Agents running on this board")
     }
 
@@ -203,11 +197,18 @@ struct BoardTopBar: View {
     private func pill<Content: View>(_ action: @escaping () -> Void, @ViewBuilder label: () -> Content) -> some View {
         Button(action: action) {
             label().font(Tellurion.font(.label, weight: .medium)).foregroundColor(Tellurion.text)
-                .padding(.horizontal, 10).frame(height: 28)
-                .background(Capsule().fill(Tellurion.panel.opacity(0.95)))
-                .overlay(Capsule().strokeBorder(Tellurion.lineStrong))
+                .boardPill()
         }
         .buttonStyle(.plain)
+    }
+}
+
+private extension View {
+    /// The top bar's capsule: the panel's color with a line around it.
+    func boardPill(height: CGFloat = 28) -> some View {
+        padding(.horizontal, 10).frame(height: height)
+            .background(Capsule().fill(Tellurion.panel.opacity(0.95)))
+            .overlay(Capsule().strokeBorder(Tellurion.lineStrong))
     }
 }
 
@@ -231,9 +232,7 @@ struct BoardGitChip: View {
                     }
                 }
                 .foregroundColor(Tellurion.text)
-                .padding(.horizontal, 10).frame(height: 26)
-                .background(Capsule().fill(Tellurion.panel.opacity(0.95)))
-                .overlay(Capsule().strokeBorder(Tellurion.lineStrong))
+                .boardPill(height: 26)
             }
             .buttonStyle(.plain)
             .help("Changes in \((folder as NSString).abbreviatingWithTildeInPath)")

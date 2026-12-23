@@ -90,13 +90,18 @@ enum CodexTracking {
 
     private static let misses = OSAllocatedUnfairLock(initialState: BoundedCache<String, Date>(limit: 256))
 
-    static func children(of session: Session, cached: inout [String: Session]) -> [Session] {
+    /// Asked every second while a Codex session is followed.
+    private static let dayFolders: DateFormatter = {
         let formatter = DateFormatter()
         formatter.timeZone = TimeZone(secondsFromGMT: 0)
         formatter.dateFormat = "yyyy/MM/dd"
+        return formatter
+    }()
+
+    static func children(of session: Session, cached: inout [String: Session]) -> [Session] {
         var directories: Set<String> = [(session.path as NSString).deletingLastPathComponent]
         for offset in 0...2 {
-            directories.insert(root + "/" + formatter.string(from: Date().addingTimeInterval(Double(-offset * 86400))))
+            directories.insert(root + "/" + dayFolders.string(from: Date().addingTimeInterval(Double(-offset * 86400))))
         }
         for dir in directories {
             for name in (try? FileManager.default.contentsOfDirectory(atPath: dir)) ?? [] where name.hasSuffix(".jsonl") {

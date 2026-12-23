@@ -22,17 +22,12 @@ enum ProcessProbe {
 
     /// Every TCP port the user's processes are listening on.
     static func listeners() -> [Listener] {
-        let uid = getuid()
-        let needed = proc_listpids(UInt32(PROC_UID_ONLY), uid, nil, 0)
-        guard needed > 0 else { return [] }
-        var pids = [Int32](repeating: 0, count: Int(needed) / MemoryLayout<Int32>.size + 64)
-        let filled = proc_listpids(UInt32(PROC_UID_ONLY), uid, &pids, Int32(pids.count * MemoryLayout<Int32>.size))
         let me = getpid()
         var result: [Listener] = []
         var seen: Set<Listener> = []
         let fdSize = MemoryLayout<proc_fdinfo>.stride
         var fds = [proc_fdinfo](repeating: proc_fdinfo(), count: 256)
-        for pid in pids.prefix(Int(filled) / MemoryLayout<Int32>.size) where pid > 0 && pid != me {
+        for pid in userPIDs() where pid != me {
             var bytes = proc_pidinfo(pid, PROC_PIDLISTFDS, 0, &fds, Int32(fds.count * fdSize))
             guard bytes > 0 else { continue }
             // A full buffer may mean more descriptors than it holds: grow and read again.

@@ -112,7 +112,9 @@ final class Housekeeping: ObservableObject {
     @Published private(set) var selfUsage: (cpu: Double, memory: Int64) = (0, 0)
 
     private let queue = DispatchQueue(label: "com.steventsvik.ghostty-extreme.housekeeping", qos: .utility)
+    /// Read from its file by the first scan. Only on `queue`.
     private var history: [String: Seen] = [:]
+    private var historyRead = false
     /// Test-only: sample items closed this run (see `refresh`).
     private var closedSamples: Set<String> = []
     private static var showsSample: Bool { TestHooks.showsBackgroundSample }
@@ -133,13 +135,20 @@ final class Housekeeping: ObservableObject {
     }
 
     private init() {
-        if let data = try? Data(contentsOf: Self.historyURL),
-           let saved = try? JSONDecoder().decode([String: Seen].self, from: data) {
-            history = saved
-        }
         // A light scan every five minutes keeps "last used" honest while nobody's looking.
-        timer = Timer.scheduledTimer(withTimeInterval: 300, repeats: true) { [weak self] _ in self?.refresh() }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 20) { [weak self] in self?.refresh() }
+        let timer = Timer.scheduledTimer(withTimeInterval: 300, repeats: true) { [weak self] _ in self?.refreshIfOn() }
+        timer.tolerance = 30
+        self.timer = timer
+        DispatchQueue.main.asyncAfter(deadline: .now() + 20) { [weak self] in self?.refreshIfOn() }
+        NotificationCenter.default.addObserver(forName: TellurionSettings.featuresDidChange, object: nil, queue: .main) { [weak self] note in
+            guard note.object as? TellurionFeature == .background else { return }
+            self?.refreshIfOn()
+        }
+    }
+
+    /// The scans nobody asked for: with the feature off, nothing shows what they find.
+    private func refreshIfOn() {
+        if TellurionSettings.isOn(.background) { refresh() }
     }
 
     /// Scans every few seconds while a view is showing.
@@ -198,6 +207,13 @@ final class Housekeeping: ObservableObject {
     }
 
     private func scan() -> ([Item], (Double, Int64)) {
+        if !historyRead {
+            historyRead = true
+            if let data = try? Data(contentsOf: Self.historyURL),
+               let saved = try? JSONDecoder().decode([String: Seen].self, from: data) {
+                history = saved
+            }
+        }
         let me = getuid()
         let procs = Self.processes(uid: me)
         let byPid = Dictionary(procs.map { ($0.pid, $0) }, uniquingKeysWith: { a, _ in a })
@@ -299,7 +315,7 @@ final class Housekeeping: ObservableObject {
             items.append(item)
         }
 
-        items += vmsAndContainers(now: now, connected: connected)
+        items += vmsAndContainers(now: now, connected: connected, procs: procs)
         for index in items.indices { rate(&items[index], now: now) }
         save()
         return (items.sorted { ($0.rating, $0.score, $0.memory) > ($1.rating, $1.score, $1.memory) }, usage)
@@ -371,7 +387,7 @@ final class Housekeeping: ObservableObject {
 
     // MARK: VMs and containers
 
-    private func vmsAndContainers(now: Date, connected: Set<Int>) -> [Item] {
+    private func vmsAndContainers(now: Date, connected: Set<Int>, procs: [Proc]) -> [Item] {
         guard let colima = Self.which("colima") else { return [] }
         let list = Self.run(colima, ["list", "--json"], timeout: 8)
         var items: [Item] = []
@@ -385,12 +401,10 @@ final class Housekeeping: ObservableObject {
             item.reserved = vm["memory"] as? Int64 ?? Int64(vm["memory"] as? Int ?? 0)
             let cpus = vm["cpus"] as? Int ?? 0
             // Its age: the VM's host agent process.
-            let agents = Self.run("/bin/ps", ["-axo", "pid=,etime=,command="], timeout: 4).split(separator: "\n")
-                .filter { $0.contains("limactl hostagent") && $0.contains("/colima\(profile == "default" ? "" : "-\(profile)")/") }
-            if let first = agents.first {
-                let parts = first.split(separator: " ", maxSplits: 2, omittingEmptySubsequences: true)
-                if parts.count >= 2 { item.started = now.addingTimeInterval(-Self.duration(String(parts[1]))) }
-                if let pid = Int32(parts.first ?? "") { item.pids = [pid] }
+            let folder = "/colima\(profile == "default" ? "" : "-\(profile)")/"
+            if let agent = procs.first(where: { $0.command.contains("limactl hostagent") && $0.command.contains(folder) }) {
+                item.started = now.addingTimeInterval(-agent.elapsed)
+                item.pids = [agent.pid]
             }
             item.close = .colimaStop(profile)
             // Its containers, each its own item, and whether any is doing work.

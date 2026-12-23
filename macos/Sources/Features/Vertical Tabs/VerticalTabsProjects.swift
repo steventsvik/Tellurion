@@ -78,11 +78,13 @@ final class VerticalTabsProjects: ObservableObject {
         return (id, LocalhostProject(folder: pwd).root, agents)
     }
 
+    /// The home folder as project folders are compared. Asked for every pane on every tick.
+    private static let home = ProjectPath.canonical(NSHomeDirectory())
+
     /// The project a folder belongs to, compared ignoring case; nil for a home folder or
     /// the disk, which aren't projects.
     private static func projectID(of folder: String) -> String? {
         let id = ProjectPath.canonical(LocalhostProject(folder: folder).root)
-        let home = ProjectPath.canonical(NSHomeDirectory())
         guard id != home, id != "/", !home.hasPrefix(id + "/") else { return nil }
         return id
     }
@@ -90,12 +92,23 @@ final class VerticalTabsProjects: ObservableObject {
     /// Tabs that are open. A closed tab's window can linger in the app's window list for a
     /// while after it closes.
     static var openControllers: [TerminalController] {
-        TerminalController.all.filter { controller in
+        // Each tab group's windows when one of them is on screen, none otherwise. Read once per
+        // group: this is asked on every tick, and reading a group's windows again for each of
+        // its tabs made the cost grow with the square of the number of tabs.
+        var groups: [ObjectIdentifier: Set<ObjectIdentifier>] = [:]
+        return TerminalController.all.filter { controller in
             guard let window = controller.window else { return false }
             if window.isVisible || window.isMiniaturized { return true }
             // A background tab isn't "visible", but it's still in its tab group.
-            return window.tabGroup?.windows.contains(window) == true
-                && window.tabGroup?.windows.contains { $0.isVisible || $0.isMiniaturized } == true
+            guard let group = window.tabGroup else { return false }
+            let id = ObjectIdentifier(group)
+            if groups[id] == nil {
+                let windows = group.windows
+                let shown = windows.contains { $0.isVisible || $0.isMiniaturized }
+                let members: Set<ObjectIdentifier> = shown ? Set(windows.map { ObjectIdentifier($0) }) : []
+                groups[id] = members
+            }
+            return groups[id]?.contains(ObjectIdentifier(window)) == true
         }
     }
 
@@ -336,7 +349,8 @@ struct VerticalTabsProjectGroupView<Content: View>: View {
     private func update() {
         var next = ProjectGroupSummary()
         var changedBy: [String: Set<ObjectIdentifier>] = [:]
-        for controller in controllers where VerticalTabsProjects.openControllers.contains(where: { $0 === controller }) {
+        let open = VerticalTabsProjects.openControllers
+        for controller in controllers where open.contains(where: { $0 === controller }) {
             for surface in controller.surfaceTree {
                 guard let info = VerticalTabsAgents.shared.info(for: surface), info.kind != .hermes else { continue }
                 switch info.activity {

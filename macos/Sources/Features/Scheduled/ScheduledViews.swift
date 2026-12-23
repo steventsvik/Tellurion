@@ -164,12 +164,17 @@ private struct ScheduledTaskRow: View {
         guard task.enabled else { return "Switched off" }
         if task.trigger.kind.isGitHub { return "GitHub is checked every five minutes" }
         guard let date = task.nextRun() else { return "" }
+        return "Next: " + nextFormatter.string(from: date)
+    }
+
+    /// Made once: every row asks each time the list is drawn.
+    private static let nextFormatter: DateFormatter = {
         let formatter = DateFormatter()
         formatter.doesRelativeDateFormatting = true
         formatter.dateStyle = .medium
         formatter.timeStyle = .short
-        return "Next: " + formatter.string(from: date)
-    }
+        return formatter
+    }()
 }
 
 struct ScheduledRunRow: View {
@@ -209,12 +214,17 @@ struct ScheduledRunRow: View {
         }
     }
 
-    private var detail: String {
+    /// Made once: every row asks each time the list is drawn.
+    private static let dateFormatter: DateFormatter = {
         let formatter = DateFormatter()
         formatter.doesRelativeDateFormatting = true
         formatter.dateStyle = .short
         formatter.timeStyle = .short
-        var parts = [formatter.string(from: run.date), run.why]
+        return formatter
+    }()
+
+    private var detail: String {
+        var parts = [Self.dateFormatter.string(from: run.date), run.why]
         if let branch = run.branch { parts.append(branch) }
         let line = parts.joined(separator: ", ")
         return run.note.isEmpty ? line : line + ". " + run.note

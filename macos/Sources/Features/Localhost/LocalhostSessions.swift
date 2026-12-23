@@ -462,6 +462,14 @@ final class LocalhostSessions: ObservableObject {
     /// Starts `command` in `folder` as a new session. Used by the sidebar and manager.
     @discardableResult
     func start(command: String, in folder: String, from owner: BaseTerminalController?, focus: Bool = true) -> LocalhostSession? {
+        guard let session = newSession(command: command, in: folder) else { return nil }
+        launch(session, from: owner, focus: focus)
+        return session
+    }
+
+    /// A session for `command` in `folder`, with its request written where the runner reads
+    /// it. Nil when that couldn't be written.
+    private func newSession(command: String, in folder: String) -> LocalhostSession? {
         let id = "lh-\(Int(Date().timeIntervalSince1970))-\(Int.random(in: 1000...99999))"
         let log = Self.directory.appendingPathComponent("\(id).log").path
         let request: [String: Any] = ["id": id, "cwd": folder, "command": command, "log": log, "agent": ""]
@@ -472,9 +480,7 @@ final class LocalhostSessions: ObservableObject {
         } catch {
             return nil
         }
-        let session = LocalhostSession(id: id, cwd: folder, command: command, log: log, agent: nil, created: Date())
-        launch(session, from: owner, focus: focus)
-        return session
+        return LocalhostSession(id: id, cwd: folder, command: command, log: log, agent: nil, created: Date())
     }
 
     /// Starts a server again in a tab that already exists (a window restored after an
@@ -483,24 +489,14 @@ final class LocalhostSessions: ObservableObject {
     @discardableResult
     func restart(command: String, in folder: String, tab controller: TerminalController) -> Bool {
         guard FileManager.default.isExecutableFile(atPath: Self.runner),
-              let surface = controller.surfaceTree.first else { return false }
-        let id = "lh-\(Int(Date().timeIntervalSince1970))-\(Int.random(in: 1000...99999))"
-        let log = Self.directory.appendingPathComponent("\(id).log").path
-        let request: [String: Any] = ["id": id, "cwd": folder, "command": command, "log": log, "agent": ""]
-        do {
-            try FileManager.default.createDirectory(at: Self.directory, withIntermediateDirectories: true)
-            let data = try JSONSerialization.data(withJSONObject: request, options: [.prettyPrinted])
-            try data.write(to: Self.directory.appendingPathComponent("\(id).json"))
-        } catch {
-            return false
-        }
-        let session = LocalhostSession(id: id, cwd: folder, command: command, log: log, agent: nil, created: Date())
+              let surface = controller.surfaceTree.first,
+              let session = newSession(command: command, in: folder) else { return false }
         controller.titleOverride = "localhost · \(session.project.name)"
         sessions.append(session)
-        tabs[id] = Weak(surface)
+        tabs[session.id] = Weak(surface)
         writeStatus(session)
         if let model = surface.surfaceModel {
-            ResumeAfterUpdate.run(Self.runnerLine(id), in: model)
+            ResumeAfterUpdate.run(Self.runnerLine(session.id), in: model)
         }
         ensureTimer()
         VerticalTabs.setNeedsRefresh()
@@ -682,8 +678,8 @@ final class LocalhostSessions: ObservableObject {
         self.timer = timer
     }
 
-    /// Each poll runs `ps` and `lsof`. In the background, with nothing just started, one
-    /// every ten seconds is enough.
+    /// Each poll runs `ps`. In the background, with nothing just started, one every ten
+    /// seconds is enough.
     private func tick() {
         let waiting = Date() < hurryUntil && sessions.contains { $0.state == .starting && !$0.isQuiet }
         if !waiting, !NSApplication.shared.isActive, Date().timeIntervalSince(lastPoll) < 9 { return }
@@ -738,8 +734,11 @@ final class LocalhostSessions: ObservableObject {
                 claimed.formUnion(family)
                 claimed.insert(runner)
                 let ports = Set(family.flatMap { listening[$0] ?? [] }).sorted()
-                let cpu = family.compactMap { table[$0]?.cpu }.reduce(0, +)
-                let mem = family.compactMap { table[$0]?.rssKB }.reduce(0, +) / 1024
+                // Whole numbers, rounded the way they're shown: a fraction of a percent would
+                // otherwise make every poll a change, redrawing each window's sidebar and
+                // writing the session's status again.
+                let cpu = family.compactMap { table[$0]?.cpu }.reduce(0, +).rounded()
+                let mem = (family.compactMap { table[$0]?.rssKB }.reduce(0, +) / 1024).rounded()
                 LocalhostAddress.trimLog(at: session.log)
                 // The address it printed, read here since it's a file (and the server's own text).
                 var probe = session
@@ -805,18 +804,10 @@ final class LocalhostSessions: ObservableObject {
     }
 
     /// TCP ports each process is listening on (only this user's processes are visible).
+    /// Read from the kernel, which is what `lsof` did in a process of its own every poll.
     static func listeningPorts() -> [Int32: [Int]] {
-        let output = run("/usr/sbin/lsof", ["-nP", "-iTCP", "-sTCP:LISTEN", "-Fpn"])
         var result: [Int32: [Int]] = [:]
-        var current: Int32?
-        for line in output.split(separator: "\n") {
-            if line.hasPrefix("p") {
-                current = Int32(line.dropFirst())
-            } else if line.hasPrefix("n"), let pid = current,
-                      let port = line.split(separator: ":").last.flatMap({ Int($0) }) {
-                if !(result[pid]?.contains(port) ?? false) { result[pid, default: []].append(port) }
-            }
-        }
+        for listener in ProcessProbe.listeners() { result[listener.pid, default: []].append(listener.port) }
         return result
     }
 
@@ -851,13 +842,11 @@ final class LocalhostSessions: ObservableObject {
             }
             candidates.append((pid, ports.sorted(), root))
         }
-        guard !candidates.isEmpty else { return [] }
-        let cwds = workingDirectories(of: candidates.map(\.root.pid))
         return candidates.map { candidate in
             LocalhostOtherServer(
                 pid: candidate.pid, rootPID: candidate.root.pid,
                 rootCommand: prettyCommand(candidate.root.command),
-                ports: candidate.ports, cwd: cwds[candidate.root.pid],
+                ports: candidate.ports, cwd: ProcessProbe.cwd(candidate.root.pid),
                 name: name(table[candidate.pid]?.command ?? ""))
         }
         .sorted { ($0.ports.first ?? 0) < ($1.ports.first ?? 0) }
@@ -877,21 +866,6 @@ final class LocalhostSessions: ObservableObject {
         return words.joined(separator: " ")
     }
 
-    private static func workingDirectories(of pids: [Int32]) -> [Int32: String] {
-        let list = pids.map(String.init).joined(separator: ",")
-        let output = run("/usr/sbin/lsof", ["-a", "-d", "cwd", "-Fn", "-p", list])
-        var result: [Int32: String] = [:]
-        var current: Int32?
-        for line in output.split(separator: "\n") {
-            if line.hasPrefix("p") {
-                current = Int32(line.dropFirst())
-            } else if line.hasPrefix("n"), let pid = current {
-                result[pid] = String(line.dropFirst())
-            }
-        }
-        return result
-    }
-
     private static func run(_ path: String, _ args: [String]) -> String {
         let process = Process()
         process.executableURL = URL(fileURLWithPath: path)
@@ -902,7 +876,7 @@ final class LocalhostSessions: ObservableObject {
         do {
             try process.run()
         } catch {
-            // Without ps or lsof the list is just empty, but that's worth knowing about.
+            // Without ps the list is just empty, but that's worth knowing about.
             log.error("Couldn't run \(path, privacy: .public): \(error.localizedDescription, privacy: .public)")
             return ""
         }

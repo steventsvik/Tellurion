@@ -66,6 +66,7 @@ private struct MissionControlView: View {
     @ObservedObject private var races = AgentRaces.shared
     @State private var cards: [MissionCard] = []
     @State private var now = Date()
+    @Environment(\.tellurionOnScreen) private var onScreen
     private let timer = Timer.publish(every: 1, on: .main, in: .common).autoconnect()
 
     private let columns = [GridItem(.adaptive(minimum: 330, maximum: 520), spacing: 14)]
@@ -93,7 +94,14 @@ private struct MissionControlView: View {
         .frame(minWidth: 640, minHeight: 420)
         .onAppear(perform: reload)
         .onReceive(timer) { value in
+            // Reading every pane's screen each second is for a window somebody can see.
+            guard onScreen else { return }
             now = value
+            reload()
+        }
+        .onChange(of: onScreen) { visible in
+            guard visible else { return }
+            now = Date()
             reload()
         }
         .onChange(of: showAllPanes) { _ in reload() }
@@ -208,10 +216,15 @@ private struct MissionControlView: View {
     /// The last non-blank lines of the screen, with trailing spaces trimmed.
     private static func tail(_ text: String, lines count: Int) -> String {
         let lines = text.split(separator: "\n", omittingEmptySubsequences: false)
-            .map { $0.replacingOccurrences(of: "\\s+$", with: "", options: .regularExpression) }
+        // Only the lines that are shown get trimmed: this runs for every pane, every second.
+        func trimmed(_ line: Substring) -> Substring {
+            var end = line.endIndex
+            while end > line.startIndex, line[line.index(before: end)].isWhitespace { end = line.index(before: end) }
+            return line[..<end]
+        }
         var end = lines.count
-        while end > 0 && lines[end - 1].isEmpty { end -= 1 }
-        return lines[max(0, end - count)..<end].joined(separator: "\n")
+        while end > 0 && trimmed(lines[end - 1]).isEmpty { end -= 1 }
+        return lines[max(0, end - count)..<end].map(trimmed).joined(separator: "\n")
     }
 }
 

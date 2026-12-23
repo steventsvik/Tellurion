@@ -122,6 +122,7 @@ private struct ReviewInboxView: View {
 private struct ReviewItemRow: View {
     let item: ReviewItem
     let selected: Bool
+    private static let ages = RelativeDateTimeFormatter()
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
@@ -142,7 +143,7 @@ private struct ReviewItemRow: View {
                 Text("+\(item.added)").foregroundColor(ReviewColors.added)
                 Text("−\(item.removed)").foregroundColor(ReviewColors.removed)
                 Spacer(minLength: 0)
-                Text(RelativeDateTimeFormatter().localizedString(for: item.updated, relativeTo: Date()))
+                Text(Self.ages.localizedString(for: item.updated, relativeTo: Date()))
                     .foregroundColor(Tellurion.muted)
             }
             .font(Tellurion.font(.caption).monospacedDigit())

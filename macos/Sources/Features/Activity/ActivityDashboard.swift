@@ -133,7 +133,20 @@ private final class ActivityModel: ObservableObject {
         }
     }
 
-    private var dayKeys: [String] { Self.dayKeys(range) }
+    /// The range's days. Every total asks for them once per session, so they're worked out
+    /// once per range: a year of sessions was a date formatted for each day of each session.
+    private var keyCache: (range: ActivityRange, keys: [String], set: Set<String>)?
+
+    private var cachedKeys: (keys: [String], set: Set<String>) {
+        if let keyCache, keyCache.range == range { return (keys: keyCache.keys, set: keyCache.set) }
+        let keys = Self.dayKeys(range)
+        let set = Set(keys)
+        keyCache = (range: range, keys: keys, set: set)
+        return (keys: keys, set: set)
+    }
+
+    private var dayKeys: [String] { cachedKeys.keys }
+    private var dayKeySet: Set<String> { cachedKeys.set }
 
     private static func dayKeys(_ range: ActivityRange) -> [String] {
         (0..<max(range.days, 1)).map { offset in
@@ -143,7 +156,7 @@ private final class ActivityModel: ObservableObject {
 
     /// Active seconds within the range only (sessions can start before it).
     func active(_ session: ActivitySession) -> Double {
-        let keys = Set(dayKeys)
+        let keys = dayKeySet
         return session.activeByDay.filter { keys.contains($0.key) }.values.reduce(0, +)
     }
 
@@ -154,7 +167,7 @@ private final class ActivityModel: ObservableObject {
     /// What a session's usage within the range would cost at API prices, split into
     /// what it read (input and cache) and what it wrote (output).
     func cost(_ session: ActivitySession, days: Set<String>? = nil) -> (input: Double, output: Double) {
-        let keys = days ?? Set(dayKeys)
+        let keys = days ?? dayKeySet
         var input = 0.0, output = 0.0
         for (day, cost) in session.claudeCostByDay where keys.contains(day) {
             input += cost[0]
@@ -201,7 +214,7 @@ private final class ActivityModel: ObservableObject {
 
     /// Every model used in the range, the one that cost most first.
     var modelUse: [ModelUse] {
-        let keys = Set(dayKeys)
+        let keys = dayKeySet
         var claude: [String: [Double]] = [:]
         for session in sessions {
             for (day, models) in session.claudeModels where keys.contains(day) {
@@ -235,7 +248,7 @@ private final class ActivityModel: ObservableObject {
 
     /// Codex models used in the range, with their tokens: [input, cached input, output].
     var codexModels: [(model: String, tokens: [Int])] {
-        let keys = Set(dayKeys)
+        let keys = dayKeySet
         var totals: [String: [Int]] = [:]
         for session in sessions {
             for (day, models) in session.codexTokens where keys.contains(day) {
@@ -765,6 +778,7 @@ private struct ActivitySessionRow: View {
     /// Its API value, when the dashboard shows dollars.
     var dollars: Double?
     @State private var hovering = false
+    private static let relative = RelativeDateTimeFormatter()
 
     var body: some View {
         HStack(spacing: 10) {
@@ -774,7 +788,7 @@ private struct ActivitySessionRow: View {
                 HStack(spacing: 6) {
                     Text(session.project)
                     if let end = session.end {
-                        Text("· " + RelativeDateTimeFormatter().localizedString(for: end, relativeTo: Date()))
+                        Text("· " + Self.relative.localizedString(for: end, relativeTo: Date()))
                     }
                     if !session.files.isEmpty { Text("· \(session.files.count) files") }
                 }

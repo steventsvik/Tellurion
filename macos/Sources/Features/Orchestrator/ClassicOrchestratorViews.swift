@@ -55,7 +55,8 @@ struct OrchestratorSidebarSection: View {
         }
         // What an orchestrator does shows at once, not on the next tick.
         .onReceive(ClassicOrchestrators.shared.pulses) {
-            if !collapsed { update() }
+            guard !collapsed, TestHooks.drawsHidden || owner.window?.occlusionState.contains(.visible) == true else { return }
+            update()
         }
     }
 
@@ -624,6 +625,8 @@ struct ClassicOrchestratorView: View {
             return OrchestratorRow(id: entry.pane, name: entry.label, detail: detail, kind: info?.kind, activity: info?.activity, paused: false)
         }
         if next != rows { rows = next }
+        // The Wire menu and the header's status aren't shown under the page's map.
+        guard !embedded else { return }
         let wirable = ClassicOrchestrators.shared.wireChoices(for: orchestrator)
         if wirable != choices { choices = wirable }
         let now = orchestrator.status

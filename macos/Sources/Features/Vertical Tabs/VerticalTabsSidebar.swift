@@ -432,8 +432,6 @@ struct VerticalTabAvatar: View {
     var mood: AgentMood = .idle
     let badge: VerticalTabBadge
     let palette: VerticalTabsPalette
-    /// Extra highlight on the row behind the avatar, so the badge ring matches it.
-    var rowHighlight: Double = 0
     var size: CGFloat = 22
     /// Running on a model on this Mac: a chip instead of the agent's critter.
     var local = false
@@ -1089,7 +1087,6 @@ private struct VerticalTabPaneRow: View {
             mood: AgentMood(pane.agent),
             badge: pane.badge,
             palette: palette,
-            rowHighlight: isSelected ? 0.09 : (hovering ? 0.05 : 0),
             size: 18,
             local: pane.agent?.localModel != nil)
     }

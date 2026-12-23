@@ -112,7 +112,6 @@ enum ModelCatalog {
 struct ModelCatalogView: View {
     /// Names already downloaded ("qwen3:4b"), shown as such.
     let installed: Set<String>
-    @ObservedObject private var models = LocalModelsModel.shared
     @State private var tier = ModelCatalog.bestTier
     @AppStorage("LocalModelsShowUncensored") private var showUncensored = true
 

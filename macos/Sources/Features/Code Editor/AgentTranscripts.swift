@@ -46,9 +46,7 @@ enum AgentTranscripts {
     /// first line names the folder the session runs in.
     private static func codex(folder: String, recent: TimeInterval) -> String? {
         let root = NSHomeDirectory() + "/.codex/sessions"
-        let formatter = DateFormatter()
-        formatter.dateFormat = "yyyy/MM/dd"
-        let days = [Date(), Date().addingTimeInterval(-86400)].map { root + "/" + formatter.string(from: $0) }
+        let days = [Date(), Date().addingTimeInterval(-86400)].map { root + "/" + dayFolders.string(from: $0) }
         let now = Date().timeIntervalSince1970
         let candidates = days.flatMap { dir in
             ((try? FileManager.default.contentsOfDirectory(atPath: dir)) ?? [])
@@ -62,6 +60,12 @@ enum AgentTranscripts {
             return (cwd as NSString).standardizingPath.lowercased() == target
         }
     }
+
+    private static let dayFolders: DateFormatter = {
+        let formatter = DateFormatter()
+        formatter.dateFormat = "yyyy/MM/dd"
+        return formatter
+    }()
 
     private static func codexFolder(_ path: String) -> String? {
         guard let handle = FileHandle(forReadingAtPath: path) else { return nil }

@@ -13,7 +13,9 @@ final class CodexFeed {
     }
 
     private func clip(_ value: String, _ limit: Int = 4000) -> String {
-        value.count > limit ? String(value.prefix(limit)) + "…" : value
+        // Not `count`: that walks the whole text, and a tool's output can be megabytes.
+        let head = value.prefix(limit)
+        return head.endIndex < value.endIndex ? String(head) + "…" : value
     }
 
     // File creation must not change an action's identity. NSString.standardizingPath
@@ -40,10 +42,12 @@ final class CodexFeed {
         }
     }
 
+    private static let timestamps = ISO8601DateFormatter()
+
     func hookItems(_ record: [String: Any], scope: String) -> [[String: Any]] {
         guard let payload = record["payload"] as? [String: Any] else { return [] }
         let time = (record["timestamp"] as? Double).map {
-            ISO8601DateFormatter().string(from: Date(timeIntervalSince1970: $0))
+            Self.timestamps.string(from: Date(timeIntervalSince1970: $0))
         } ?? ""
         let id = payload["tool_use_id"] as? String ?? ""
         var input = payload["tool_input"] as? [String: Any] ?? [:]
