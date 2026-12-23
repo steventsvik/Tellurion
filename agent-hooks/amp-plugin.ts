@@ -20,7 +20,7 @@ function sendRaw(body) {
     if (!path || !/^\/dev\/tty(s[0-9]+)?$/.test(path)) continue
     try {
       const fd = openSync(path, "a")
-      writeSync(fd, `\x1b]777;notify;ghostty-extreme://agent;${JSON.stringify(body)}\x07`)
+      writeSync(fd, `\x1b]777;notify;ghostty-extreme://agent;${body}\x07`)
       closeSync(fd)
       return
     } catch {}
@@ -42,7 +42,7 @@ function record(entry) {
       fed = true
       chmodSync(dirname(FEED), 0o700)
       chmodSync(FEED, 0o600)
-      sendRaw({ agent: "amp", event: "transcript", detail: FEED, t: TOKEN })
+      sendRaw(JSON.stringify({ agent: "amp", event: "transcript", detail: FEED, t: TOKEN }))
     }
   } catch {}
 }
@@ -85,15 +85,7 @@ function send(event: string, detail: unknown) {
     text = Array.from(text).slice(0, -1).join("")
     body = JSON.stringify({ agent: "amp", event, detail: text, t: TOKEN })
   }
-  for (const path of [process.env.GHOSTTY_EXTREME_AGENT_TTY, "/dev/tty"]) {
-    if (!path || !/^\/dev\/tty(s[0-9]+)?$/.test(path)) continue
-    try {
-      const fd = openSync(path, "a")
-      writeSync(fd, `\x1b]777;notify;ghostty-extreme://agent;${body}\x07`)
-      closeSync(fd)
-      return
-    } catch {}
-  }
+  sendRaw(body)
 }
 
 function toolDetail(tool: unknown, input: any): string {

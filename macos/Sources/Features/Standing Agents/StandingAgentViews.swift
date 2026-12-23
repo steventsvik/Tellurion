@@ -171,6 +171,33 @@ private struct StandingAgentsView: View {
     var body: some View {
         Group { if page { wide } else { window } }
             .onAppear(perform: look)
+            .onReceive(NotificationCenter.default.publisher(for: StandingAgentsWindow.creating)) { _ in
+                planning = nil
+                editing = blank()
+            }
+            .onReceive(NotificationCenter.default.publisher(for: StandingAgentsWindow.importing)) { note in
+                if let agent = note.object as? AgentImports.Found { begin(agent) }
+            }
+            .onReceive(NotificationCenter.default.publisher(for: StandingAgentsWindow.select)) { note in
+                guard let id = note.object as? UUID else { return }
+                editing = nil
+                planning = nil
+                selected = id
+            }
+    }
+
+    /// The form for a new agent, or for one being changed.
+    private func editor(_ task: ScheduledTask) -> some View {
+        ScheduledEditor(task: task, isNew: !model.tasks.contains { $0.id == task.id }, cancel: { editing = nil }, save: { saved in
+            let fresh = !model.tasks.contains { $0.id == saved.id }
+            model.save(saved)
+            // A new agent's first chat is where it finds out what it's for, or starts on its template's first job.
+            if fresh, let starting, saved.purpose == starting.purpose { AgentChats.shared.firstJobs[saved.id] = starting.opening }
+            starting = nil
+            if fresh { model.chat(saved.id) }
+            selected = saved.id
+            editing = nil
+        })
     }
 
     // MARK: The page
@@ -185,16 +212,7 @@ private struct StandingAgentsView: View {
                 if let source = planning {
                     plan(source)
                 } else if let task = editing {
-                    ScheduledEditor(task: task, isNew: !model.tasks.contains { $0.id == task.id }, cancel: { editing = nil }, save: { saved in
-                        let fresh = !model.tasks.contains { $0.id == saved.id }
-                        model.save(saved)
-                        // A new agent's first chat is where it finds out what it's for, or starts on its template's first job.
-                        if fresh, let starting, saved.purpose == starting.purpose { AgentChats.shared.firstJobs[saved.id] = starting.opening }
-                        starting = nil
-                        if fresh { model.chat(saved.id) }
-                        selected = saved.id
-                        editing = nil
-                    })
+                    editor(task)
                 } else if let agent = agents.first(where: { $0.id == selected }) {
                     StandingAgentProfile(agent: agent, wide: true, edit: { editing = $0 }, removed: { selected = nil })
                         .id(agent.id)
@@ -206,19 +224,6 @@ private struct StandingAgentsView: View {
         }
         .onAppear(perform: pickFirst)
         .onChange(of: agents.map(\.id)) { _ in pickFirst() }
-        .onReceive(NotificationCenter.default.publisher(for: StandingAgentsWindow.creating)) { _ in
-            planning = nil
-            editing = blank()
-        }
-        .onReceive(NotificationCenter.default.publisher(for: StandingAgentsWindow.importing)) { note in
-            if let agent = note.object as? AgentImports.Found { begin(agent) }
-        }
-        .onReceive(NotificationCenter.default.publisher(for: StandingAgentsWindow.select)) { note in
-            guard let id = note.object as? UUID else { return }
-            editing = nil
-            planning = nil
-            selected = id
-        }
     }
 
     /// The page always shows somebody: the one with a run open, else the first.
@@ -297,15 +302,7 @@ private struct StandingAgentsView: View {
             if let source = planning {
                 plan(source)
             } else if let task = editing {
-                ScheduledEditor(task: task, isNew: !model.tasks.contains { $0.id == task.id }, cancel: { editing = nil }, save: { saved in
-                    let fresh = !model.tasks.contains { $0.id == saved.id }
-                    model.save(saved)
-                    if fresh, let starting, saved.purpose == starting.purpose { AgentChats.shared.firstJobs[saved.id] = starting.opening }
-                    starting = nil
-                    if fresh { model.chat(saved.id) }
-                    selected = saved.id
-                    editing = nil
-                })
+                editor(task)
             } else if let agent = agents.first(where: { $0.id == selected }) {
                 StandingAgentProfile(agent: agent, edit: { editing = $0 }, removed: { selected = nil })
             } else {
@@ -313,19 +310,6 @@ private struct StandingAgentsView: View {
             }
         }
         .frame(minWidth: 520, minHeight: 440)
-        .onReceive(NotificationCenter.default.publisher(for: StandingAgentsWindow.creating)) { _ in
-            planning = nil
-            editing = blank()
-        }
-        .onReceive(NotificationCenter.default.publisher(for: StandingAgentsWindow.importing)) { note in
-            if let agent = note.object as? AgentImports.Found { begin(agent) }
-        }
-        .onReceive(NotificationCenter.default.publisher(for: StandingAgentsWindow.select)) { note in
-            guard let id = note.object as? UUID else { return }
-            editing = nil
-            planning = nil
-            selected = id
-        }
     }
 
     /// How many found agents get a button of their own; the rest are in a menu.

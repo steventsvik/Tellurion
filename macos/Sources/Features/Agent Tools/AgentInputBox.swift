@@ -23,9 +23,8 @@ enum AgentInputBox {
                                        #"^Summarize recent commits"#, #"^Implement \{feature\}"#]
 
     static func parse(_ screen: String) -> State? {
-        let lines = screen.split(separator: "\n", omittingEmptySubsequences: false).map(String.init)
         // Only the bottom of the screen: the box is always at the bottom.
-        let tail = Array(lines.suffix(40))
+        let tail = screen.split(separator: "\n", omittingEmptySubsequences: false).suffix(40).map(String.init)
         func isRule(_ line: String) -> Bool {
             let trimmed = line.trimmingCharacters(in: .whitespaces)
             return trimmed.count >= 10 && trimmed.allSatisfy { $0 == "─" || $0 == "━" }

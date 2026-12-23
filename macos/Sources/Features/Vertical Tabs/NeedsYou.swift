@@ -66,7 +66,6 @@ struct NeedsYouSection: View {
             guard TestHooks.drawsHidden || owner.window?.occlusionState.contains(.visible) == true else { return }
             update()
         }
-        .onReceive(NotificationCenter.default.publisher(for: VerticalTabsAgents.didChange)) { _ in update() }
     }
 
     private func update() {

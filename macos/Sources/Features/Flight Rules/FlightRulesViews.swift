@@ -376,6 +376,8 @@ private struct FlightRuleRow: View {
 private struct FlightRuleEventRow: View {
     let event: FlightRuleEvent
 
+    private static let ago = RelativeDateTimeFormatter()
+
     private var did: String {
         switch event.verdict {
         case .deny: return "Stopped"
@@ -396,7 +398,7 @@ private struct FlightRuleEventRow: View {
                     .font(Tellurion.font(.caption, weight: .regular)).foregroundColor(Tellurion.muted).lineLimit(1)
             }
             Spacer(minLength: 8)
-            Text(RelativeDateTimeFormatter().localizedString(for: event.date, relativeTo: Date())).font(Tellurion.font(.caption, weight: .regular)).foregroundColor(Tellurion.dim)
+            Text(Self.ago.localizedString(for: event.date, relativeTo: Date())).font(Tellurion.font(.caption, weight: .regular)).foregroundColor(Tellurion.dim)
         }
         .padding(.vertical, 2)
     }

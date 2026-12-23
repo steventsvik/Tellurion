@@ -40,11 +40,12 @@ struct SessionSearchRoots {
     func sessions() -> [SessionFiles] {
         var claudeFiles: [String: [SessionFileInfo]] = [:]
         var found: [SessionFiles] = []
+        let keys: [URLResourceKey] = [.contentModificationDateKey, .fileSizeKey, .isRegularFileKey]
+        let wanted = Set(keys)
         for (root, agent) in [(claude, "claude"), (codex, "codex")] {
             guard let root else { continue }
-            let keys: [URLResourceKey] = [.contentModificationDateKey, .fileSizeKey, .isRegularFileKey]
             BoundedWalk.each(under: root, keys: keys, limits: .history, what: "listing sessions to search") { url in
-                guard url.pathExtension == "jsonl", let values = try? url.resourceValues(forKeys: Set(keys)),
+                guard url.pathExtension == "jsonl", let values = try? url.resourceValues(forKeys: wanted),
                       values.isRegularFile == true, let modified = values.contentModificationDate else { return true }
                 // Claude Code: <project>/<session>.jsonl, and its sub-agents' anywhere under
                 // <project>/<session>/subagents/.

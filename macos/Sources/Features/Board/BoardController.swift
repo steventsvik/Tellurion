@@ -124,7 +124,6 @@ final class BoardController: BaseTerminalController {
     /// the bar reports it. The camera fits and reveals things in the part above it.
     var assistantBarHeight: CGFloat = 0
 
-    /// The line each tile was opened with, started again after a relaunch.
     /// The line each tile was started with, to start it again after a relaunch.
     private(set) var commands: [UUID: String] = [:]
     /// Tiles where an agent has reported status. When its status goes away, the agent quit
@@ -593,6 +592,31 @@ final class BoardController: BaseTerminalController {
         replaceSurfaceTree(tree, moveFocusTo: focus ? views.first : nil, moveFocusFrom: focus ? focusedSurface : nil, undoAction: undoAction)
     }
 
+    /// A block of new tiles: a row of up to three, else as square as it gets, the tiles a
+    /// little smaller past four.
+    private struct TileGrid {
+        let columns: Int
+        let size: CGSize
+        let block: CGSize
+
+        init(count: Int) {
+            let columns = count <= 3 ? count : Int(ceil(Double(count).squareRoot()))
+            let rows = Int(ceil(Double(count) / Double(columns)))
+            let size = count > 4 ? CGSize(width: 640, height: 400) : BoardController.tileSize
+            self.columns = columns
+            self.size = size
+            block = CGSize(width: CGFloat(columns) * size.width + CGFloat(columns - 1) * BoardController.gap,
+                           height: CGFloat(rows) * size.height + CGFloat(rows - 1) * BoardController.gap)
+        }
+
+        /// The tile at `index`, reading order, in a block placed at `area`.
+        func frame(_ index: Int, in area: CGRect) -> CGRect {
+            CGRect(x: area.minX + CGFloat(index % columns) * (size.width + BoardController.gap),
+                   y: area.minY + CGFloat(index / columns) * (size.height + BoardController.gap),
+                   width: size.width, height: size.height)
+        }
+    }
+
     /// Starts agents and shells from the composer as a block of tiles, then shows them all.
     /// `skip`: the agents were started without permission prompts (kept for their restarts).
     /// `adopt`: the folder becomes the board's (the composer); off, it's only these tiles'.
@@ -602,13 +626,9 @@ final class BoardController: BaseTerminalController {
         guard let app = ghostty.app, !lines.isEmpty else { return [] }
         if let folder, adopt { workspace.folder = folder }
         let n = lines.count
-        let columns = n <= 3 ? n : Int(ceil(Double(n).squareRoot()))
-        let rows = Int(ceil(Double(n) / Double(columns)))
-        let size = n > 4 ? CGSize(width: 640, height: 400) : Self.tileSize
-        let block = CGSize(width: CGFloat(columns) * size.width + CGFloat(columns - 1) * Self.gap,
-                           height: CGFloat(rows) * size.height + CGFloat(rows - 1) * Self.gap)
+        let grid = TileGrid(count: n)
         // Beside what's already on the board, or in the middle of the view on an empty one.
-        let area = freeSpot(size: block, near: model.surfaces.compactMap { model.frames[$0.id] }.boundingRect)
+        let area = freeSpot(size: grid.block, near: model.surfaces.compactMap { model.frames[$0.id] }.boundingRect)
         var views: [Ghostty.SurfaceView] = []
         for (index, line) in lines.enumerated() {
             var config = Ghostty.SurfaceConfiguration()
@@ -623,10 +643,7 @@ final class BoardController: BaseTerminalController {
                                environment: config.environmentVariables)
             let view = Ghostty.SurfaceView(app, baseConfig: config)
             if !accounts.isEmpty { model.tileAccounts[view.id] = accounts }
-            let col = index % columns, row = index / columns
-            model.frames[view.id] = CGRect(x: area.minX + CGFloat(col) * (size.width + Self.gap),
-                                           y: area.minY + CGFloat(row) * (size.height + Self.gap),
-                                           width: size.width, height: size.height)
+            model.frames[view.id] = grid.frame(index, in: area)
             // Started again plainly after a relaunch (Claude Code and Codex resume instead).
             commands[view.id] = line.agent.map { agent in
                 agent.binary + (skip ? agent.skipFlag.map { " " + $0 } ?? "" : "") + "\n"
@@ -657,19 +674,10 @@ final class BoardController: BaseTerminalController {
         let sorted = keyed.sorted { $0.project == $1.project ? $0.index < $1.index : $0.project < $1.project }.map(\.view)
         let n = sorted.count
         if n > 0 {
-            let columns = n <= 3 ? n : Int(ceil(Double(n).squareRoot()))
-            let rows = Int(ceil(Double(n) / Double(columns)))
-            let size = n > 4 ? CGSize(width: 640, height: 400) : Self.tileSize
-            let block = CGSize(width: CGFloat(columns) * size.width + CGFloat(columns - 1) * Self.gap,
-                               height: CGFloat(rows) * size.height + CGFloat(rows - 1) * Self.gap)
+            let grid = TileGrid(count: n)
             let existing = model.surfaces.compactMap { model.frames[$0.id] } + (fit.map { [$0] } ?? [])
-            let area = freeSpot(size: block, near: existing.boundingRect)
-            for (index, view) in sorted.enumerated() {
-                let col = index % columns, row = index / columns
-                model.frames[view.id] = CGRect(x: area.minX + CGFloat(col) * (size.width + Self.gap),
-                                               y: area.minY + CGFloat(row) * (size.height + Self.gap),
-                                               width: size.width, height: size.height)
-            }
+            let area = freeSpot(size: grid.block, near: existing.boundingRect)
+            for (index, view) in sorted.enumerated() { model.frames[view.id] = grid.frame(index, in: area) }
             fit = fit.map { $0.union(area) } ?? area
         }
         insert(returning + sorted, undoAction: views.count == 1 ? "Move Terminal to Board" : "Move Terminals to Board")
@@ -1286,10 +1294,6 @@ final class BoardController: BaseTerminalController {
 
     @IBAction func newTab(_ sender: Any?) {
         addTile()
-    }
-
-    @IBAction func newBoardTab(_ sender: Any?) {
-        Board.newBoard(ghostty)
     }
 
     @IBAction func showComposer(_ sender: Any?) {

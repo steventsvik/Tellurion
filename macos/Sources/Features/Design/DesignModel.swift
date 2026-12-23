@@ -430,11 +430,6 @@ struct DesignLogo: Codable, Equatable {
         Dictionary(uniqueKeysWithValues: Role.allCases.map { ($0.rawValue, $0.color(in: chrome).color) })
     }
 
-    func pixel(_ x: Int, _ y: Int) -> Character {
-        guard (0..<Self.size).contains(x), (0..<Self.size).contains(y) else { return "." }
-        return Array(rows[y])[x]
-    }
-
     mutating func set(_ x: Int, _ y: Int, to char: Character) {
         guard (0..<Self.size).contains(x), (0..<Self.size).contains(y) else { return }
         var row = Array(rows[y])

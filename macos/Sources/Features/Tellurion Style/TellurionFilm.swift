@@ -9,8 +9,7 @@ import SwiftUI
 // - `FilmStrip` renders a SwiftUI view's loop once (one image per frame, cached) and plays
 //   the images as a layer animation: the agent sprites and the living sigil look exactly
 //   as their SwiftUI drawing does.
-// - `FrameLights` and `BracketLights` are the travelling lights and blinking corners,
-//   drawn directly as layers.
+// - `FrameLights` is the terminal's corner brackets, drawn directly as layers.
 // Every loop is phased to the wall clock, so animations stay in step with each other and
 // pick up where they'd be if they had been running all along.
 
@@ -28,15 +27,6 @@ private extension CALayer {
         animation.timeOffset = Date().timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: duration)
         add(animation, forKey: key)
     }
-}
-
-/// A glow around `layer`'s rectangle, from a known shape (no offscreen pass per frame).
-private func glow(_ layer: CALayer, _ color: CGColor, _ opacity: CGFloat, _ radius: CGFloat) {
-    layer.shadowColor = color
-    layer.shadowOpacity = Float(opacity)
-    layer.shadowRadius = radius
-    layer.shadowOffset = .zero
-    layer.shadowPath = CGPath(rect: layer.bounds, transform: nil)
 }
 
 private func discrete(_ keyPath: String, _ values: [Any]) -> CAKeyframeAnimation {
@@ -243,106 +233,6 @@ struct FrameLights: NSViewRepresentable {
     func updateNSView(_ view: View, context: Context) {
         let next = View.Config(color: color.cgColor, length: length, pulse: pulse, breathe: breathe)
         if let old = view.config, old.matches(next) { return }
-        view.config = next
-        view.rebuild()
-    }
-}
-
-// MARK: - A project group's bracket
-
-/// The spine and corner ticks down a project group's side; a run of pixels falls down it
-/// while an agent works, and the corners blink while one needs you.
-struct BracketLights: NSViewRepresentable {
-    let color: Color
-    let state: ProjectGroupSummary.State
-
-    final class View: NSView {
-        let spine = CALayer()
-        let ticks = CALayer()
-        let fall = CALayer()
-        var config: (CGColor, ProjectGroupSummary.State)?
-        var built: CGSize = .zero
-
-        override init(frame: NSRect) {
-            super.init(frame: frame)
-            wantsLayer = true
-            layer?.masksToBounds = false
-            [spine, ticks, fall].forEach { layer?.addSublayer($0) }
-        }
-
-        @available(*, unavailable)
-        required init?(coder: NSCoder) { fatalError() }
-
-        override var isFlipped: Bool { true }
-        override func hitTest(_ point: NSPoint) -> NSView? { nil }
-
-        override func layout() {
-            super.layout()
-            if bounds.size != built { rebuild() }
-        }
-
-        override func viewDidMoveToWindow() {
-            super.viewDidMoveToWindow()
-            if window != nil { rebuild() }
-        }
-
-        func rebuild() {
-            guard let (color, state) = config, bounds.height > 0 else { return }
-            built = bounds.size
-            CATransaction.begin()
-            CATransaction.setDisableActions(true)
-            let t: CGFloat = 2, tick: CGFloat = 8, h = bounds.height
-            let shadow = state == .working ? NSColor(Tellurion.core).cgColor : color
-            spine.frame = CGRect(x: 0, y: 0, width: t, height: h)
-            glow(spine, shadow, 0.5, 3)
-            spine.backgroundColor = NSColor(cgColor: color)?.withAlphaComponent(0.55).cgColor
-            ticks.frame = bounds
-            ticks.sublayers?.forEach { $0.removeFromSuperlayer() }
-            let tickColor = state == .waiting ? NSColor(Tellurion.warn).cgColor : color
-            for rect in [CGRect(x: 0, y: 0, width: tick, height: t), CGRect(x: 0, y: h - t, width: tick, height: t),
-                         CGRect(x: 0, y: 0, width: t, height: tick), CGRect(x: 0, y: h - tick, width: t, height: tick)] {
-                let bar = CALayer()
-                bar.frame = rect
-                bar.backgroundColor = tickColor
-                glow(bar, shadow, 0.5, 3)
-                ticks.addSublayer(bar)
-            }
-            ticks.removeAnimation(forKey: "blink")
-            if state == .waiting {
-                let animation = discrete("opacity", [1.0, 0.25])
-                animation.keyTimes = [0, 0.5]
-                ticks.addLoop(animation, duration: 0.6, key: "blink")
-            }
-            fall.frame = bounds
-            fall.sublayers?.forEach { $0.removeFromSuperlayer() }
-            if state == .working && h > 20 && !MotionTest.off.contains("bracket") {
-                // Five pixels falling down the spine in steps, a lap every ~1.2 s or more.
-                let segment: CGFloat = 6
-                let lap = max(1.2, Double(h) / 110)
-                let steps = Int((h + segment * 5) / segment) + 1
-                for i in 0..<5 {
-                    let piece = CALayer()
-                    piece.anchorPoint = .zero
-                    piece.frame = CGRect(x: 0, y: -segment, width: t, height: segment - 1)
-                    piece.backgroundColor = NSColor(Tellurion.core).withAlphaComponent(1 - CGFloat(i) / 5).cgColor
-                    glow(piece, shadow, 0.5 * (1 - CGFloat(i) / 5), 3)
-                    fall.addSublayer(piece)
-                    let ys = (0..<steps).map { step -> NSValue in
-                        let y = CGFloat(step) * segment - CGFloat(i) * segment
-                        return NSValue(point: CGPoint(x: 0, y: y >= 0 && y < h ? y : -segment * 2))
-                    }
-                    piece.addLoop(discrete("position", ys), duration: lap, key: "fall")
-                }
-            }
-            CATransaction.commit()
-        }
-    }
-
-    func makeNSView(context: Context) -> View { View(frame: .zero) }
-
-    func updateNSView(_ view: View, context: Context) {
-        let next = (color.cgColor, state)
-        if let old = view.config, old.0 == next.0, old.1 == next.1 { return }
         view.config = next
         view.rebuild()
     }

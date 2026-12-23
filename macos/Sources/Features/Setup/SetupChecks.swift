@@ -472,13 +472,17 @@ final class SetupChecks: ObservableObject {
         var latest: (Date, String)?
         let formatter = ISO8601DateFormatter()
         formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        let marker = Data("hook_non_blocking_error".utf8)
         // Newest transcripts first, and only their ends: errors that matter are recent.
         for (url, _) in recent.sorted(by: { $0.1 > $1.1 }).prefix(20) {
             guard let handle = try? FileHandle(forReadingFrom: url) else { continue }
             defer { try? handle.close() }
             let size = (try? handle.seekToEnd()) ?? 0
             try? handle.seek(toOffset: size > 2_000_000 ? size - 2_000_000 : 0)
-            let text = String(decoding: handle.readDataToEndOfFile(), as: UTF8.self)
+            let tail = handle.readDataToEndOfFile()
+            // Most transcripts have no hook error at all: those aren't split into lines.
+            guard tail.range(of: marker) != nil else { continue }
+            let text = String(decoding: tail, as: UTF8.self)
             for line in text.split(separator: "\n") where line.contains("hook_non_blocking_error") && line.contains("agent-hook.sh") {
                 // The record itself, not a message that mentions one (like a conversation about hooks).
                 guard let record = try? JSONSerialization.jsonObject(with: Data(line.utf8)) as? [String: Any],
