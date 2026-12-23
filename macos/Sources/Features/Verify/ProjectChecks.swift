@@ -76,6 +76,8 @@ final class ProjectChecks: ObservableObject {
     private var turnSerial: [ObjectIdentifier: Int] = [:]
     /// Folders whose repository is known.
     private var roots = BoundedCache<String, String>(limit: 1024)
+    /// Worktrees whose own checkout git named, for those the worktree list doesn't know.
+    private var mainCheckouts = BoundedCache<String, String>(limit: 1024)
     private let queue = DispatchQueue(label: "com.steventsvik.ghostty-extreme.checks", qos: .utility)
     private var cancellables: Set<AnyCancellable> = []
 
@@ -118,20 +120,39 @@ final class ProjectChecks: ObservableObject {
         return runs[root]
     }
 
-    /// Whether the project `folder` is in has a check saved.
+    /// Whether a check covers the repository `folder` is in: its own, or for a worktree its
+    /// project's.
     func hasCheck(forFolder folder: String) -> Bool {
         guard TellurionSettings.isOn(.checks), let root = root(forFolder: folder) else { return false }
-        return store.check(for: root) != nil
+        return check(forRun: root) != nil
     }
 
-    /// The project a pane is in, if it's one that's known: a repository found before, or a
-    /// folder inside a project with a saved check.
+    /// The repository a pane is in, if it's one that's known: a repository found before, a
+    /// folder inside a project with a saved check, or a worktree Tellurion made. Its check
+    /// runs there, and its result is keyed by it.
     func project(of surface: Ghostty.SurfaceView) -> String? {
         surface.pwd.flatMap(root(forFolder:))
     }
 
     func root(forFolder folder: String) -> String? {
-        roots.peek(folder) ?? store.root(containing: folder)
+        roots.peek(folder) ?? store.root(containing: folder) ?? CheckOwner.worktree(containing: folder, in: knownWorktrees)?.path
+    }
+
+    /// The check that runs in the repository whose top folder is `root`: the one saved for
+    /// it, or for a worktree the one saved for its project.
+    func check(forRun root: String) -> ProjectCheck? {
+        owner(of: root).flatMap { store.check(for: $0) }
+    }
+
+    /// The folder whose saved check covers `root`.
+    func owner(of root: String) -> String? {
+        let key = ProjectCheckStore.key(root)
+        return CheckOwner.project(of: key, saved: { self.store.check(for: $0) != nil }, worktrees: knownWorktrees,
+                                  main: mainCheckouts.peek(key))
+    }
+
+    private var knownWorktrees: [CheckOwner.Worktree] {
+        AgentWorktreeList.shared.records.map { CheckOwner.Worktree(project: $0.root, path: $0.path) }
     }
 
     /// Where a project's log is kept: `~/.ghostty-extreme/checks/logs/<name>-<hash>.log`.
@@ -151,12 +172,20 @@ final class ProjectChecks: ObservableObject {
     func save(_ check: ProjectCheck?, for root: String) -> Bool {
         let key = ProjectCheckStore.key(root)
         let before = store.check(for: key)?.command
+        // The worktrees whose check this is, while it still is.
+        let worktrees = runs.keys.filter { $0 != key && owner(of: $0) == key }
         let saved = store.set(check, for: key)
         let after = store.check(for: key)?.command
         if after == nil { scheduler.dropWaiting(key) }
         // A result is about the command that ran. (A run that's still going is left to end.)
         if after != before, !scheduler.isRunning(key) { runs.removeValue(forKey: key) }
         announce(key)
+        // The worktrees whose check this is: a result is about the command that ran there too.
+        for root in worktrees {
+            if after == nil { scheduler.dropWaiting(root) }
+            if after != before, !scheduler.isRunning(root) { runs.removeValue(forKey: root) }
+            announce(root)
+        }
         return saved
     }
 
@@ -196,7 +225,7 @@ final class ProjectChecks: ObservableObject {
             stale.insert(key)
         }
         withRoot(of: folder) { [weak self] root in
-            guard let self, let root, self.store.check(for: root) != nil else { return }
+            guard let self, let root, self.check(forRun: root) != nil else { return }
             self.queue.async {
                 let files = CheckFingerprint.take(root)
                 DispatchQueue.main.async {
@@ -214,7 +243,7 @@ final class ProjectChecks: ObservableObject {
         turnSerial[key] = turn
         let label = Self.label(agent: info.name, task: info.task)
         withRoot(of: folder) { [weak self, weak surface] root in
-            guard let self, let surface, let root, self.store.check(for: root) != nil else { return }
+            guard let self, let surface, let root, self.check(forRun: root) != nil else { return }
             let trigger = Trigger(surface: surface, label: label, automatic: true)
             // Not known how the files were when the turn started: check.
             guard let before else {
@@ -255,15 +284,27 @@ final class ProjectChecks: ObservableObject {
 
     /// Finds the repository `folder` is in (asking git once per folder) and calls back on the
     /// main thread; right away when it's known.
+    /// For a repository that is neither saved nor in the worktree list, git is also asked
+    /// which checkout it is a worktree of, once.
     private func withRoot(of folder: String, then: @escaping (String?) -> Void) {
         if let known = roots.peek(folder) {
             then(known)
             return
         }
+        let worktrees = knownWorktrees
+        let saved = Set(store.checks.keys)
         queue.async {
             let root = AgentTools.repoRoot(of: folder).map(ProjectCheckStore.key)
+            var main: String?
+            if let root, !saved.contains(root), CheckOwner.worktree(containing: root, in: worktrees) == nil {
+                let common = AgentTools.git(["rev-parse", "--path-format=absolute", "--git-common-dir"], in: root)
+                main = common.ok ? CheckOwner.mainCheckout(commonDir: common.output) : nil
+            }
             DispatchQueue.main.async {
-                if let root { self.roots[folder] = root }
+                if let root {
+                    self.roots[folder] = root
+                    if let main, main != root { self.mainCheckouts[root] = main }
+                }
                 then(root)
             }
         }
@@ -274,7 +315,7 @@ final class ProjectChecks: ObservableObject {
     /// Runs `root`'s saved check now (the Checks window's "Run now", the log's "Run again").
     func runNow(_ root: String, from surface: Ghostty.SurfaceView? = nil) {
         let key = ProjectCheckStore.key(root)
-        guard TellurionSettings.isOn(.checks), store.check(for: key) != nil else { return }
+        guard TellurionSettings.isOn(.checks), check(forRun: key) != nil else { return }
         request(key, Trigger(surface: surface, label: "Run by hand", automatic: false))
     }
 
@@ -296,7 +337,7 @@ final class ProjectChecks: ObservableObject {
     }
 
     private func begin(_ root: String, _ trigger: Trigger) {
-        guard let check = store.check(for: root) else {
+        guard let check = check(forRun: root) else {
             // Removed while it waited.
             scheduler.dropWaiting(root)
             _ = scheduler.finished(root)
@@ -324,7 +365,7 @@ final class ProjectChecks: ObservableObject {
             begin(root, next)
             return
         }
-        guard store.check(for: root) != nil else {
+        guard self.check(forRun: root) != nil else {
             runs.removeValue(forKey: root)
             announce(root)
             return
@@ -334,7 +375,7 @@ final class ProjectChecks: ObservableObject {
                          exitStatus: outcome.status, triggeredBy: trigger.label, timeout: check.timeout, pane: trigger.pane)
         announce(root)
         guard outcome.state == .failed || outcome.state == .timedOut, trigger.automatic,
-              TellurionSettings.isOn(.checks), store.check(for: root)?.autoSend == true,
+              TellurionSettings.isOn(.checks), self.check(forRun: root)?.autoSend == true,
               let surface = trigger.surface, Self.canReceive(surface) else { return }
         let key = ObjectIdentifier(surface)
         // Not once the agent is on to something else, and not round after round.
