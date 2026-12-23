@@ -45,16 +45,6 @@ final class OrchestratorContent: CardContent {
 
 // MARK: - The snapshot
 
-struct OrchestratorRow: Identifiable, Equatable {
-    let id: UUID
-    let name: String
-    /// "Codex · Reviewer".
-    let detail: String
-    let kind: VerticalTabAgentKind?
-    let activity: VerticalTabAgentActivity?
-    let paused: Bool
-}
-
 struct OrchestratorSection: Identifiable, Equatable {
     /// The group's project, or "" for terminals wired by themselves.
     let id: String

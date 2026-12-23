@@ -23,7 +23,6 @@
     "macos/Sources/Features/Board/BoardAgentMap.swift": 1,
     "macos/Sources/Features/Board/BoardCardViews.swift": 1,
     "macos/Sources/Features/Board/BoardController.swift": 1,
-    "macos/Sources/Features/Board/BoardOrchestratorBrain.swift": 1,
     "macos/Sources/Features/Board/BoardViews.swift": 1,
     "macos/Sources/Features/Board/SketchCanvas.swift": 1,
     "macos/Sources/Features/Glasses/GlassesProtocol.swift": 1,
