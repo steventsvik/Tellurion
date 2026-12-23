@@ -33,8 +33,8 @@ enum AgentTrust {
         case worktree(of: String)
     }
 
-    /// The folders picked in the app's folder choosers in this run. In memory only, like the
-    /// tiles started without permission prompts: nothing on disk can add to it.
+    /// The folders picked in the app's folder choosers in this run. In memory only: nothing on
+    /// disk can add to it.
     private static var chosen: Set<String> = []
     /// What's been recorded already, so a launch doesn't read the agents' files again.
     private static var recorded: Set<String> = []
@@ -53,15 +53,13 @@ enum AgentTrust {
 
     /// Called where the app starts `agent` in `folder`: records the folder as trusted for that
     /// agent if it's one of the cases above. `worktreeOf` is the project a worktree was made of.
-    /// `environment` is the tile's, for agents signed in under another profile.
-    static func prepare(folder: String?, agent: VerticalTabAgentKind?, worktreeOf project: String? = nil,
-                        environment: [String: String] = [:]) {
+    static func prepare(folder: String?, agent: VerticalTabAgentKind?, worktreeOf project: String? = nil) {
         guard enabled, let folder, !folder.isEmpty, let agent, agent == .claude || agent == .codex else { return }
         let path = normalize(folder)
         let home = HookInstaller.home
         let store: URL = agent == .claude
-            ? URL(fileURLWithPath: environment["CLAUDE_CONFIG_DIR"].map { $0 + "/.claude.json" } ?? home + "/.claude.json")
-            : URL(fileURLWithPath: (environment["CODEX_HOME"] ?? home + "/.codex") + "/config.toml")
+            ? URL(fileURLWithPath: home + "/.claude.json")
+            : URL(fileURLWithPath: home + "/.codex/config.toml")
         let memo = "\(store.path)\n\(path)"
         lock.lock()
         let wasChosen = chosen.contains(path)

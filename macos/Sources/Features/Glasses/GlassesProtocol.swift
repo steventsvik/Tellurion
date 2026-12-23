@@ -19,7 +19,7 @@ struct GlassesAgent: Equatable {
 
     /// The pane's id.
     var id: UUID
-    /// The tab's or tile's name, or the agent's.
+    /// The tab's name, or the agent's.
     var name: String
     var kind: String
     var activity: VerticalTabAgentActivity

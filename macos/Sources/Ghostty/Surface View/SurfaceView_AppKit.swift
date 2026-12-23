@@ -1345,7 +1345,7 @@ extension Ghostty {
             //
             // Being focused isn't enough: a surface starts out focused and only hears
             // otherwise when it resigns first responder, so a surface that never had the
-            // keyboard (a board tile beside the one in use) would take ⌘V from the field
+            // keyboard (a split beside the one in use) would take ⌘V from the field
             // that does. The keyboard has to be here.
             if !focused || window?.firstResponder !== self {
                 return false

@@ -19,7 +19,7 @@ enum LocalModelSessions {
         return " clear; \(AgentTools.shellQuote(cli)) local\(provider) \(AgentTools.shellQuote(model.name))"
     }
 
-    /// Opens it below the chat in front, or in a tab (or tile) of its own when there's no chat there.
+    /// Opens it below the chat in front, or in a tab of its own when there's no chat there.
     static func open(_ model: LocalModel, from owner: BaseTerminalController) {
         if let surface = owner.focusedSurface, VerticalTabsAgents.shared.info(for: surface) != nil {
             open(model, below: surface, in: owner)
@@ -57,7 +57,7 @@ enum LocalModelSessions {
     }
 
     /// Codex, with its usual setup, on a Venice model, in a tab.
-    static func openCodex(_ model: LocalModel, name: String, from owner: BaseTerminalController) {
+    static func openVeniceCodex(_ model: LocalModel, from owner: BaseTerminalController) {
         guard prepare(model) else { return }
         guard let folder = VeniceCodex.projectFolder(owner.focusedSurface?.pwd) else { return }
         var config = Ghostty.SurfaceConfiguration()

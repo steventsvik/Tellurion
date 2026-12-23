@@ -24,7 +24,7 @@ enum PanePause {
             parents[pid] = info.ppid
             if let surface = ProcessProbe.environment(pid, surfaceKey), wanted.contains(surface) { found.append(pid) }
         }
-        // macOS hides the environment of its own programs (/bin/zsh, /bin/bash), so a tile's
+        // macOS hides the environment of its own programs (/bin/zsh, /bin/bash), so a terminal's
         // shell isn't found by its tag. It's the untagged parent of what's tagged, up to the
         // root-owned login, which isn't one of ours.
         var tagged = Set(found)
@@ -46,7 +46,7 @@ enum PanePause {
     /// runs) when pausing, and the reverse when resuming.
     static func order(_ found: [Int32], parents: [Int32: Int32], paused: Bool) -> [Int32] {
         let mine = Set(found)
-        // How many of a process's ancestors are in the tile: 0 for the shell.
+        // How many of a process's ancestors are in the terminal: 0 for the shell.
         func depth(_ pid: Int32) -> Int {
             var depth = 0, current = pid
             while let parent = parents[current], mine.contains(parent), depth < 64 {

@@ -132,7 +132,7 @@ enum AgentWorktrees {
 
     /// The branches and folders for a group's agents: `tellurion/<group>/<agent>` and
     /// `<directory>/<repository>-<group>-<stamp>/<agent>/<repository>` (the folder is named
-    /// after the repository, so a tile still says which project it's in). Names that are
+    /// after the repository, so a tab still says which project it's in). Names that are
     /// taken, by a branch that exists or by an earlier agent in the same group, get a number.
     static func plan(group: String, agents: [String], root: String, takenBranches: Set<String>,
                      stamp: String, directory: URL) -> [Planned] {

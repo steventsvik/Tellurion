@@ -188,7 +188,7 @@ private struct VeniceRow: View {
             .help("Chat with \(model.name) on Venice: below the chat in front, or in a new tab")
             Button("Open in Codex") {
                 guard let owner = LocalModelsWindow.frontTerminal else { return }
-                LocalModelSessions.openCodex(item, name: model.name, from: owner)
+                LocalModelSessions.openVeniceCodex(item, from: owner)
                 owner.window?.makeKeyAndOrderFront(nil)
             }
             .buttonStyle(TellurionButtonStyle(prominent: true))
