@@ -29,7 +29,7 @@ final class BoardAssistant: ObservableObject {
         static func == (lhs: Pending, rhs: Pending) -> Bool { lhs.lines == rhs.lines }
     }
 
-    static let engineKey = "BoardAssistantEngine"
+    static let engineKey = OrchestratorBrain.engineKey
 
     @Published private(set) var messages: [Message] = []
     @Published private(set) var busy = false

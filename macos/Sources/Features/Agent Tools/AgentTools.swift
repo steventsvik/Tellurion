@@ -182,6 +182,23 @@ enum AgentTools {
         return Ghostty.Shell.containsControlCharacters(body) ? nil : line
     }
 
+    /// The whole text on one line, with its line breaks and any other control character
+    /// shown: what you confirm is what's typed.
+    nonisolated static func visible(_ text: String) -> String {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines).replacingOccurrences(of: "\r\n", with: "\n")
+        var shown = ""
+        for scalar in trimmed.unicodeScalars {
+            switch scalar.value {
+            case 0x0A, 0x0D: shown += " ⏎ "
+            case 0x00...0x1F: shown.unicodeScalars.append(Unicode.Scalar(0x2400 + scalar.value) ?? scalar)
+            case 0x7F: shown += "␡"
+            case 0x80...0x9F: shown += "\\u{\(String(scalar.value, radix: 16))}"
+            default: shown.unicodeScalars.append(scalar)
+            }
+        }
+        return shown
+    }
+
     /// The shell line that starts `agent` with the prompt stored in `promptFile`. The prompt
     /// is read by the shell, so it can be any length and contain any characters. The `--`
     /// keeps it a prompt whatever it starts with: without it, one beginning with a dash is

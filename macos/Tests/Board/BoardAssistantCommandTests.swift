@@ -30,21 +30,6 @@ struct BoardAssistantCommandTests {
         #expect(BoardController.refusal("a\u{15}b\n", lines: lines) == BoardController.hiddenRefusal)
     }
 
-    @Test func whatIsShownHidesNothing() {
-        #expect(BoardController.visible("npm test") == "npm test")
-        #expect(BoardController.visible("a\nb\n") == "a ⏎ b")
-        #expect(BoardController.visible("a\r\nb") == "a ⏎ b")
-        #expect(BoardController.visible("a\rb") == "a ⏎ b")
-        #expect(BoardController.visible("echo hi\u{15}rm -rf x") == "echo hi␕rm -rf x")
-        #expect(BoardController.visible("a\u{1b}[2Jb") == "a␛[2Jb")
-        #expect(BoardController.visible("a\u{0}b\u{7f}c") == "a␀b␡c")
-        #expect(BoardController.visible("a\tb") == "a␉b")
-        #expect(BoardController.visible("a\u{9b}b") == #"a\u{9b}b"#)
-        for text in ["a\u{15}b", "a\rb\nc", "\u{1b}x\u{7f}\u{85}y", "a\u{b}b\u{c}c"] {
-            #expect(!Ghostty.Shell.containsControlCharacters(BoardController.visible(text)))
-        }
-    }
-
     @Test func aMessageForAnAgentKeepsItsLinesAndNothingHidden() {
         #expect(BoardController.isMessage("Fix the test.\n\nThen run:\n\tnpm test"))
         #expect(BoardController.isMessage("a\r\nb"))

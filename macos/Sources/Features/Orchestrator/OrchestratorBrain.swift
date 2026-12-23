@@ -11,6 +11,9 @@ import Combine
 final class OrchestratorBrain: ObservableObject {
     typealias Engine = HeadlessAgent.Engine
 
+    /// The engine last picked, kept under the name it has always had.
+    static let engineKey = "BoardAssistantEngine"
+
     struct Entry: Identifiable, Equatable {
         enum Kind { case user, thought, say, action, event, error }
         let id = UUID()
@@ -77,7 +80,7 @@ final class OrchestratorBrain: ObservableObject {
     @Published var engine: Engine? {
         didSet {
             guard oldValue != engine else { return }
-            if remembersEngine, let engine { UserDefaults.standard.set(engine.rawValue, forKey: BoardAssistant.engineKey) }
+            if remembersEngine, let engine { UserDefaults.standard.set(engine.rawValue, forKey: Self.engineKey) }
             session = nil
         }
     }
@@ -156,7 +159,7 @@ final class OrchestratorBrain: ObservableObject {
             guard let self else { return }
             self.installed = agents
             self.engines = found
-            let saved = self.preferredEngine ?? UserDefaults.standard.string(forKey: BoardAssistant.engineKey).flatMap(Engine.init(rawValue:))
+            let saved = self.preferredEngine ?? UserDefaults.standard.string(forKey: Self.engineKey).flatMap(Engine.init(rawValue:))
             self.engine = saved.flatMap { found.contains($0) ? $0 : nil } ?? found.first
         }
     }

@@ -308,23 +308,6 @@ extension BoardController {
         return flat.count > length ? String(flat.prefix(length)) + "…" : flat
     }
 
-    /// The whole text on one line, with its line breaks and any other control character
-    /// shown: what you confirm is what's typed.
-    nonisolated static func visible(_ text: String) -> String {
-        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines).replacingOccurrences(of: "\r\n", with: "\n")
-        var shown = ""
-        for scalar in trimmed.unicodeScalars {
-            switch scalar.value {
-            case 0x0A, 0x0D: shown += " ⏎ "
-            case 0x00...0x1F: shown.unicodeScalars.append(Unicode.Scalar(0x2400 + scalar.value) ?? scalar)
-            case 0x7F: shown += "␡"
-            case 0x80...0x9F: shown += "\\u{\(String(scalar.value, radix: 16))}"
-            default: shown.unicodeScalars.append(scalar)
-            }
-        }
-        return shown
-    }
-
     /// What's typed into a terminal for a proposed command or line: trimmed, and nil when
     /// any control character is left. Typed, one acts as a key (a line break runs what's
     /// before it, Ctrl-U erases it), so the terminal would run something other than what
@@ -401,20 +384,20 @@ extension BoardController {
         case "message_agent":
             guard let surface = surface(action.tile, handles), let text = action.text, !text.isEmpty else { return nil }
             // Shown whole: a shell runs what it's sent, and an agent acts on all of it too.
-            return "Send \(tileName(surface)): “\(Self.visible(text))”"
+            return "Send \(tileName(surface)): “\(AgentTools.visible(text))”"
         case "hand_item":
             guard let surface = surface(action.tile, handles), let item = item(action, handles) else { return nil }
-            return "Give \(tileLabel(surface)): “\(Self.visible(item.item.text))”"
+            return "Give \(tileLabel(surface)): “\(AgentTools.visible(item.item.text))”"
         case "message_group":
             guard let id = handles.id(action.target), let group = namedGroup(id) else { return nil }
-            return "Send to \(group.name)'s \(group.tiles.count) tiles: “\(Self.visible(action.text ?? ""))”"
+            return "Send to \(group.name)'s \(group.tiles.count) tiles: “\(AgentTools.visible(action.text ?? ""))”"
         case "close_group":
             guard let id = handles.id(action.target), let group = namedGroup(id) else { return nil }
             return "Close \(group.name) and its \(group.tiles.count) tiles"
         case "new_terminal":
             guard let command = action.command, !command.isEmpty else { return nil }
             // Shown whole: a clipped command could hide what else it runs.
-            return "Open a terminal and run: \(Self.visible(command))"
+            return "Open a terminal and run: \(AgentTools.visible(command))"
         case "command_orchestrator":
             guard let id = handles.id(action.card), orchestrator(id) != nil else { return nil }
             return "Give \(orchestratorName(id)) the command “\(action.text ?? "")” (it messages its agents)"
