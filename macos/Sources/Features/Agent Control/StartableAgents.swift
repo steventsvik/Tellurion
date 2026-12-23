@@ -43,6 +43,21 @@ struct StartableAgent: Identifiable, Equatable {
         }
     }
 
+    /// The agent started so that it asks before it changes a file or runs a command, whatever
+    /// its own settings say; nil for an agent with no such way to be started. Claude Code is
+    /// given its asking mode by name. Codex is kept from writing at all, so each change is one
+    /// it has to ask for.
+    func askingFirst() -> StartableAgent? {
+        guard let flags = Self.askFirstFlags[id] else { return nil }
+        return StartableAgent(id: id, title: title, withPrompt: "\(id) \(flags) ", alone: "\(id) \(flags)")
+    }
+
+    /// What each agent that can be made to ask first is started with.
+    static let askFirstFlags = [
+        "claude": "--permission-mode default",
+        "codex": "--sandbox read-only --ask-for-approval on-request",
+    ]
+
     /// The line typed into the new session's shell. A leading space keeps it out of history.
     /// For a short prompt of one line; see `line(starting:write:)` for any other.
     func line(prompt: String?) -> String {

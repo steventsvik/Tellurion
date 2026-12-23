@@ -43,4 +43,28 @@ struct StartableAgentLineTests {
         #expect(line == codex.line(prompt: "one\ntwo"))
         #expect(AgentLauncher.line(agent: "nobody", prompt: "anything") == nil)
     }
+
+    @Test func anAgentAskedToAskFirstIsStartedInItsAskingMode() throws {
+        let file = URL(fileURLWithPath: "/tmp/p.md")
+        let claude = try #require(StartableAgent.named("claude")?.askingFirst())
+        #expect(claude.line(promptFile: file) == " claude --permission-mode default \"$(cat '/tmp/p.md')\"\n")
+        #expect(claude.line(prompt: "Fix it") == " claude --permission-mode default 'Fix it'\n")
+        let codex = try #require(StartableAgent.named("codex")?.askingFirst())
+        #expect(codex.line(promptFile: file) == " codex --sandbox read-only --ask-for-approval on-request \"$(cat '/tmp/p.md')\"\n")
+        #expect(AgentLauncher.line(agent: "claude", prompt: "Fix it", askFirst: true) == claude.line(prompt: "Fix it"))
+        // Nothing that skips asking is ever part of such a line.
+        for line in [claude.line(prompt: "x"), codex.line(prompt: "x")] {
+            for skipping in ["bypass", "dangerously", "never", "auto", "acceptEdits", "dontAsk"] { #expect(!line.contains(skipping)) }
+        }
+    }
+
+    @Test func anAgentWithNoAskingModeIsNotStartedWhenAskedToAskFirst() {
+        for id in ["hermes", "opencode", "goose"] {
+            #expect(StartableAgent.named(id)?.askingFirst() == nil)
+            #expect(AgentLauncher.line(agent: id, prompt: "Fix it", askFirst: true) == nil)
+            // As before when nobody asked for it.
+            #expect(AgentLauncher.line(agent: id, prompt: "Fix it") != nil)
+        }
+        #expect(AgentLauncher.line(agent: "nobody", prompt: "Fix it", askFirst: true) == nil)
+    }
 }
