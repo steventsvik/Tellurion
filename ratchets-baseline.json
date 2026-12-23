@@ -37,7 +37,6 @@
     "macos/Sources/Features/Terminal/BaseTerminalController.swift": 1,
     "macos/Sources/Features/Terminal/TerminalController.swift": 1,
     "macos/Sources/Features/Terminal/Window Styles/TerminalWindow.swift": 1,
-    "macos/Sources/Features/Test Hooks/BoardTest.swift": 1,
     "macos/Sources/Features/Vertical Tabs/VerticalTabsSidebar.swift": 1,
     "macos/Sources/Features/Visual Fix/VisualFixViews.swift": 1,
     "macos/Sources/Ghostty/Ghostty.App.swift": 1,
