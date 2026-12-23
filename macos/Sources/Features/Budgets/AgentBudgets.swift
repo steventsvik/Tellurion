@@ -10,7 +10,7 @@ import UserNotifications
 /// (see `TranscriptMeter`), off the main thread: when the agent reports something, and every
 /// `tick` seconds while one is working. With no budget set anywhere, nothing is read.
 ///
-/// At the cap the agent is frozen (`BoardPause`): its processes are stopped, never killed,
+/// At the cap the agent is frozen (`PanePause`): its processes are stopped, never killed,
 /// and carry on when the budget is raised or removed. Nothing is ever typed into the agent.
 final class AgentBudgets: ObservableObject {
     static let shared = AgentBudgets()
@@ -76,7 +76,7 @@ final class AgentBudgets: ObservableObject {
         // A frozen process can't quit with the app; let it go first.
         observers.append(center.addObserver(forName: NSApplication.willTerminateNotification, object: nil, queue: .main) { [weak self] _ in
             guard let self, !self.pausedPanes.isEmpty else { return }
-            BoardPause.set(false, surfaces: self.pausedPanes)
+            PanePause.set(false, surfaces: self.pausedPanes)
         })
     }
 
@@ -218,7 +218,7 @@ final class AgentBudgets: ObservableObject {
             // Off, or nothing set: whatever a budget froze carries on.
             let frozen = pausedPanes
             pausedPanes = []
-            if !frozen.isEmpty { BoardPause.queue.async { BoardPause.set(false, surfaces: frozen) } }
+            if !frozen.isEmpty { PanePause.queue.async { PanePause.set(false, surfaces: frozen) } }
         }
         startTimerIfNeeded()
     }
@@ -374,7 +374,7 @@ final class AgentBudgets: ObservableObject {
         let id = surface.id
         guard pausedPanes.contains(id) != frozen else { return }
         if frozen { pausedPanes.insert(id) } else { pausedPanes.remove(id) }
-        BoardPause.queue.async { BoardPause.set(frozen, surfaces: [id]) }
+        PanePause.queue.async { PanePause.set(frozen, surfaces: [id]) }
         startTimerIfNeeded()
     }
 
@@ -434,7 +434,7 @@ final class AgentBudgets: ObservableObject {
         let gone = pausedPanes.subtracting(live.map(\.id))
         if !gone.isEmpty {
             pausedPanes.subtract(gone)
-            BoardPause.queue.async { BoardPause.set(false, surfaces: gone) }
+            PanePause.queue.async { PanePause.set(false, surfaces: gone) }
         }
         queue.async { [weak self] in
             guard let self else { return }

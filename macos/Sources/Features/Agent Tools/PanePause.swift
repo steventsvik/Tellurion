@@ -2,16 +2,16 @@
 import Darwin
 import Foundation
 
-/// Pauses and resumes everything running in a tile: its shell, the agent and whatever the
+/// Pauses and resumes everything running in a terminal: its shell, the agent and whatever the
 /// agent started. Each terminal's processes carry its surface id in `surfaceKey`, so they're
 /// found even after an agent starts its own children.
 ///
 /// The shell is stopped before what it runs and continued after it, so it never sees its job
 /// stop: otherwise it would print "suspended" and take the terminal back from the agent.
-enum BoardPause {
+enum PanePause {
     static let surfaceKey = "GHOSTTY_EXTREME_SURFACE"
     /// In order, so a quick pause and resume can't swap.
-    static let queue = DispatchQueue(label: "com.steventsvik.ghostty-extreme.board-pause", qos: .userInitiated)
+    static let queue = DispatchQueue(label: "com.steventsvik.ghostty-extreme.pane-pause", qos: .userInitiated)
 
     /// Stops (or continues) the processes of these terminals. Call off the main thread.
     static func set(_ paused: Bool, surfaces: Set<UUID>) {
@@ -60,7 +60,7 @@ enum BoardPause {
     }
 }
 
-extension BoardPause {
+extension PanePause {
     /// The agent CLI running in each of these terminals (AgentCLI binaries), found by their
     /// processes: for agents started by hand that haven't reported anything yet. Call off the
     /// main thread.

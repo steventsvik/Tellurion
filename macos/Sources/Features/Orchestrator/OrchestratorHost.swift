@@ -116,8 +116,8 @@ extension OrchestratorHost {
     }
 
     func detectAgents(in panes: Set<UUID>, done: @escaping ([UUID: String]) -> Void) {
-        BoardPause.queue.async {
-            let found = BoardPause.agents(in: panes)
+        PanePause.queue.async {
+            let found = PanePause.agents(in: panes)
             DispatchQueue.main.async { done(found) }
         }
     }

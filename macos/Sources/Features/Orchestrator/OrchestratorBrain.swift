@@ -124,7 +124,7 @@ final class OrchestratorBrain: ObservableObject {
     private var flagged: Set<UUID> = []
     /// Counts turns started, so a lookup that finishes after a stop is dropped.
     private var pass = 0
-    /// Wired panes found running an agent that hasn't reported a status (see BoardPause.agents).
+    /// Wired panes found running an agent that hasn't reported a status (see PanePause.agents).
     private(set) var detected: Set<UUID> = []
     /// Pictures pasted with the command, for its first turn.
     private var pictures: [ImageAttachment] = []
