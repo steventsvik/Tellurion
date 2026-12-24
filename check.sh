@@ -1,8 +1,9 @@
 #!/bin/bash
 # Checks what you changed, and only that.
 #
-#   ./check.sh            the ratchets, SwiftLint on the Swift files you changed, a syntax check of
-#                         the scripts you changed, and the script tests if agent-hooks/ changed
+#   ./check.sh            keys and personal paths, the ratchets, SwiftLint on the Swift files you
+#                         changed, a syntax check of the scripts you changed, and the script tests
+#                         if agent-hooks/ changed
 #   ./check.sh --tests    also the app's unit test suites for the files you changed
 #   ./check.sh --build    also a ReleaseLocal build of the app
 #   ./check.sh --base <ref>   compare with <ref> (origin/dev unless said)
@@ -18,7 +19,7 @@ while [ $# -gt 0 ]; do
     --tests) tests=1 ;;
     --build) build=1 ;;
     --base) shift; [ $# -gt 0 ] || { echo "--base needs a branch or commit." >&2; exit 2; }; base=$1 ;;
-    -h|--help) sed -n '2,11p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    -h|--help) sed -n '2,12p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
     *) printf 'Unknown option: %s\n' "$1" >&2; exit 2 ;;
   esac
   shift
@@ -35,6 +36,22 @@ step() { printf '\n== %s\n' "$1"; }
 ran() { if [ "$1" -ne 0 ]; then failed+=("$2"); fi; }
 
 if [ ${#changed[@]} -eq 0 ]; then echo "Nothing differs from $base."; fi
+
+# Once pushed, a leak is public: looked for here, before that, with the release's own search.
+# Every commit is read, since one taken out again by a later commit is still in what's pushed.
+step "Keys and personal paths"
+changes=$(mktemp) || exit 2
+plain=(--no-ext-diff --no-color)
+if git log -p --format= "${plain[@]}" "$fork"..HEAD > "$changes" && git diff "${plain[@]}" HEAD >> "$changes"; then
+  # --no-index ends with 1 when it has a difference to show, which for a new file is always.
+  while IFS= read -r -d '' file; do git diff "${plain[@]}" --no-index -- /dev/null "$file" >> "$changes"; done \
+    < <(git ls-files -z --others --exclude-standard)
+  ./release-checks.sh secrets "$changes"; ran $? "something that looks like a key or token"
+  ./release-checks.sh mentions "$changes" "$HOME"; ran $? "a path in your home folder"
+else
+  echo "Couldn't read your changes."; failed+=("keys and personal paths")
+fi
+rm -f "$changes"
 
 step "Ratchets"
 python3 ratchets.py; ran $? "ratchets"
