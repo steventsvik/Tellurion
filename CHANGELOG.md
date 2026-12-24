@@ -6,6 +6,8 @@ What changed in each Tellurion (formerly GhosttyEXTREME) release. Work in progre
 
 ## Unreleased
 
+## 2.7.0
+
 - **The Board layout is gone.** Tellurion is tabs only now, and everything that worked only on a board went with it:
   - tiles on a zoomable canvas, groups and presets, the Group composer and Pause all;
   - notes, checklists, kanban, sketches and drawing on the board;
