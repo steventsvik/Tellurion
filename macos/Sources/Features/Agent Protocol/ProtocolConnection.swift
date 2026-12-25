@@ -37,6 +37,8 @@ final class ProtocolConnection: @unchecked Sendable {
     /// Whether you turned something down. Some agents end the turn then.
     var wasRefused: Bool { lock.withLock { saidNo } }
     private var errorTail = Data()
+    /// Signalled once everything it complained about has been read.
+    private let complained = DispatchSemaphore(value: 0)
     /// What has been said about each call; an update says only what changed.
     private(set) var calls: [String: [String: Any]] = [:]
 
@@ -53,7 +55,11 @@ final class ProtocolConnection: @unchecked Sendable {
         try process.run()
         errors.fileHandleForReading.readabilityHandler = { [weak self] handle in
             let chunk = handle.availableData
-            guard !chunk.isEmpty, let self else { return handle.readabilityHandler = nil }
+            guard !chunk.isEmpty, let self else {
+                handle.readabilityHandler = nil
+                self?.complained.signal()
+                return
+            }
             self.lock.withLock { self.errorTail = Data((self.errorTail + chunk).suffix(16_384)) }
         }
     }
@@ -97,8 +103,10 @@ final class ProtocolConnection: @unchecked Sendable {
         return Failure(code: (error["code"] as? NSNumber)?.intValue ?? 0, message: line.isEmpty ? "It answered with an error." : line)
     }
 
-    /// The last thing it complained about, for when it stops without a word.
+    /// The last thing it complained about, for when it stops without a word. Its two outputs
+    /// are read apart, so the end of one can be seen before the reason on the other.
     private var complaint: String? {
+        _ = complained.wait(timeout: .now() + 1)
         let text = lock.withLock { String(bytes: errorTail, encoding: .utf8) ?? "" }
         return text.split(separator: "\n").last { !$0.allSatisfy(\.isWhitespace) }.map { ScheduledGitHub.line(CheckOutput.clean(String($0)), limit: 200) }
     }
