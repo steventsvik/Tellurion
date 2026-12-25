@@ -91,6 +91,22 @@ final class AppleModelServer {
         FileManager.default.createFile(atPath: file.path, contents: info, attributes: [.posixPermissions: 0o600])
     }
 
+    /// One answer from Apple's model, asked straight from the app. Throws when it can't or won't.
+    static func answer(instructions: String, prompt: String, outputTokens: Int) async throws -> String {
+        #if canImport(FoundationModels)
+        if #available(macOS 26.0, *), isAvailable {
+            do {
+                let session = LanguageModelSession(instructions: instructions)
+                let options = GenerationOptions(temperature: 0.2, maximumResponseTokens: outputTokens)
+                return try await session.respond(to: prompt, options: options).content
+            } catch {
+                throw HookInstaller.Failure(message: describe(error))
+            }
+        }
+        #endif
+        throw HookInstaller.Failure(message: "Apple's model isn't available.")
+    }
+
     // MARK: HTTP
 
     private func accept(_ connection: NWConnection) {

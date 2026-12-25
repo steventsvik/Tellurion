@@ -14,6 +14,7 @@ enum TellurionFeature: String, CaseIterable, Identifiable {
     case nightShift
     case localhost
     case review
+    case proof
     case undo
     case checks
     case commandHistory
@@ -55,6 +56,7 @@ enum TellurionFeature: String, CaseIterable, Identifiable {
         case .nightShift: return "Night shift"
         case .localhost: return "Localhost sessions"
         case .review: return "Review changes"
+        case .proof: return "Proof of work"
         case .undo: return "Undo agent turns"
         case .checks: return "Project checks"
         case .commandHistory: return "Command history"
@@ -96,6 +98,7 @@ enum TellurionFeature: String, CaseIterable, Identifiable {
         case .races: return "Give one task to several agents in separate copies and keep the best"
         case .localhost: return "Dev servers agents start open in their own tab and keep running"
         case .review: return "An inbox of each agent's finished changes, with comments and commit"
+        case .proof: return "Review opens on what there is to show for an agent's work: its check, what in the diff deserves a look, and your page before and after. Uses no paid model; a model on this Mac can describe the change"
         case .undo: return "A snapshot before every agent turn, so you can roll a turn back"
         case .checks: return "When an agent finishes, the project's own check runs, and done means it passed"
         case .commandHistory: return "Every command as a block with its output, and a fix chip when one fails"
@@ -145,7 +148,7 @@ enum TellurionFeature: String, CaseIterable, Identifiable {
         case .memory: return "Y"
         case .skills: return "U"
         case .environment: return "N"
-        case .undo, .checks, .usage, .ports, .git, .sharedMemory, .phone, .localModels, .menuBar,
+        case .proof, .undo, .checks, .usage, .ports, .git, .sharedMemory, .phone, .localModels, .menuBar,
              .conflicts, .budgets, .smallJobs, .glasses, .flightRules, .pentest, .agentCommand, .scheduled, .inbox, .simulator: return nil
         }
     }
@@ -218,8 +221,8 @@ final class TellurionSettings: ObservableObject {
     private init() {}
 
     /// Off until you turn them on, whatever the preset: they change where something is done,
-    /// or (ARTEX) do something nobody should find switched on for them.
-    static let optIn: Set<TellurionFeature> = [.smallJobs, .pentest]
+    /// or (ARTEX, proof of work) do something nobody should find switched on for them.
+    static let optIn: Set<TellurionFeature> = [.smallJobs, .pentest, .proof]
 
     /// Whether `feature` is on. Safe from any thread.
     static func isOn(_ feature: TellurionFeature) -> Bool {
@@ -315,6 +318,8 @@ final class TellurionSettings: ObservableObject {
         case .review:
             AgentToolWindows.close(id: ReviewInbox.windowID)
             ReviewPane.shared.closeAll()
+        case .proof:
+            ProofOfWork.shared.turnedOff()
         case .checks:
             AgentToolWindows.close(id: ProjectChecks.windowID)
             AgentToolWindows.close(id: ProjectCheckLog.windowID)
