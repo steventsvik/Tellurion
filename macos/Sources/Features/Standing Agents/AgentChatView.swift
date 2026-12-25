@@ -86,7 +86,10 @@ private struct AgentChatPane: View {
                                          retry: AgentChat.canRetry(chat.messages, busy: chat.busy) && message.id == chat.messages.last?.id
                                             ? { chat.retry(to: task) } : nil)
                         }
-                        if let turn = chat.turn { AgentChatLiveRow(turn: turn, task: task, started: chat.started) }
+                        if let turn = chat.turn { AgentChatLiveRow(turn: turn, task: task, started: chat.started, asking: !chat.asking.isEmpty) }
+                        if let ask = chat.asking.first {
+                            AgentAskCard(ask: ask, name: task.name, more: chat.asking.count - 1) { chat.answer(ask, $0) }.id(ask.id)
+                        }
                         if let queued = chat.queued {
                             HStack(alignment: .firstTextBaseline, spacing: 8) {
                                 Spacer(minLength: 60)
@@ -118,6 +121,7 @@ private struct AgentChatPane: View {
                 .onAppear { proxy.scrollTo(Self.bottom, anchor: .bottom) }
                 .onChange(of: chat.messages.count) { _ in proxy.scrollTo(Self.bottom, anchor: .bottom) }
                 .onChange(of: chat.turn) { _ in proxy.scrollTo(Self.bottom, anchor: .bottom) }
+                .onChange(of: chat.asking) { _ in proxy.scrollTo(Self.bottom, anchor: .bottom) }
             }
             composer
         }
@@ -135,7 +139,9 @@ private struct AgentChatPane: View {
             Spacer(minLength: 8)
             Menu {
                 Button("New Chat") { chat.clear() }.disabled(chat.busy || chat.messages.isEmpty)
-                Button("Chat in a Terminal Tab") { ScheduledTasks.shared.chat(task.id, inTab: true) }
+                if StartableAgent.named(task.agent) != nil {
+                    Button("Chat in a Terminal Tab") { ScheduledTasks.shared.chat(task.id, inTab: true) }
+                }
                 Divider()
                 Button("\(task.name)'s Page") { StandingAgentsWindow.show(folder: nil, agent: task.id) }
             } label: {
@@ -239,7 +245,7 @@ private struct AgentChatPane: View {
                                 chat.access = access
                             } label: {
                                 Text(chat.access == access ? "✓ \(access.title)" : access.title)
-                                Text(access.detail)
+                                Text(AgentChatEngine(rawValue: task.agent)?.detail(access) ?? access.detail)
                             }
                         }
                     } label: {
@@ -251,8 +257,9 @@ private struct AgentChatPane: View {
                         .foregroundColor(chat.access == .full ? Tellurion.warn : Tellurion.muted)
                     }
                     .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
-                    .help(chat.access.detail)
-                    let models = AgentChatEngine(rawValue: task.agent)?.models ?? []
+                    .help(AgentChatEngine(rawValue: task.agent)?.detail(chat.access) ?? chat.access.detail)
+                    let own = AgentChatEngine(rawValue: task.agent)?.models ?? []
+                    let models = own.isEmpty ? chat.offered.map { (id: $0.id, title: $0.title) } : own
                     if models.isEmpty {
                         Text(engine).font(Tellurion.font(.caption)).foregroundColor(Tellurion.dim)
                     } else {
@@ -443,19 +450,90 @@ private struct AgentChatProposalCard: View {
     }
 }
 
+/// What the agent wants to do and may not without you: the exact command or change, and
+/// your answer. It waits as long as it takes.
+struct AgentAskCard: View {
+    let ask: ProtocolAsk
+    let name: String
+    let more: Int
+    let answer: (ProtocolAsk.Answer) -> Void
+    @State private var tall: CGFloat?
+
+    private static let tallest: CGFloat = 220
+
+    /// The height before it has been measured.
+    private static func guess(_ detail: String) -> CGFloat {
+        CGFloat(detail.split(separator: "\n", omittingEmptySubsequences: false).reduce(0) { $0 + 1 + $1.count / 72 }) * 15 + 18
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 6) {
+                Text("Needs you").font(Tellurion.font(.caption, weight: .semibold)).foregroundColor(Tellurion.gold)
+                Text("\(name) wants to: \(ask.title)").font(Tellurion.font(.label, weight: .medium)).foregroundColor(Tellurion.text)
+                    .fixedSize(horizontal: false, vertical: true)
+                if more > 0 { Text("\(more) more after this").font(Tellurion.font(.caption)).foregroundColor(Tellurion.muted) }
+            }
+            if let detail = ask.detail {
+                ScrollView {
+                    Text(verbatim: detail).font(Tellurion.mono(.label)).foregroundColor(Tellurion.text).textSelection(.enabled)
+                        .frame(maxWidth: .infinity, alignment: .leading).padding(9)
+                        .background(GeometryReader { box in
+                            Color.clear.onAppear { tall = box.size.height }.onChange(of: box.size.height) { tall = $0 }
+                        })
+                }
+                .frame(height: min(tall ?? Self.guess(detail), Self.tallest))
+                .background(RoundedRectangle(cornerRadius: Tellurion.Radius.control, style: .continuous).fill(Tellurion.ink))
+            }
+            // What doesn't fit is said, so nobody allows a command whose end they never saw.
+            if let detail = ask.detail, (tall ?? Self.guess(detail)) > Self.tallest {
+                Text("There is more: \(detail.split(separator: "\n", omittingEmptySubsequences: false).count) lines in all. Scroll to read the rest.")
+                    .font(Tellurion.font(.caption)).foregroundColor(Tellurion.gold)
+            }
+            HStack(spacing: 8) {
+                if ask.allow != nil {
+                    Button("Allow Once") { answer(.once) }.buttonStyle(TellurionButtonStyle(prominent: true))
+                    Button("Allow Until It Answers") { answer(.restOfTurn) }.buttonStyle(TellurionButtonStyle())
+                        .help("Allows this and everything else it asks until this answer is done. The next message asks again.")
+                }
+                Button("Don't Allow") { answer(.no) }.buttonStyle(TellurionButtonStyle())
+            }
+        }
+        .padding(12)
+        .frame(maxWidth: 620, alignment: .leading)
+        .background(RoundedRectangle(cornerRadius: Tellurion.Radius.card).fill(Tellurion.gold.opacity(0.08)))
+        .overlay(RoundedRectangle(cornerRadius: Tellurion.Radius.card).stroke(Tellurion.gold.opacity(0.35), lineWidth: 1))
+        .accessibilityElement(children: .contain)
+    }
+}
+
 /// The turn under way.
 private struct AgentChatLiveRow: View {
     let turn: AgentChatTurn
     let task: ScheduledTask
     let started: Date?
+    var asking = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            AgentChatWorkLine(work: turn.work, seconds: nil, task: task, running: true)
+            AgentChatWorkLine(work: turn.work, seconds: nil, task: task, running: true, waiting: asking)
             let text = AgentChatTurn.shown(turn.text)
             if !text.isEmpty { AgentChatText(text: text, live: true).equatable() }
+            if silent {
+                Text("Nothing from \(StandingAgents.program(task.agent)) for a minute. If its model runs on this Mac or another, check that it's there. Stop ends the wait.")
+                    .font(Tellurion.font(.label)).foregroundColor(Tellurion.muted).fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        // Some programs try a model that isn't there again and again, and never say so.
+        .task(id: waits) {
+            silent = false
+            guard waits, (try? await Task.sleep(nanoseconds: 60_000_000_000)) != nil else { return }
+            silent = true
         }
     }
+
+    @State private var silent = false
+    private var waits: Bool { !asking && turn.work.isEmpty && turn.text.isEmpty }
 }
 
 /// The agent's face and how long it worked; a click lists what it did.
@@ -464,6 +542,8 @@ private struct AgentChatWorkLine: View {
     let seconds: Double?
     let task: ScheduledTask
     let running: Bool
+    /// It has asked you something, and does nothing until you answer.
+    var waiting = false
     @State private var open = false
 
     var body: some View {
@@ -471,7 +551,7 @@ private struct AgentChatWorkLine: View {
             Button { if !work.isEmpty { open.toggle() } } label: {
                 HStack(spacing: 7) {
                     AgentCharacterView(character: task.look, pixel: 1.5)
-                    Text(title).font(Tellurion.font(.label)).foregroundColor(running ? Tellurion.core : Tellurion.muted).lineLimit(1)
+                    Text(waiting ? "Waiting for you" : title).font(Tellurion.font(.label)).foregroundColor(running ? Tellurion.core : Tellurion.muted).lineLimit(1)
                     if !work.isEmpty {
                         Image(systemName: open ? "chevron.down" : "chevron.right").font(.system(size: 8, weight: .semibold))
                             .foregroundColor(Tellurion.dim)
@@ -480,7 +560,7 @@ private struct AgentChatWorkLine: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .accessibilityLabel(title)
+            .accessibilityLabel(waiting ? "Waiting for you" : title)
             .accessibilityHint(work.isEmpty ? "" : "Lists what it did")
             if open {
                 VStack(alignment: .leading, spacing: 3) {

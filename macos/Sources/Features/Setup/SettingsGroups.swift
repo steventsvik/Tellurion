@@ -47,13 +47,13 @@ enum FeatureGroup: String, CaseIterable, Identifiable {
 extension TellurionFeature {
     var group: FeatureGroup {
         switch self {
-        case .missionControl, .orchestrator, .scheduled, .races, .nightShift, .agentCommand, .inbox, .journal, .activity, .sessionSearch:
+        case .missionControl, .orchestrator, .scheduled, .races, .nightShift, .experiments, .agentCommand, .inbox, .journal, .activity, .sessionSearch:
             return .agents
-        case .review, .undo, .checks, .conflicts, .flightRules, .budgets:
+        case .review, .proof, .undo, .checks, .conflicts, .flightRules, .budgets:
             return .review
         case .editor, .visualFix, .localhost, .commandHistory, .git, .ports, .background, .environment, .simulator, .usage, .menuBar, .studio:
             return .tools
-        case .memory, .sharedMemory, .skills:
+        case .memory, .sharedMemory, .skills, .dreams:
             return .memory
         case .localModels, .modelLab, .smallJobs, .pentest:
             return .models
