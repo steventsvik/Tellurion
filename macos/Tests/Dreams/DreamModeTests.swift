@@ -27,6 +27,55 @@ struct DreamModeTests {
         #expect(!due(at(13, 2)))
     }
 
+    @Test func aClockThatWasWrongDoesntStopTheNights() {
+        var project = DreamProject(root: "/p", nightlySince: at(1, 12), dreams: [DreamRecord(date: at(5, 3)), DreamRecord(date: at(30, 3))], lookedUntil: at(30, 3))
+        #expect(project.isDue(now: at(6, 3), idle: 600, lowPower: false, calendar: calendar), "the one from the future doesn't count")
+        project.dreams.append(DreamRecord(date: at(6, 3)))
+        #expect(!project.isDue(now: at(6, 4), idle: 600, lowPower: false, calendar: calendar))
+        #expect(project.since(at(6, 3)) == at(6, 3).addingTimeInterval(-DreamMoments.lately) && project.since(at(31, 3)) == at(30, 3))
+        project.hour = 99
+        #expect(!project.isDue(now: at(20, 3), idle: 600, lowPower: false, calendar: calendar))
+    }
+
+    @Test func theNightTheClocksChangeHasOneDream() throws {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = try #require(TimeZone(identifier: "America/New_York"))
+        for (month, day) in [(3, 14), (11, 7)] {
+            let midnight = try #require(calendar.date(from: DateComponents(year: 2027, month: month, day: day)))
+            var project = DreamProject(root: "/p", nightlySince: midnight.addingTimeInterval(-86_400 / 2)), dreamt = 0
+            for step in 0..<(20 * 12) {
+                let now = midnight.addingTimeInterval(Double(step) * 300)
+                guard project.isDue(now: now, idle: 600, lowPower: false, calendar: calendar) else { continue }
+                project.dreams.append(DreamRecord(date: now))
+                dreamt += 1
+            }
+            #expect(dreamt == 1, "month \(month)")
+        }
+    }
+
+    @Test func aRequestInOtherWordsIsTheSameHabit() {
+        var project = DreamProject(root: "/p")
+        func ask(_ text: String, _ times: Int, _ kind: DreamMoment.Kind = .repeated) -> DreamMoment { DreamMoment(id: "", kind: kind, text: text, times: times, date: Date(), key: text) }
+        project.take(.init(shown: [ask("write the release notes from merged pull requests", 4)]), record: DreamRecord(), until: Date())
+        let again = ask("please write the release notes from merged pull requests", 5)
+        #expect(project.fresh([again]).isEmpty, "no model is asked about it again")
+        #expect(project.fresh([ask("please write the release notes from merged pull requests", 7)]).count == 1)
+        #expect(project.fresh([ask("translate every string into German and French", 4), ask("write the release notes from merged pull requests", 4, .routine)]).count == 2)
+        project.take(.init(shown: [again]), record: DreamRecord(), until: Date())
+        #expect(project.seen == ["repeated " + again.key: 5], "it's kept once, however it's worded")
+    }
+
+    @Test func whatIsKeptDoesntGrowForEver() {
+        var project = DreamProject(root: "/p", ideas: [idea("A", .accepted)])
+        project.ideas[0].accepted = at(1, 0)
+        let id = project.ideas[0].id
+        for night in 0..<120 {
+            let date = at(2, 0).addingTimeInterval(Double(night) * 86_400)
+            project.take(.init(again: [id: [DreamMoment(id: "m1", kind: .correction, text: "\(night)", date: date)]], counted: [id: project.ideas[0].proof]), record: DreamRecord(date: date), until: date)
+        }
+        #expect(project.dreams.count == 100 && project.ideas[0].again.count == 20 && project.ideas[0].again.last?.text == "119" && project.ideas[0].proof.since == 120)
+    }
+
     private func idea(_ title: String, _ state: DreamIdea.State = .new, found: Date = Date(timeIntervalSince1970: 0)) -> DreamIdea {
         DreamIdea(kind: .rule, title: title, why: "", name: "n", text: title, moments: [], state: state, found: found)
     }

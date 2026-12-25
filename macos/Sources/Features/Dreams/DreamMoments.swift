@@ -110,11 +110,12 @@ enum DreamMoments {
     /// A gap this long is one you'd notice.
     static let longWait: TimeInterval = 300
 
-    /// Everything found: habits and what repeats, then your corrections since `since`.
+    /// Everything found: habits and what repeats, then your corrections since `since`. One
+    /// from after `now` waits for the next dream, which would otherwise find it again.
     static func find(_ works: [DreamWork], since: Date = .distantPast, now: Date = Date()) -> [DreamMoment] {
         let asks = asks(works)
         var found = habits(works, asks, now: now) + failing(works) + repeated(asks)
-        for (work, said) in corrections(works).filter({ $0.1.date > since }).sorted(by: { $0.1.date > $1.1.date }) {
+        for (work, said) in corrections(works).filter({ $0.1.date > since && $0.1.date <= now }).sorted(by: { $0.1.date > $1.1.date }) {
             found.append(DreamMoment(id: "", kind: .correction, text: said.text, before: said.before, date: said.date, projects: [name(work)], key: said.text))
         }
         return found
@@ -209,7 +210,7 @@ enum DreamMoments {
         return groups.map(\.members)
     }
 
-    private static func terms(_ text: String) -> Set<String> { Set(SkillAdvisor.terms(text).map(\.term)) }
+    static func terms(_ text: String) -> Set<String> { Set(SkillAdvisor.terms(text).map(\.term)) }
 
     static func alike(_ a: Set<String>, _ b: Set<String>) -> Bool {
         let (few, many) = a.count < b.count ? (a, b) : (b, a)

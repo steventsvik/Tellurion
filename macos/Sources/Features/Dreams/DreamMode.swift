@@ -21,12 +21,21 @@ struct DreamProject: Codable, Equatable, Identifiable {
     /// What's new since the last dream: a habit counts again once it has grown by half.
     func fresh(_ moments: [DreamMoment]) -> [DreamMoment] {
         moments.filter { moment in
-            guard moment.kind != .correction, let before = seen[Self.seenKey(moment)] else { return true }
+            guard moment.kind != .correction, let before = seenBefore(moment).flatMap({ seen[$0] }) else { return true }
             return moment.times >= before + max(3, before / 2)
         }
     }
 
     static func seenKey(_ moment: DreamMoment) -> String { "\(moment.kind.rawValue) \(moment.key)" }
+
+    /// The name a habit was seen under. What you ask for again is named by its latest wording,
+    /// so the same request goes by another name each time you make it.
+    func seenBefore(_ moment: DreamMoment) -> String? {
+        let key = Self.seenKey(moment)
+        guard seen[key] == nil, moment.kind == .repeated || moment.kind == .routine else { return seen[key] == nil ? nil : key }
+        let kind = moment.kind.rawValue + " ", wanted = DreamMoments.terms(moment.key)
+        return seen.keys.filter { $0.hasPrefix(kind) && DreamMoments.alike(DreamMoments.terms(String($0.dropFirst(kind.count))), wanted) }.min()
+    }
 
     /// The ideas waiting for you, the most useful first: the newest dream's, in its order.
     var waiting: [DreamIdea] {
@@ -52,6 +61,9 @@ struct DreamProject: Codable, Equatable, Identifiable {
         return counted
     }
 
+    /// What was said after this is new. A mark later than now comes from a clock that was wrong.
+    func since(_ now: Date) -> Date { lookedUntil.flatMap { $0 <= now ? $0 : nil } ?? now.addingTimeInterval(-DreamMoments.lately) }
+
     static let quiet: TimeInterval = 300
 
     /// Whether the night's dream should begin: its hour has passed since the last one, and
@@ -60,7 +72,8 @@ struct DreamProject: Codable, Equatable, Identifiable {
         guard let nightlySince, idle >= Self.quiet, !lowPower else { return false }
         guard let today = calendar.date(bySettingHour: hour, minute: 0, second: 0, of: now) else { return false }
         let last = today <= now ? today : calendar.date(byAdding: .day, value: -1, to: today) ?? today
-        return max(nightlySince, dreams.last?.date ?? .distantPast) < last
+        // One dated later than now comes from a clock that was wrong: it doesn't count.
+        return max(nightlySince, dreams.last { $0.date <= now }?.date ?? .distantPast) < last
     }
 
     /// What a dream came back with.
@@ -85,9 +98,13 @@ struct DreamProject: Codable, Equatable, Identifiable {
                 let again = result.again[ideas[index].id] ?? []
                 ideas[index].proof = proof
                 ideas[index].proof.since += again.count
-                ideas[index].again += again
+                // Only the latest are shown, and sent when you ask for better words.
+                ideas[index].again = (ideas[index].again + again).suffix(20)
             }
-            for moment in result.shown where moment.kind != .correction { seen[Self.seenKey(moment)] = moment.times }
+            for moment in result.shown where moment.kind != .correction {
+                if let old = seenBefore(moment) { seen[old] = nil }
+                seen[Self.seenKey(moment)] = moment.times
+            }
             lookedUntil = until
         }
         dreams = (dreams + [record]).suffix(100)
@@ -169,6 +186,7 @@ final class DreamMode: ObservableObject {
     /// The ideas whose words are being written or taken back, so a second click does nothing.
     private var saving: Set<UUID> = []
     private var timer: Timer?
+    private var observers: [NSObjectProtocol] = []
     private var loaded = false
     private static let log = StoredFile.logger("Dreams")
     private static let reading = "Reading your sessions"
@@ -186,6 +204,12 @@ final class DreamMode: ObservableObject {
 
     /// Reads what's kept and, when a project dreams at night, watches the clock.
     func start() {
+        if observers.isEmpty {
+            let center = NotificationCenter.default
+            // Switched on again, the nights go on without the page being opened first.
+            observers = [center.addObserver(forName: TellurionSettings.featuresDidChange, object: nil, queue: .main) { [weak self] _ in self?.start() },
+                         center.addObserver(forName: NSApplication.willTerminateNotification, object: nil, queue: .main) { [weak self] _ in self?.quitting() }]
+        }
         guard !loaded, TellurionSettings.isOn(.dreams) else { return }
         load()
         watch()
@@ -198,6 +222,10 @@ final class DreamMode: ObservableObject {
             .compactMap { try? JSONDecoder().decode(DreamProject.self, from: Data(contentsOf: $0)) }
             .sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
     }
+
+    /// A program that's thinking doesn't go on without anybody to answer. Nothing is noted, so
+    /// a night's dream is had after the next start.
+    private func quitting() { [run, look, rewrite].forEach { $0?.stop() } }
 
     func turnedOff() {
         stop()
@@ -386,7 +414,7 @@ final class DreamMode: ObservableObject {
 
     private static func gather(_ all: [DreamWork], for project: DreamProject, now: Date) -> Gathered {
         let works = DreamScope.sessions(all, in: project.root)
-        let since = project.lookedUntil ?? now.addingTimeInterval(-DreamMoments.lately)
+        let since = project.since(now)
         let found = DreamMoments.find(works, since: since, now: now)
         let moments = DreamMoments.numbered(project.fresh(found))
         return Gathered(works: works, sessions: DreamMoments.sessions(works, after: since, until: now), moments: moments,

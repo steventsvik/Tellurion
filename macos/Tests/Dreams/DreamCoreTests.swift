@@ -45,9 +45,11 @@ struct DreamCoreTests {
     @Test func aCorrectionComesWithWhatItAnswers() throws {
         let work = try #require(read([you("Add a button"), agent("Done, I used npm.", 1), you("No, always use pnpm here", 2)]))
         #expect(work.folder == "/work/shop" && work.prompts.map(\.text) == ["Add a button", "No, always use pnpm here"])
-        let moments = DreamMoments.find([work], now: start)
+        let now = start.addingTimeInterval(600)
+        let moments = DreamMoments.find([work], now: now)
+        #expect(DreamMoments.find([work], now: start).isEmpty, "said after the dream began, it's for the next one")
         #expect(moments.map(\.kind) == [.correction] && moments[0].before == "Done, I used npm." && moments[0].projects == ["shop"])
-        #expect(DreamMoments.find([work], since: start.addingTimeInterval(180), now: start).isEmpty, "only what's new")
+        #expect(DreamMoments.find([work], since: start.addingTimeInterval(180), now: now).isEmpty, "only what's new")
     }
 
     @Test(arguments: ["Add a search box", "Can you explain how this works?", "Nobody uses this page", "note the time", "Now ship it"])
