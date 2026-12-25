@@ -84,6 +84,22 @@ enum ProcessProbe {
         return Int64(info.pti_resident_size)
     }
 
+    /// Processor time used since it started, in seconds, and resident memory, in bytes.
+    static func usage(_ pid: Int32) -> (time: TimeInterval, memory: Int64)? {
+        var info = proc_taskinfo()
+        let size = Int32(MemoryLayout<proc_taskinfo>.size)
+        guard proc_pidinfo(pid, PROC_PIDTASKINFO, 0, &info, size) == size else { return nil }
+        // The kernel counts in its own clock's ticks, which on Apple silicon aren't nanoseconds.
+        let ticks = Double(info.pti_total_user + info.pti_total_system)
+        return (ticks * secondsPerTick, Int64(info.pti_resident_size))
+    }
+
+    private static let secondsPerTick: Double = {
+        var base = mach_timebase_info_data_t()
+        mach_timebase_info(&base)
+        return Double(base.numer) / Double(base.denom) / 1_000_000_000
+    }()
+
     /// The full command line, from the kernel's copy of the process's arguments.
     static func commandLine(_ pid: Int32) -> String? {
         guard let arguments = procArgs(pid)?.arguments, !arguments.isEmpty else { return nil }

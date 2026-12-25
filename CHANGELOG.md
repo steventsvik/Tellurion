@@ -7,6 +7,7 @@ What changed in each Tellurion (formerly GhosttyEXTREME) release. Work in progre
 ## Unreleased
 
 - **Less work while agents work.** Agents animate a spinner in their terminal's title, up to ten times a second, and each frame made Tellurion lay the whole window out again. Those frames no longer count as changes. With the sidebar open, the window's title leaves the spinner out, as the sidebar already shows who is working; with the sidebar closed, it stays.
+- A running localhost session no longer starts a `ps` every two seconds, and its server's changing CPU use no longer redraws the sidebar of every window.
 - The time beside a session in the sidebar counts on by itself. It used to move only when something else about the session changed.
 
 ## 2.7.0
