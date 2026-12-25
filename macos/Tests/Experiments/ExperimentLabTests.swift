@@ -5,6 +5,7 @@ import Testing
 /// The whole way through the Lab, with a script in Claude Code's place. It writes to the test
 /// home, so it only runs where one is set.
 @MainActor
+@Suite(.serialized)
 struct ExperimentLabTests {
     private static let script = #"""
     #!/bin/bash
@@ -76,6 +77,150 @@ struct ExperimentLabTests {
         var record = ExperimentRecord(folder: "/tmp")
         record.run = ExperimentRun(id: UUID(), plan: plan, root: "/r", worktree: "/w", folder: "/w", branch: "b", base: "a", best: "a",
                                    start: number, bestNumber: number, state: .running)
-        #expect(record.restored.run?.state == .stopped)
+        #expect(record.restored.run?.state == .stopped && record.restored.run?.cutOff == true)
+        record.run?.state = .finished
+        #expect(record.restored == record)
+    }
+
+    /// A program in Claude Code's place, in a folder of its own with a project beside it.
+    private final class Stage {
+        let home = FileManager.default.temporaryDirectory.resolvingSymlinksInPath().appendingPathComponent("lab-\(UUID().uuidString)")
+        var root: URL { home.appendingPathComponent("shop") }
+
+        init(_ script: String) throws {
+            let tool = home.appendingPathComponent("claude")
+            try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+            try script.write(to: tool, atomically: true, encoding: .utf8)
+            try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: tool.path)
+            setenv("TELLURION_TEST_CHAT", tool.path, 1)
+        }
+
+        func text(_ file: String) -> String { (try? String(contentsOf: home.appendingPathComponent(file), encoding: .utf8)) ?? "" }
+
+        deinit {
+            unsetenv("TELLURION_TEST_CHAT")
+            try? FileManager.default.removeItem(at: home)
+        }
+    }
+
+    private func attempt(_ stage: Stage, dollars: Double?, limit: TimeInterval = 60) async -> ExperimentRunner.Turn {
+        await withCheckedContinuation { done in
+            DispatchQueue.global().async {
+                let runner = ExperimentRunner()
+                runner.attemptLimit = limit
+                done.resume(returning: ExperimentAdvisor.attempt(model: "no such model; rm")("Try", stage.root.path, dollars, runner))
+            }
+        }
+    }
+
+    @Test func anAttemptHasNoShellAndABudget() async throws {
+        let stage = try Stage(#"""
+        #!/bin/bash
+        cat > /dev/null
+        printf '%s\n' "$@" > ../arguments
+        echo '{"type":"result","is_error":false,"result":"Done.","total_cost_usd":0.5}'
+        """#)
+        let turn = await attempt(stage, dollars: 1.239)
+        #expect(turn.text == "Done." && turn.dollars == 0.5 && turn.error == nil)
+        let arguments = stage.text("arguments").split(separator: "\n").map(String.init)
+        let tools = try #require(arguments.firstIndex(of: "--tools"))
+        #expect(Array(arguments[(tools + 1)...]) == ["Read", "Grep", "Glob", "Edit", "Write", "--max-budget-usd", "1.24"])
+        #expect(arguments.contains("--strict-mcp-config") && arguments.contains("acceptEdits") && !arguments.contains("--model"))
+        #expect(!arguments.contains { $0.localizedCaseInsensitiveContains("bypass") || $0.contains("skip-permissions") })
+        #expect(!ExperimentAdvisor.looks.contains { ["Bash", "Edit", "Write"].contains($0) })
+    }
+
+    @Test func anAgentThatNeverEndsIsCutOffAndPaidFor() async throws {
+        let stage = try Stage("#!/bin/bash\ntrap '' TERM\nwhile true; do sleep 1; done\n")
+        let begun = Date()
+        let turn = await attempt(stage, dollars: 2, limit: 0.5)
+        #expect(turn.error?.contains("out of time") == true && turn.dollars == 2)
+        #expect(Date().timeIntervalSince(begun) < 20)
+        #expect(await attempt(stage, dollars: nil, limit: 0.5).dollars == nil)
+    }
+
+    @Test func anAgentThatDiesHalfwayIsSaidToHaveStopped() async throws {
+        let stage = try Stage(#"""
+        #!/bin/bash
+        cat > /dev/null
+        echo '{"type":"assistant","message":{"id":"a","content":[{"type":"text","text":"Let me"}]}}'
+        exit 3
+        """#)
+        let turn = await attempt(stage, dollars: 2)
+        #expect(turn.error == "It stopped before it was done." && turn.dollars == nil)
+    }
+
+    @Test(.enabled(if: ProcessInfo.processInfo.environment["TELLURION_TEST_HOME"] != nil))
+    func anAnswerThatWasStoppedIsntTheNextOnes() async throws {
+        let stage = try Stage(#"""
+        #!/bin/bash
+        said=$(cat)
+        say() { printf '{"type":"result","is_error":false,"result":"%s","session_id":"s","total_cost_usd":0.1}\n' "$1"; }
+        case "$said" in
+          first) trap 'sleep 0.3; say "Old answer."; exit 0' TERM; touch ../asked; while true; do sleep 0.1; done ;;
+          *) sleep 1.5; say 'New answer.\n```experiment\n{\"goal\":' ;;
+        esac
+        """#)
+        let lab = ExperimentLab()
+        lab.send("first", folder: stage.root.path)
+        #expect(lab.isBusy)
+        try await until("it's asked") { FileManager.default.fileExists(atPath: stage.home.path + "/asked") }
+        lab.stop()
+        #expect(!lab.isBusy && lab.record?.messages.last?.problem == "Stopped.")
+        lab.send("second", folder: stage.root.path)
+        try await until("it's answered") { !lab.isBusy }
+        let messages = try #require(lab.record?.messages)
+        #expect(messages.filter { $0.role == .agent }.map(\.text) == ["", "New answer."])
+        #expect(messages.last?.problem?.contains("cut off") == true && lab.record?.plan == nil)
+        lab.delete()
+    }
+
+    @Test(.enabled(if: ProcessInfo.processInfo.environment["TELLURION_TEST_HOME"] != nil))
+    func aCopyLeftByAMeasurementIsTakenAway() async throws {
+        let stage = try Stage("#!/bin/bash\n")
+        let root = stage.root.path
+        let made = try #require(await withCheckedContinuation { (done: CheckedContinuation<AgentWorktrees.Record?, Never>) in
+            DispatchQueue.global().async {
+                try? "1\n".write(toFile: root + "/size", atomically: true, encoding: .utf8)
+                for arguments in [["init", "-q"], ["add", "-A"], ["-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-qm", "start"]] {
+                    AgentTools.git(arguments, in: root)
+                }
+                done.resume(returning: try? AgentWorktrees.create(group: "experiment", agents: ["lab"], folder: root).get().first)
+            }
+        })
+        var record = ExperimentRecord(folder: root)
+        record.unfinished = .init(worktree: made.path, branch: made.branch, root: made.root)
+        let store = AgentTools.root.appendingPathComponent("experiments"), file = store.appendingPathComponent("\(record.id.uuidString).json")
+        try StoredFile.writePrivately(StoredFile.encoder.encode(record), to: file)
+        let broken = store.appendingPathComponent("broken-\(UUID().uuidString).json")
+        try Data(#"{"id":"#.utf8).write(to: broken)
+        defer { for url in [file, broken] { try? FileManager.default.removeItem(at: url) } }
+        #expect(FileManager.default.fileExists(atPath: made.path))
+
+        let lab = ExperimentLab()
+        lab.open(folder: nil)
+        try await until("it's read") { lab.earlier.contains { $0.id == record.id } }
+        #expect(!FileManager.default.fileExists(atPath: made.path))
+        #expect(try JSONDecoder().decode(ExperimentRecord.self, from: Data(contentsOf: file)).unfinished == nil)
+    }
+
+    @Test(.enabled(if: ProcessInfo.processInfo.environment["TELLURION_TEST_HOME"] != nil))
+    func aRunOutsideTheWorktreesFolderIsNotStarted() async throws {
+        let plan = ExperimentPlan(goal: "g", number: "n", better: .lower, measure: "touch ran; echo 1", mayChange: ["src"])
+        let number = try #require(ExperimentNumber([1])), commit = String(repeating: "a", count: 40)
+        let home = FileManager.default.temporaryDirectory.appendingPathComponent("lab-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: home, withIntermediateDirectories: true)
+        var record = ExperimentRecord(folder: home.path)
+        record.created = .distantFuture
+        record.run = ExperimentRun(id: UUID(), plan: plan, root: home.path, worktree: home.path, folder: home.path, branch: "tellurion/experiment/lab",
+                                   base: commit, best: commit, start: number, bestNumber: number, state: .stopped)
+        let file = AgentTools.root.appendingPathComponent("experiments/\(record.id.uuidString).json")
+        try StoredFile.writePrivately(StoredFile.encoder.encode(record), to: file)
+        defer { for url in [file, home] { try? FileManager.default.removeItem(at: url) } }
+        let lab = ExperimentLab()
+        lab.open(folder: nil)
+        try await until("it's read") { lab.record?.id == record.id }
+        lab.start()
+        #expect(!lab.isBusy && lab.problem != nil && lab.record?.run?.state == .stopped)
     }
 }
