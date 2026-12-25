@@ -179,7 +179,8 @@ final class ReviewInbox: ObservableObject {
             if let tracker = trackers[key] {
                 // Back at work on an existing review.
                 update(tracker.id) { if $0.stage != .feedbackSent { $0.stage = .working } }
-                ProofOfWork.shared.workStarted(tracker.id, root: tracker.repoRoot)
+                // With changes to review there is no "before" left to picture.
+                if !items.contains(where: { $0.id == tracker.id }) { ProofOfWork.shared.workStarted(tracker.id, root: tracker.repoRoot) }
             } else if let folder = surface.pwd {
                 beginReview(for: surface, folder: folder)
             }

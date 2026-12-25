@@ -79,7 +79,8 @@ struct ProofView: View {
 
     private func takeAgain() {
         ProofOfWork.setPath(path.trimmingCharacters(in: .whitespacesAndNewlines), for: item.repoRoot)
-        proof.takeAfter(item)
+        // Return in the field asks as often as it's pressed.
+        if !proof.picturing.contains(item.id) { proof.takeAfter(item) }
     }
 }
 
@@ -151,8 +152,8 @@ struct ProofPage: View {
                         .disabled(picturing || !hasPage)
                 }
             }
-            if let after = pictures?.after.flatMap(NSImage.init(data:)) {
-                ProofCompare(before: pictures?.before.flatMap(NSImage.init(data:)), after: after)
+            if let after = pictures?.after {
+                ProofImages(before: pictures?.before, after: after).equatable()
                 Text(caption(pictures)).font(Tellurion.font(.caption)).foregroundColor(Tellurion.muted)
             } else {
                 Text(picturing ? "Taking a picture…" : noPicture)
@@ -241,6 +242,16 @@ private struct ProofFactRow: View {
         // Not `disabled`, which would dim the facts that have no file to open.
         .allowsHitTesting(fact.path != nil)
         .onHover { hovering = $0 }
+    }
+}
+
+/// The pictures, read again only when they are others: not on each key typed in the page's path.
+private struct ProofImages: View, Equatable {
+    let before: Data?
+    let after: Data
+
+    var body: some View {
+        if let after = NSImage(data: after) { ProofCompare(before: before.flatMap(NSImage.init(data:)), after: after) }
     }
 }
 

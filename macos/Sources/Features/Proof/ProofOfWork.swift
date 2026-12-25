@@ -58,17 +58,30 @@ final class ProofOfWork: ObservableObject {
     func keep(only ids: Set<UUID>) {
         if pictures.keys.contains(where: { !ids.contains($0) }) { pictures = pictures.filter { ids.contains($0.key) } }
         if writing.keys.contains(where: { !ids.contains($0) }) { writing = writing.filter { ids.contains($0.key) } }
+        read = read.filter { ids.contains($0.key) }
     }
 
     func turnedOff() {
         pictures = [:]
         writing = [:]
+        read = [:]
     }
 
     // MARK: Facts
 
+    /// What each review's diff shows, and the files that was read from. The page and its row ask
+    /// each time they are drawn, and a long diff is read once.
+    private var read: [UUID: (files: [ReviewFile], facts: [ProofFact])] = [:]
+
     func facts(for item: ReviewItem) -> [ProofFact] {
-        ProofFacts.read(item.files, check: check(for: item))
+        [ProofFacts.check(check(for: item))] + diffFacts(for: item)
+    }
+
+    func diffFacts(for item: ReviewItem) -> [ProofFact] {
+        if let known = read[item.id], known.files == item.files { return known.facts }
+        let facts = ProofFacts.read(item.files)
+        read[item.id] = (item.files, facts)
+        return facts
     }
 
     private func check(for item: ReviewItem) -> ProofFacts.Check {
@@ -127,11 +140,12 @@ final class ProofOfWork: ObservableObject {
             picturing.remove(id)
             guard let data, var entry = pictures[id], entry.address == url.absoluteString else { return }
             store(&entry, data)
-            if let before = entry.before, let after = entry.after {
-                entry.difference = await Task.detached(priority: .utility) { ProofCamera.difference(before, after) }.value
-            }
-            guard pictures[id]?.address == entry.address else { return }
+            entry.difference = nil
             pictures[id] = entry
+            guard let before = entry.before, let after = entry.after else { return }
+            let difference = await Task.detached(priority: .utility) { ProofCamera.difference(before, after) }.value
+            // About these two pictures: another may have been taken meanwhile.
+            if pictures[id] == entry { pictures[id]?.difference = difference }
         }
     }
 
@@ -161,7 +175,8 @@ final class ProofOfWork: ObservableObject {
     /// What asking the agent about the flagged facts sends: short, since its model is paid for.
     static func question(_ facts: [ProofFact]) -> String {
         let lines = facts.filter(\.needsLooking).map { fact in
-            "- " + [fact.title, fact.detail].compactMap { $0 }.joined(separator: ": ")
+            // Files and a check's output say what they like; each stays on its own line.
+            "- " + ScheduledGitHub.line([fact.title, fact.detail].compactMap { $0 }.joined(separator: ": "), limit: 300)
         }
         let text = lines.joined(separator: "\n")
         return "Before I accept this work, look at these. Fix what's wrong, and say briefly why for anything you leave:\n" + text
