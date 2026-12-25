@@ -35,6 +35,17 @@ enum ComponentPictures {
                     ForEach(AgentCharacter.allCases, id: \.self) { AgentCharacterView(character: $0, pixel: 4) }
                 }
             },
+            Component("ask-command", width: 660) {
+                AgentAskCard(ask: ask(["kind": "execute", "rawInput": ["command": "npm run db:migrate && npm test"]]), name: "Scout", more: 2) { _ in }
+            },
+            Component("ask-change", width: 660) {
+                AgentAskCard(ask: ask(["kind": "edit", "content": [["type": "diff", "path": "/work/acme-shop/src/cart.ts",
+                                                                      "oldText": "const tax = 0.2\nexport default tax", "newText": "const tax = rate(country)\nexport default tax"]]]),
+                             name: "Scout", more: 0) { _ in }
+            },
+            Component("ask-long", width: 420) {
+                AgentAskCard(ask: ask(["kind": "execute", "rawInput": ["command": (1...30).map { "echo step \($0)" }.joined(separator: "\n")]]), name: "Scout", more: 0) { _ in }
+            },
             Component("buttons", width: 260) {
                 HStack(spacing: 8) {
                     Button("Allow") {}.buttonStyle(TellurionButtonStyle(prominent: true))
@@ -42,6 +53,10 @@ enum ComponentPictures {
                 }
             },
         ]
+    }
+
+    private static func ask(_ call: [String: Any]) -> ProtocolAsk {
+        ProtocolAsk(id: 1, call: call, options: [["optionId": "y", "kind": "allow_once"], ["optionId": "n", "kind": "reject_once"]])!
     }
 
     /// The view at `width`, as tall as it wants to be, on the app's background, at 2x.

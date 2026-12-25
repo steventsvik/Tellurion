@@ -194,7 +194,9 @@ struct ScheduledTask: Codable, Identifiable, Equatable {
         folder = try container.decode(String.self, forKey: .folder)
         prompt = try container.decode(String.self, forKey: .prompt)
         let agent = try container.decodeIfPresent(String.self, forKey: .agent) ?? "claude"
-        self.agent = Self.runnable.contains(agent) ? agent : "claude"
+        // An agent you talk to may be on a program that only chats.
+        let chats = try container.decodeIfPresent(String.self, forKey: .character) != nil && ProtocolAgent.named(agent) != nil
+        self.agent = Self.runnable.contains(agent) || chats ? agent : "claude"
         worktree = try container.decodeIfPresent(Bool.self, forKey: .worktree) ?? true
         dollars = try container.decodeIfPresent(Double.self, forKey: .dollars)
         enabled = try container.decodeIfPresent(Bool.self, forKey: .enabled) ?? false
@@ -224,7 +226,10 @@ struct ScheduledTask: Codable, Identifiable, Equatable {
             return isAgent && folder.isEmpty ? "Choose the project its automation works in." : "Choose the project's folder."
         }
         if purpose.count > StandingAgents.purposeLimit { return "The purpose is longer than \(StandingAgents.purposeLimit) characters." }
-        if !Self.runnable.contains(agent) { return "Choose an agent." }
+        if !Self.runnable.contains(agent) {
+            guard isAgent, let chats = ProtocolAgent.named(agent) else { return "Choose an agent." }
+            if hasAutomation { return "\(chats.title) can chat, but not run on its own yet. Pick another agent for the automation, or take the automation away." }
+        }
         if trigger.kind == .issue, !ScheduledGitHub.isLabel(trigger.label) {
             return "Name the label an issue must carry. Without one, anybody who can open an issue could start your agent."
         }

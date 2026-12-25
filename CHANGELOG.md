@@ -6,6 +6,11 @@ What changed in each Tellurion (formerly GhosttyEXTREME) release. Work in progre
 
 ## Unreleased
 
+- **More agents chat in the window, and ask you first.** An agent in the Agents page can now run on OpenCode, Goose, Gemini CLI, Qwen Code, GitHub Copilot, Cursor, Kimi, Mistral Vibe, Kiro, Auggie, Cline, Kilo, Qoder, Devin, Grok Build or Amp, over the open [Agent Client Protocol](https://agentclientprotocol.com). Pick one under **Runs on**: the ones installed on this Mac are listed, and Tellurion installs nothing for you.
+  - **It asks where you are.** When the agent wants to run a command or change a file, a card in the chat shows the exact command or change, with **Allow Once**, **Allow Until It Answers** and **Don't Allow**. The sidebar says **Needs you**, and a notification comes when you're elsewhere.
+  - The chat's access decides what goes through without a question: reading in the agent's folder, or changing files there too. A file outside it, one reached through a link, or anything in `.git` is always asked about.
+  - OpenCode and Goose are made to ask. The others ask when their own settings say to, and the access menu tells you so.
+  - Conversations are picked up again, with the agent's own list of models under the chat. These agents only chat for now; an agent that works on a schedule still needs one of the agents it could use before.
 - **Less work while agents work.** Agents animate a spinner in their terminal's title, up to ten times a second, and each frame made Tellurion lay the whole window out again. Those frames no longer count as changes. With the sidebar open, the window's title leaves the spinner out, as the sidebar already shows who is working; with the sidebar closed, it stays.
 - A running localhost session no longer starts a `ps` every two seconds, and its server's changing CPU use no longer redraws the sidebar of every window.
 - The time beside a session in the sidebar counts on by itself. It used to move only when something else about the session changed.

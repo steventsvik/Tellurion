@@ -296,21 +296,25 @@ struct AgentChatPanel: View {
     // MARK: Settings
 
     /// The programs an agent can run on, each said once: the ones that chat here first.
-    static func engines(current: String) -> [StartableAgent] {
-        StartableAgent.all.filter { AgentChatEngine(rawValue: $0.id) != nil || $0.id == current }
-            + StartableAgent.all.filter { AgentChatEngine(rawValue: $0.id) == nil && $0.id != current }
+    static func engines(current: String, installed: [ProtocolAgent] = ProtocolAgent.installed()) -> [(id: String, title: String)] {
+        let all = StartableAgent.all.map { (id: $0.id, title: $0.title) }
+            + ProtocolAgent.all.filter { agent in
+                StartableAgent.named(agent.id) == nil && (agent.id == current || installed.contains(agent))
+            }.map { (id: $0.id, title: $0.title) }
+        return all.filter { AgentChatEngine(rawValue: $0.id) != nil || $0.id == current }
+            + all.filter { AgentChatEngine(rawValue: $0.id) == nil && $0.id != current }
     }
 
     @ViewBuilder
     private var settings: some View {
         VStack(alignment: .leading, spacing: 14) {
-            setting("Runs on", "Claude Code and Hermes chat here in the window; the others chat in a terminal tab.") {
+            setting("Runs on", "Codex chats in a terminal tab; the others chat here in the window.") {
                 Picker("Runs on", selection: Binding(get: { task.agent }, set: { chosen in
                     guard chosen != task.agent, !chat.busy else { return }
                     var changed = task
                     changed.agent = chosen
                     // Another program can't pick up this one's conversation: it is put away.
-                    chat.clear()
+                    chat.changedProgram()
                     model.save(changed)
                     // One that only chats in a terminal goes there.
                     if AgentChatEngine(rawValue: chosen) == nil {
@@ -318,11 +322,11 @@ struct AgentChatPanel: View {
                         model.chat(task.id)
                     }
                 })) {
-                    ForEach(Self.engines(current: task.agent)) { Text($0.title).tag($0.id) }
+                    ForEach(Self.engines(current: task.agent), id: \.id) { Text($0.title).tag($0.id) }
                 }
                 .labelsHidden().pickerStyle(.menu).fixedSize().disabled(chat.busy)
             }
-            setting("Access", "What it may do in this chat without asking.") {
+            setting("Access", AgentChatEngine(rawValue: task.agent)?.detail(chat.access) ?? "What it may do in this chat without asking.") {
                 Picker("Access", selection: $chat.access) {
                     ForEach(AgentChatEngine.Access.allCases) { Text($0.title).tag($0) }
                 }
