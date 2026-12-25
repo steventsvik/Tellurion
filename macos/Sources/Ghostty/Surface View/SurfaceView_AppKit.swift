@@ -650,6 +650,11 @@ extension Ghostty {
         }
 
         func setTitle(_ title: String) {
+            // Tellurion: with the sidebar showing which agents work, the spinner an agent animates
+            // in its title is left out. Each frame was a new title, and a title that changes has
+            // SwiftUI go through this terminal's whole view and AppKit lay out its title bar.
+            // Without the sidebar the spinner is the only sign of work, so it stays.
+            let title = UserDefaults.standard.verticalTabsVisible ? AgentTitle.steady(title) : title
             // This fixes an issue where very quick changes to the title could
             // cause an unpleasant flickering. We set a timer so that we can
             // coalesce rapid changes. The timer is short enough that it still
@@ -664,7 +669,8 @@ extension Ghostty {
                     self?.titleFromTerminal = title
                     return
                 }
-                self?.title = title
+                // Published even when it's set to what it was.
+                if self?.title != title { self?.title = title }
             }
         }
 

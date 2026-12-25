@@ -183,7 +183,7 @@ struct VerticalTabPaneSnapshot: Equatable, Identifiable {
 
     init(surface: Ghostty.SurfaceView, isFocused: Bool) {
         self.id = ObjectIdentifier(surface)
-        self.title = surface.title
+        self.title = AgentTitle.steady(surface.title)
         self.pwd = surface.pwd
         let agents = VerticalTabsAgents.shared
         if VerticalTabsAgents.isBeingViewed(surface) { agents.markSeen(surface) }
@@ -215,7 +215,7 @@ struct VerticalTabSnapshot: Equatable {
 
     init(controller: TerminalController) {
         let focused = controller.focusedSurface
-        self.title = controller.window?.title ?? ""
+        self.title = AgentTitle.steady(controller.window?.title ?? "")
         self.panes = controller.surfaceTree.map {
             VerticalTabPaneSnapshot(surface: $0, isFocused: $0 === focused)
         }
