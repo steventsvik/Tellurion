@@ -6,13 +6,13 @@ What changed in each Tellurion (formerly GhosttyEXTREME) release. Work in progre
 
 ## Unreleased
 
+## 2.7.0
+
 - **Less work while agents work.** Agents animate a spinner in their terminal's title, up to ten times a second, and each frame made Tellurion lay the whole window out again. Those frames no longer count as changes. With the sidebar open, the window's title leaves the spinner out, as the sidebar already shows who is working; with the sidebar closed, it stays.
 - A running localhost session no longer starts a `ps` every two seconds, and its server's changing CPU use no longer redraws the sidebar of every window.
 - The time beside a session in the sidebar counts on by itself. It used to move only when something else about the session changed.
 - **Proof of work.** Turn it on in **Settings → Review and safety** and a finished agent's review opens on what there is to show for it, before the diff: how your project's check went; what in the change deserves a look (a test deleted, switched off or checking less than before, code changed with no test, new dependencies, a migration, a file that usually holds secrets); and your page before and after, with a line to drag between the two, when the project's dev server is running. Say which page in the field above the picture. **Describe this change** has a model on this Mac put it in a few words: Apple's own where there is one, or yours in Ollama or LM Studio. None of it uses a paid model: only **Ask Claude Code** (or whichever agent did the work) does, with one short message, when you click it.
 - **Small jobs on this Mac stay on this Mac.** Ollama lists its cloud's models beside the ones you downloaded, and a small job could pick one, which runs on Ollama's servers. They're now left out.
-
-## 2.7.0
 
 - **Proofs: Lean 4 theorem proving for any agent.** A new Proofs window (command palette, **Proofs**) gives Claude Code, Codex or Hermes a set of proof tools: state a theorem in Lean 4, search Mathlib, split the work into lemmas, submit proofs and disproofs. A lemma only counts as proved once Lean has built it and it rests on the standard axioms alone.
   - **Set up from the window.** It shows whether Lean (`brew install elan-init`), ripgrep and Mathlib are there, and downloads Mathlib for you: several gigabytes, once. **Connect** adds the tools to an agent through that agent's own command; **Disconnect** takes them away.
