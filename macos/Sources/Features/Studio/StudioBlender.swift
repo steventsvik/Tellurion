@@ -1,9 +1,11 @@
 #if os(macOS)
+import AppKit
 import Foundation
 
 /// Blender, run without its window on a scene an agent wrote. The scene is a Python script, so
-/// it runs in a macOS sandbox: it can write only in the project's "out" folder, reads nothing of
-/// yours, has no network, and can't open or start anything.
+/// it runs in a macOS sandbox: it can write only in the project's "out" folder and Blender's own,
+/// can't read your files, terminals or keychain, has no network, and can't open, start, stop or
+/// type into anything. macOS has no way to hide other programs' arguments from it.
 enum StudioBlender {
     enum Mode: String { case draft, final, spin, blend }
 
@@ -178,14 +180,26 @@ enum StudioBlender {
     (deny appleevent-send)
     (deny job-creation)
     (deny mach-lookup (global-name "com.apple.pasteboard.1") (global-name "com.apple.coreservices.appleevents") (global-name-prefix "com.apple.lsd.") (global-name "com.apple.tccd") (global-name "com.apple.tccd.system") (global-name "com.apple.SecurityServer") (global-name "com.apple.securityd.xpc"))
+    (deny user-preference-write)
+    (deny user-preference-read)
+    (allow user-preference-read (preference-domain "kCFPreferencesAnyApplication") (preference-domain "org.blenderfoundation.blender"))
+    (deny hid-control)
+    (deny signal)
+    (allow signal (target self))
+    (deny process-info* (target others))
+    (deny process-fork)
     (deny process-exec*)
     (allow process-exec* (subpath (param "BLENDER")))
     (deny file-write*)
     (allow file-write* (subpath (param "OUT")) (subpath (param "HOME")) (subpath "/dev"))
-    (deny file-read* (subpath "/Users") (subpath "/Volumes") (subpath "/private/tmp") (subpath "/private/var/folders"))
+    (deny file-read* (subpath "/Users") (subpath "/Volumes") (subpath "/private/tmp") (subpath "/private/var/folders") (subpath "/private/var/tmp") (subpath "/opt") (subpath "/usr/local"))
     (allow file-read-metadata)
     (allow file-read* (subpath (param "BLENDER")) (subpath (param "PROJECT")) (subpath (param "HOME")) (literal (param "RUNNER")))
+    (deny file-read* file-write* file-ioctl (regex #"^/dev/(tty|pty|ptmx|console)"))
     """#
+
+    /// The most of an error that goes on: it's the scene's own words, and it can say anything.
+    static let errorLimit = 1500
 
     /// Where Blender is, if it's on this Mac.
     static func find(in folders: [String] = ["/Applications", NSHomeDirectory() + "/Applications"]) -> URL? {
@@ -195,47 +209,84 @@ enum StudioBlender {
 
     /// Runs one job to its end. Off the main thread. What it made is left in the project's
     /// "out" folder, which is emptied first.
-    static func run(_ job: Job, folder: URL, blender: URL, handle: StudioRun) -> Info {
+    /// `root` and `sandbox` are the Studio's own except in tests.
+    static func run(_ job: Job, folder: URL, blender: URL, handle: StudioRun, root: URL = StudioStore.root, sandbox: String = StudioBlender.sandbox) -> Info {
         // One at a time: each uses the whole graphics chip, and the folder they keep it ready in.
-        turn.lock()
+        while !turn.lock(before: Date().addingTimeInterval(0.5)) {
+            if handle.isStopped { return Info(error: "Stopped.") }
+        }
         defer { turn.unlock() }
         if handle.isStopped { return Info(error: "Stopped.") }
         func real(_ url: URL) -> String { ConflictPaths.real(url.path) ?? url.path }
         let files = FileManager.default
         let out = folder.appendingPathComponent("out", isDirectory: true)
-        let home = StudioStore.root.appendingPathComponent("blender", isDirectory: true)
-        let tool = StudioStore.root.appendingPathComponent("runner.py")
+        let home = root.appendingPathComponent("blender", isDirectory: true)
+        let tool = root.appendingPathComponent("runner.py")
         do {
-            try? files.removeItem(at: out)
-            try files.createDirectory(at: out, withIntermediateDirectories: true)
-            try files.createDirectory(at: home, withIntermediateDirectories: true)
+            try empty(out)
+            try StudioStore.own(out)
+            try ready(home)
             try Data(runner.utf8).write(to: tool, options: .atomic)
         } catch {
             return Info(error: "The Studio's folder couldn't be written: \(error.localizedDescription)")
         }
-        var ask: [String: Any] = ["mode": job.mode.rawValue, "out": real(out), "work": real(folder.appendingPathComponent("work")), "script": real(job.script),
+        // By their names in folders a scene can't write in, never by where they lead: a scene
+        // that left a link here would choose what the next one may write in.
+        let place = real(folder) + "/out", kept = real(root) + "/blender"
+        var ask: [String: Any] = ["mode": job.mode.rawValue, "out": place, "work": real(folder.appendingPathComponent("work")), "script": real(job.script),
                                   "width": job.width, "height": job.height, "samples": job.samples, "frames": job.frames, "model": job.mode == .draft]
         ask["camera"] = job.camera
         guard let data = try? JSONSerialization.data(withJSONObject: ask), let text = String(bytes: data, encoding: .utf8) else { return Info(error: "The job couldn't be written.") }
         let process = Process()
         process.executableURL = URL(fileURLWithPath: "/usr/bin/sandbox-exec")
-        process.arguments = ["-D", "BLENDER=" + real(blender), "-D", "OUT=" + real(out), "-D", "HOME=" + real(home), "-D", "PROJECT=" + real(folder),
+        process.arguments = ["-D", "BLENDER=" + real(blender), "-D", "OUT=" + place, "-D", "HOME=" + kept, "-D", "PROJECT=" + real(folder),
                              "-D", "RUNNER=" + real(tool), "-p", sandbox, real(blender) + "/Contents/MacOS/Blender",
                              "--background", "--factory-startup", "--disable-autoexec", "--python", real(tool)]
-        process.environment = ["HOME": real(home), "BLENDER_USER_RESOURCES": real(home) + "/user", "TMPDIR": real(out), "USER": NSUserName(),
+        process.environment = ["HOME": kept, "BLENDER_USER_RESOURCES": kept + "/user", "TMPDIR": place, "USER": NSUserName(),
                                "PATH": "/usr/bin:/bin", "LANG": "en_US.UTF-8", "STUDIO_JOB": text]
         // The first final render makes Blender build its GPU code, which takes minutes.
         let ended = handle.run(process, limit: job.mode == .draft ? 180 : 3600)
         if handle.isStopped { return Info(error: "Stopped.") }
         // Still the folder that was made for it, and not a link the scene put there.
-        guard real(out) == ask["out"] as? String, (try? files.attributesOfItem(atPath: out.path))?[.type] as? FileAttributeType == .typeDirectory else {
+        guard real(out) == place, (try? files.attributesOfItem(atPath: out.path))?[.type] as? FileAttributeType == .typeDirectory else {
             return Info(error: "The scene replaced its own folder, so nothing was taken from it.")
         }
         guard let read = StudioStore.regular(out.appendingPathComponent("info.json"), most: 1_000_000),
-              let info = try? JSONDecoder().decode(Info.self, from: Data(contentsOf: read)) else {
+              var info = try? JSONDecoder().decode(Info.self, from: Data(contentsOf: read)) else {
             return Info(error: ended.timedOut ? "Blender took too long, so it was stopped." : "Blender stopped without drawing anything (exit \(ended.status)).")
         }
+        info.error = info.error.map { String($0.prefix(errorLimit)) }
+        info.camera = info.camera.map { ScheduledGitHub.line($0, limit: 80) }
         return info
     }
+
+    /// Takes `folder` away with all that's in it, and says so when it can't: what an earlier
+    /// scene left must not pass for this one's.
+    private static func empty(_ folder: URL) throws {
+        do { try FileManager.default.removeItem(at: folder) } catch CocoaError.fileNoSuchFile {}
+    }
+
+    /// The folder every scene's Blender keeps its graphics code in. Whatever Blender would run
+    /// or read as settings at its start goes: one project's scene could have left it for another's.
+    static func ready(_ home: URL) throws {
+        let user = home.appendingPathComponent("user", isDirectory: true)
+        try StudioStore.own(home)
+        try StudioStore.own(user)
+        for part in ["scripts", "extensions", "config", "datafiles"] { try empty(user.appendingPathComponent(part, isDirectory: true)) }
+    }
+
+    /// Opens a scene in Blender's window, where there's no sandbox: Python kept in the file
+    /// stays off unless you allow it there, whatever Blender's settings say.
+    @MainActor static func open(_ scene: URL, in blender: URL) {
+        let settings = NSWorkspace.OpenConfiguration()
+        settings.arguments = openArguments(scene)
+        settings.createsNewApplicationInstance = true
+        NSWorkspace.shared.openApplication(at: blender, configuration: settings) { _, error in
+            guard let error else { return }
+            DispatchQueue.main.async { Studio.shared.problem = "Blender couldn't be opened: \(error.localizedDescription)" }
+        }
+    }
+
+    static func openArguments(_ scene: URL) -> [String] { ["--disable-autoexec", scene.path] }
 }
 #endif

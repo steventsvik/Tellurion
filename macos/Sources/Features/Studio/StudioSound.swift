@@ -1,5 +1,6 @@
 #if os(macOS)
 import AVFoundation
+import Accelerate
 
 /// Sound made on this Mac: a recipe of simple waves played into a file, a Mac voice reading a
 /// text, and trims. A model only writes the recipe; nothing it says is run.
@@ -62,14 +63,15 @@ enum StudioSound {
     private struct Tone { var at, length, from, to: Double }
 
     /// The recipe, played. Whatever it says, it ends: length, layers and notes have limits.
-    static func play(_ recipe: Recipe, stopped: () -> Bool = { false }) throws -> [[Float]] {
+    static func play(_ recipe: Recipe, most: Double = 5400 * rate, stopped: () -> Bool = { false }) throws -> [[Float]] {
         func value(_ number: Double?, _ usual: Double, _ range: ClosedRange<Double>) -> Double {
             guard let number, number.isFinite else { return usual }
             return min(max(number, range.lowerBound), range.upperBound)
         }
         let seconds = value(recipe.seconds, 1, 0.05...90), count = Int(seconds * rate)
         var left = [Float](repeating: 0, count: count), right = left
-        var played = 0
+        // `most` samples are made in all. Forty layers from end to end are two thirds of it.
+        var played = 0, room = most
         for (index, layer) in recipe.layers.prefix(40).enumerated() {
             let at = value(layer.at, 0, 0...90), volume = value(layer.volume, 0.5, 0...1), pan = value(layer.pan, 0, -1...1)
             let gainLeft = Float(volume * cos((pan + 1) * .pi / 4) * 1.414), gainRight = Float(volume * sin((pan + 1) * .pi / 4) * 1.414)
@@ -89,17 +91,19 @@ enum StudioSound {
                 guard at + later < seconds else { break }
                 for (number, tone) in tones.enumerated() {
                     played += 1
-                    guard played <= 6000, !stopped() else { break }
+                    guard played <= 6000, room > 0, !stopped() else { break }
                     let start = Int((at + later + tone.at) * rate), size = min(Int(tone.length * rate), count - start)
                     guard start >= 0, size > 0 else { continue }
+                    room -= Double(size)
                     let attack = max(value(layer.attack, 0.005, 0...30), 0.001), release = max(value(layer.release, 0.05, 0...30), 0.002)
                     let vibrato = value(layer.vibrato, 0, 0...12)
                     let low = layer.lowpass.map { value($0, 20_000, 20...20_000) }, lowTo = value(layer.lowpassTo, low ?? 20_000, 20...20_000)
                     let high = layer.highpass.map { value($0, 20, 10...18_000) }
                     var phase = 0.0, seed = UInt64(index * 7919 + number * 104_729 + turn * 31 + 1), filter = Filter(), cut = Filter()
+                    let glides = tone.to != tone.from, sweeps = lowTo != low
                     for step in 0..<size {
                         let time = Double(step) / rate, part = Double(step) / Double(size)
-                        var hertz = tone.from * pow(tone.to / tone.from, part)
+                        var hertz = glides ? tone.from * pow(tone.to / tone.from, part) : tone.from
                         if vibrato > 0 { hertz *= pow(2, vibrato * sin(2 * .pi * 5.5 * time) / 12) }
                         let width = hertz / rate
                         phase += width
@@ -114,7 +118,7 @@ enum StudioSound {
                             seed ^= seed << 13; seed ^= seed >> 7; seed ^= seed << 17
                             sample = Double(Int64(bitPattern: seed)) / Double(Int64.max) * 0.8
                         }
-                        if let low { sample = filter.low(sample, at: low * pow(lowTo / low, part)) }
+                        if let low { sample = filter.low(sample, at: sweeps ? low * pow(lowTo / low, part) : low) }
                         if let high { sample -= cut.low(sample, at: high) }
                         let rise = min(time / attack, 1), fall = min((tone.length - time) / min(release, tone.length), 1)
                         let loud = Float(sample * rise * max(fall, 0) * max(fall, 0))
@@ -125,8 +129,8 @@ enum StudioSound {
             }
         }
         if stopped() { throw Failure("Stopped.") }
-        let room = value(recipe.reverb, 0, 0...1)
-        if room > 0 { left = echoed(left, room, 0, loop: recipe.loop == true); right = echoed(right, room, 23, loop: recipe.loop == true) }
+        let space = value(recipe.reverb, 0, 0...1)
+        if space > 0 { left = echoed(left, space, 0, loop: recipe.loop == true); right = echoed(right, space, 23, loop: recipe.loop == true) }
         let made = levelled([left, right])
         guard made[0].contains(where: { abs($0) > 0.001 }) || made[1].contains(where: { abs($0) > 0.001 }) else { throw Failure("It came out silent. Ask for it in another way.") }
         return made
@@ -142,8 +146,15 @@ enum StudioSound {
 
     private struct Filter {
         var one = 0.0, two = 0.0
+        private var hertz = -1.0, part = 0.0
+
+        init() {}
+
         mutating func low(_ sample: Double, at hertz: Double) -> Double {
-            let part = 1 - exp(-2 * .pi * min(hertz, rate * 0.45) / rate)
+            if hertz != self.hertz {
+                self.hertz = hertz
+                part = 1 - exp(-2 * .pi * min(hertz, rate * 0.45) / rate)
+            }
             one += part * (sample - one)
             two += part * (one - two)
             return two
@@ -172,7 +183,7 @@ enum StudioSound {
 
     /// As loud as it goes without clipping.
     static func levelled(_ sides: [[Float]]) -> [[Float]] {
-        let peak = sides.flatMap { $0 }.reduce(Float(0)) { max($0, abs($1)) }
+        let peak = sides.reduce(Float(0)) { max($0, vDSP.maximumMagnitude($1)) }
         guard peak > 0.0001, peak.isFinite else { return sides }
         return sides.map { $0.map { $0 * 0.89 / peak } }
     }
@@ -191,39 +202,77 @@ enum StudioSound {
         try file.write(from: buffer)
     }
 
-    /// Up to ten minutes of a sound, as numbers.
-    static func read(_ url: URL) throws -> (sides: [[Float]], rate: Double) {
-        let file = try AVAudioFile(forReading: url)
-        let format = file.processingFormat, count = AVAudioFrameCount(min(file.length, Int64(format.sampleRate * 600)))
-        guard count > 0, let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: count) else { throw Failure("There is nothing in it.") }
-        try file.read(into: buffer, frameCount: count)
-        let sides = (0..<Int(min(format.channelCount, 2))).map { Array(UnsafeBufferPointer(start: buffer.floatChannelData![$0], count: Int(buffer.frameLength))) }
-        return (sides, format.sampleRate)
-    }
-
     /// From one part of the whole to another (0 to 1), with fades in seconds, as loud as it goes if asked.
     struct Trim: Equatable {
         var from = 0.0, to = 1.0, fadeIn = 0.0, fadeOut = 0.0, level = false
         var changes: Bool { self != Trim() }
     }
 
-    static func trimmed(_ url: URL, _ trim: Trim, into out: URL) throws {
-        let sound = try read(url), count = sound.sides[0].count
-        let first = min(max(Int(Double(count) * trim.from), 0), count - 1), last = min(max(Int(Double(count) * trim.to), first + 1), count)
-        var sides = sound.sides.map { Array($0[first..<last]) }
-        let size = last - first, rise = min(Int(trim.fadeIn * sound.rate), size), fall = min(Int(trim.fadeOut * sound.rate), size)
-        for side in sides.indices {
-            for step in 0..<rise { sides[side][step] *= Float(step) / Float(rise) }
-            for step in 0..<fall { sides[side][size - 1 - step] *= Float(step) / Float(fall) }
+    /// How much of a file is held at once, in samples of each side.
+    private static let chunk: AVAudioFrameCount = 65_536
+
+    /// A sound of any length, a piece at a time: an hour of it would be gigabytes as numbers.
+    static func trimmed(_ url: URL, _ trim: Trim, into out: URL, stopped: () -> Bool = { false }) throws {
+        let file = try AVAudioFile(forReading: url), format = file.processingFormat, count = file.length
+        guard count > 0, format.sampleRate > 0, let piece = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: chunk) else { throw Failure("There is nothing in it.") }
+        let first = min(max(Int64(Double(count) * trim.from), 0), count - 1), last = min(max(Int64(Double(count) * trim.to), first + 1), count)
+        let size = last - first, rise = min(Int64(max(trim.fadeIn, 0) * format.sampleRate), size), fall = min(Int64(max(trim.fadeOut, 0) * format.sampleRate), size)
+        let sides = Int(min(format.channelCount, 2))
+        func each(_ work: (AVAudioPCMBuffer) throws -> Void) throws {
+            file.framePosition = first
+            var at: Int64 = 0
+            while at < size {
+                if stopped() { throw Failure("Stopped.") }
+                try file.read(into: piece, frameCount: AVAudioFrameCount(min(Int64(chunk), size - at)))
+                let got = Int64(piece.frameLength)
+                guard got > 0, let samples = piece.floatChannelData else { break }
+                let risen = min(max(rise - at, 0), got), falls = min(max(size - fall - at, 0), got)
+                for side in 0..<sides {
+                    for step in 0..<risen { samples[side][Int(step)] *= Float(at + step) / Float(rise) }
+                    for step in falls..<got { samples[side][Int(step)] *= Float(size - 1 - at - step) / Float(fall) }
+                }
+                try work(piece)
+                at += got
+            }
         }
-        try write(trim.level ? levelled(sides) : sides, to: out, rate: sound.rate)
+        var gain: Float = 1
+        if trim.level {
+            var peak: Float = 0
+            try each { piece in
+                for side in 0..<sides { peak = max(peak, vDSP.maximumMagnitude(UnsafeBufferPointer(start: piece.floatChannelData![side], count: Int(piece.frameLength)))) }
+            }
+            if peak > 0.0001, peak.isFinite { gain = 0.89 / peak }
+        }
+        try? FileManager.default.removeItem(at: out)
+        let made = try AVAudioFile(forWriting: out, settings: [AVFormatIDKey: kAudioFormatLinearPCM, AVSampleRateKey: format.sampleRate, AVNumberOfChannelsKey: sides,
+                                                               AVLinearPCMBitDepthKey: 16, AVLinearPCMIsFloatKey: false], commonFormat: .pcmFormatFloat32, interleaved: false)
+        guard let ready = AVAudioPCMBuffer(pcmFormat: made.processingFormat, frameCapacity: chunk) else { throw Failure("It couldn't be written.") }
+        try each { piece in
+            ready.frameLength = piece.frameLength
+            for side in 0..<sides { vDSP_vsmul(piece.floatChannelData![side], 1, &gain, ready.floatChannelData![side], 1, vDSP_Length(piece.frameLength)) }
+            try made.write(from: ready)
+        }
     }
 
-    /// How loud it is along its length, 0 to 1.
+    /// How loud it is along its length, 0 to 1. Of a long one, only the start of each part is
+    /// listened to.
     static func shape(_ url: URL, parts: Int = 300) -> [Float] {
-        guard let side = (try? read(url))?.sides.first, parts > 0 else { return [] }
-        let size = max(side.count / parts, 1)
-        return stride(from: 0, to: side.count, by: size).prefix(parts).map { start in side[start..<min(start + size, side.count)].reduce(0) { max($0, abs($1)) } }
+        guard parts > 0, let file = try? AVAudioFile(forReading: url), file.length > 0,
+              let piece = AVAudioPCMBuffer(pcmFormat: file.processingFormat, frameCapacity: chunk) else { return [] }
+        let format = file.processingFormat, size = max(file.length / Int64(parts), 1), long = Double(file.length) > format.sampleRate * 600
+        var shape: [Float] = []
+        for start in stride(from: 0, to: file.length, by: Int64.Stride(size)).prefix(parts) {
+            if Task.isCancelled { return [] }
+            if file.framePosition != start { file.framePosition = start }
+            var left = min(long ? min(size, 16_384) : size, file.length - start), loud: Float = 0
+            while left > 0 {
+                guard (try? file.read(into: piece, frameCount: AVAudioFrameCount(min(Int64(chunk), left)))) != nil, piece.frameLength > 0, let samples = piece.floatChannelData else { break }
+                for side in 0..<Int(min(format.channelCount, 2)) { loud = max(loud, vDSP.maximumMagnitude(UnsafeBufferPointer(start: samples[side], count: Int(piece.frameLength)))) }
+                left -= Int64(piece.frameLength)
+            }
+            shape.append(loud.isFinite ? min(loud, 1) : 0)
+        }
+        return shape
     }
 
     static func seconds(_ url: URL) -> Double? {
@@ -251,7 +300,7 @@ enum StudioSound {
     }
 
     /// Reads a text into a file. `pace` is 0.5 to 1.5.
-    @MainActor static func speak(_ text: String, voice: String?, pace: Double, to url: URL) async throws {
+    @MainActor static func speak(_ text: String, voice: String?, pace: Double, to url: URL, run: StudioRun? = nil) async throws {
         let speaker = AVSpeechSynthesizer(), utterance = AVSpeechUtterance(string: String(text.prefix(10_000)))
         if let voice { utterance.voice = AVSpeechSynthesisVoice(identifier: voice) }
         utterance.rate = AVSpeechUtteranceDefaultSpeechRate * Float(min(max(pace, 0.5), 1.5))
@@ -259,6 +308,10 @@ enum StudioSound {
         let taker = Taker(url: url)
         try await withCheckedThrowingContinuation { (done: CheckedContinuation<Void, Error>) in
             taker.done = done
+            run?.onStop {
+                taker.finish(Failure("Stopped."))
+                DispatchQueue.main.async { speaker.stopSpeaking(at: .immediate) }
+            }
             speaker.write(utterance) { taker.take($0) }
             // A voice that has gone from the Mac says nothing at all.
             DispatchQueue.main.asyncAfter(deadline: .now() + 60 + Double(text.count) / 50) { taker.finish(Failure("The voice didn't answer. Pick another one.")) }

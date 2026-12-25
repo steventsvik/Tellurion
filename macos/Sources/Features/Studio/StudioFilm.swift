@@ -80,12 +80,14 @@ enum StudioFilm {
         guard !cut.clips.isEmpty else { throw Failure("Add a picture or a clip first.") }
         guard cut.length <= longest, cut.length > 0 else { throw Failure("A film here can be up to \(Int(longest / 60)) minutes.") }
         let frame = CGRect(x: 0, y: 0, width: size.width, height: size.height), starts = cut.starts
-        let sources = try cut.clips.map { clip -> Source in
-            guard let file = StudioStore.regular(files.appendingPathComponent(clip.file)) else { throw Failure("\(clip.file) isn't there any more. Take it out of the film.") }
-            return try Source(clip, file: file, frame: frame)
+        for clip in cut.clips where !StudioStore.isPlain(clip.file) || StudioStore.regular(files.appendingPathComponent(clip.file)) == nil {
+            throw Failure("\(clip.file) isn't there any more. Take it out of the film.")
         }
+        // Each is open only while it's on screen: two hundred camera pictures at once are gigabytes.
+        var sources = [Source?](repeating: nil, count: cut.clips.count)
         try? FileManager.default.removeItem(at: url)
         let writer = try AVAssetWriter(outputURL: url, fileType: .mp4)
+        defer { if writer.status == .writing { writer.cancelWriting() } }
         let video = AVAssetWriterInput(mediaType: .video, outputSettings: [AVVideoCodecKey: AVVideoCodecType.h264, AVVideoWidthKey: size.width, AVVideoHeightKey: size.height,
                                                                            AVVideoCompressionPropertiesKey: [AVVideoAverageBitRateKey: size.width * size.height * 6]])
         video.expectsMediaDataInRealTime = false
@@ -104,9 +106,9 @@ enum StudioFilm {
             while !input.isReadyForMoreMediaData {
                 guard writer.status == .writing else { throw writer.error ?? Failure("The film couldn't be written.") }
                 if stopped() { break }
-                usleep(1000)
+                usleep(4000)
             }
-            if stopped() { writer.cancelWriting(); throw Failure("Stopped.") }
+            if stopped() { throw Failure("Stopped.") }
         }
         let frames = max(Int((cut.length * Double(perSecond)).rounded()), 1)
         var heard = -1.0, silent = mix == nil
@@ -129,7 +131,10 @@ enum StudioFilm {
                 try listen(to: time + 1)
                 try ready(video)
                 var picture = CIImage(color: .black).cropped(to: frame)
-                for (number, source) in sources.enumerated() where time >= starts[number] && time < starts[number] + cut.clips[number].length {
+                for (number, clip) in cut.clips.enumerated() where time >= starts[number] {
+                    guard time < starts[number] + clip.length else { sources[number] = nil; continue }
+                    let source = try sources[number] ?? Source(clip, file: files.appendingPathComponent(clip.file), frame: frame)
+                    sources[number] = source
                     let into = time - starts[number], melt = number > 0 ? cut.overlap(after: number - 1) : 0
                     guard let layer = source.picture(at: into) else { continue }
                     picture = melt > 0 && into < melt ? layer.applyingFilter("CIColorMatrix", parameters: ["inputAVector": CIVector(x: 0, y: 0, z: 0, w: into / melt)]).composited(over: picture)
@@ -280,7 +285,7 @@ enum StudioFilm {
             if end - fall > starts[index] + rise { level.setVolumeRamp(fromStartVolume: 1, toEndVolume: 0, timeRange: CMTimeRange(start: at(end - fall), duration: at(fall))) }
             levels.append(level)
         }
-        if let music = cut.music, let file = StudioStore.regular(files.appendingPathComponent(music)) {
+        if let music = cut.music, StudioStore.isPlain(music), let file = StudioStore.regular(files.appendingPathComponent(music)) {
             let asset = AVURLAsset(url: file)
             if let from = asset.tracks(withMediaType: .audio).first, from.timeRange.duration.seconds > 0.1,
                let track = whole.addMutableTrack(withMediaType: .audio, preferredTrackID: kCMPersistentTrackID_Invalid) {

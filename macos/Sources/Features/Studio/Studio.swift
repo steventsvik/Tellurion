@@ -25,7 +25,17 @@ final class Studio: ObservableObject {
     private var loaded = false
     let root: URL
 
-    init(root: URL = StudioStore.root) { self.root = root }
+    private var quitting: NSObjectProtocol?
+
+    init(root: URL = StudioStore.root) {
+        self.root = root
+        // Blender could go on for an hour with nobody to hand its picture to.
+        quitting = NotificationCenter.default.addObserver(forName: NSApplication.willTerminateNotification, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.turnedOff() }
+        }
+    }
+
+    deinit { if let quitting { NotificationCenter.default.removeObserver(quitting) } }
 
     func start() {
         Task {
@@ -35,10 +45,14 @@ final class Studio: ObservableObject {
         guard !loaded else { return }
         loaded = true
         projects = StudioStore.load(root: root)
+        for project in projects where runs[project.id] == nil { StudioStore.tidy(project.id, root: root) }
     }
 
     /// Switched off: nothing goes on in the background.
-    func turnedOff() { for run in runs.values { run.stop() } }
+    func turnedOff() {
+        for run in runs.values { run.stop() }
+        for task in bringing.values { task.cancel() }
+    }
 
     func folder(_ id: UUID) -> URL { StudioStore.folder(id, root: root) }
     func file(_ name: String, in id: UUID) -> URL { folder(id).appendingPathComponent("files").appendingPathComponent(name) }
@@ -66,6 +80,7 @@ final class Studio: ObservableObject {
     /// Into the Trash, where it can be taken out again.
     func delete(_ id: UUID) {
         stop(id)
+        for (thing, task) in bringing where thing.project == id { task.cancel() }
         do {
             try FileManager.default.trashItem(at: folder(id), resultingItemURL: nil)
             projects.removeAll { $0.id == id }
@@ -90,6 +105,7 @@ final class Studio: ObservableObject {
         if project(id)?.kind == .film { return goBack(toFilm: asset, in: id) }
         guard !busy(id), let script = asset.script, let kept = StudioStore.regular(file(script, in: id)), let text = try? Data(contentsOf: kept) else { return }
         do {
+            try StudioStore.own(folder(id).appendingPathComponent("work", isDirectory: true))
             try text.write(to: folder(id).appendingPathComponent("work/scene.py"), options: .atomic)
             change(id) { project in
                 project.added.append("note: the user went back to an earlier version of scene.py, so read it again before changing it")
@@ -109,18 +125,33 @@ final class Studio: ObservableObject {
 
     @Published private(set) var adding: Set<String> = []
 
+    private struct Thing: Hashable { var project: UUID, item: String }
+    /// The downloads under way.
+    private var bringing: [Thing: Task<Void, Never>] = [:]
+
     func add(_ item: StudioLibrary.Item, kind: StudioLibrary.Kind, to id: UUID) {
         guard adding.insert(item.id).inserted else { return }
         let library = folder(id).appendingPathComponent("work/library", isDirectory: true)
-        Task {
-            defer { adding.remove(item.id) }
+        let thing = Thing(project: id, item: item.id)
+        bringing[thing] = Task {
+            defer {
+                adding.remove(item.id)
+                bringing[thing] = nil
+                sweep(id)
+            }
             do {
                 let note = try await StudioLibrary.add(item, kind: kind, to: library)
                 change(id) { if !$0.added.contains(note) { $0.added.append(note) } }
             } catch {
-                problem = error.localizedDescription
+                if !Task.isCancelled { problem = error.localizedDescription }
             }
         }
+    }
+
+    /// Something still going when its project went to the Trash may have made its folder again.
+    private func sweep(_ id: UUID) {
+        guard project(id) == nil, !FileManager.default.fileExists(atPath: folder(id).appendingPathComponent("project.json").path) else { return }
+        try? FileManager.default.removeItem(at: folder(id))
     }
 
     func add(_ files: [URL], to id: UUID) {
@@ -218,7 +249,7 @@ final class Studio: ObservableObject {
                 }
             }
             drawn()
-            if let opened { DispatchQueue.main.async { NSWorkspace.shared.open(opened) } }
+            if let opened { DispatchQueue.main.async { StudioBlender.open(opened, in: blender) } }
             return { [made, wrong] project in
                 if let made { project.assets.append(made) }
                 if let wrong, wrong != "Stopped." { Studio.shared.problem = wrong }
@@ -243,6 +274,7 @@ final class Studio: ObservableObject {
                 self.steps[id] = nil
                 self.chosen[id] = nil
                 self.change(id) { done(&$0) }
+                self.sweep(id)
             }
         }
     }
@@ -264,16 +296,27 @@ final class Studio: ObservableObject {
         let first: Bool
         /// In place of the maker's own program, for tests.
         var tool: String?
+        /// Runs Blender; another in tests.
+        var render: (StudioBlender.Job, URL, URL, StudioRun) -> StudioBlender.Info = { StudioBlender.run($0, folder: $1, blender: $2, handle: $3) }
         static let repairs = 2
 
         func go(_ run: StudioRun, step: @escaping (String) -> Void) -> Made {
             var made = Made()
             let work = folder.appendingPathComponent("work", isDirectory: true)
             let script = work.appendingPathComponent("scene.py")
+            do { try StudioStore.own(work) } catch {
+                made.answer.problem = "The project's folder is full or can't be written."
+                return made
+            }
             let before = StudioStore.regular(script).flatMap { try? Data(contentsOf: $0) }
             func ask(_ text: String, pictures: [URL] = []) -> StudioMaker.Answer {
+                // One message has one budget, however often the maker is asked again for it.
+                let left = StudioMaker.cap - (made.answer.dollars ?? 0)
+                guard left >= StudioMaker.least else {
+                    return StudioMaker.Answer(session: made.answer.session, dollars: made.answer.dollars, problem: "This message reached its limit of $\(Int(StudioMaker.cap)). Send another to go on.")
+                }
                 var answer = project.maker.ask(text, instructions: StudioScene.instructions, session: made.answer.session ?? project.session, model: project.model,
-                                               pictures: pictures, folder: work, handle: run, tool: tool)
+                                               pictures: pictures, budget: left, folder: work, handle: run, tool: tool)
                 // The costs of one message are one sum.
                 if let dollars = answer.dollars { answer.dollars = dollars + (made.answer.dollars ?? 0) } else { answer.dollars = made.answer.dollars }
                 answer.session = answer.session ?? made.answer.session
@@ -322,7 +365,7 @@ final class Studio: ObservableObject {
             guard (try? script.write(to: new, options: .atomic)) != nil, let name = StudioStore.keep(new, as: "scene.py", in: folder) else { return (nil, "The project's folder is full or can't be written.") }
             try? FileManager.default.removeItem(at: new)
             let size = project.shape.size(1280)
-            let info = StudioBlender.run(.init(mode: .draft, script: files.appendingPathComponent(name), width: size.width, height: size.height), folder: folder, blender: blender, handle: run)
+            let info = render(.init(mode: .draft, script: files.appendingPathComponent(name), width: size.width, height: size.height), folder, blender, run)
             if let error = info.error { return (nil, error) }
             guard let picture = StudioStore.keep(out.appendingPathComponent("picture.png"), as: "draft.png", in: folder) else { return (nil, "Blender drew nothing.") }
             let model = StudioStore.keep(out.appendingPathComponent("scene.usdz"), as: "model.usdz", in: folder)

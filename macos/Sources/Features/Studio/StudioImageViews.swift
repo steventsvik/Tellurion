@@ -120,6 +120,9 @@ struct StudioAdjusted: View {
             }
         }
         .task(id: Asked(url: url, adjust: adjust)) {
+            // A slider being pulled asks far more often than the screen draws: only the latest is made.
+            if made != nil { try? await Task.sleep(nanoseconds: 16_000_000) }
+            guard !Task.isCancelled else { return }
             if base?.url != url {
                 let url = url
                 guard let read = await Task.detached(operation: { StudioPicture.read(url, 1800) }).value, !Task.isCancelled else { return }

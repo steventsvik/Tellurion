@@ -2,8 +2,9 @@
 import CryptoKit
 import Foundation
 
-/// Free (CC0) models, textures and skies from Poly Haven, for 3D scenes. Asked only when you
-/// search; only its two addresses are ever used, and every file is checked against its sum.
+/// Free (CC0) models, textures and skies from Poly Haven, for 3D scenes. Asked only when you open
+/// the library; files come only from its two addresses, are never larger than was said, and are
+/// checked against their sums. (The small pictures in the list are shown from a third of its own.)
 enum StudioLibrary {
     enum Kind: String, CaseIterable, Identifiable {
         case models, textures, hdris
@@ -37,16 +38,67 @@ enum StudioLibrary {
 
     static let hosts: Set<String> = ["api.polyhaven.com", "dl.polyhaven.org"]
     static let mostBytes = 400_000_000
+    /// The most its lists may be, and the most files one thing may have.
+    static let mostList = 60_000_000, mostFiles = 300
 
     private static let session: URLSession = {
         let settings = URLSessionConfiguration.ephemeral
         settings.timeoutIntervalForRequest = 30
         settings.httpAdditionalHeaders = ["User-Agent": "Tellurion"]
-        return URLSession(configuration: settings, delegate: SameHosts(), delegateQueue: nil)
+        return URLSession(configuration: settings)
     }()
 
-    /// A redirect elsewhere isn't followed.
-    private final class SameHosts: NSObject, URLSessionTaskDelegate {
+    /// One file on its way, into memory or onto the disk: let go once it's larger than it may be.
+    private final class Fetch: NSObject, URLSessionDataDelegate {
+        private let most: Int, file: FileHandle?
+        private(set) var data = Data()
+        private var count = 0, sum = Insecure.MD5(), problem: Error?
+        private let lock = NSLock()
+        private var waiting: CheckedContinuation<Void, Error>?, ended: Result<Void, Error>?
+        /// Its MD5, once it's whole.
+        var md5: String { sum.finalize().map { String(format: "%02x", $0) }.joined() }
+
+        init(most: Int, file: FileHandle?) { (self.most, self.file) = (most, file) }
+
+        func urlSession(_: URLSession, dataTask _: URLSessionDataTask, didReceive response: URLResponse, completionHandler answer: @escaping (URLSession.ResponseDisposition) -> Void) {
+            if (response as? HTTPURLResponse)?.statusCode != 200 { problem = Failure("Poly Haven didn't answer. Try again in a while.") }
+            if response.expectedContentLength > Int64(most) { problem = Failure("Poly Haven sent more than it said it would.") }
+            answer(problem == nil ? .allow : .cancel)
+        }
+
+        func urlSession(_: URLSession, dataTask task: URLSessionDataTask, didReceive new: Data) {
+            guard problem == nil else { return }
+            count += new.count
+            do {
+                guard count <= most else { throw Failure("Poly Haven sent more than it said it would.") }
+                sum.update(data: new)
+                if let file { try file.write(contentsOf: new) } else { data.append(new) }
+            } catch {
+                problem = error
+                task.cancel()
+            }
+        }
+
+        func urlSession(_: URLSession, task _: URLSessionTask, didCompleteWithError error: Error?) {
+            let result: Result<Void, Error> = (problem ?? error).map { .failure($0) } ?? .success(())
+            lock.withLock {
+                ended = result
+                defer { waiting = nil }
+                return waiting
+            }?.resume(with: result)
+        }
+
+        /// Until it's here. One that was called off can have ended before this.
+        func finish() async throws {
+            try await withCheckedThrowingContinuation { (done: CheckedContinuation<Void, Error>) in
+                lock.withLock { () -> Result<Void, Error>? in
+                    if ended == nil { waiting = done }
+                    return ended
+                }.map { done.resume(with: $0) }
+            }
+        }
+
+        /// A redirect elsewhere isn't followed.
         func urlSession(_: URLSession, task _: URLSessionTask, willPerformHTTPRedirection _: HTTPURLResponse, newRequest request: URLRequest,
                         completionHandler done: @escaping (URLRequest?) -> Void) {
             done(StudioLibrary.isAllowed(request.url) ? request : nil)
@@ -59,12 +111,18 @@ enum StudioLibrary {
         (1...100).contains(id.count) && id.unicodeScalars.allSatisfy { $0.isASCII && (CharacterSet.alphanumerics.contains($0) || "_-".unicodeScalars.contains($0)) }
     }
 
-    private static func get(_ url: URL) async throws -> Data {
+    private static func fetch(_ url: URL, most: Int, into file: FileHandle? = nil, session: URLSession?) async throws -> Fetch {
         guard isAllowed(url) else { throw Failure("Poly Haven gave an address that isn't its own.") }
-        let (data, response) = try await session.data(from: url)
-        guard (response as? HTTPURLResponse)?.statusCode == 200 else { throw Failure("Poly Haven didn't answer. Try again in a while.") }
-        return data
+        let fetch = Fetch(most: most, file: file), task = (session ?? Self.session).dataTask(with: url)
+        task.delegate = fetch
+        try await withTaskCancellationHandler {
+            task.resume()
+            try await fetch.finish()
+        } onCancel: { task.cancel() }
+        return fetch
     }
+
+    private static func get(_ url: URL, session: URLSession? = nil) async throws -> Data { try await fetch(url, most: mostList, session: session).data }
 
     // MARK: Looking
 
@@ -105,10 +163,11 @@ enum StudioLibrary {
         func at(_ keys: String...) -> [String: Any]? { keys.reduce(json as Any?) { ($0 as? [String: Any])?[$1] } as? [String: Any] }
         func file(_ facts: [String: Any]?, _ path: String) throws -> File? {
             guard let facts, let text = facts["url"] as? String, let url = URL(string: text), let md5 = facts["md5"] as? String,
-                  let size = (facts["size"] as? NSNumber)?.intValue else { return nil }
+                  let size = (facts["size"] as? NSNumber)?.doubleValue else { return nil }
+            guard size >= 0, size <= Double(mostBytes) else { throw Failure("It's too large to bring in.") }
             let parts = path.split(separator: "/", omittingEmptySubsequences: false)
             guard isAllowed(url), !path.hasPrefix("/"), !parts.contains(where: { $0.isEmpty || $0.hasPrefix(".") }) else { throw Failure("Poly Haven's answer wasn't what was expected.") }
-            return File(url: url, md5: md5, size: size, path: path)
+            return File(url: url, md5: md5, size: Int(size), path: path)
         }
         var files: [File] = []
         switch kind {
@@ -126,27 +185,31 @@ enum StudioLibrary {
             }
         }
         guard !files.isEmpty else { throw Failure("Poly Haven has no file of it that fits.") }
-        guard files.reduce(0, { $0 + max($1.size, 0) }) <= mostBytes else { throw Failure("It's too large to bring in.") }
+        guard files.count <= mostFiles, files.reduce(0, { $0 + $1.size }) <= mostBytes else { throw Failure("It's too large to bring in.") }
         return files
     }
 
-    /// Downloads one into `library`, and says how the maker is told of it.
-    static func add(_ item: Item, kind: Kind, to library: URL) async throws -> String {
+    /// Downloads one into `library`, and says how the maker is told of it. `session` is its own except in tests.
+    static func add(_ item: Item, kind: Kind, to library: URL, session: URLSession? = nil) async throws -> String {
         guard isID(item.id), let ask = URL(string: "https://api.polyhaven.com/files/\(item.id)") else { throw Failure("That isn't something from Poly Haven.") }
-        let files = try files(try await get(ask), kind: kind, id: item.id)
+        let files = try files(try await get(ask, session: session), kind: kind, id: item.id)
         let folder = library.appendingPathComponent(item.id, isDirectory: true)
+        for folder in [library.deletingLastPathComponent(), library] { try StudioStore.own(folder) }
         let made = library.appendingPathComponent(".\(UUID().uuidString)", isDirectory: true)
         defer { try? FileManager.default.removeItem(at: made) }
         for file in files {
             try Task.checkCancellation()
-            let data = try await get(file.url)
-            guard Insecure.MD5.hash(data: data).map({ String(format: "%02x", $0) }).joined() == file.md5.lowercased() else {
-                throw Failure("\(item.name) didn't arrive whole. Try again.")
-            }
             let to = made.appendingPathComponent(file.path)
             try FileManager.default.createDirectory(at: to.deletingLastPathComponent(), withIntermediateDirectories: true)
-            try data.write(to: to)
+            try Data().write(to: to)
+            let handle = try FileHandle(forWritingTo: to)
+            defer { try? handle.close() }
+            guard try await fetch(file.url, most: file.size, into: handle, session: session).md5 == file.md5.lowercased() else {
+                throw Failure("\(item.name) didn't arrive whole. Try again.")
+            }
         }
+        // Its project may have gone to the Trash meanwhile.
+        try Task.checkCancellation()
         if !FileManager.default.fileExists(atPath: folder.path) { try FileManager.default.moveItem(at: made, to: folder) }
         return note(item.id, name: item.name, kind: kind)
     }
@@ -169,7 +232,7 @@ enum StudioLibrary {
         guard own.contains(kind) else { throw Failure("A scene can use \(own.joined(separator: ", ")) files.") }
         guard let from = StudioStore.regular(file.resolvingSymlinksInPath(), most: mostBytes) else { throw Failure("\(file.lastPathComponent) couldn't be read, or is too large.") }
         let stem = AgentWorktrees.slug(String(file.deletingPathExtension().lastPathComponent.prefix(40)), fallback: "file")
-        try FileManager.default.createDirectory(at: library, withIntermediateDirectories: true)
+        for folder in [library.deletingLastPathComponent(), library] { try StudioStore.own(folder) }
         for number in 1...999 {
             let name = (number == 1 ? stem : "\(stem)-\(number)") + "." + kind
             let to = library.appendingPathComponent(name)
