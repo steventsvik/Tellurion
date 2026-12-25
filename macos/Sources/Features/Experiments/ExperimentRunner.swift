@@ -50,6 +50,8 @@ final class ExperimentRunner {
     static let samples = 3
     /// How long one run of a command may take.
     static let commandLimit: TimeInterval = 600
+    /// The same, for this runner.
+    var commandLimit = ExperimentRunner.commandLimit
     /// How long an agent may work on one attempt.
     static let attemptLimit: TimeInterval = 1800
     /// Attempts in a row that couldn't be made or measured before it stops by itself.
@@ -120,6 +122,13 @@ final class ExperimentRunner {
 
     func run(_ run: ExperimentRun, agent: Agent, update: (ExperimentRun) -> Void) -> ExperimentRun {
         var run = run
+        // Its copy may have been removed since it was made, by hand or from the worktrees list.
+        guard FileManager.default.fileExists(atPath: run.folder) else {
+            run.state = .finished
+            run.note = "The experiment's copy of the project is gone."
+            update(run)
+            return run
+        }
         run.state = .running
         var failures = 0
         while !isStopped {
@@ -267,10 +276,10 @@ final class ExperimentRunner {
         defer { hold(nil) }
         guard !isStopped else { return Ran(ok: false, printed: "", summary: "stopped", seconds: 0) }
         let begun = Date()
-        let output = ProcessRunner.run(process, timeout: Self.commandLimit)
+        let output = ProcessRunner.run(process, timeout: commandLimit)
         let seconds = Date().timeIntervalSince(begun)
         let printed = String(decoding: CheckOutput.tail(of: log) ?? Data(), as: UTF8.self)
-        let outcome = CheckRunner.outcome(of: output, printed: printed, timeout: Self.commandLimit)
+        let outcome = CheckRunner.outcome(of: output, printed: printed, timeout: commandLimit)
         return Ran(ok: output.ok, printed: printed, summary: outcome.summary, seconds: seconds)
     }
 
@@ -327,7 +336,7 @@ final class ExperimentRunner {
 
         The folder holds the best version so far. Make one focused change that you expect to improve the number, different \
         from what was dropped. Improve the real thing: never special-case the measurement. It's measured for you afterwards, \
-        so don't measure or commit. End with one sentence that says what you changed and why.
+        so don't measure or commit. End with one short sentence, 20 words at most, that says what you changed.
         """)
         return lines.joined(separator: "\n")
     }

@@ -40,14 +40,20 @@ enum ExperimentAdvisor {
 
     static let attemptIntro = """
     You make one attempt in an experiment run by Tellurion's Experiment Lab. Nobody is there to answer questions. Work only \
-    in this folder, on what the message says you may change.
+    in this folder, on what the message says you may change. The tests and the measuring are run for you when you're done: \
+    don't run them, and don't mention them.
     """
+
+    /// Without the MCP servers you've connected: the Lab has no use for them, and every one's
+    /// tools are read, and paid for, with each message.
+    static let lean = ["--strict-mcp-config"]
 
     /// An attempt by Claude Code: it may change files, and anything that would ask is turned
     /// down. It's cut off at what's left of the spending limit.
     static func attempt(model: String?) -> ExperimentRunner.Agent {
         { prompt, folder, dollars, runner in
             var arguments = AgentChatEngine.claude.arguments(session: nil, profile: nil, access: .edits, intro: attemptIntro, model: model)
+            arguments += lean
             if let dollars { arguments += ["--max-budget-usd", String(format: "%.2f", locale: Locale(identifier: "en_US_POSIX"), max(dollars, 0.01))] }
             let limit = DispatchWorkItem { runner.endCurrent() }
             DispatchQueue.global().asyncAfter(deadline: .now() + ExperimentRunner.attemptLimit, execute: limit)

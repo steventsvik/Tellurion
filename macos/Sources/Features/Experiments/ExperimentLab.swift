@@ -129,7 +129,7 @@ final class ExperimentLab: ObservableObject {
         change { $0.messages.append(AgentChatMessage(role: .you, text: text)) }
         turn = AgentChatTurn()
         let arguments = AgentChatEngine.claude.arguments(session: record.session, profile: nil, access: .looks,
-                                                         intro: ExperimentAdvisor.intro, model: model.isEmpty ? nil : model)
+                                                         intro: ExperimentAdvisor.intro, model: model.isEmpty ? nil : model) + ExperimentAdvisor.lean
         let begun = Date()
         DispatchQueue.global(qos: .userInitiated).async {
             let result = AgentChat.run(.claude, arguments: arguments, input: Data(text.utf8), folder: record.folder, started: { process in

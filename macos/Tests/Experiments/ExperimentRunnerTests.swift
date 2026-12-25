@@ -120,6 +120,95 @@ struct ExperimentRunnerTests {
         #expect(spent.attempts.count == 2 && offered == [1, 0.25])
     }
 
+    @Test func onlyARepositoryWithACommitCanBeExperimentedOn() async throws {
+        let home = FileManager.default.temporaryDirectory.appendingPathComponent("experiment-\(UUID().uuidString)")
+        let bare = home.appendingPathComponent("plain"), empty = home.appendingPathComponent("empty")
+        defer { try? FileManager.default.removeItem(at: home) }
+        for folder in [bare, empty] { try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true) }
+        let messages = await offMainValue { () -> [String] in
+            AgentTools.git(["init", "-q"], in: empty.path)
+            return [bare, empty, home.appendingPathComponent("missing")].map { folder in
+                let result = ExperimentRunner().prepare(self.plan(attempts: 1), folder: folder.path, directory: home.appendingPathComponent("copies"))
+                guard case .failure(let failure) = result else { return "" }
+                return failure.message
+            }
+        }
+        #expect(messages[0].contains("isn't in a git repository") && messages[1].contains("no commits") && !messages[2].isEmpty)
+    }
+
+    @Test func uncommittedWorkIsLeftAloneAndOutOfIt() async throws {
+        let project = try Project()
+        write("7\n", "src/size", in: project.root.path)
+        write("mine\n", "notes", in: project.root.path)
+        let ready = try await offMain { try ExperimentRunner().prepare(self.plan(attempts: 1), folder: project.root.path, directory: project.copies).get() }
+        #expect(ready.start.typical == 100, "it starts from the last commit")
+        #expect(try String(contentsOf: project.root.appendingPathComponent("src/size"), encoding: .utf8) == "7\n")
+        #expect(try String(contentsOf: project.root.appendingPathComponent("notes"), encoding: .utf8) == "mine\n")
+    }
+
+    @Test func oddNamesDeletionsAndTheAgentsOwnCommitsAreSeen() async throws {
+        let project = try Project()
+        let done = try await offMain {
+            let runner = ExperimentRunner()
+            let ready = try runner.prepare(self.plan(attempts: 3), folder: project.root.path, directory: project.copies).get()
+            var turn = 0
+            return runner.run(ready, agent: { _, folder, _, _ in
+                turn += 1
+                switch turn {
+                case 1:
+                    self.write("50\n", "src/size", in: folder)
+                    self.write("x", "src/été \"a b\".txt", in: folder)
+                case 2:
+                    self.write("40\n", "src/size", in: folder)
+                    try? FileManager.default.removeItem(atPath: folder + "/test")
+                default:
+                    self.write("30\n", "src/size", in: folder)
+                    self.write("sneaky\n", "test", in: folder)
+                    AgentTools.git(["add", "-A"], in: folder)
+                    AgentTools.git(["-c", "user.name=a", "-c", "user.email=a@example.com", "commit", "-qm", "mine"], in: folder)
+                }
+                return .init(text: "Try \(turn)")
+            }, update: { _ in })
+        }
+        #expect(done.attempts.map(\.outcome) == [.kept, .dropped, .dropped])
+        #expect(done.attempts[0].files.contains { $0.contains("\"a b\"") })
+        #expect(done.attempts[1].files.contains("test") && done.attempts[2].files.contains("test"))
+        #expect(try String(contentsOfFile: done.worktree + "/test", encoding: .utf8) == "keep\n")
+    }
+
+    @Test func aCommandThatHangsIsEnded() async throws {
+        let project = try Project()
+        let (message, seconds) = await offMainValue { () -> (String, TimeInterval) in
+            let runner = ExperimentRunner()
+            runner.commandLimit = 1
+            let begun = Date()
+            let result = runner.prepare(self.plan(attempts: 1, measure: "sleep 60"), folder: project.root.path, directory: project.copies)
+            guard case .failure(let failure) = result else { return ("", 0) }
+            return (failure.message, Date().timeIntervalSince(begun))
+        }
+        #expect(message.contains("Stopped after") && seconds < 20)
+    }
+
+    @Test func aMissingCopyIsSaidAndNothingIsRun() async throws {
+        let project = try Project()
+        let done = try await offMain {
+            let ready = try ExperimentRunner().prepare(self.plan(attempts: 2), folder: project.root.path, directory: project.copies).get()
+            try FileManager.default.removeItem(atPath: ready.worktree)
+            return ExperimentRunner().run(ready, agent: { _, _, _, _ in .init(text: "", error: "it was asked") }, update: { _ in })
+        }
+        #expect(done.attempts.isEmpty && done.note.contains("gone"))
+    }
+
+    @Test func aGuardThatFailsFromTheStartIsSaid() async throws {
+        let project = try Project()
+        let message = await offMainValue { () -> String in
+            let plan = self.plan(attempts: 1, guards: [.init(name: "The build", command: "false")])
+            guard case .failure(let failure) = ExperimentRunner().prepare(plan, folder: project.root.path, directory: project.copies) else { return "" }
+            return failure.message
+        }
+        #expect(message.contains("The build"))
+    }
+
     @Test(arguments: [(1204.4, "KB", "1,204 KB"), (0.4129, "s", "0.413 s"), (12.34, "%", "12.3%"), (3, "", "3")])
     func numbersAreShownAtAReadableLength(_ value: Double, _ unit: String, _ expected: String) {
         #expect(ExperimentFormat.value(value, unit) == expected)
