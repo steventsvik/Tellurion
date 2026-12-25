@@ -182,6 +182,7 @@ private struct LocalhostWindowFinder: NSViewRepresentable {
 
 private struct LocalhostManagerCard: View {
     let session: LocalhostSession
+    @ObservedObject private var load = LocalhostLoad.shared
     @State private var hovering = false
     @Environment(\.tellurionMotion) private var motion
 
@@ -210,8 +211,8 @@ private struct LocalhostManagerCard: View {
                     .textSelection(.enabled)
                 HStack(spacing: 12) {
                     if session.isRunning {
-                        Label(String(format: "%.0f%% CPU", session.cpu), systemImage: "cpu")
-                        Label(String(format: "%.0f MB", session.memoryMB), systemImage: "memorychip")
+                        Label(String(format: "%.0f%% CPU", load[session.id].cpu), systemImage: "cpu")
+                        Label(String(format: "%.0f MB", load[session.id].memoryMB), systemImage: "memorychip")
                     }
                     let extra = session.ports.filter { $0 != session.url?.port }
                     if !extra.isEmpty {

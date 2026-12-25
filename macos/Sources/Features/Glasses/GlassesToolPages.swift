@@ -210,8 +210,9 @@ extension GlassesServer {
                 case .detached: state = "detached"
                 }
                 let address = server.url.map { ($0.host ?? "") + ($0.port.map { ":\($0)" } ?? "") } ?? "no address yet"
+                let load = LocalhostLoad.shared[server.id]
                 var row = GlassesToolPage.Row(id: server.id, text: "\(server.project.name) · \(address) · \(state)",
-                                              sub: server.isRunning ? "CPU \(Int(server.cpu.rounded()))% · \(Int(server.memoryMB.rounded())) MB" : "")
+                                              sub: server.isRunning ? "CPU \(Int(load.cpu))% · \(Int(load.memoryMB)) MB" : "")
                 if server.isRunning {
                     row.actions.append(.init(action: .stop, label: "Stop", ask: "Stop \(server.project.name)'s server?"))
                 }
