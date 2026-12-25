@@ -32,6 +32,8 @@ enum SmallJobModels {
     /// The biggest model Automatic may load by itself, on disk. Bigger ones only run when
     /// they're already in memory or you picked them.
     static let lightLoad: Int64 = 2_000_000_000
+    /// Why a model that's there doesn't get a job: a shorter prompt might fit.
+    static let tooLong = "the prompt is too long for the model"
 
     enum Choice: Equatable {
         case model(SmallJobModel)
@@ -61,7 +63,7 @@ enum SmallJobModels {
         func fits(_ model: SmallJobModel) -> Bool { Self.fits(characters: characters, output: output, context: model.context) }
         if let chosen, !chosen.isEmpty {
             guard let model = usable.first(where: { $0.id == chosen }) else { return .none("the chosen model isn't available") }
-            return fits(model) ? .model(model) : .none("the prompt is too long for the model")
+            return fits(model) ? .model(model) : .none(tooLong)
         }
         let bySize: (SmallJobModel, SmallJobModel) -> Bool = { ($0.size ?? .max, $0.name) < ($1.size ?? .max, $1.name) }
         let candidates = usable.filter(\.loaded).sorted(by: bySize)
@@ -69,7 +71,7 @@ enum SmallJobModels {
         guard !candidates.isEmpty else {
             return .none(usable.isEmpty ? "no model on this Mac" : "no model is loaded")
         }
-        guard let model = candidates.first(where: fits) else { return .none("the prompt is too long for the model") }
+        guard let model = candidates.first(where: fits) else { return .none(tooLong) }
         return .model(model)
     }
 
@@ -83,7 +85,8 @@ enum SmallJobModels {
             served[name] = (row["context_length"] as? NSNumber)?.intValue ?? unknownContext
         }
         return (tags?["models"] as? [[String: Any]] ?? []).compactMap { row in
-            guard let name = row["name"] as? String else { return nil }
+            // Ollama lists its cloud's models beside yours. Those run on its servers, on a plan.
+            guard let name = row["name"] as? String, !isRemote(row, name: name) else { return nil }
             let details = row["details"] as? [String: Any] ?? [:]
             let capabilities = row["capabilities"] as? [String]
             let own = (details["context_length"] as? NSNumber)?.intValue ?? unloadedContext
@@ -92,6 +95,13 @@ enum SmallJobModels {
                                  embedding: isEmbedding(name: name, capabilities: capabilities, family: details["family"] as? String),
                                  thinks: capabilities?.contains("thinking") ?? false)
         }
+    }
+
+    /// A model Ollama passes on to its cloud: it says which server, and the tag ends in "cloud".
+    static func isRemote(_ row: [String: Any], name: String) -> Bool {
+        let host = row["remote_host"] as? String ?? "", model = row["remote_model"] as? String ?? ""
+        let tag = name.split(separator: ":").dropFirst().last.map { $0.lowercased() } ?? ""
+        return !host.isEmpty || !model.isEmpty || tag == "cloud" || tag.hasSuffix("-cloud")
     }
 
     /// LM Studio's models from `/api/v0/models`.

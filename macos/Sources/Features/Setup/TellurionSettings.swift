@@ -14,6 +14,7 @@ enum TellurionFeature: String, CaseIterable, Identifiable {
     case nightShift
     case localhost
     case review
+    case proof
     case undo
     case checks
     case commandHistory
@@ -36,6 +37,7 @@ enum TellurionFeature: String, CaseIterable, Identifiable {
     case glasses
     case flightRules
     case modelLab
+    case experiments
     case dreams
     case pentest
     case agentCommand
@@ -56,6 +58,7 @@ enum TellurionFeature: String, CaseIterable, Identifiable {
         case .nightShift: return "Night shift"
         case .localhost: return "Localhost sessions"
         case .review: return "Review changes"
+        case .proof: return "Proof of work"
         case .undo: return "Undo agent turns"
         case .checks: return "Project checks"
         case .commandHistory: return "Command history"
@@ -72,6 +75,7 @@ enum TellurionFeature: String, CaseIterable, Identifiable {
         case .phone: return "Phone"
         case .localModels: return "Local models"
         case .modelLab: return "Model lab"
+        case .experiments: return "Experiment lab"
         case .dreams: return "Dream mode"
         case .menuBar: return "Menu bar"
         case .conflicts: return "Conflict radar"
@@ -98,6 +102,7 @@ enum TellurionFeature: String, CaseIterable, Identifiable {
         case .races: return "Give one task to several agents in separate copies and keep the best"
         case .localhost: return "Dev servers agents start open in their own tab and keep running"
         case .review: return "An inbox of each agent's finished changes, with comments and commit"
+        case .proof: return "Review opens on what there is to show for an agent's work: its check, what in the diff deserves a look, and your page before and after. Uses no paid model; a model on this Mac can describe the change"
         case .undo: return "A snapshot before every agent turn, so you can roll a turn back"
         case .checks: return "When an agent finishes, the project's own check runs, and done means it passed"
         case .commandHistory: return "Every command as a block with its output, and a fix chip when one fails"
@@ -112,6 +117,7 @@ enum TellurionFeature: String, CaseIterable, Identifiable {
         case .skills: return "Every skill your agents have installed, with updates, and what's trending on skills.sh"
         case .environment: return "A folder's tool versions and variables (mise, direnv), your containers, and local models"
         case .phone: return "Use your terminal from your phone over your own private Tailscale network"
+        case .experiments: return "Agree with an advisor on a goal and the one number that shows it; an agent then tries one change after another in a copy of your project, and only what improves the number is kept"
         case .dreams: return "Looks back over a project's sessions for where you corrected an agent or repeated yourself, and suggests memories, rules and skills that would help. Nothing is saved until you accept it"
         case .modelLab: return "Teach an open model your own examples, or train one from nothing, on this Mac: pick a model, see what's inside it, give it examples or text to read, watch it learn and try the result"
         case .localModels: return "Chat with a model on this Mac (Ollama), offline, or use Venice from your own account: open it from the sidebar, or drag it under a chat"
@@ -138,7 +144,7 @@ enum TellurionFeature: String, CaseIterable, Identifiable {
         case .missionControl: return "M"
         case .orchestrator: return "O"
         case .races: return "R"
-        case .nightShift, .modelLab, .dreams, .journal: return nil
+        case .nightShift, .modelLab, .dreams, .experiments, .journal: return nil
         case .localhost: return "L"
         case .review: return "I"
         case .commandHistory: return "B"
@@ -148,7 +154,7 @@ enum TellurionFeature: String, CaseIterable, Identifiable {
         case .memory: return "Y"
         case .skills: return "U"
         case .environment: return "N"
-        case .undo, .checks, .usage, .ports, .git, .sharedMemory, .phone, .localModels, .menuBar,
+        case .proof, .undo, .checks, .usage, .ports, .git, .sharedMemory, .phone, .localModels, .menuBar,
              .conflicts, .budgets, .smallJobs, .glasses, .flightRules, .pentest, .agentCommand, .scheduled, .inbox, .simulator: return nil
         }
     }
@@ -221,8 +227,8 @@ final class TellurionSettings: ObservableObject {
     private init() {}
 
     /// Off until you turn them on, whatever the preset: they change where something is done,
-    /// or (ARTEX, dream mode) do something nobody should find switched on for them.
-    static let optIn: Set<TellurionFeature> = [.smallJobs, .pentest, .dreams]
+    /// or (ARTEX, dream mode, the experiment lab, proof of work) do something nobody should find switched on for them.
+    static let optIn: Set<TellurionFeature> = [.smallJobs, .pentest, .dreams, .experiments, .proof]
 
     /// Whether `feature` is on. Safe from any thread.
     static func isOn(_ feature: TellurionFeature) -> Bool {
@@ -303,6 +309,9 @@ final class TellurionSettings: ObservableObject {
             }
         case .missionControl:
             AgentToolWindows.close(id: MissionControl.windowID)
+        case .experiments:
+            ExperimentLab.shared.quitting()
+            AgentToolWindows.close(id: ExperimentWindow.windowID)
         case .dreams:
             DreamMode.shared.turnedOff()
             AgentToolWindows.close(id: DreamWindow.windowID)
@@ -321,6 +330,8 @@ final class TellurionSettings: ObservableObject {
         case .review:
             AgentToolWindows.close(id: ReviewInbox.windowID)
             ReviewPane.shared.closeAll()
+        case .proof:
+            ProofOfWork.shared.turnedOff()
         case .checks:
             AgentToolWindows.close(id: ProjectChecks.windowID)
             AgentToolWindows.close(id: ProjectCheckLog.windowID)
