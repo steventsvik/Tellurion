@@ -178,7 +178,7 @@ private struct ToolsPanel: View {
         add(.phone, PixelIcon.phone.symbol, "Phone", "Your terminal on your phone, paired devices", PhoneSetup.show)
         add(.localModels, "cpu", "Local models", "Models on this Mac or on Venice", LocalModelsWindow.show)
         add(.modelLab, "flask", "Model lab", "Teach a model your examples, or train one from nothing") { ModelLabWindow.show(folder: pwd) }
-        add(.studio, "paintbrush.pointed", "Creation studio", "Make 3D scenes by describing them") { StudioWindow.show() }
+        add(.studio, "paintbrush.pointed", "Creation studio", "Make pictures, 3D scenes, films and sound") { StudioWindow.show() }
         section("This Mac", ToolsTint.mac)
 
         let condense = condensed

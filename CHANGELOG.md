@@ -12,6 +12,12 @@ What changed in each Tellurion (formerly GhosttyEXTREME) release. Work in progre
   - **Render** draws the view with ray tracing, up to 4K, for nothing. The first one takes a few minutes longer while Blender prepares your graphics chip. There is also a turnaround film, and **Open in Blender**.
   - **Library:** thousands of free models, textures and skies from Poly Haven, or your own files, brought into a scene with a click.
   - The scene's script runs shut in: it can write only to its project's output folder, can't read your home folder, has no network and can't start anything.
+- **Creation Studio: pictures, films, sound and 3D scans too.** Each has its own workspace with only that job's tools, and **Use In** takes anything you made into another one: a picture into a film, a scan into a 3D scene.
+  - **Pictures** are painted by Codex on your ChatGPT plan. Ask for a change and the rest stays as it was, or open a photo of your own. Light, color and sharpness, taking out the background, cropping around the subject and enlarging happen on this Mac, for nothing.
+  - **Films:** drop pictures, clips and music, drag them into order, and add words and movement. Or say what the film should be and have it cut for you. It's made on this Mac, up to 4K.
+  - **Sound:** describe an effect or a small piece of music, have a text read by one of your Mac's voices, and trim and fade by dragging the edges.
+  - **3D scans:** photos or a video of a real thing become a 3D model, built on this Mac.
+
 ## 2.7.0
 
 - **Less work while agents work.** Agents animate a spinner in their terminal's title, up to ten times a second, and each frame made Tellurion lay the whole window out again. Those frames no longer count as changes. With the sidebar open, the window's title leaves the spinner out, as the sidebar already shows who is working; with the sidebar closed, it stays.

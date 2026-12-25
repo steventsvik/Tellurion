@@ -38,6 +38,17 @@ enum ComponentPictures {
             Component("studio-home", width: 780) {
                 StudioHome(projects: [StudioProject(kind: .scene, name: "A small reading corner")], picture: { _ in nil }, busy: { _ in true }, make: { _ in }, open: { _ in }, delete: { _ in })
             },
+            Component("studio-adjust", width: 330) {
+                StudioAdjustPanel(project: StudioProject(kind: .image, name: "A"), asset: StudioAsset(file: "a.png", title: "A"), studio: Studio(root: URL(fileURLWithPath: "/nowhere")),
+                                  adjust: .constant(.init(light: 0.2, warmth: -0.3))).frame(height: 520)
+            },
+            Component("studio-voice", width: 330) {
+                StudioVoicePanel(project: StudioProject(kind: .sound, name: "A"), studio: Studio(root: URL(fileURLWithPath: "/nowhere"))).frame(height: 400)
+            },
+            Component("studio-trim", width: 330) {
+                StudioTrimPanel(project: StudioProject(kind: .sound, name: "A"), asset: StudioAsset(file: "a.wav", media: .sound, title: "A", seconds: 4),
+                                studio: Studio(root: URL(fileURLWithPath: "/nowhere")), trim: .constant(.init(from: 0.1, to: 0.8, fadeIn: 0.2)))
+            },
             Component("buttons", width: 260) {
                 HStack(spacing: 8) {
                     Button("Allow") {}.buttonStyle(TellurionButtonStyle(prominent: true))

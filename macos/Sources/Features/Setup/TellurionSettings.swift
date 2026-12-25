@@ -113,7 +113,7 @@ enum TellurionFeature: String, CaseIterable, Identifiable {
         case .environment: return "A folder's tool versions and variables (mise, direnv), your containers, and local models"
         case .phone: return "Use your terminal from your phone over your own private Tailscale network"
         case .modelLab: return "Teach an open model your own examples, or train one from nothing, on this Mac: pick a model, see what's inside it, give it examples or text to read, watch it learn and try the result"
-        case .studio: return "Make 3D scenes by describing them: your Claude Code or Codex builds the scene, and Blender on this Mac draws it"
+        case .studio: return "Make 3D scenes, pictures, films, sound and 3D scans by describing them or by hand: your Claude Code or Codex plans, and this Mac does the work"
         case .localModels: return "Chat with a model on this Mac (Ollama), offline, or use Venice from your own account: open it from the sidebar, or drag it under a chat"
         case .menuBar: return "Which agents need you, from the menu bar, a click from each one"
         case .conflicts: return "Warns when two agents change the same file in the same folder, and can give each agent of a group its own worktree"

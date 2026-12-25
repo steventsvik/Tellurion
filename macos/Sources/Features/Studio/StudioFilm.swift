@@ -51,6 +51,13 @@ struct StudioCut: Codable, Equatable {
 
     var length: Double { (starts.last ?? 0) + (clips.last?.length ?? 0) }
 
+    /// Whether it would make the same film: the pieces' own ids don't count.
+    func isSame(as other: StudioCut?) -> Bool {
+        guard var other, other.clips.count == clips.count else { return false }
+        for index in clips.indices { other.clips[index].id = clips[index].id }
+        return other == self
+    }
+
     /// How long a piece and the next are both on screen: never over half of either.
     func overlap(after index: Int) -> Double {
         guard clips.indices.contains(index), clips.indices.contains(index + 1) else { return 0 }
@@ -309,7 +316,7 @@ enum StudioFilm {
     static let instructions = """
     You cut short films for a user of a creative studio app. You get the list of pictures, clips and sounds they have, the film as it is now, and what they want. Answer with the whole film as it should be.
 
-    `clips` in order: `file` is a name from the list, exactly; `start` is where in a clip to begin and `length` how many seconds it's shown (for a clip, start + length may not pass its end; for a picture 2 to 6 is usual); `words` go over the picture, short, and empty for most; `motion` is still, closer, away, left or right, and only moves pictures and clips gently: vary it. `music` is a sound from the list or empty. `musicVolume` 0-1: 0.25 under speech, 0.6 alone. `fade` is the seconds pieces melt into each other: 0 for quick cuts, 0.5 usual, 1 for calm.
+    `clips` in order: `file` is a name from the list, exactly; `start` is where in a clip to begin and `length` how many seconds it's shown (for a clip, start + length may not pass its end; for a picture 2 to 6 is usual); `words` go over the picture, short, and empty for most; `motion` is still, closer, away, left or right, and only moves pictures and clips gently: vary it. `music` is a sound from the list or empty. `musicVolume` 0-1: 0.25 under speech, 0.6 alone. `fade` is the seconds pieces melt into each other: 0 for quick cuts, 0.5 usual, 1 for calm. While two pieces melt they share the time, so the film lasts the sum of the lengths less a `fade` for each join.
     A file can be used more than once. Never invent a file. If something they ask for isn't in the list, make the best film from what there is and say what's missing. `answer` is one or two short plain sentences to the user. Change only what they ask for when there is a film already.
     """
 
@@ -330,7 +337,7 @@ enum StudioFilm {
             "- \(thing.file) (\(thing.media == .picture ? "picture" : thing.media == .video ? "clip" : "sound")\(thing.seconds.map { String(format: ", %.1f s", $0) } ?? "")): \(ScheduledGitHub.line(thing.title, limit: 120))"
         }.joined(separator: "\n")
         let now = cut.clips.map { "- \($0.file), start \($0.start), length \($0.length), motion \($0.motion.rawValue), words “\($0.words)”" }.joined(separator: "\n")
-        return "What they have:\n\(list)\n\nThe film now:\n\(now.isEmpty ? "nothing yet" : now + "\nmusic \(cut.music ?? "none") at \(cut.musicVolume), fade \(cut.fade)")\n\nWhat they want: \(text)"
+        return "What they have:\n\(list)\n\nThe film now:\n\(now.isEmpty ? "nothing yet" : now + "\nmusic \(cut.music ?? "none") at \(cut.musicVolume), fade \(cut.fade), \(String(format: "%.1f", cut.length)) s in all")\n\nWhat they want: \(text)"
     }
 
     /// The film a model answered with: only files there are, for as long as they last.

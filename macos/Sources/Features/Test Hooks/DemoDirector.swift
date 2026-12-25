@@ -245,16 +245,20 @@ enum DemoDirector {
                 ScheduledTasks.shared.chat(agent.id)
             }
         case "studio":
-            // `studio open`: the newest project. `studio side`, `studio render|spin|blend`, or words to send it.
+            // `studio kind <kind>`: the newest project of that kind. `studio open`: the newest project. `studio side`, `studio render|spin|blend`, or words to send it.
             let studio = Studio.shared
             studio.start()
-            guard let id = studio.projects.first?.id else { return }
+            if arg == "kind" {
+                studio.open = studio.projects.first { $0.kind.rawValue == rest }?.id
+                return
+            }
+            guard let id = studio.open ?? studio.projects.first?.id else { return }
             studio.open = id
             let words = [arg, rest].filter { !$0.isEmpty }.joined(separator: " ")
             guard let project = studio.project(id), words != "open" else { return }
             if let mode = ["render": StudioBlender.Mode.final, "spin": .spin, "blend": .blend][words] {
                 if let asset = studio.shown(in: project) { studio.draw(asset, in: id, mode: mode) }
-            } else { studio.send(words, to: id) }
+            } else if words == "film" { studio.film(id) } else if words == "scan" { studio.scan(id, detail: .preview) } else { studio.send(words, to: id) }
         case "agentsay":
             // The first agent's chat in the window, with the rest of the line said to it.
             ScheduledTasks.shared.testPane(say: [arg, rest].filter { !$0.isEmpty }.joined(separator: " "))
