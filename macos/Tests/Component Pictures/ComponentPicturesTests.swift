@@ -41,7 +41,35 @@ enum ComponentPictures {
                     Button("Don't run") {}.buttonStyle(TellurionButtonStyle())
                 }
             },
+            Component("proof-page", width: 860) { proofPage },
         ]
+    }
+
+    /// A finished piece of work with something to look at, its page pictured both times.
+    private static var proofPage: some View {
+        func page(_ button: NSColor, _ title: String) -> Data? {
+            let image = NSImage(size: ProofCamera.size, flipped: true) { rect in
+                NSColor(white: 0.97, alpha: 1).setFill(); rect.fill()
+                (title as NSString).draw(at: CGPoint(x: 90, y: 180), withAttributes: [.font: NSFont.boldSystemFont(ofSize: 64), .foregroundColor: NSColor.black])
+                button.setFill(); NSBezierPath(roundedRect: CGRect(x: 90, y: 320, width: 260, height: 72), xRadius: 14, yRadius: 14).fill()
+                NSColor(white: 0.88, alpha: 1).setFill()
+                for x in [90, 480, 870] { NSBezierPath(roundedRect: CGRect(x: x, y: 480, width: 330, height: 220), xRadius: 18, yRadius: 18).fill() }
+                return true
+            }
+            return image.tiffRepresentation.flatMap(NSBitmapImageRep.init(data:))?.representation(using: .png, properties: [:])
+        }
+        return ProofPage(
+            facts: [
+                ProofFact(id: "check", tone: .good, title: "The check passed", detail: "npm test"),
+                ProofFact(id: "tests", tone: .plain, title: "1 test file changed", detail: "24 lines added", path: "a"),
+                ProofFact(id: "dependencies", tone: .look, title: "What the project depends on changed", detail: "package.json", path: "a"),
+            ],
+            pictures: .init(address: "http://localhost:3000/pricing", before: page(.systemGray, "Plans"), after: page(.systemBlue, "Simple pricing"),
+                            difference: 0.07),
+            hasPage: true,
+            writing: .written(.init(text: "- Renames the pricing heading and restyles its main button.\n- Look at package.json: a new icon library was added.",
+                                    model: "Apple's model")),
+            agent: "Claude Code", path: .constant("/pricing"), autoWrite: .constant(false))
     }
 
     /// The view at `width`, as tall as it wants to be, on the app's background, at 2x.
