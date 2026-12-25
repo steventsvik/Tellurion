@@ -32,7 +32,8 @@ struct AgentRowMenu: View {
         var items: [Item] = [.chat]
         if inPane {
             if talked { items.append(.newChat) }
-            items.append(.terminalChat)
+            // Some only chat in the window: there's no tried way to start them in a tab.
+            if StartableAgent.named(agent.agent) != nil { items.append(.terminalChat) }
         }
         if agent.hasAutomation { items += [.divider, .runNow, agent.enabled ? .pause : .resume] }
         return items + [.divider, .page, .copyPath, .showFolder]

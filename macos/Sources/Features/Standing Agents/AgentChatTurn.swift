@@ -3,10 +3,42 @@ import Foundation
 
 /// The agents whose chat is a pane in the window: Tellurion runs one turn of the agent's own
 /// program for each message and shows what it wrote and did. The others chat in a terminal tab.
-enum AgentChatEngine: String {
+enum AgentChatEngine: Equatable, RawRepresentable {
     case claude, hermes
+    /// Any agent that speaks the Agent Client Protocol.
+    case shared(ProtocolAgent)
 
-    var title: String { self == .claude ? "Claude Code" : "Hermes" }
+    init?(rawValue: String) {
+        switch rawValue {
+        case "claude": self = .claude
+        case "hermes": self = .hermes
+        default:
+            guard let agent = ProtocolAgent.named(rawValue) else { return nil }
+            self = .shared(agent)
+        }
+    }
+
+    var rawValue: String {
+        switch self {
+        case .claude: return "claude"
+        case .hermes: return "hermes"
+        case .shared(let agent): return agent.id
+        }
+    }
+
+    var title: String {
+        switch self {
+        case .claude: return "Claude Code"
+        case .hermes: return "Hermes"
+        case .shared(let agent): return agent.title
+        }
+    }
+
+    /// What an access means on this engine.
+    func detail(_ access: Access) -> String {
+        if case .shared(let agent) = self { return agent.detail(access) }
+        return access.detail
+    }
 
     /// How much the agent may do in its chat without a terminal to ask in.
     enum Access: String, Codable, CaseIterable, Identifiable {
@@ -54,6 +86,8 @@ enum AgentChatEngine: String {
             if access == .full { arguments += ["--yolo"] }
             if let session, Self.isSession(session) { arguments += ["--resume", session] }
             return arguments
+        case .shared(let agent):
+            return agent.arguments
         }
     }
 
@@ -118,6 +152,9 @@ struct AgentChatTurn: Equatable {
     /// Goes up whenever a line changed what the turn shows, so a reader can tell without
     /// comparing the whole reply.
     private(set) var revision = 0
+    /// It couldn't pick up the earlier conversation and began a new one.
+    var forgot = false
+    private var message: String?
     private var seen: Set<String> = []
 
     static let textLimit = 400_000
@@ -135,6 +172,69 @@ struct AgentChatTurn: Equatable {
         switch engine {
         case .claude: takeClaude(json)
         case .hermes: takeHermes(json)
+        case .shared: break
+        }
+    }
+
+    /// A `session/update` of the Agent Client Protocol. `call`: all that's known by now of the
+    /// tool call it is about. `spent`: what the conversation had cost before.
+    mutating func take(_ update: [String: Any], call: [String: Any], spent: Double) {
+        switch update["sessionUpdate"] as? String {
+        case "agent_message_chunk":
+            guard let content = update["content"] as? [String: Any], let chunk = content["text"] as? String else { return }
+            let id = update["messageId"] as? String
+            if id != message { closeLive() }
+            message = id
+            add(chunk)
+        case "tool_call", "tool_call_update":
+            guard let id = update["toolCallId"] as? String else { return }
+            let text = Self.describe(call: call)
+            if let index = work.lastIndex(where: { $0.call == id }) {
+                if work[index].text != text {
+                    work[index].text = text
+                    revision += 1
+                }
+            } else {
+                closeLive()
+                did(text, call: id)
+            }
+            if call["status"] as? String == "failed" { failed(id) }
+        case "usage_update":
+            // The whole conversation's cost; only what this turn added is new.
+            guard let cost = update["cost"] as? [String: Any], cost["currency"] as? String == "USD",
+                  let amount = (cost["amount"] as? NSNumber)?.doubleValue, amount.isFinite, amount >= 0 else { return }
+            dollars = amount >= spent ? amount - spent : amount
+        default: break
+        }
+    }
+
+    /// The turn is over, for the reason the agent gave.
+    mutating func end(_ reason: String?, agent: String, refused: Bool = false) {
+        finished = true
+        revision += 1
+        switch reason {
+        case "max_tokens": failure = "\(agent) ran out of room for this answer."
+        case "max_turn_requests": failure = "\(agent) stopped at its own limit of steps. Tell it to go on."
+        case "refusal": failure = "\(agent) wouldn't answer that, and has forgotten the message."
+        case "cancelled" where refused: failure = "\(agent) stopped when you didn't allow that. Tell it what to do instead."
+        default: break
+        }
+    }
+
+    /// One line for a call, by the kind of act the protocol says it is.
+    static func describe(call: [String: Any]) -> String {
+        let input = call["rawInput"] as? [String: Any] ?? [:]
+        let file = ProtocolAsk.paths(of: call).first.map { ScheduledGitHub.line(($0 as NSString).lastPathComponent, limit: 80) }
+        let title = ScheduledGitHub.line(call["title"] as? String ?? call["name"] as? String ?? "", limit: 110)
+        switch ProtocolAsk.kind(of: call) {
+        case .read: return "Read " + (file ?? "a file")
+        case .edit: return "Edited " + (file ?? "a file")
+        case .delete: return "Deleted " + (file ?? "a file")
+        case .move: return "Moved " + (file ?? "a file")
+        case .execute:
+            let command = (input["command"] as? String).map { ScheduledGitHub.line($0, limit: 110) } ?? title
+            return "Ran " + (command.isEmpty ? "a command" : command)
+        default: return title.isEmpty ? "Used a tool" : title
         }
     }
 
