@@ -201,7 +201,12 @@ check_changes() {
 check_changes secrets $CHANGES || fail "something that looks like a key or token was added"
 pass "no keys or tokens added"
 check_changes mentions $CHANGES "/Users/$USER" || fail "a path inside your home folder was added to the code"
-pass "no paths to your home folder added"
+# A diff leaves out what's inside pictures and other binary files, so the files are searched too.
+IN_FILES=$(git grep -alF -e "/Users/$USER" HEAD)
+FOUND=$?
+(( FOUND <= 1 )) || fail "couldn't search the files for your home folder"
+(( FOUND == 1 )) || fail "a path inside your home folder is in: ${IN_FILES//$'\n'/ }"
+pass "no paths to your home folder"
 rm -f $CHANGES
 # Words that must never appear in the repo or the release notes, one per line, kept
 # outside the repo so the list itself isn't published.

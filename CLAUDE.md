@@ -41,8 +41,8 @@ node --check macos/EditorWeb/*.js            # editor scripts
 
 New Swift files are picked up automatically (synchronized folders); no project edits needed.
 
-Before pushing, `./check.sh` checks only what you changed: the ratchets, SwiftLint on your
-Swift files, your scripts' syntax, and the script tests if `agent-hooks/` changed. `--tests`
+Before pushing, `./check.sh` checks only what you changed: keys and personal paths, the
+ratchets, SwiftLint on your Swift files, your scripts' syntax, and the script tests if `agent-hooks/` changed. `--tests`
 adds the unit test suites for the files you changed, `--build` the app build.
 
 `./pictures.sh [name]` draws single components to `macos/build/pictures/` in the unit-test

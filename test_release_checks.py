@@ -178,7 +178,8 @@ class AddedText(Folder):
         return run(kind, path, *more)
 
     def test_a_clean_diff_passes(self):
-        result = self.check("secrets", diff("a.swift", ["let a = 1", "// sk-not-a-key"]))
+        result = self.check("secrets", diff("a.swift", ["let a = 1", "// sk-not-a-key", "sk-loading-spinner-with-a-long-name",
+                                                   "half_open", "AIza", "tskey-auth"]))
         self.assertEqual((result.returncode, result.stdout), (0, ""), result.stderr)
 
     def test_no_changes_at_all_pass(self):
@@ -192,7 +193,10 @@ class AddedText(Folder):
 
     def test_every_kind_of_key_counts(self):
         keys = ["sk-ant-" + "x" * 24, "sk-proj-" + "x" * 24, "github_pat_" + "x" * 30, "AKIA" + "A1" * 8,
-                "-----BEGIN OPENSSH " + "PRIVATE KEY-----", "xoxb-" + "1" * 12]
+                "-----BEGIN OPENSSH " + "PRIVATE KEY-----", "xoxb-" + "1" * 12,
+                "sk-or-" + "v1-" + "0a" * 32, "sk-" + "0a" * 16, "AIza" + "a1B2-" * 7, "sk_live_" + "a1" * 12,
+                "lin_api_" + "a1" * 20, "hf_" + "aB" * 17, "gho_" + "a1B2" * 9, "glpat-" + "a1" * 10,
+                "npm_" + "a1B2" * 9, "ASIA" + "A1" * 8, "tskey-" + "auth-" + "a1B2" * 4]
         for key in keys:
             result = self.check("secrets", diff("a.txt", [key]))
             self.assertEqual(result.returncode, 1, key)
