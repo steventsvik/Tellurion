@@ -168,6 +168,7 @@ private struct ToolsPanel: View {
 
         add(.localhost, PixelIcon.globe.symbol, "Localhost", "Dev servers your agents started", LocalhostManager.toggle)
         add(.skills, PixelIcon.skills.symbol, "Skills", "Installed skills, updates, trending") { SkillsWindow.show(folder: pwd) }
+        add(.dreams, "moon.stars", "Dream mode", "What to change in how you and your agents work") { DreamWindow.show(folder: pwd) }
         if pwd != nil {
             add(.memory, PixelIcon.memory.symbol, "Project memory", "What your agents remember here") { MemoryWindow.show(folder: pwd) }
         }
@@ -178,6 +179,7 @@ private struct ToolsPanel: View {
         add(.phone, PixelIcon.phone.symbol, "Phone", "Your terminal on your phone, paired devices", PhoneSetup.show)
         add(.localModels, "cpu", "Local models", "Models on this Mac or on Venice", LocalModelsWindow.show)
         add(.modelLab, "flask", "Model lab", "Teach a model your examples, or train one from nothing") { ModelLabWindow.show(folder: pwd) }
+        add(.experiments, "chart.line.downtrend.xyaxis", "Experiment lab", "Improve one number, one attempt at a time") { ExperimentWindow.show(folder: pwd) }
         add(.studio, "paintbrush.pointed", "Creation studio", "Make pictures, 3D scenes, films and sound") { StudioWindow.show() }
         section("This Mac", ToolsTint.mac)
 

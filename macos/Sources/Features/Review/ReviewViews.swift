@@ -183,6 +183,12 @@ private struct ReviewItemView: View {
     @State private var commitMessage = ""
     @State private var showCommit = false
     @State private var message: String?
+    @ObservedObject private var settings = TellurionSettings.shared
+
+    /// The proof is what a review opens on, until a file is picked.
+    private var showsProof: Bool {
+        settings.isOn(.proof) && !item.files.contains { $0.path == selection.filePath }
+    }
 
     private var file: ReviewFile? {
         item.files.first { $0.path == selection.filePath } ?? item.files.first
@@ -193,7 +199,9 @@ private struct ReviewItemView: View {
             HStack(spacing: 0) {
                 fileList.frame(width: 250)
                 Divider()
-                if let file {
+                if showsProof {
+                    ProofView(item: item)
+                } else if let file {
                     ReviewDiffView(item: item, file: file)
                 } else {
                     Spacer()
@@ -217,8 +225,11 @@ private struct ReviewItemView: View {
             Divider()
             ScrollView {
                 VStack(spacing: 2) {
+                    if settings.isOn(.proof) {
+                        ProofRow(item: item, selected: showsProof).onTapGesture { selection.filePath = nil }
+                    }
                     ForEach(item.files) { entry in
-                        ReviewFileRow(item: item, file: entry, selected: entry.path == file?.path)
+                        ReviewFileRow(item: item, file: entry, selected: !showsProof && entry.path == file?.path)
                             .onTapGesture { selection.filePath = entry.path }
                     }
                 }

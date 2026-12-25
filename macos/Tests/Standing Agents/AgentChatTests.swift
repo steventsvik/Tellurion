@@ -161,9 +161,12 @@ struct AgentChatTests {
     }
 
     @Test func theProgramsThatChatInTheWindowComeFirst() {
-        let offered = AgentChatPanel.engines(current: "claude").map(\.id)
+        let offered = AgentChatPanel.engines(current: "claude", installed: []).map(\.id)
         #expect(Array(offered.prefix(2)) == ["claude", "hermes"])
         #expect(Set(offered).count == offered.count && offered.count == StartableAgent.all.count)
+        let gemini = try? #require(ProtocolAgent.named("gemini"))
+        #expect(AgentChatPanel.engines(current: "claude", installed: [gemini].compactMap { $0 }).last { $0.id != "codex" }?.id == "gemini")
+        #expect(AgentChatPanel.engines(current: "gemini", installed: []).contains { $0.id == "gemini" })
         // The one it runs on now is never pushed down the list.
         #expect(AgentChatPanel.engines(current: "codex").prefix(3).map(\.id).contains("codex"))
     }
@@ -217,7 +220,11 @@ struct AgentChatTests {
         #expect(AgentRowMenu.items(for: plain, inPane: false, talked: false) == [.chat, .divider, .page, .copyPath, .showFolder])
         #expect(AgentRowMenu.items(for: plain, inPane: true, talked: true).prefix(3) == [.chat, .newChat, .terminalChat])
         #expect(!AgentRowMenu.items(for: plain, inPane: true, talked: false).contains(.newChat))
+        plain.agent = "gemini"
+        #expect(!AgentRowMenu.items(for: plain, inPane: true, talked: true).contains(.terminalChat))
+        #expect(StandingAgents.panePrompt(for: plain, purpose: "x", memory: "").contains("the user is asked in the app"))
         var scheduled = ScheduledTask(name: "Scout", folder: "/tmp/a", prompt: "Check CI.")
+        #expect(StandingAgents.panePrompt(for: scheduled, purpose: "x", memory: "").contains("You can't stop to ask"))
         scheduled.enabled = true
         scheduled.character = AgentCharacter.scout.rawValue
         #expect(AgentRowMenu.items(for: scheduled, inPane: false, talked: false).contains(.pause))
