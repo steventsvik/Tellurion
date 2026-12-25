@@ -26,8 +26,8 @@ struct ProofWriterTests {
     }
 
     @Test func aLocalModelWritesIt() async throws {
-        let note = try await ProofWriter.write(item(lines: 400), facts: [], apple: nil, jobs: jobs(context: 8192, answer: "- Adds a thing\n- Look at a.swift")).get()
-        #expect(note == .init(text: "- Adds a thing\n- Look at a.swift", model: "small"))
+        let note = try await ProofWriter.write(item(lines: 400), facts: [], apple: nil, jobs: jobs(context: 8192, answer: "- Adds a thing\n- Drops b.swift")).get()
+        #expect(note == .init(text: "- Adds a thing\n- Drops b.swift", model: "small"))
     }
 
     @Test func aModelWithLittleRoomGetsAShorterPrompt() async throws {
@@ -59,8 +59,15 @@ struct ProofWriterTests {
         #expect(prompt(files[1]).contains("hidden-value"))
     }
 
+    @Test func homeworkForTheReaderIsLeftOut() {
+        let answer = "- The heading is now Simple pricing\n- Look at the heading text\n- Verify the font size\n- Checkout has a new button"
+        guard case .ok(let text) = ProofWriter.check(answer) else { return #expect(Bool(false)) }
+        #expect(text == "- The heading is now Simple pricing\n- Checkout has a new button")
+        guard case .rejected = ProofWriter.check("- Check the button") else { return #expect(Bool(false)) }
+    }
+
     @Test func dashesAreTidied() {
-        #expect(ProofWriter.check("- - Adds a thing\n* Look at a.swift") == .ok("- Adds a thing\n- Look at a.swift"))
+        #expect(ProofWriter.check("- - Adds a thing\n* Drops b.swift") == .ok("- Adds a thing\n- Drops b.swift"))
     }
 
     @Test func ollamasCloudIsNotThisMac() {
