@@ -53,7 +53,7 @@ extension TellurionFeature {
             return .review
         case .editor, .visualFix, .localhost, .commandHistory, .git, .ports, .background, .environment, .simulator, .usage, .menuBar:
             return .tools
-        case .memory, .sharedMemory, .skills:
+        case .memory, .sharedMemory, .skills, .dreams:
             return .memory
         case .localModels, .modelLab, .smallJobs, .pentest:
             return .models

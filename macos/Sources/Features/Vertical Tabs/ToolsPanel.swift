@@ -168,6 +168,7 @@ private struct ToolsPanel: View {
 
         add(.localhost, PixelIcon.globe.symbol, "Localhost", "Dev servers your agents started", LocalhostManager.toggle)
         add(.skills, PixelIcon.skills.symbol, "Skills", "Installed skills, updates, trending") { SkillsWindow.show(folder: pwd) }
+        add(.dreams, "moon.stars", "Dream mode", "What your agents could learn from past sessions") { DreamWindow.show(folder: pwd) }
         if pwd != nil {
             add(.memory, PixelIcon.memory.symbol, "Project memory", "What your agents remember here") { MemoryWindow.show(folder: pwd) }
         }

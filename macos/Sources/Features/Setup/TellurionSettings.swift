@@ -36,6 +36,7 @@ enum TellurionFeature: String, CaseIterable, Identifiable {
     case glasses
     case flightRules
     case modelLab
+    case dreams
     case pentest
     case agentCommand
     case scheduled
@@ -71,6 +72,7 @@ enum TellurionFeature: String, CaseIterable, Identifiable {
         case .phone: return "Phone"
         case .localModels: return "Local models"
         case .modelLab: return "Model lab"
+        case .dreams: return "Dream mode"
         case .menuBar: return "Menu bar"
         case .conflicts: return "Conflict radar"
         case .budgets: return "Budgets"
@@ -110,6 +112,7 @@ enum TellurionFeature: String, CaseIterable, Identifiable {
         case .skills: return "Every skill your agents have installed, with updates, and what's trending on skills.sh"
         case .environment: return "A folder's tool versions and variables (mise, direnv), your containers, and local models"
         case .phone: return "Use your terminal from your phone over your own private Tailscale network"
+        case .dreams: return "Looks back over a project's sessions for where you corrected an agent or repeated yourself, and suggests memories, rules and skills that would help. Nothing is saved until you accept it"
         case .modelLab: return "Teach an open model your own examples, or train one from nothing, on this Mac: pick a model, see what's inside it, give it examples or text to read, watch it learn and try the result"
         case .localModels: return "Chat with a model on this Mac (Ollama), offline, or use Venice from your own account: open it from the sidebar, or drag it under a chat"
         case .menuBar: return "Which agents need you, from the menu bar, a click from each one"
@@ -135,7 +138,7 @@ enum TellurionFeature: String, CaseIterable, Identifiable {
         case .missionControl: return "M"
         case .orchestrator: return "O"
         case .races: return "R"
-        case .nightShift, .modelLab, .journal: return nil
+        case .nightShift, .modelLab, .dreams, .journal: return nil
         case .localhost: return "L"
         case .review: return "I"
         case .commandHistory: return "B"
@@ -218,8 +221,8 @@ final class TellurionSettings: ObservableObject {
     private init() {}
 
     /// Off until you turn them on, whatever the preset: they change where something is done,
-    /// or (ARTEX) do something nobody should find switched on for them.
-    static let optIn: Set<TellurionFeature> = [.smallJobs, .pentest]
+    /// or (ARTEX, dream mode) do something nobody should find switched on for them.
+    static let optIn: Set<TellurionFeature> = [.smallJobs, .pentest, .dreams]
 
     /// Whether `feature` is on. Safe from any thread.
     static func isOn(_ feature: TellurionFeature) -> Bool {
@@ -300,6 +303,9 @@ final class TellurionSettings: ObservableObject {
             }
         case .missionControl:
             AgentToolWindows.close(id: MissionControl.windowID)
+        case .dreams:
+            DreamMode.shared.turnedOff()
+            AgentToolWindows.close(id: DreamWindow.windowID)
         case .modelLab:
             ModelLab.shared.quitting()
             AgentToolWindows.close(id: ModelLabWindow.windowID)

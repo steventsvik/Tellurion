@@ -6,6 +6,11 @@ What changed in each Tellurion (formerly GhosttyEXTREME) release. Work in progre
 
 ## Unreleased
 
+- **Dream Mode: your agents learn from your past sessions.** Turn it on in Settings, then open **Dream Mode** from the sidebar, the tools or the command palette. It looks back over a project's Claude Code and Codex sessions for moments where you corrected an agent, asked for the same thing again, or a command kept failing, and suggests what would help: a memory, a project rule or a skill.
+  - **You decide.** Every idea shows the moments behind it and the exact text, which you can edit. Nothing is saved until you accept it, and **Take It Back** undoes it.
+  - **At night, if you like.** Pick an hour: it dreams once nobody has used the Mac for five minutes, while Tellurion is open, and not in Low Power Mode.
+  - **It costs little.** Finding the moments uses no model. A dream then makes one request, to Claude, Codex or a model on this Mac, and none when there's nothing new. What looks like a key or a password is taken out first.
+  - **It checks itself.** Later dreams say whether a problem came back after you accepted the idea for it.
 - **Less work while agents work.** Agents animate a spinner in their terminal's title, up to ten times a second, and each frame made Tellurion lay the whole window out again. Those frames no longer count as changes. With the sidebar open, the window's title leaves the spinner out, as the sidebar already shows who is working; with the sidebar closed, it stays.
 - A running localhost session no longer starts a `ps` every two seconds, and its server's changing CPU use no longer redraws the sidebar of every window.
 - The time beside a session in the sidebar counts on by itself. It used to move only when something else about the session changed.

@@ -35,6 +35,9 @@ enum ComponentPictures {
                     ForEach(AgentCharacter.allCases, id: \.self) { AgentCharacterView(character: $0, pixel: 4) }
                 }
             },
+            Component("dream-welcome", width: 760) { dream(DreamProject(root: "/work/acme-shop")) },
+            Component("dream-ideas", width: 760) { dream(dreamt, open: dreamt.ideas.last?.id) },
+            Component("dream-learned", width: 760) { dream(dreamt, part: .learned) },
             Component("buttons", width: 260) {
                 HStack(spacing: 8) {
                     Button("Allow") {}.buttonStyle(TellurionButtonStyle(prominent: true))
@@ -43,6 +46,28 @@ enum ComponentPictures {
             },
         ]
     }
+
+    private static func dream(_ project: DreamProject, part: DreamPage.Part = .ideas, open: UUID? = nil) -> some View {
+        DreamPage(project: project, others: ["/work/other"], step: nil, busy: false, problem: nil, thinker: .sonnet, act: .init(), part: part, open: open)
+    }
+
+    private static let dreamt: DreamProject = {
+        let date = Date(timeIntervalSince1970: 1_798_000_000)
+        func said(_ text: String, _ kind: DreamMoment.Kind = .correction, times: Int = 1) -> DreamMoment {
+            DreamMoment(id: text, kind: kind, text: text, times: times, date: date)
+        }
+        var project = DreamProject(root: "/work/acme-shop", nightlySince: date)
+        project.dreams = [DreamRecord(date: Date(), sessions: 14, moments: 9, ideas: 3, thinker: "Claude Sonnet", dollars: 0.03)]
+        project.ideas = [
+            DreamIdea(kind: .rule, title: "Run the type check before saying it's done", why: "", name: "a", text: "x", moments: [], state: .accepted, looks: 4),
+            DreamIdea(kind: .memory, title: "Prices are stored in cents", why: "", name: "b", text: "x", moments: [], state: .accepted, again: [said("cents, not dollars")]),
+            DreamIdea(kind: .skill, title: "Write release notes from merged pull requests", why: "You asked for this in four sessions, with much the same steps.", name: "release-notes", text: "x", moments: []),
+            DreamIdea(kind: .memory, title: "Use pnpm, not npm", why: "You corrected this three times in two weeks.", name: "use-pnpm",
+                      text: "This project uses pnpm. Never run npm install: it writes a second lockfile, and the deploy then fails.",
+                      moments: [said("No, always use pnpm here"), said("you used npm again, the lockfile is broken"), said("npm install", .failing, times: 5)]),
+        ]
+        return project
+    }()
 
     /// The view at `width`, as tall as it wants to be, on the app's background, at 2x.
     static func png(_ component: Component) -> Data? {

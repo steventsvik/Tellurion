@@ -7,7 +7,7 @@ import SwiftUI
 /// until a session is picked again. The rail down the sidebar's edge is how you get to one.
 /// Only what is worked in gets a page; everything else stays a window under the rail's "…".
 enum SidebarPage: String, CaseIterable, Identifiable {
-    case orchestrator, agents, inbox, artex, modelLab
+    case orchestrator, agents, inbox, dreams, artex, modelLab
     /// A standing agent's chat. Reached from the agent, not from the rail.
     case chat
 
@@ -20,6 +20,7 @@ enum SidebarPage: String, CaseIterable, Identifiable {
         case .inbox: return "Inbox"
         case .artex: return "ARTEX Pentest"
         case .modelLab: return "Model Lab"
+        case .dreams: return "Dream Mode"
         case .chat: return "Chat"
         }
     }
@@ -31,6 +32,7 @@ enum SidebarPage: String, CaseIterable, Identifiable {
         case .inbox: return "Issues, pull requests and agents' finished changes waiting on you"
         case .artex: return "Autonomous security tests of your own targets"
         case .modelLab: return "Teach a model your examples, or train one from nothing"
+        case .dreams: return "What your agents could learn from your past sessions"
         case .chat: return "Your chat with a standing agent"
         }
     }
@@ -42,6 +44,7 @@ enum SidebarPage: String, CaseIterable, Identifiable {
         case .inbox: return "tray"
         case .artex: return "shield.lefthalf.filled"
         case .modelLab: return "flask"
+        case .dreams: return "moon.stars"
         case .chat: return "bubble.left"
         }
     }
@@ -54,6 +57,7 @@ enum SidebarPage: String, CaseIterable, Identifiable {
         case .inbox: return [.inbox, .review]
         case .artex: return [.pentest]
         case .modelLab: return [.modelLab]
+        case .dreams: return [.dreams]
         case .chat: return [.scheduled]
         }
     }
@@ -78,7 +82,7 @@ enum SidebarPage: String, CaseIterable, Identifiable {
         case .inbox:
             return [Section(id: "issues", title: "Issues and pull requests", feature: .inbox),
                     Section(id: "changes", title: "Agents' changes", feature: .review)]
-        case .artex, .modelLab, .chat:
+        case .artex, .modelLab, .dreams, .chat:
             return []
         }
     }
@@ -89,13 +93,13 @@ enum SidebarPage: String, CaseIterable, Identifiable {
         case .artex: return CGSize(width: 900, height: 600)
         case .orchestrator: return CGSize(width: 900, height: 520)
         case .modelLab: return CGSize(width: 760, height: 520)
-        case .inbox, .agents: return CGSize(width: 560, height: 480)
+        case .inbox, .agents, .dreams: return CGSize(width: 560, height: 480)
         case .chat: return CGSize(width: 420, height: 360)
         }
     }
 
     /// The rail's groups: your agents and what waits on you, then the workshops.
-    static let groups: [[SidebarPage]] = [[.orchestrator, .agents, .inbox], [.artex, .modelLab]]
+    static let groups: [[SidebarPage]] = [[.orchestrator, .agents, .inbox, .dreams], [.artex, .modelLab]]
 }
 
 /// Which page is showing. One for the app: every tab is its own window, and a page stays put
