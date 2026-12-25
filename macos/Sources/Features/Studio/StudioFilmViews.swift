@@ -8,6 +8,9 @@ struct StudioTimeline: View {
     @ObservedObject var studio: Studio
     @Binding var piece: UUID?
 
+    /// The music's volume while its slider moves: each step of it would write the project again.
+    @State private var volume: Double?
+
     private var cut: StudioCut { project.cut ?? StudioCut() }
 
     var body: some View {
@@ -28,7 +31,12 @@ struct StudioTimeline: View {
                 } label: { Label(music, systemImage: "music.note") }
                     .menuStyle(.borderlessButton).fixedSize()
                 if cut.music != nil {
-                    Slider(value: value(\.musicVolume), in: 0...1).controlSize(.mini).tint(Tellurion.gold).frame(width: 90).help("How loud the music is").accessibilityLabel("Music volume")
+                    Slider(value: Binding(get: { volume ?? cut.musicVolume }, set: { volume = $0 }), in: 0...1).controlSize(.mini).tint(Tellurion.gold).frame(width: 90).help("How loud the music is").accessibilityLabel("Music volume")
+                        .task(id: volume) {
+                            try? await Task.sleep(nanoseconds: 250_000_000)
+                            if !Task.isCancelled { keepVolume() }
+                        }
+                        .onDisappear(perform: keepVolume)
                 }
                 Spacer(minLength: 8)
                 Menu {
@@ -64,8 +72,10 @@ struct StudioTimeline: View {
         }
     }
 
-    private func value(_ path: WritableKeyPath<StudioCut, Double>) -> Binding<Double> {
-        Binding(get: { cut[keyPath: path] }, set: { new in set { $0[keyPath: path] = new } })
+    private func keepVolume() {
+        guard let volume else { return }
+        self.volume = nil
+        if volume != cut.musicVolume { set { $0.musicVolume = volume } }
     }
 
     private func tile(_ clip: StudioClip) -> some View {

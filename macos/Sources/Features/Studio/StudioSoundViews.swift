@@ -66,7 +66,7 @@ struct StudioWave: View {
         VStack(spacing: 18) {
             GeometryReader { box in
                 ZStack(alignment: .topLeading) {
-                    Canvas { context, size in draw(context, size) }
+                    StudioBars(shape: shape, kept: trimming ? trim.from...max(trim.from, trim.to) : nil).equatable()
                     Rectangle().fill(Tellurion.text).frame(width: 1.5).offset(x: box.size.width * listener.at).opacity(listener.at > 0 ? 1 : 0)
                     if trimming {
                         edge(trim.from, box.size)
@@ -88,21 +88,11 @@ struct StudioWave: View {
         }
         .padding(.horizontal, 36).frame(maxWidth: 900)
         .task(id: url) {
-            let url = url
-            shape = await Task.detached { StudioSound.shape(url) }.value
+            let url = url, reading = Task.detached { StudioSound.shape(url) }
+            shape = await withTaskCancellationHandler { await reading.value } onCancel: { reading.cancel() }
         }
         .onDisappear { listener.stop() }
         .accessibilityElement(children: .contain).accessibilityLabel(title)
-    }
-
-    private func draw(_ context: GraphicsContext, _ size: CGSize) {
-        guard !shape.isEmpty else { return }
-        let step = size.width / CGFloat(shape.count)
-        for (index, loud) in shape.enumerated() {
-            let part = Double(index) / Double(shape.count), height = max(CGFloat(loud) * size.height, 2)
-            let bar = Path(roundedRect: CGRect(x: CGFloat(index) * step, y: (size.height - height) / 2, width: max(step * 0.6, 1), height: height), cornerRadius: 1)
-            context.fill(bar, with: .color(trimming && (part < trim.from || part > trim.to) ? Tellurion.dim.opacity(0.4) : Tellurion.gold))
-        }
     }
 
     private func edge(_ part: Double, _ size: CGSize) -> some View {
@@ -116,6 +106,26 @@ struct StudioWave: View {
         let start = pulling ?? (abs(part - trim.from) < abs(part - trim.to))
         pulling = start
         if start { trim.from = min(part, trim.to - 0.01) } else { trim.to = max(part, trim.from + 0.01) }
+    }
+}
+
+/// The sound's bars, apart from the line that moves over them, so that playing doesn't draw them
+/// thirty times a second.
+private struct StudioBars: View, Equatable {
+    let shape: [Float]
+    /// The part that stays, when trimming.
+    let kept: ClosedRange<Double>?
+
+    var body: some View {
+        Canvas { context, size in
+            guard !shape.isEmpty else { return }
+            let step = size.width / CGFloat(shape.count)
+            for (index, loud) in shape.enumerated() {
+                let part = Double(index) / Double(shape.count), height = max(CGFloat(loud) * size.height, 2)
+                let bar = Path(roundedRect: CGRect(x: CGFloat(index) * step, y: (size.height - height) / 2, width: max(step * 0.6, 1), height: height), cornerRadius: 1)
+                context.fill(bar, with: .color(kept?.contains(part) == false ? Tellurion.dim.opacity(0.4) : Tellurion.gold))
+            }
+        }
     }
 }
 
