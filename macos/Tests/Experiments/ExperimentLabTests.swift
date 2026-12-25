@@ -40,8 +40,9 @@ struct ExperimentLabTests {
                 done.resume()
             }
         }
-        setenv("TELLURION_TEST_CHAT", tool.path, 1)
-        defer { unsetenv("TELLURION_TEST_CHAT") }
+        // Not through the environment: changing it while other tests run has crashed the host.
+        TestHooks.chatStandIn = tool.path
+        defer { TestHooks.chatStandIn = nil }
 
         let lab = ExperimentLab()
         lab.send("Make it smaller", folder: root.path)
@@ -92,13 +93,14 @@ struct ExperimentLabTests {
             try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
             try script.write(to: tool, atomically: true, encoding: .utf8)
             try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: tool.path)
-            setenv("TELLURION_TEST_CHAT", tool.path, 1)
+            // Not through the environment: changing it while other tests run has crashed the host.
+            TestHooks.chatStandIn = tool.path
         }
 
         func text(_ file: String) -> String { (try? String(contentsOf: home.appendingPathComponent(file), encoding: .utf8)) ?? "" }
 
         deinit {
-            unsetenv("TELLURION_TEST_CHAT")
+            TestHooks.chatStandIn = nil
             try? FileManager.default.removeItem(at: home)
         }
     }
