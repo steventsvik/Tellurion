@@ -50,6 +50,8 @@ final class ExperimentRunner {
     static let samples = 3
     /// How long one run of a command may take.
     static let commandLimit: TimeInterval = 600
+    /// How long an agent may work on one attempt.
+    static let attemptLimit: TimeInterval = 1800
     /// Attempts in a row that couldn't be made or measured before it stops by itself.
     static let mostFailures = 3
 
@@ -65,6 +67,12 @@ final class ExperimentRunner {
             stopped = true
             return process
         }
+        if let current, current.isRunning { current.terminate() }
+    }
+
+    /// Ends what's running now; the experiment goes on.
+    func endCurrent() {
+        let current = lock.withLock { process }
         if let current, current.isRunning { current.terminate() }
     }
 
