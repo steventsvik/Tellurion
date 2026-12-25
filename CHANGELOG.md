@@ -11,11 +11,12 @@ What changed in each Tellurion (formerly GhosttyEXTREME) release. Work in progre
   - The chat's access decides what goes through without a question: reading in the agent's folder, or changing files there too. A file outside it, one reached through a link, or anything in `.git` is always asked about.
   - OpenCode and Goose are made to ask. The others ask when their own settings say to, and the access menu tells you so.
   - Conversations are picked up again, with the agent's own list of models under the chat. These agents only chat for now; an agent that works on a schedule still needs one of the agents it could use before.
+
+## 2.7.0
+
 - **Less work while agents work.** Agents animate a spinner in their terminal's title, up to ten times a second, and each frame made Tellurion lay the whole window out again. Those frames no longer count as changes. With the sidebar open, the window's title leaves the spinner out, as the sidebar already shows who is working; with the sidebar closed, it stays.
 - A running localhost session no longer starts a `ps` every two seconds, and its server's changing CPU use no longer redraws the sidebar of every window.
 - The time beside a session in the sidebar counts on by itself. It used to move only when something else about the session changed.
-
-## 2.7.0
 
 - **Proofs: Lean 4 theorem proving for any agent.** A new Proofs window (command palette, **Proofs**) gives Claude Code, Codex or Hermes a set of proof tools: state a theorem in Lean 4, search Mathlib, split the work into lemmas, submit proofs and disproofs. A lemma only counts as proved once Lean has built it and it rests on the standard axioms alone.
   - **Set up from the window.** It shows whether Lean (`brew install elan-init`), ripgrep and Mathlib are there, and downloads Mathlib for you: several gigabytes, once. **Connect** adds the tools to an agent through that agent's own command; **Disconnect** takes them away.
