@@ -166,7 +166,7 @@ private struct DreamText: View {
 struct DreamIdeaDetails: View {
     let idea: DreamIdea
     let root: String
-    /// Only the strongest moment and the buttons, as the page's top shows it first.
+    /// Only the strongest moment, the text and the buttons, as the page's top shows it first.
     var brief = false
     var rewriting = false
     let act: DreamPage.Actions
@@ -177,7 +177,8 @@ struct DreamIdeaDetails: View {
         VStack(alignment: .leading, spacing: 14) {
             if !idea.again.isEmpty, !brief { evidence("Since you took it", Array(idea.again.suffix(4))) }
             evidence(brief ? nil : "Where it comes from", Array(idea.moments.prefix(brief ? 1 : 6)))
-            if !brief || idea.kind == .habit {
+            // What a click would save is always there to read first. A task is read in its editor.
+            if !brief || idea.kind != .task {
                 DreamText(title: label, text: $text, editable: idea.state == .new && idea.kind != .habit)
                 if let place { Text(place).font(Tellurion.font(.caption, weight: .regular)).foregroundColor(Tellurion.muted).lineLimit(1).truncationMode(.middle) }
             }

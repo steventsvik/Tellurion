@@ -44,12 +44,13 @@ struct DreamChange: Codable, Equatable {
         case .task, .habit: return nil
         case .rule:
             let path = target(.rule, name: name, root: root, memory: memory)
+            try check(path, in: folder(root))
             let current = exists(path) ? try String(contentsOfFile: path, encoding: .utf8) : nil
             let line = "- \(text)\n"
-            if let current, current.contains(line) { throw Failure(message: "That rule is already in \((path as NSString).lastPathComponent).") }
+            if let current, current.split(whereSeparator: \.isNewline).contains(where: { $0 == "- \(text)" }) { throw Failure(message: "That rule is already in \((path as NSString).lastPathComponent).") }
             // After a list it goes on with the list; after anything else it's set apart.
             let last = current?.split(whereSeparator: \.isNewline).last.map(String.init) ?? ""
-            let gap = current == nil || current?.isEmpty == true ? "" : (current?.hasSuffix("\n") == true ? "" : "\n") + (last.hasPrefix("- ") ? "" : "\n")
+            let gap = current == nil || current?.isEmpty == true ? "" : (current?.last?.isNewline == true ? "" : "\n") + (last.hasPrefix("- ") ? "" : "\n")
             try write((current ?? "") + gap + line, to: path)
             return DreamChange(path: path, made: current == nil, text: gap + line)
         case .memory, .skill:
@@ -60,16 +61,24 @@ struct DreamChange: Codable, Equatable {
                 number += 1
             }
             let path = target(idea.kind, name: free, root: root, memory: memory)
+            let index = memory + "/MEMORY.md"
+            // Read first: a list that can't be read stops it before anything is written.
+            let current = idea.kind == .memory && exists(index) ? try String(contentsOfFile: index, encoding: .utf8) : ""
+            let described = summary.replacingOccurrences(of: "\\", with: "\\\\")
             let header = idea.kind == .memory
-                ? "---\nname: \(free)\ndescription: \"\(summary)\"\nmetadata:\n  type: feedback\n---\n\n"
-                : "---\nname: \(free)\ndescription: \"\(summary)\"\n---\n\n"
+                ? "---\nname: \(free)\ndescription: \"\(described)\"\nmetadata:\n  type: feedback\n---\n\n"
+                : "---\nname: \(free)\ndescription: \"\(described)\"\n---\n\n"
             try write(header + text + "\n", to: path)
             var change = DreamChange(path: path, made: true, text: header + text + "\n")
             guard idea.kind == .memory else { return change }
-            let index = memory + "/MEMORY.md"
-            let current = exists(index) ? try String(contentsOfFile: index, encoding: .utf8) : ""
             let line = "- [\(summary.replacingOccurrences(of: "[", with: "(").replacingOccurrences(of: "]", with: ")"))](\(free).md)\n"
-            try write(current + (current.isEmpty || current.hasSuffix("\n") ? "" : "\n") + line, to: index)
+            do {
+                try write(current + (current.isEmpty || current.last?.isNewline == true ? "" : "\n") + line, to: index)
+            } catch {
+                // Not half of it: a memory that isn't listed isn't found.
+                try? FileManager.default.removeItem(atPath: path)
+                throw error
+            }
             change.index = line
             return change
         }
@@ -102,7 +111,8 @@ struct DreamChange: Codable, Equatable {
         try Self.write(current + text, to: path)
         guard let index else { return }
         let list = ((path as NSString).deletingLastPathComponent as NSString).appendingPathComponent("MEMORY.md")
-        try Self.write(((try? String(contentsOfFile: list, encoding: .utf8)) ?? "") + index, to: list)
+        // One that can't be read is left alone: writing would lose what it says.
+        try Self.write((Self.exists(list) ? try String(contentsOfFile: list, encoding: .utf8) : "") + index, to: list)
     }
 
     private func dropIndex() throws {
@@ -113,6 +123,14 @@ struct DreamChange: Codable, Equatable {
     }
 
     private static func exists(_ path: String) -> Bool { FileManager.default.fileExists(atPath: path) }
+
+    /// A project's rules file may be a link, and whoever wrote the project chose where to. One
+    /// that leaves the project has to end at Markdown: never at a shell's settings.
+    private static func check(_ path: String, in folder: String) throws {
+        let file = URL(fileURLWithPath: path).resolvingSymlinksInPath(), home = URL(fileURLWithPath: folder).resolvingSymlinksInPath()
+        guard !file.path.hasPrefix(home.path + "/"), !["md", "markdown", "mdc"].contains(file.pathExtension.lowercased()) else { return }
+        throw Failure(message: "\((path as NSString).lastPathComponent) is a link to \(file.lastPathComponent), outside the project. Nothing was saved.")
+    }
 
     /// Through a link to the file it stands for, so a linked CLAUDE.md stays linked.
     private static func write(_ text: String, to path: String) throws {
