@@ -39,8 +39,12 @@ enum ProofFacts {
     }
 
     static func read(_ files: [ReviewFile], check: Check) -> [ProofFact] {
-        [self.check(check), tests(files)] + warnings(files)
+        [self.check(check)] + read(files)
     }
+
+    /// What the diff alone shows. It reads every changed line of the tests, so it is worth
+    /// keeping for as long as the files are the same (see `ProofOfWork.facts`).
+    static func read(_ files: [ReviewFile]) -> [ProofFact] { [tests(files)] + warnings(files) }
 
     /// The page's headline.
     static func headline(_ facts: [ProofFact]) -> String {
@@ -56,7 +60,7 @@ enum ProofFacts {
 
     // MARK: Each fact
 
-    private static func check(_ check: Check) -> ProofFact {
+    static func check(_ check: Check) -> ProofFact {
         switch check {
         case .none:
             return ProofFact(id: "check", tone: .plain, title: "No check is set for this project",
@@ -146,8 +150,8 @@ enum ProofFacts {
     static func isSecret(_ path: String) -> Bool {
         let name = (path as NSString).lastPathComponent.lowercased()
         if [".env.example", ".env.sample", ".env.template"].contains(name) { return false }
-        return name == ".env" || name.hasPrefix(".env.") || ["id_rsa", "id_ed25519", ".npmrc", ".netrc", "credentials.json"].contains(name)
-            || ["pem", "p12", "pfx", "key", "keystore"].contains((name as NSString).pathExtension)
+        return name == ".env" || name.hasPrefix(".env.") || ["id_rsa", "id_ed25519", "id_ecdsa", "id_dsa", ".envrc", ".npmrc", ".pypirc", ".netrc", "credentials.json"].contains(name)
+            || ["pem", "p8", "p12", "pfx", "key", "jks", "keystore"].contains((name as NSString).pathExtension)
     }
 
     private static func isMigration(_ path: String) -> Bool {
@@ -160,17 +164,15 @@ enum ProofFacts {
             || [".gitlab-ci.yml", "jenkinsfile", "azure-pipelines.yml"].contains(path)
     }
 
-    static func isSkip(_ line: String) -> Bool {
-        has(line, #"(?:\b(?:it|test|describe|context)\.(?:skip|only|todo)\b|\bx(?:it|describe)\s*\(|\bXCTSkip|@(?:Ignore|Disabled)\b|\.disabled\(|pytest\.mark\.(?:skip|xfail)|unittest\.skip|#\[ignore|\bt\.Skip)"#)
-    }
+    static func isSkip(_ line: String) -> Bool { has(line, skip) }
+    static func isAssertion(_ line: String) -> Bool { has(line, assertion) }
 
-    static func isAssertion(_ line: String) -> Bool {
-        has(line, #"(?:\bassert\w*!?\s*[\(\.\s]|\bexpect\w*\s*\(|#(?:expect|require)\b|\bXCTAssert|\bXCTFail|\.should\b|\bt\.(?:Error|Fatal))"#)
-    }
+    private static let skip = try? NSRegularExpression(pattern: #"(?:\b(?:it|test|describe|context)\.(?:skip|only|todo)\b|\bx(?:it|describe)\s*\(|\bXCTSkip|@(?:Ignore|Disabled)\b|\.disabled\(|pytest\.mark\.(?:skip|xfail)|unittest\.skip|#\[ignore|\bt\.Skip)"#)
+    private static let assertion = try? NSRegularExpression(pattern: #"(?:\bassert\w*!?\s*[\(\.\s]|\bexpect\w*\s*\(|#(?:expect|require)\b|\bXCTAssert|\bXCTFail|\.should\b|\bt\.(?:Error|Fatal))"#)
 
-    private static func has(_ line: String, _ pattern: String) -> Bool {
+    private static func has(_ line: String, _ pattern: NSRegularExpression?) -> Bool {
         // A minified line is nobody's test.
-        line.utf8.count < 2000 && line.range(of: pattern, options: .regularExpression) != nil
+        line.utf8.count < 2000 && pattern?.firstMatch(in: line, range: NSRange(location: 0, length: line.utf16.count)) != nil
     }
 }
 #endif
