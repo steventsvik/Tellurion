@@ -172,10 +172,14 @@ final class ScheduledTasks: ObservableObject {
             // One that can't be started in a terminal has nowhere else to chat.
             let only = StartableAgent.named(task.agent) == nil
             if only || !inTab, let window = SidebarPages.frontTabs?.window ?? (only ? TerminalWindows.front?.window ?? TerminalWindows.all.first?.window : nil) {
+                if chatProblem != nil { chatProblem = nil }
                 AgentChats.shared.open(task, over: window)
                 return
             }
-            if only { return }
+            if only {
+                chatProblem = (id, "\(task.name) chats in a terminal window. Open one first.")
+                return
+            }
         }
         if let surface = chatSurface(for: id) {
             TerminalWindows.show(surface)
@@ -426,7 +430,7 @@ final class ScheduledTasks: ObservableObject {
 
     /// The feature was switched off in Settings.
     func turnedOff() {
-        start()
+        draft = nil
         AgentToolWindows.close(id: ScheduledWindow.windowID)
         AgentToolWindows.close(id: StandingAgentsWindow.windowID)
     }

@@ -470,12 +470,17 @@ class AppDelegate: NSObject,
         // Tellurion: a model that's training isn't left going with nobody to listen to it.
         ModelLab.shared.quitting()
         ExperimentLab.shared.quitting()
+        // Tellurion: nor Blender drawing for the Creation Studio, or a model asked for a dream.
+        Studio.shared.turnedOff()
+        DreamMode.shared.stop()
         // Tellurion: nothing answers phones from here on, so Tailscale stops sending them this way.
         PhoneServer.shared.quitting()
         // Tellurion: this launch's local model servers are gone, so are the notes of where they were.
         AppleModelServer.forgetAddresses()
         // Tellurion: a copy updated from GhosttyEXTREME takes the new name.
         RenameAfterRebrand.renameIfNeeded()
+        // Tellurion: moved to Applications, it opens from there.
+        MoveToApplications.quitting()
     }
 
     /// This is called when the application is already open and someone double-clicks the icon
@@ -863,6 +868,15 @@ class AppDelegate: NSObject,
         NSApp.dockTile.display()
     }
 
+    static func keepWindows(_ state: String) {
+        switch state {
+        case "never": UserDefaults.ghostty.setValue(false, forKey: "NSQuitAlwaysKeepsWindows")
+        case "always": UserDefaults.ghostty.setValue(true, forKey: "NSQuitAlwaysKeepsWindows")
+        case "default": fallthrough
+        default: UserDefaults.ghostty.removeObject(forKey: "NSQuitAlwaysKeepsWindows")
+        }
+    }
+
     private func ghosttyConfigDidChange(config: Ghostty.Config) {
         // Update the config we need to store
         self.derivedConfig = DerivedConfig(config)
@@ -870,12 +884,7 @@ class AppDelegate: NSObject,
         // Depending on the "window-save-state" setting we have to set the NSQuitAlwaysKeepsWindows
         // configuration. This is the only way to carefully control whether macOS invokes the
         // state restoration system.
-        switch config.windowSaveState {
-        case "never": UserDefaults.ghostty.setValue(false, forKey: "NSQuitAlwaysKeepsWindows")
-        case "always": UserDefaults.ghostty.setValue(true, forKey: "NSQuitAlwaysKeepsWindows")
-        case "default": fallthrough
-        default: UserDefaults.ghostty.removeObject(forKey: "NSQuitAlwaysKeepsWindows")
-        }
+        Self.keepWindows(config.windowSaveState)
 
         // Sync our auto-update settings. If SUEnableAutomaticChecks (in our Info.plist) is
         // explicitly false (NO), auto-updates are disabled. Otherwise, we use the behavior
