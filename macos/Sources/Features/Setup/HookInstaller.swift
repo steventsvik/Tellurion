@@ -43,6 +43,7 @@ enum HookInstaller {
             ("venice-catalog.py", hooksFolder),
             ("venice-search.py", hooksFolder),
             ("local-catalog.py", hooksFolder),
+            ("proofs-mcp.py", hooksFolder),
             ("localhost", binFolder),
             ("localhost-run", binFolder),
             ("tellurion", binFolder),
@@ -50,7 +51,7 @@ enum HookInstaller {
         ]
     }
 
-    private static let executables: Set<String> = ["agent-hook.sh", "agent-event.py", "local-chat.py", "localhost", "localhost-run", "tellurion", "ghostty-extreme"]
+    private static let executables: Set<String> = ["agent-hook.sh", "agent-event.py", "local-chat.py", "proofs-mcp.py", "localhost", "localhost-run", "tellurion", "ghostty-extreme"]
 
     // MARK: Hook files
 

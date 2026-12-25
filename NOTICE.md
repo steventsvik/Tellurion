@@ -26,6 +26,9 @@ Affero General Public License v3.0 and stay under it.
   OpenCode are from Simple Icons (CC0-1.0); Goose is from block/goose (Apache-2.0), the
   OpenAI mark from openai/openai-cookbook (MIT) and Droid from Factory-AI/factory. The
   marks remain their owners' trademarks. Amp's lightning bolt is drawn for Tellurion.
+- **proof-finder** (NousResearch/proof-finder) — MIT License. The proof tools'
+  engine. Not included in Tellurion: `agent-hooks/proofs-mcp.py` downloads it at one
+  pinned commit to `~/.ghostty-extreme/proofs/engine` the first time the tools are used.
 - **Monaco Editor** (microsoft/monaco-editor) — MIT License. Vendored in
   `macos/EditorWeb/vs`.
 - **Codicons** (microsoft/vscode-codicons) — CC BY 4.0 (icons), MIT (code).

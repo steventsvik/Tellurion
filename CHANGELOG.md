@@ -8,6 +8,12 @@ What changed in each Tellurion (formerly GhosttyEXTREME) release. Work in progre
 
 ## 2.7.0
 
+- **Proofs: Lean 4 theorem proving for any agent.** A new Proofs window (command palette, **Proofs**) gives Claude Code, Codex or Hermes a set of proof tools: state a theorem in Lean 4, search Mathlib, split the work into lemmas, submit proofs and disproofs. A lemma only counts as proved once Lean has built it and it rests on the standard axioms alone.
+  - **Set up from the window.** It shows whether Lean (`brew install elan-init`), ripgrep and Mathlib are there, and downloads Mathlib for you: several gigabytes, once. **Connect** adds the tools to an agent through that agent's own command; **Disconnect** takes them away.
+  - **Watch the work.** Each proof lists its lemmas as a tree, with which are proved, how many attempts each took and the axioms each proof rests on.
+  - **Verify it yourself.** **Verify** has Tellurion build the finished proof and check it apart from the agent: it must prove exactly the statement that was locked when the project began, and rest on the standard axioms only. A proof edited afterwards shows as changed since verified.
+  - Everything runs and is stored on this Mac, in `~/.ghostty-extreme/proofs`; nothing is hosted anywhere. The tools are the Lean core of Nous Research's open-source [proof-finder](https://github.com/NousResearch/proof-finder), downloaded the first time they're used.
+
 - **The Board layout is gone.** Tellurion is tabs only now, and everything that worked only on a board went with it:
   - tiles on a zoomable canvas, groups and presets, the Group composer and Pause all;
   - notes, checklists, kanban, sketches and drawing on the board;
