@@ -6,12 +6,12 @@ import WebKit
 
 struct ProofCameraTests {
     /// A page on this Mac whose top half is `color`, on a port of its own.
-    private func serve(_ color: String, status: String = "200 OK") async throws -> (NWListener, URL) {
+    private func serve(_ color: String, status: String = "200 OK", script: String = "", headers: String = "") async throws -> (NWListener, URL) {
         let parameters = NWParameters.tcp
         parameters.requiredLocalEndpoint = .hostPort(host: "127.0.0.1", port: .any)
         let listener = try NWListener(using: parameters)
-        let html = "<!doctype html><body style='margin:0;background:white'><div style='height:50vh;background:\(color)'></div></body>"
-        let reply = "HTTP/1.1 \(status)\r\nContent-Type: text/html\r\nContent-Length: \(html.utf8.count)\r\nConnection: close\r\n\r\n\(html)"
+        let html = "<!doctype html><body style='margin:0;background:white'><div style='height:50vh;background:\(color)'></div>\(script)</body>"
+        let reply = "HTTP/1.1 \(status)\r\nContent-Type: text/html\r\nContent-Length: \(html.utf8.count)\r\nConnection: close\r\n\(headers)\r\n\(html)"
         listener.newConnectionHandler = { connection in
             connection.start(queue: .global())
             connection.receive(minimumIncompleteLength: 1, maximumLength: 65536) { _, _, _, _ in
@@ -43,9 +43,34 @@ struct ProofCameraTests {
         #expect(await ProofCamera.picture(of: url) == nil)
     }
 
+    @Test @MainActor func aPageThatNeverDrawsHoldsUpNoOther() async throws {
+        // Loaded, and then busy for ever.
+        let (stuck, busy) = try await serve("red", script: "<script>onload = () => setTimeout(() => { while (true) {} }, 50)</script>")
+        let (fine, blue) = try await serve("blue")
+        defer { stuck.cancel(); fine.cancel() }
+        let begun = Date()
+        #expect(await ProofCamera.picture(of: busy, limit: 2_000_000_000) == nil)
+        #expect(Date().timeIntervalSince(begun) < 30)
+        #expect(await ProofCamera.picture(of: blue) != nil)
+    }
+
+    @Test @MainActor func aPageThatLeadsElsewhereIsNoPicture() async throws {
+        let (one, away) = try await serve("red", status: "302 Found", headers: "Location: https://example.invalid/\r\n")
+        let (two, script) = try await serve("red", script: "<script>location = 'https://example.invalid/'</script>")
+        defer { one.cancel(); two.cancel() }
+        #expect(await ProofCamera.picture(of: away) == nil)
+        // Turned back before it goes; what was there may still be pictured, never the other page.
+        _ = await ProofCamera.picture(of: script, limit: 3_000_000_000)
+        #expect(await ProofCamera.picture(of: URL(string: "http://127.0.0.1:1/")!) == nil, "nobody there")
+    }
+
+    @Test func picturesThatCantBeReadArentCompared() {
+        #expect(ProofCamera.difference(Data(), Data([1, 2, 3])) == nil)
+    }
+
     @Test func onlyThisMacIsPictured() {
         #expect(ProofCamera.isAllowed(URL(string: "http://localhost:3000/a")!))
-        for url in ["https://example.com", "http://localhost.example.com", "file:///etc/hosts", "http://192.168.1.4"] {
+        for url in ["https://example.com", "http://localhost.example.com", "file:///etc/hosts", "http://192.168.1.4", "http://127.0.0.1.example.com", "http://localhost@example.com", "ftp://localhost/a", "http://0.0.0.0"] {
             #expect(!ProofCamera.isAllowed(URL(string: url)!))
         }
     }
