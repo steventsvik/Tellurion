@@ -33,7 +33,7 @@ enum StudioScan {
     static func count(_ folder: URL) -> Int { list(folder).count }
 
     static func list(_ folder: URL) -> [URL] {
-        ((try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? [])
+        ((try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil, options: .skipsHiddenFiles)) ?? [])
             .filter { photos.contains($0.pathExtension.lowercased()) }.sorted { $0.lastPathComponent < $1.lastPathComponent }
     }
 
@@ -50,13 +50,12 @@ enum StudioScan {
     /// Copies photos in, and takes the sharpest stills out of videos.
     static func add(_ files: [URL], to folder: URL, stopped: () -> Bool = { false }) throws -> Int {
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        var added = 0
+        var added = 0, number = count(folder)
         func next(_ kind: String) -> URL {
-            var number = count(folder) + 1
             while true {
+                number += 1
                 let to = folder.appendingPathComponent(String(format: "%05d.%@", number, kind))
                 if !FileManager.default.fileExists(atPath: to.path) { return to }
-                number += 1
             }
         }
         var all: [URL] = []
@@ -74,6 +73,7 @@ enum StudioScan {
                 added += try stills(file, stopped: stopped) { next("jpg") }
             }
         }
+        if stopped() { throw Failure("Stopped.") }
         if added == 0 { throw Failure("There were no photos or videos in that.") }
         return added
     }
