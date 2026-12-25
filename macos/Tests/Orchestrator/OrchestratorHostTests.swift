@@ -291,6 +291,54 @@ struct OrchestratorActionTests {
         #expect(host.spawned.isEmpty)
     }
 
+    @Test func spawnIsntStartedInTelluriosOwnFolderHoweverItIsSpelled() throws {
+        let manager = FileManager.default
+        let top = manager.temporaryDirectory.appendingPathComponent("orchestrator-\(UUID().uuidString)", isDirectory: true)
+        defer { try? manager.removeItem(at: top) }
+        let own = top.appendingPathComponent("own", isDirectory: true)
+        let worktrees = own.appendingPathComponent("worktrees", isDirectory: true)
+        let worktree = worktrees.appendingPathComponent("project-1", isDirectory: true)
+        let hooks = own.appendingPathComponent("agent-hooks", isDirectory: true)
+        let project = top.appendingPathComponent("project", isDirectory: true)
+        for folder in [worktree, hooks, project] { try manager.createDirectory(at: folder, withIntermediateDirectories: true) }
+        let link = top.appendingPathComponent("link")
+        try manager.createSymbolicLink(at: link, withDestinationURL: hooks)
+        let file = project.appendingPathComponent("notes.txt")
+        try Data("x".utf8).write(to: file)
+        func place(_ asked: String?) -> OrchestratorSpawn.Place { OrchestratorSpawn.place(asked, own: [own], worktrees: worktrees) }
+        let refused = OrchestratorSpawn.Place.refused("Not started: agents aren't started in Tellurion's own folder")
+
+        #expect(place(nil) == .project)
+        #expect(place("  \n") == .project)
+        #expect(place(project.path) == .folder(project.path))
+        #expect(place(" " + project.path + " ") == .folder(project.path))
+        #expect(place(project.path + "/missing") == .refused("Not started: no folder \(project.path)/missing"))
+        #expect(place(project.path + "/../project") == .folder(project.path))
+        // Its own folder, by name, by a link, through another spelling of the same place.
+        #expect(place(own.path) == refused)
+        #expect(place(hooks.path) == refused)
+        #expect(place(link.path) == refused)
+        #expect(place(project.path + "/../own/agent-hooks") == refused)
+        #expect(place(OrchestratorSpawn.real(hooks.path)) == refused)
+        // A worktree is a project; the folder they're kept in isn't.
+        #expect(place(worktree.path) == .folder(worktree.path))
+        #expect(place(worktrees.path) == refused)
+        #expect(place(worktree.path + "/../../agent-hooks") == refused)
+        // A file isn't a folder, and a name with a line break in it isn't one either.
+        #expect(place(file.path) == .refused("Not started: no folder \(file.path)"))
+        #expect(place(project.path + "\u{1B}[2J") == .refused("Not started: a folder's name has no line breaks or other control characters in it"))
+        #expect(place("a\nb") == .refused("Not started: a folder's name has no line breaks or other control characters in it"))
+    }
+
+    @Test func spawnDoesntStartAnAgentInTelluriosOwnFolder() {
+        let host = FakeOrchestratorHost()
+        let said = host.performOrchestration(OrchestratorAction(type: "spawn", agent: "claude", folder: AgentTools.root.path),
+                                             for: host.id, handles: [:])
+        // The folder is only there once Tellurion has run; either way nothing starts in it.
+        #expect(said?.hasPrefix("Not started: ") == true)
+        #expect(host.spawned.isEmpty)
+    }
+
     @Test func spawnUsesAFolderThatIsThere() throws {
         let host = FakeOrchestratorHost()
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent("orchestrator-\(UUID().uuidString)", isDirectory: true)
