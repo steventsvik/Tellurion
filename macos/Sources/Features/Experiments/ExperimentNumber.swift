@@ -11,6 +11,15 @@ struct ExperimentNumber: Codable, Equatable {
         self.samples = samples
     }
 
+    /// Read back the same way it's made: a file with no samples in it isn't a number.
+    init(from decoder: Decoder) throws {
+        let values = try decoder.container(keyedBy: CodingKeys.self)
+        guard let number = Self(try values.decode([Double].self, forKey: .samples)) else {
+            throw DecodingError.dataCorruptedError(forKey: .samples, in: values, debugDescription: "No usable samples")
+        }
+        self = number
+    }
+
     /// The middle one, which a single slow run doesn't move.
     var typical: Double {
         let sorted = samples.sorted(), middle = sorted.count / 2
@@ -23,19 +32,23 @@ struct ExperimentNumber: Codable, Equatable {
     /// Whether it holds still enough to tell attempts apart: within a tenth either way.
     var isSteady: Bool { wobble == 0 || wobble <= abs(typical) * 0.1 }
 
+    /// Beyond this it's no measurement, and arithmetic on it would run out of range.
+    private static let mostValue = 1e18
+
     /// The number on the last line a command printed, such as `412`, `412.5 ms` or
     /// `total: 1,204 KB`. Nil when the line has none or more than one: guessing which was meant
     /// would send the whole experiment after the wrong thing.
     static func read(_ output: String) -> Double? {
         guard let line = CheckOutput.clean(output).split(whereSeparator: \.isNewline)
-            .last(where: { !$0.allSatisfy(\.isWhitespace) }) else { return nil }
-        let pattern = #"(?<![\w.,])[-+]?(?:\d{1,3}(?:,\d{3})+|\d+)?(?:\.\d+)?(?:[eE][-+]?\d+)?(?![\d.,]*\d)"#
+            .last(where: { !$0.allSatisfy(\.isWhitespace) }), line.count <= 1000 else { return nil }
+        // The end of `1_000`, `0x1F` and `1.204,5` isn't left off: those aren't read at all.
+        let pattern = #"(?<![\w.,])[-+]?(?:\d{1,3}(?:,\d{3})+|\d+)?(?:\.\d+)?(?:[eE][-+]?\d+)?(?![\d.,]*\d|_\d|[xX][\da-fA-F])"#
         guard let expression = try? NSRegularExpression(pattern: pattern) else { return nil }
-        let text = String(line.suffix(1000))
+        let text = String(line)
         let found = expression.matches(in: text, range: NSRange(text.startIndex..., in: text))
             .compactMap { Range($0.range, in: text).map { String(text[$0]) } }
             .filter { $0.contains(where: \.isNumber) }
-        guard found.count == 1, let value = Double(found[0].replacingOccurrences(of: ",", with: "")), value.isFinite else { return nil }
+        guard found.count == 1, let value = Double(found[0].replacingOccurrences(of: ",", with: "")), abs(value) <= mostValue else { return nil }
         return value
     }
 
@@ -89,11 +102,14 @@ struct ExperimentSpend: Codable, Equatable {
     var seconds = 0.0
     var dollars = 0.0
 
+    /// Whole minutes, to show.
+    var minutes: Int { seconds.isFinite ? Int(min(max(seconds / 60, 0), 1_000_000)) : 0 }
+
     /// Why no further attempt may start; nil when one may.
     func reached(_ plan: ExperimentPlan) -> String? {
         if attempts >= plan.attempts { return plan.attempts == 1 ? "The one attempt is used." : "All \(plan.attempts) attempts are used." }
         if seconds >= Double(plan.minutes) * 60 { return "The time is used up." }
-        if let limit = plan.dollars, dollars >= limit { return "The spending limit is reached." }
+        if let limit = plan.dollars, dollars > limit - 0.01 { return "The spending limit is reached." }
         return nil
     }
 }

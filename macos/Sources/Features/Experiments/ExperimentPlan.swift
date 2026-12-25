@@ -22,24 +22,28 @@ struct ExperimentPlan: Codable, Equatable {
     var reading: Reading = .printed
     var measure: String
     var guards: [Guard] = []
-    /// The files and folders an attempt may change, from the project's top.
+    /// The files and folders an attempt may change, from the folder the commands run in.
     var mayChange: [String]
     var attempts = 10
     var minutes = 60
-    /// The most to spend at API prices; nil for no limit.
+    /// The most to spend at API prices; nil for no limit, which only the user can choose.
     var dollars: Double?
 
     static let fence = "experiment"
     static let mostAttempts = 100
     static let mostMinutes = 24 * 60
+    /// The spending limit of a plan that doesn't name a usable one.
+    static let usualDollars = 5.0
 
     /// The plan in an advisor's reply, and the reply without it. A block that can't be used
-    /// comes back with why, so the advisor can be asked to fix it.
-    static func find(in text: String) -> (text: String, plan: Result<ExperimentPlan, Problem>?) {
+    /// comes back with why, so the advisor can be asked to fix it. `whole`: nothing more of the
+    /// reply is coming, so a block without its end was cut off.
+    static func find(in text: String, whole: Bool = false) -> (text: String, plan: Result<ExperimentPlan, Problem>?) {
         guard let open = text.range(of: "```\(fence)\n", options: .backwards) else { return (text, nil) }
         let rest = text[open.upperBound...]
-        // Still being written.
-        guard let close = rest.range(of: "\n```") else { return (trim(String(text[..<open.lowerBound])), nil) }
+        guard let close = rest.range(of: "\n```") else {
+            return (trim(String(text[..<open.lowerBound])), whole ? .failure(Problem(message: "The plan was cut off.")) : nil)
+        }
         let shown = trim(String(text[..<open.lowerBound]) + String(rest[close.upperBound...]))
         return (shown, read(Data(rest[..<close.lowerBound].utf8)))
     }
@@ -73,11 +77,12 @@ struct ExperimentPlan: Codable, Equatable {
         guard guards.count <= 5, guards.allSatisfy({ !$0.name.isEmpty && isCommand($0.command) }) else {
             return problem("One of the things that mustn't get worse can't be checked.")
         }
+        guard Set(guards.map(\.name)).count == guards.count else { return problem("Two of the things that mustn't get worse have the same name.") }
         let paths = (written.mayChange ?? []).map(trim)
         guard !paths.isEmpty, paths.count <= 50, paths.allSatisfy(isInside) else {
             return problem("The plan has to say which files or folders in the project may change.")
         }
-        let dollars = written.dollars.flatMap { $0.isFinite && $0 > 0 ? min($0, 1000) : nil }
+        let dollars = written.dollars.flatMap { $0.isFinite && $0 > 0 ? min(max($0, 0.1), 1000) : nil } ?? usualDollars
         return .success(ExperimentPlan(
             goal: goal, number: number, unit: line(written.unit, 16), better: better,
             reading: written.reading.flatMap(Reading.init) ?? .printed, measure: measure, guards: guards, mayChange: paths,
@@ -93,7 +98,7 @@ struct ExperimentPlan: Codable, Equatable {
     /// Whether `path` stays in the project: relative, and never through `..` or into `.git`.
     static func isInside(_ path: String) -> Bool {
         guard !path.isEmpty, path.count <= 500, !path.hasPrefix("/"), !path.hasPrefix("~"),
-              !path.unicodeScalars.contains(where: CharacterSet.controlCharacters.contains) else { return false }
+              !path.unicodeScalars.contains(where: CharacterSet.controlCharacters.union(.newlines).contains) else { return false }
         return !path.split(separator: "/").contains { $0 == ".." || $0.lowercased() == ".git" }
     }
 
@@ -103,8 +108,26 @@ struct ExperimentPlan: Codable, Equatable {
         changed.filter { file in !Self.isInside(file) || !mayChange.contains { Self.covers($0, file) } }
     }
 
+    /// The files the commands name that attempts may change, for the user to look at before
+    /// agreeing: a measuring script among them could be rewritten to print a better number.
+    var exposed: [String] {
+        var found: [String] = []
+        let breaks = CharacterSet.whitespaces.union(CharacterSet(charactersIn: ";|&()<>\"'`="))
+        for word in ([measure] + guards.map(\.command)).flatMap({ $0.components(separatedBy: breaks) }) {
+            let file = word.split(separator: "/").filter { $0 != "." }.joined(separator: "/")
+            let named = word.contains("/") || word.range(of: #"\.[A-Za-z][A-Za-z0-9]{0,4}\z"#, options: .regularExpression) != nil
+            guard named, !word.hasPrefix("-"), !file.isEmpty, !found.contains(file), Self.isInside(word), offLimits([file]).isEmpty else { continue }
+            found.append(file)
+        }
+        return found
+    }
+
     private static func covers(_ allowed: String, _ file: String) -> Bool {
         let parts = allowed.split(separator: "/").filter { $0 != "." }
+        // An agent's own settings can name programs to run, so a folder around them isn't
+        // enough: they have to be agreed to by name.
+        func isSettings(_ part: Substring) -> Bool { part.lowercased() == ".claude" }
+        if file.split(separator: "/").contains(where: isSettings), !parts.contains(where: isSettings) { return false }
         // "." is the whole project.
         return file.split(separator: "/").starts(with: parts)
     }
@@ -112,7 +135,7 @@ struct ExperimentPlan: Codable, Equatable {
     private static func trim(_ text: String) -> String { text.trimmingCharacters(in: .whitespacesAndNewlines) }
 
     private static func line(_ text: String?, _ limit: Int) -> String {
-        String((text ?? "").split(whereSeparator: { $0.isWhitespace || $0.isNewline }).joined(separator: " ").prefix(limit))
+        String(CheckOutput.clean(text ?? "").split(whereSeparator: { $0.isWhitespace || $0.isNewline }).joined(separator: " ").prefix(limit))
     }
 }
 #endif
