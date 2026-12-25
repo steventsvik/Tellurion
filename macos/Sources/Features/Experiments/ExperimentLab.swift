@@ -1,0 +1,253 @@
+#if os(macOS)
+import AppKit
+import SwiftUI
+
+/// One experiment as it's kept: the talk with the advisor, the plan, and what came of it.
+struct ExperimentRecord: Codable, Equatable, Identifiable {
+    var id = UUID()
+    var folder: String
+    var messages: [AgentChatMessage] = []
+    /// The advisor's own name for the conversation, to go on with it.
+    var session: String?
+    var plan: ExperimentPlan?
+    var run: ExperimentRun?
+    var advisorDollars = 0.0
+    var created = Date()
+
+    var title: String { plan?.goal ?? messages.first { $0.role == .you }?.text ?? "New experiment" }
+
+    /// As it's safe to pick up again: nothing is running when the app has just opened.
+    var restored: ExperimentRecord {
+        var record = self
+        if record.run?.state == .running {
+            record.run?.state = .stopped
+            record.run?.note = "Tellurion was closed."
+        }
+        return record
+    }
+}
+
+/// The Experiment Lab: a talk that ends in a plan, then attempts at one number. One experiment
+/// runs at a time, and nothing here does any work while none does.
+final class ExperimentLab: ObservableObject {
+    static let shared = ExperimentLab()
+
+    @Published private(set) var record: ExperimentRecord?
+    @Published private(set) var earlier: [ExperimentRecord] = []
+    /// The advisor's reply as it comes in.
+    @Published private(set) var turn: AgentChatTurn?
+    @Published private(set) var preparing = false
+    @Published private(set) var problem: String?
+    @Published var draft = ""
+    @AppStorage("ExperimentLab.model") var model = ""
+
+    private var advisor: Process?
+    private var runner: ExperimentRunner?
+    private var loaded = false
+    private static let log = StoredFile.logger("Experiments")
+    private static var store: URL { AgentTools.root.appendingPathComponent("experiments", isDirectory: true) }
+
+    var isTalking: Bool { turn != nil }
+    var isRunning: Bool { record?.run?.state == .running }
+    var isBusy: Bool { isTalking || preparing || isRunning }
+
+    /// Reads what's kept, the first time the Lab is looked at.
+    func open(folder: String?) {
+        guard !loaded else { return }
+        loaded = true
+        let store = Self.store
+        DispatchQueue.global(qos: .userInitiated).async {
+            let files = (try? FileManager.default.contentsOfDirectory(at: store, includingPropertiesForKeys: nil)) ?? []
+            let records = files.filter { $0.pathExtension == "json" }
+                .compactMap { try? JSONDecoder().decode(ExperimentRecord.self, from: Data(contentsOf: $0)).restored }
+                .sorted { $0.created > $1.created }
+            DispatchQueue.main.async {
+                self.earlier = records
+                if self.record == nil { self.record = records.first { $0.run?.state != .finished } }
+            }
+        }
+    }
+
+    // MARK: Which experiment
+
+    func new() {
+        guard !isBusy else { return }
+        record = nil
+        problem = nil
+        draft = ""
+    }
+
+    func show(_ id: UUID) {
+        guard !isBusy, let found = earlier.first(where: { $0.id == id }) else { return }
+        record = found
+        problem = nil
+    }
+
+    /// Forgets the experiment and takes away its copy of the project and its branch.
+    func delete() {
+        guard !isBusy, let record else { return }
+        discardCopy(of: record)
+        earlier.removeAll { $0.id == record.id }
+        StoredFile.remove(Self.store.appendingPathComponent("\(record.id.uuidString).json"), what: "an experiment", log: Self.log)
+        new()
+    }
+
+    private func discardCopy(of record: ExperimentRecord) {
+        guard let run = record.run else { return }
+        DispatchQueue.global(qos: .utility).async {
+            ExperimentRunner.remove(worktree: run.worktree, branch: run.branch, root: run.root)
+        }
+    }
+
+    private func change(_ edit: (inout ExperimentRecord) -> Void) {
+        guard var changed = record else { return }
+        edit(&changed)
+        record = changed
+        if let index = earlier.firstIndex(where: { $0.id == changed.id }) { earlier[index] = changed } else { earlier.insert(changed, at: 0) }
+        do {
+            try StoredFile.writePrivately(StoredFile.encoder.encode(changed), to: Self.store.appendingPathComponent("\(changed.id.uuidString).json"))
+        } catch {
+            Self.log.error("Couldn't save an experiment: \(error.localizedDescription, privacy: .public)")
+        }
+    }
+
+    // MARK: Talking
+
+    func send(_ text: String, folder: String?) {
+        let text = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !text.isEmpty, !isBusy else { return }
+        if record == nil {
+            guard let folder, !folder.isEmpty else {
+                problem = "Open a terminal in your project first: the advisor looks at the folder you're in."
+                return
+            }
+            record = ExperimentRecord(folder: folder)
+        }
+        guard let record else { return }
+        problem = nil
+        draft = ""
+        change { $0.messages.append(AgentChatMessage(role: .you, text: text)) }
+        turn = AgentChatTurn()
+        let arguments = AgentChatEngine.claude.arguments(session: record.session, profile: nil, access: .looks,
+                                                         intro: ExperimentAdvisor.intro, model: model.isEmpty ? nil : model) + ExperimentAdvisor.lean
+        let begun = Date()
+        DispatchQueue.global(qos: .userInitiated).async {
+            let result = AgentChat.run(.claude, arguments: arguments, input: Data(text.utf8), folder: record.folder, started: { process in
+                DispatchQueue.main.async { if self.turn == nil { process.terminate() } else { self.advisor = process } }
+            }, progress: { turn in
+                DispatchQueue.main.async { if self.turn != nil { self.turn = turn } }
+            })
+            DispatchQueue.main.async { self.answered(result.turn, error: result.error, seconds: Date().timeIntervalSince(begun)) }
+        }
+    }
+
+    private func answered(_ done: AgentChatTurn, error: String?, seconds: Double) {
+        advisor = nil
+        guard turn != nil else { return }
+        turn = nil
+        let (text, found) = ExperimentPlan.find(in: done.text)
+        var message = AgentChatMessage(role: .agent, text: text)
+        message.work = done.work
+        message.seconds = seconds
+        message.problem = error ?? done.failure
+        var plan: ExperimentPlan?
+        switch found {
+        case .success(let proposed): plan = proposed
+        case .failure(let failure): message.problem = "\(failure.message) Ask the advisor to write it again."
+        case nil: break
+        }
+        change {
+            $0.session = done.session ?? $0.session
+            $0.advisorDollars += done.dollars ?? 0
+            $0.messages.append(message)
+            // A new plan takes the place of one that hasn't been started.
+            if let plan, $0.run == nil || $0.run?.state == .ready {
+                self.discardCopy(of: $0)
+                $0.run = nil
+                $0.plan = plan
+            }
+        }
+    }
+
+    // MARK: Running
+
+    /// Runs the plan's commands on the project as it is. The user has seen them in the card
+    /// this is pressed on.
+    func measure() {
+        guard !isBusy, let record, let plan = record.plan, record.run == nil else { return }
+        problem = nil
+        preparing = true
+        let runner = ExperimentRunner()
+        self.runner = runner
+        DispatchQueue.global(qos: .userInitiated).async {
+            let result = runner.prepare(plan, folder: record.folder)
+            DispatchQueue.main.async {
+                self.preparing = false
+                self.runner = nil
+                switch result {
+                case .success(let run): self.change { $0.run = run }
+                case .failure(let failure): self.problem = failure.message
+                }
+            }
+        }
+    }
+
+    func setLimits(_ edit: (inout ExperimentPlan) -> Void) {
+        guard !isRunning else { return }
+        change {
+            if var plan = $0.run?.plan {
+                edit(&plan)
+                $0.run?.plan = plan
+                $0.plan = plan
+            }
+        }
+    }
+
+    /// Starts the attempts, or goes on with ones that were stopped.
+    func start() {
+        guard !isBusy, var run = record?.run, let id = record?.id else { return }
+        problem = nil
+        run.state = .running
+        run.confirmed = nil
+        change { $0.run = run }
+        let runner = ExperimentRunner()
+        self.runner = runner
+        let agent = ExperimentAdvisor.attempt(model: model.isEmpty ? nil : model)
+        DispatchQueue.global(qos: .utility).async {
+            let show: (ExperimentRun) -> Void = { run in
+                DispatchQueue.main.async { if self.record?.id == id { self.change { $0.run = run } } }
+            }
+            _ = runner.run(run, agent: agent, update: show)
+            DispatchQueue.main.async { if self.runner === runner { self.runner = nil } }
+        }
+    }
+
+    func stop() {
+        advisor?.terminate()
+        runner?.stop()
+        if turn != nil {
+            turn = nil
+            change { $0.messages.append(AgentChatMessage(role: .agent, text: "", problem: "Stopped.")) }
+        }
+    }
+
+    /// The app is closing, or the Lab was turned off.
+    func quitting() {
+        advisor?.terminate()
+        runner?.stop()
+    }
+
+    /// A tab in the experiment's copy, on the branch that holds what was kept.
+    func openCopy() {
+        guard let run = record?.run, FileManager.default.fileExists(atPath: run.folder),
+              let ghostty = (NSApp.delegate as? AppDelegate)?.ghostty else {
+            problem = "The experiment's copy is gone."
+            return
+        }
+        var config = Ghostty.SurfaceConfiguration()
+        config.workingDirectory = run.folder
+        SidebarPages.shared.close()
+        TerminalWindows.newTerminal(ghostty, from: TerminalWindows.front, config: config)
+    }
+}
+#endif

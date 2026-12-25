@@ -501,8 +501,8 @@ final class AgentChat: ObservableObject {
 
     /// Runs one turn and reads it as it comes. Your login shell's PATH and nothing else from
     /// Tellurion's environment. Called off the main thread.
-    private static func run(_ engine: AgentChatEngine, arguments: [String], input: Data, folder: String,
-                            started: (Process) -> Void, progress: @escaping (AgentChatTurn) -> Void) -> (turn: AgentChatTurn, error: String?) {
+    static func run(_ engine: AgentChatEngine, arguments: [String], input: Data, folder: String,
+                    started: (Process) -> Void, progress: @escaping (AgentChatTurn) -> Void) -> (turn: AgentChatTurn, error: String?) {
         var turn = AgentChatTurn()
         guard let tool = TestHooks.chatTool ?? ToolPath.find(engine.rawValue) else { return (turn, "\(engine.title) isn't installed.") }
         guard FileManager.default.fileExists(atPath: folder) else { return (turn, "The agent's folder is gone.") }

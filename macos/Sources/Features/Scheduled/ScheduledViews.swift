@@ -12,6 +12,13 @@ enum ScheduledWindow {
         }
     }
 
+    /// Opens the editor with a prompt already in it. Nothing is scheduled until you save it.
+    static func write(name: String, folder: String, prompt: String) {
+        guard TellurionSettings.isOn(.scheduled) else { return TellurionSettingsWindow.show() }
+        ScheduledTasks.shared.draft = ScheduledTask(name: name, folder: folder, prompt: prompt)
+        show(folder: folder)
+    }
+
     /// The command palette's entry.
     static func paletteOption(folder: String?) -> CommandOption? {
         guard TellurionSettings.isOn(.scheduled) else { return nil }
@@ -59,6 +66,12 @@ private struct ScheduledView: View {
             }
         }
         .frame(minWidth: 520, minHeight: 420)
+        .onReceive(model.$draft.compactMap { $0 }) { task in
+            // Something you're writing already comes first.
+            guard editing == nil else { return }
+            editing = task
+            DispatchQueue.main.async { model.draft = nil }
+        }
         .onAppear {
             DispatchQueue.global(qos: .utility).async {
                 let found = SetupChecks.locate("gh") != nil

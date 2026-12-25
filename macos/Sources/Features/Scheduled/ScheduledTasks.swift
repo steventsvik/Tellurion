@@ -20,6 +20,8 @@ final class ScheduledTasks: ObservableObject {
     private static let log = StoredFile.logger("Scheduled")
 
     @Published private(set) var tasks: [ScheduledTask] = []
+    /// A task someone else began, waiting to be finished in the editor. Only you save it.
+    @Published var draft: ScheduledTask?
     /// Newest first.
     @Published private(set) var runs: [ScheduledRun] = []
 

@@ -179,6 +179,7 @@ final class ReviewInbox: ObservableObject {
             if let tracker = trackers[key] {
                 // Back at work on an existing review.
                 update(tracker.id) { if $0.stage != .feedbackSent { $0.stage = .working } }
+                ProofOfWork.shared.workStarted(tracker.id, root: tracker.repoRoot)
             } else if let folder = surface.pwd {
                 beginReview(for: surface, folder: folder)
             }
@@ -213,6 +214,7 @@ final class ReviewInbox: ObservableObject {
                 guard let root, let tree, self.trackers[key] == nil else { return }
                 let tracker = Tracker(id: UUID(), repoRoot: root, gitDir: gitDir, baseline: tree, surface: surface)
                 self.trackers[key] = tracker
+                ProofOfWork.shared.workStarted(tracker.id, root: root)
                 if let finished { self.refresh(tracker, agent: finished.0, task: finished.1, announce: true) }
             }
         }
@@ -241,6 +243,8 @@ final class ReviewInbox: ObservableObject {
                     self.items.insert(ReviewItem(id: tracker.id, repoRoot: tracker.repoRoot, gitDir: tracker.gitDir,
                                                  agent: agent, task: task, baseline: baseline, files: files), at: 0)
                 }
+                ProofOfWork.shared.keep(only: Set(self.items.map(\.id) + self.trackers.values.map(\.id)))
+                if announce, let item = self.items.first(where: { $0.id == tracker.id }) { ProofOfWork.shared.workFinished(item) }
             }
         }
     }
