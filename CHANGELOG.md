@@ -6,6 +6,12 @@ What changed in each Tellurion (formerly GhosttyEXTREME) release. Work in progre
 
 ## Unreleased
 
+- **Creation Studio: make 3D scenes by describing them.** Say "a small reading corner with an armchair and evening light" and your own Claude Code or Codex builds it, while Blender on this Mac draws it. Turn it on in Settings under Tools; it needs [Blender](https://www.blender.org) 4.2 or later.
+  - **Change it by saying so.** "Make the armchair green" changes the armchair and leaves the rest. Every version stays along the bottom, and **Go Back to This** picks any of them up again. It looks over its own first picture before you see the answer, and fixes its own mistakes.
+  - **Look around.** Switch between the scene's cameras, or **Turn Around** to drag the shapes in 3D.
+  - **Render** draws the view with ray tracing, up to 4K, for nothing. The first one takes a few minutes longer while Blender prepares your graphics chip. There is also a turnaround film, and **Open in Blender**.
+  - **Library:** thousands of free models, textures and skies from Poly Haven, or your own files, brought into a scene with a click.
+  - The scene's script runs shut in: it can write only to its project's output folder, can't read your home folder, has no network and can't start anything.
 ## 2.7.0
 
 - **Less work while agents work.** Agents animate a spinner in their terminal's title, up to ten times a second, and each frame made Tellurion lay the whole window out again. Those frames no longer count as changes. With the sidebar open, the window's title leaves the spinner out, as the sidebar already shows who is working; with the sidebar closed, it stays.
