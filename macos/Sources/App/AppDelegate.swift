@@ -470,6 +470,9 @@ class AppDelegate: NSObject,
         // Tellurion: a model that's training isn't left going with nobody to listen to it.
         ModelLab.shared.quitting()
         ExperimentLab.shared.quitting()
+        // Tellurion: nor Blender drawing for the Creation Studio, or a model asked for a dream.
+        Studio.shared.turnedOff()
+        DreamMode.shared.stop()
         // Tellurion: nothing answers phones from here on, so Tailscale stops sending them this way.
         PhoneServer.shared.quitting()
         // Tellurion: this launch's local model servers are gone, so are the notes of where they were.
