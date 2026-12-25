@@ -236,6 +236,7 @@ struct VerticalTabsSidebar: View {
             if let updates = (NSApp.delegate as? AppDelegate)?.updateViewModel {
                 UpdateCard(model: updates)
             }
+            MoveToApplicationsNotice()
 
             ScrollView {
                 // Not lazy: a lazy stack estimates the height of rows scrolled out of view, so

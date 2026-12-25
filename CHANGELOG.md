@@ -6,6 +6,8 @@ What changed in each Tellurion (formerly GhosttyEXTREME) release. Work in progre
 
 ## Unreleased
 
+- **Tellurion says when it can't update itself.** Opened from its disk image, or from Downloads without being moved, macOS runs it from a read-only place where updates can't reach it, and until now nothing said so. A card in the sidebar tells you, and **Move and Reopen** puts it in Applications and brings your tabs, agents and servers back.
+
 ## 2.7.0
 
 - **Less work while agents work.** Agents animate a spinner in their terminal's title, up to ten times a second, and each frame made Tellurion lay the whole window out again. Those frames no longer count as changes. With the sidebar open, the window's title leaves the spinner out, as the sidebar already shows who is working; with the sidebar closed, it stays.

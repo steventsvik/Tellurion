@@ -35,6 +35,12 @@ enum ComponentPictures {
                     ForEach(AgentCharacter.allCases, id: \.self) { AgentCharacterView(character: $0, pixel: 4) }
                 }
             },
+            Component("move-to-applications", width: 290) {
+                VStack {
+                    MoveToApplicationsCard(place: .copy, move: {}, later: {})
+                    MoveToApplicationsCard(place: .diskImage, problem: "It couldn't be moved: the disk is full.", move: {}, later: {})
+                }
+            },
             Component("buttons", width: 260) {
                 HStack(spacing: 8) {
                     Button("Allow") {}.buttonStyle(TellurionButtonStyle(prominent: true))
