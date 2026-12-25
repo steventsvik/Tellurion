@@ -6,6 +6,11 @@ What changed in each Tellurion (formerly GhosttyEXTREME) release. Work in progre
 
 ## Unreleased
 
+- **Experiment Lab.** Say what you'd like to be better, such as "my app feels slow to start". An advisor looks at your project, helps you find the one number that shows it, and writes a plan: the goal, the number, what must still work, which files may change, and the most it may take in attempts, time and money. Nothing runs until you've seen the plan and pressed the button. Claude Code then tries one change after another in a copy of your project, and only what improves the number is kept.
+  - **A chart of every attempt,** each marked kept, dropped or failed, with what was tried and why it went that way.
+  - **Results you can trust.** No model judges an attempt. A gain has to be larger than the number moves by itself, an attempt that touches a file you didn't agree to is dropped, and the start and the best are measured again at the end.
+  - **Your folder isn't touched.** What was kept is on a branch of its own, a commit for each change. Turn it on in **Settings → Agents**, under **Experiment lab**.
+
 ## 2.7.0
 
 - **Less work while agents work.** Agents animate a spinner in their terminal's title, up to ten times a second, and each frame made Tellurion lay the whole window out again. Those frames no longer count as changes. With the sidebar open, the window's title leaves the spinner out, as the sidebar already shows who is working; with the sidebar closed, it stays.
