@@ -189,8 +189,11 @@ enum DreamMoments {
         return start.range(of: #"\b(?:never|always|from now on|remember (?:to|that))\b"#, options: [.regularExpression, .caseInsensitive]) != nil
     }
 
+    /// What makes two commands the same: the first line, or all of a script that's passed in.
     private static func command(_ text: String) -> String {
-        String((text.split(whereSeparator: \.isNewline).first ?? "").split(separator: " ").joined(separator: " ").prefix(160))
+        let first = text.split(whereSeparator: \.isNewline).first ?? ""
+        if first.contains("<<") { return text }
+        return String(first.split(separator: " ").joined(separator: " ").prefix(160))
     }
 
     private static func alike(_ a: Set<String>, _ b: Set<String>) -> Bool {

@@ -73,11 +73,14 @@ struct DreamModeTests {
     private let good = Data(#"{"ideas":[{"kind":"rule","title":"Use pnpm","why":"w","name":"use-pnpm","text":"Use pnpm.","moments":["m1"]}],"again":[]}"#.utf8)
 
     @Test func aDreamBecomesAnIdeaYouAcceptAndTakeBack() async throws {
-        try await withLab(.init(json: good, dollars: 0.02)) { lab, root, asked, _ in
+        try await withLab(.init(json: good, dollars: 0.02)) { lab, root, asked, again in
             lab.dream(root)
             try await finish(lab)
             let idea = try #require(lab.project(root)?.ideas.first)
             #expect(asked().count == 1 && asked()[0].contains("No, always use pnpm") && lab.project(root)?.dreams.last?.dollars == 0.02)
+            let later = again()
+            later.load()
+            #expect(later.project(root) == lab.project(root), "it's all there after a restart")
             let file = root + "/CLAUDE.md"
             #expect(!FileManager.default.fileExists(atPath: file), "an idea changes nothing by itself")
             lab.accept(idea, text: "Use pnpm, never npm.", in: root)
@@ -108,6 +111,20 @@ struct DreamModeTests {
             lab.dream(root)
             try await finish(lab)
             #expect(asked().count == 2)
+        }
+    }
+
+    @Test func stopTakesEffectAtOnceAndALateAnswerIsDropped() async throws {
+        try await withLab(.init(json: good)) { lab, root, asked, _ in
+            lab.dream(root)
+            lab.stop()
+            #expect(lab.dreaming == nil && lab.problem == "Stopped." && lab.project(root)?.dreams.count == 1)
+            lab.stop()
+            // The next one can start right away, and only it counts.
+            lab.dream(root)
+            try await finish(lab)
+            try await Task.sleep(nanoseconds: 200_000_000)
+            #expect(lab.project(root)?.dreams.count == 2 && lab.project(root)?.ideas.count == 1 && asked().count == 1)
         }
     }
 }

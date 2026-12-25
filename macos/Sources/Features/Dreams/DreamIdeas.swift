@@ -98,7 +98,7 @@ enum DreamAnswer {
         }
         list("Already known:", Array(known.prefix(60)))
         list("Accepted before:", accepted(ideas).map { "\($0.key): \($0.idea.title)" })
-        list("Turned down before, don't suggest again:", ideas.filter { $0.state != .accepted }.suffix(30).map(\.title))
+        list("Suggested or turned down before, don't suggest again:", ideas.filter { $0.state != .accepted }.suffix(30).map(\.title))
         return lines.joined(separator: "\n")
     }
 

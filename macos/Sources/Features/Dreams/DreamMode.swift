@@ -93,6 +93,10 @@ final class DreamMode: ObservableObject {
     private var timer: Timer?
     private var loaded = false
     private static let log = StoredFile.logger("Dreams")
+    private static let reading = "Reading your sessions"
+    /// How long reading the sessions may take; it's usually seconds.
+    private static let readLimit: TimeInterval = 120
+    /// The most a dream with Claude may cost, in dollars.
     static let most = 0.5
 
     init(store: URL = AgentTools.root.appendingPathComponent("dreams", isDirectory: true), roots: SessionSearchRoots = .standard,
@@ -105,16 +109,20 @@ final class DreamMode: ObservableObject {
     /// Reads what's kept and, when a project dreams at night, watches the clock.
     func start() {
         guard !loaded, TellurionSettings.isOn(.dreams) else { return }
+        load()
+        watch()
+    }
+
+    func load() {
         loaded = true
         let files = (try? FileManager.default.contentsOfDirectory(at: store, includingPropertiesForKeys: nil)) ?? []
         projects = files.filter { $0.pathExtension == "json" }
             .compactMap { try? JSONDecoder().decode(DreamProject.self, from: Data(contentsOf: $0)) }
             .sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
-        watch()
     }
 
     func turnedOff() {
-        run?.stop()
+        stop()
         timer?.invalidate()
         timer = nil
         loaded = false
@@ -168,18 +176,39 @@ final class DreamMode: ObservableObject {
 
     // MARK: Dreaming
 
-    func stop() { run?.stop() }
+    /// Ends the dream at once, also while a read is stuck: what comes back late is dropped.
+    func stop() { giveUp("Stopped.") }
+
+    private func giveUp(_ why: String) {
+        guard let run, let dreaming else { return }
+        run.stop()
+        finish(run, dreaming.root, DreamRecord(problem: why), ([], [:]), until: Date())
+    }
+
+    private func finish(_ run: HeadlessAgent.Run, _ root: String, _ record: DreamRecord,
+                        _ answer: (new: [DreamIdea], again: [UUID: [DreamMoment]]), until: Date) {
+        guard self.run === run else { return }
+        change(root) { $0.take(answer.new, again: answer.again, record: record, until: until) }
+        dreaming = nil
+        self.run = nil
+        problem = record.problem
+    }
 
     /// Looks back over the project's sessions since the last dream.
     func dream(_ root: String) {
         guard dreaming == nil else { return }
         problem = nil
-        dreaming = (root, "Reading your sessions")
+        dreaming = (root, Self.reading)
         let run = HeadlessAgent.Run()
         self.run = run
         let thinker = thinker, think = think, roots = roots, begun = Date()
         let since = project(root)?.lookedUntil ?? begun.addingTimeInterval(-DreamMoments.firstLook)
         let ideas = project(root)?.ideas ?? []
+        // macOS holds a read until you've answered whether Tellurion may see a folder.
+        DispatchQueue.main.asyncAfter(deadline: .now() + Self.readLimit) { [weak self, weak run] in
+            guard let self, let run, self.run === run, self.dreaming?.step == Self.reading else { return }
+            self.giveUp("Reading the sessions took too long. If macOS asked whether Tellurion may use a folder, answer that and dream again.")
+        }
         Task.detached(priority: .utility) {
             var record = DreamRecord(date: begun)
             let (found, known) = await Self.offMain { () -> (DreamMoments.Found, [String]) in
@@ -194,7 +223,9 @@ final class DreamMode: ObservableObject {
                 record.problem = "Stopped."
             } else if !found.moments.isEmpty {
                 let count = found.moments.count
-                await MainActor.run { self.dreaming = (root, "Thinking about \(count) moment\(count == 1 ? "" : "s")") }
+                await MainActor.run {
+                    if self.run === run { self.dreaming = (root, "Thinking about \(count) moment\(count == 1 ? "" : "s")") }
+                }
                 record.thinker = thinker.title
                 let thought = await think(thinker, DreamAnswer.prompt(found.moments, known: known, ideas: ideas), run)
                 record.dollars = thought.dollars
@@ -208,12 +239,7 @@ final class DreamMode: ObservableObject {
             }
             record.ideas = answer.new.count
             let done = record, result = answer
-            await MainActor.run {
-                self.change(root) { $0.take(result.new, again: result.again, record: done, until: begun) }
-                self.dreaming = nil
-                self.run = nil
-                self.problem = done.problem
-            }
+            await MainActor.run { self.finish(run, root, done, result, until: begun) }
         }
     }
 

@@ -55,6 +55,8 @@ struct DreamCoreTests {
         let often = read((1...3).flatMap { command("\($0)", "make   all\n# \($0)", error: "x") })
         let moments = DreamMoments.moments(in: often)
         #expect(moments.map(\.kind) == [.failing] && moments[0].times == 3)
+        let scripts = read((1...3).flatMap { command("\($0)", "python3 - <<'E'\nprint(\($0))\nE", error: "x") })
+        #expect(DreamMoments.moments(in: scripts).isEmpty, "different scripts start with the same line")
         let declined = read((1...3).flatMap { command("\($0)", "make", error: "The user doesn't want to proceed with this tool use.") })
         #expect(DreamMoments.moments(in: declined).isEmpty)
     }
