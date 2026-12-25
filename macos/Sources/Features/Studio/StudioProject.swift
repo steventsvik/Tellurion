@@ -44,7 +44,7 @@ enum StudioKind: String, Codable, CaseIterable, Identifiable {
 
 /// Something made in a project, or brought into it.
 struct StudioAsset: Codable, Equatable, Identifiable {
-    enum Media: String, Codable { case picture, video }
+    enum Media: String, Codable { case picture, video, sound, model }
 
     var id = UUID()
     /// Its name in the project's "files" folder.
