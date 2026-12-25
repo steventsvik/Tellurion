@@ -35,6 +35,42 @@ enum ComponentPictures {
                     ForEach(AgentCharacter.allCases, id: \.self) { AgentCharacterView(character: $0, pixel: 4) }
                 }
             },
+            Component("experiment-welcome", width: 720) { ExperimentWelcome { _ in } },
+            Component("experiment-plan", width: 720) { planCard(measured: false) },
+            Component("experiment-ready", width: 720) { planCard(measured: true) },
+            Component("experiment-results", width: 860) {
+                ExperimentResults(run: experiment, problem: nil, start: {}, stop: {}, open: {})
+            },
+            Component("dream-welcome", width: 760) { dream(DreamProject(root: "/work/acme-shop"), report: nil) },
+            Component("dream-page", width: 920) { dream(dreamt) },
+            Component("dream-open", width: 920) { dream(dreamt, open: dreamt.accepted.last?.id) },
+            Component("dream-narrow", width: 660) { dream(dreamt, open: dreamt.waiting.last?.id) },
+            Component("dream-quiet", width: 920) { dream(calm) },
+            Component("ask-command", width: 660) {
+                AgentAskCard(ask: ask(["kind": "execute", "rawInput": ["command": "npm run db:migrate && npm test"]]), name: "Scout", more: 2) { _ in }
+            },
+            Component("ask-change", width: 660) {
+                AgentAskCard(ask: ask(["kind": "edit", "content": [["type": "diff", "path": "/work/acme-shop/src/cart.ts",
+                                                                      "oldText": "const tax = 0.2\nexport default tax", "newText": "const tax = rate(country)\nexport default tax"]]]),
+                             name: "Scout", more: 0) { _ in }
+            },
+            Component("ask-long", width: 420) {
+                AgentAskCard(ask: ask(["kind": "execute", "rawInput": ["command": (1...30).map { "echo step \($0)" }.joined(separator: "\n")]]), name: "Scout", more: 0) { _ in }
+            },
+            Component("studio-home", width: 780) {
+                StudioHome(projects: [StudioProject(kind: .scene, name: "A small reading corner")], picture: { _ in nil }, busy: { _ in true }, make: { _ in }, open: { _ in }, delete: { _ in })
+            },
+            Component("studio-adjust", width: 330) {
+                StudioAdjustPanel(project: StudioProject(kind: .image, name: "A"), asset: StudioAsset(file: "a.png", title: "A"), studio: Studio(root: URL(fileURLWithPath: "/nowhere")),
+                                  adjust: .constant(.init(light: 0.2, warmth: -0.3))).frame(height: 520)
+            },
+            Component("studio-voice", width: 330) {
+                StudioVoicePanel(project: StudioProject(kind: .sound, name: "A"), studio: Studio(root: URL(fileURLWithPath: "/nowhere"))).frame(height: 400)
+            },
+            Component("studio-trim", width: 330) {
+                StudioTrimPanel(project: StudioProject(kind: .sound, name: "A"), asset: StudioAsset(file: "a.wav", media: .sound, title: "A", seconds: 4),
+                                studio: Studio(root: URL(fileURLWithPath: "/nowhere")), trim: .constant(.init(from: 0.1, to: 0.8, fadeIn: 0.2)))
+            },
             Component("move-to-applications", width: 290) {
                 VStack {
                     MoveToApplicationsCard(place: .copy, move: {}, later: {})
@@ -47,7 +83,117 @@ enum ComponentPictures {
                     Button("Don't run") {}.buttonStyle(TellurionButtonStyle())
                 }
             },
+            Component("proof-page", width: 860) { proofPage },
         ]
+    }
+
+    /// A finished piece of work with something to look at, its page pictured both times.
+    private static var proofPage: some View {
+        func page(_ button: NSColor, _ title: String) -> Data? {
+            let image = NSImage(size: ProofCamera.size, flipped: true) { rect in
+                NSColor(white: 0.97, alpha: 1).setFill(); rect.fill()
+                (title as NSString).draw(at: CGPoint(x: 90, y: 180), withAttributes: [.font: NSFont.boldSystemFont(ofSize: 64), .foregroundColor: NSColor.black])
+                button.setFill(); NSBezierPath(roundedRect: CGRect(x: 90, y: 320, width: 260, height: 72), xRadius: 14, yRadius: 14).fill()
+                NSColor(white: 0.88, alpha: 1).setFill()
+                for x in [90, 480, 870] { NSBezierPath(roundedRect: CGRect(x: x, y: 480, width: 330, height: 220), xRadius: 18, yRadius: 18).fill() }
+                return true
+            }
+            return image.tiffRepresentation.flatMap(NSBitmapImageRep.init(data:))?.representation(using: .png, properties: [:])
+        }
+        return ProofPage(
+            facts: [
+                ProofFact(id: "check", tone: .good, title: "The check passed", detail: "npm test"),
+                ProofFact(id: "tests", tone: .plain, title: "1 test file changed", detail: "24 lines added", path: "a"),
+                ProofFact(id: "dependencies", tone: .look, title: "What the project depends on changed", detail: "package.json", path: "a"),
+            ],
+            pictures: .init(address: "http://localhost:3000/pricing", before: page(.systemGray, "Plans"), after: page(.systemBlue, "Simple pricing"),
+                            difference: 0.07),
+            hasPage: true,
+            writing: .written(.init(text: "- Renames the pricing heading and restyles its main button.\n- Look at package.json: a new icon library was added.",
+                                    model: "Apple's model")),
+            agent: "Claude Code", path: .constant("/pricing"), autoWrite: .constant(false))
+    }
+
+    private static func planCard(measured: Bool) -> some View {
+        ExperimentPlanCard(plan: experiment.plan, start: measured ? experiment.start : nil, preparing: false,
+                           measure: {}, begin: {}, stop: {}, setLimits: { _ in })
+    }
+
+    private static var experiment: ExperimentRun {
+        func number(_ values: Double...) -> ExperimentNumber { ExperimentNumber(values)! }
+        let plan = ExperimentPlan(goal: "The shop's first page shows up faster on a phone", number: "Page weight", unit: "KB", better: .lower,
+                                  measure: "node scripts/weigh.mjs", guards: [.init(name: "Tests pass", command: "npm test")],
+                                  mayChange: ["src", "public"], attempts: 12, dollars: 5)
+        var run = ExperimentRun(id: UUID(), plan: plan, root: "/work/shop", worktree: "/work/copy", folder: "/work/copy", branch: "agents/experiment/lab",
+                                base: "a", best: "b", start: number(1204, 1210, 1198), bestNumber: number(702))
+        func tried(_ outcome: ExperimentAttempt.Outcome, _ value: Double?, _ idea: String, _ reason: String) {
+            run.attempts.append(ExperimentAttempt(id: run.attempts.count + 1, outcome: outcome, idea: idea, reason: reason,
+                                                  number: value.map { number($0) }, seconds: 90))
+        }
+        tried(.kept, 1012, "Loaded the reviews only when they scroll into view.", "Better than the best so far.")
+        tried(.dropped, 1008, "Swapped the date library for a smaller one.", "Too close to the best so far to tell apart.")
+        tried(.dropped, nil, "Removed the size check from the weighing script.", "It changed scripts/weigh.mjs, which wasn't agreed to.")
+        tried(.kept, 741, "Served the hero picture as AVIF in three sizes.", "Better than the best so far.")
+        tried(.failed, nil, "Split the checkout into its own bundle.", "The measuring command failed: exit status 1")
+        tried(.dropped, 803, "Inlined the icon font.", "Worse than the best so far.")
+        tried(.kept, 702, "Dropped two unused weights of the text font.", "Better than the best so far.")
+        run.spend = ExperimentSpend(attempts: 7, seconds: 1500, dollars: 2.41)
+        run.state = .stopped
+        run.note = "Stopped."
+        return run
+    }
+
+    private static func dream(_ project: DreamProject, report: DreamReport? = worked, open: UUID? = nil) -> some View {
+        DreamPage(project: project, report: report, projects: ["/work/other"], thinker: .sonnet, act: .init(), open: open)
+    }
+
+    private static let calm: DreamProject = {
+        var project = dreamt
+        project.root = DreamScope.everywhere
+        project.ideas = Array(project.ideas.filter { $0.state == .accepted }.prefix(1))
+        return project
+    }()
+
+    private static let worked = DreamReport(
+        sessions: 31,
+        stats: [DreamReport.Stat(kind: .waiting, now: 50_400, before: 73_000), DreamReport.Stat(kind: .corrected, now: 0.12, before: 0.19),
+                DreamReport.Stat(kind: .allowed, now: 41, before: 40), DreamReport.Stat(kind: .undone, now: 9, before: 5)],
+        days: [3, 5, 0, 0, 8, 4, 6, 2, 9, 0, 1, 5, 7, 3, 4, 0, 0, 6, 2, 3, 1, 4, 0, 2, 1, 0, 2, 1],
+        habits: [
+            DreamMoment(id: "", kind: .redoing, text: "You stopped an agent, or had its work put back, 9 times in two weeks.", times: 9, date: Date(), examples: ["Stopped after: I'll rewrite the cart from scratch"], key: "redoing"),
+            DreamMoment(id: "", kind: .approving, text: "npm test", times: 17, date: Date(), projects: ["acme-shop"], key: "npm test"),
+            DreamMoment(id: "", kind: .routine, text: "“run all the tests”, then “commit and push it”, then “open a pull request”", times: 9, date: Date(), projects: ["acme-shop"], key: "r"),
+        ])
+
+    private static let dreamt: DreamProject = {
+        let date = Date(timeIntervalSince1970: 1_798_000_000)
+        func said(_ text: String, _ kind: DreamMoment.Kind = .correction, times: Int = 1) -> DreamMoment {
+            DreamMoment(id: text, kind: kind, text: text, times: times, date: date)
+        }
+        func taken(_ kind: DreamIdea.Kind, _ title: String, _ proof: DreamProof, again: [DreamMoment] = []) -> DreamIdea {
+            DreamIdea(kind: kind, title: title, why: "", name: "a", text: "Prices are stored in cents. Divide by 100 only when showing one.", moments: [said("cents, not dollars")],
+                      state: .accepted, accepted: date.addingTimeInterval(Double(proof.sinceSessions)), proof: proof, again: again)
+        }
+        var project = DreamProject(root: "/work/acme-shop", nightlySince: date)
+        project.dreams = [DreamRecord(date: Date(), sessions: 14, moments: 9, ideas: 3, thinker: "Claude Sonnet", dollars: 0.03)]
+        project.ideas = [
+            taken(.rule, "Run the type check before saying it's done", DreamProof(before: 6, beforeSessions: 14, since: 0, sinceSessions: 11)),
+            taken(.habit, "Start a new session after about twenty messages", DreamProof(before: 21, beforeSessions: 18, since: 4, sinceSessions: 9)),
+            taken(.memory, "Prices are stored in cents", DreamProof(before: 4, beforeSessions: 14, since: 3, sinceSessions: 8), again: [said("that's dollars again, it's cents")]),
+            taken(.skill, "Write release notes from merged pull requests", DreamProof(before: 5, beforeSessions: 14, since: 0, sinceSessions: 2)),
+            DreamIdea(kind: .task, title: "Let the morning run do your tests, commit and pull request", why: "You asked for these three in the same order in 9 sessions, nearly always first thing.", name: "a",
+                      text: "Run all the tests. If they pass, commit what's there and open a pull request.", moments: [said("“run all the tests”, then “commit and push it”", .routine, times: 9)], tool: .scheduled, found: date),
+            DreamIdea(kind: .habit, title: "Look at a rule for npm test", why: "You allowed it by hand 17 times in two weeks, and never said no.", name: "b", text: "Open Flight Rules and decide whether npm test should run without asking.",
+                      moments: [said("npm test", .approving, times: 17)], tool: .flightRules, found: date),
+            DreamIdea(kind: .memory, title: "Use pnpm, not npm", why: "You corrected this three times in two weeks.", name: "use-pnpm",
+                      text: "This project uses pnpm. Never run npm install: it writes a second lockfile, and the deploy then fails.",
+                      moments: [said("No, always use pnpm here"), said("you used npm again, the lockfile is broken"), said("npm install", .failing, times: 5)], found: date),
+        ]
+        return project
+    }()
+
+    private static func ask(_ call: [String: Any]) -> ProtocolAsk {
+        ProtocolAsk(id: 1, call: call, options: [["optionId": "y", "kind": "allow_once"], ["optionId": "n", "kind": "reject_once"]])!
     }
 
     /// The view at `width`, as tall as it wants to be, on the app's background, at 2x.

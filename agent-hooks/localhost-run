@@ -3,7 +3,8 @@
 # log the agent can read, and offers restart when the server stops. The app opens this
 # (see `localhost start`); it reports the server starting and stopping with OSC 777.
 
-dir="$HOME/.ghostty-extreme/localhost"
+# TELLURION_TEST_HOME moves .ghostty-extreme for a test copy of the app, as in `localhost`.
+dir="${TELLURION_TEST_HOME:-$HOME}/.ghostty-extreme/localhost"
 id="${1:-}"
 req="$dir/$id.json"
 [ -f "$req" ] || { echo "No such localhost session: $id"; exit 1; }

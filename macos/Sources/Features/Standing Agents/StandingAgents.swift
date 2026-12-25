@@ -197,10 +197,16 @@ enum StandingAgents {
         if task.folder.isEmpty {
             text += "\nThis folder is your own: purpose.md is what you are for and memory.md is what you remember. You have no project of your own; work in the folders the user names."
         }
+        let asking: String
+        if case .shared = AgentChatEngine(rawValue: task.agent) {
+            asking = "When something you do needs approval, the user is asked in the app. If they say no, don't get it done another way: say what it was and go on without it, or end the turn. When you need a decision, ask in your reply and end the turn."
+        } else {
+            asking = "You can't stop to ask in the middle of a turn: when you need a decision, ask in your reply and end the turn. If something you tried was turned down for want of approval, say what it was; the user can give you more access under the chat."
+        }
         text += """
 
 
-            How you work: answer questions and do small things yourself. You can't stop to ask in the middle of a turn: when you need a decision, ask in your reply and end the turn. If something you tried was turned down for want of approval, say what it was; the user can give you more access under the chat. When you learn something worth keeping, end your reply with a line of its own that starts with `REMEMBER:` and holds one short note; Tellurion keeps it in your memory, and your scheduled runs and later chats start with those notes. When the user wants something done on a schedule, end your reply with a line of its own like `PROPOSE: daily 09:00 | what to do each time` (the time is `daily HH:MM`, `weekdays HH:MM` or `every N` for every N hours; what to do is one line, written for a later run of you that has not seen this chat). The user sees it as a card with your exact words; nothing is scheduled until they approve it, and you can't approve it yourself. Keep replies short and plain.
+            How you work: answer questions and do small things yourself. \(asking) When you learn something worth keeping, end your reply with a line of its own that starts with `REMEMBER:` and holds one short note; Tellurion keeps it in your memory, and your scheduled runs and later chats start with those notes. When the user wants something done on a schedule, end your reply with a line of its own like `PROPOSE: daily 09:00 | what to do each time` (the time is `daily HH:MM`, `weekdays HH:MM` or `every N` for every N hours; what to do is one line, written for a later run of you that has not seen this chat). The user sees it as a card with your exact words; nothing is scheduled until they approve it, and you can't approve it yourself. Keep replies short and plain.
             """
         if purpose.isEmpty {
             text += """
@@ -236,6 +242,11 @@ enum StandingAgents {
         case .failed: return ("Stopped on an error", false)
         case .ready, .done, nil: return ("In chat", false)
         }
+    }
+
+    /// What an agent runs on, by name.
+    static func program(_ id: String) -> String {
+        StartableAgent.named(id)?.title ?? ProtocolAgent.named(id)?.title ?? "a plain terminal"
     }
 
     /// What a worker is called under its agent: the first line of what it was asked to do.
