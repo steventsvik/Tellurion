@@ -988,7 +988,7 @@ private struct VerticalTabPaneRow: View {
                     }
                     Spacer(minLength: 4)
                     if let agent = pane.agent, agent.activity != .ready {
-                        Text(Self.elapsed(since: agent.since))
+                        ElapsedText(since: agent.since)
                             .font(Tellurion.font(.caption)).monospacedDigit()
                             .foregroundColor(Tellurion.muted)
                             .fixedSize()
@@ -1108,7 +1108,7 @@ private struct VerticalTabPaneRow: View {
                     // A pending review already counts the changes.
                     ReviewOrDiffChip(surface: pane.surface) { diffChip }
                     if let agent = pane.agent, agent.activity != .ready {
-                        Text(Self.elapsed(since: agent.since))
+                        ElapsedText(since: agent.since)
                             .font(Tellurion.font(.micro)).monospacedDigit()
                             .foregroundColor(Tellurion.muted)
                             .fixedSize()
@@ -1158,13 +1158,6 @@ private struct VerticalTabPaneRow: View {
         if pane.agent == nil { return pane.pwd.map(Self.abbreviate) ?? "~" }
         guard pane.pwd != tabPwd, let branch = gitInfo?.branch, branch != git.info(for: tabPwd)?.branch else { return nil }
         return branch
-    }
-
-    static func elapsed(since date: Date) -> String {
-        let seconds = Int(Date().timeIntervalSince(date))
-        if seconds < 60 { return "\(max(1, seconds))s" }
-        if seconds < 3600 { return "\(seconds / 60)m" }
-        return "\(seconds / 3600)h \(seconds % 3600 / 60)m"
     }
 
     /// The agent's task, or where it runs: a model chat's pane is titled by Claude Code, so it

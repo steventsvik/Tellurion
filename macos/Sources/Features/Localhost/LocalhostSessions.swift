@@ -33,8 +33,6 @@ struct LocalhostSession: Identifiable, Equatable {
     var announced: URL?
     var runnerPID: Int32?
     var liveSince: Date?
-    var cpu: Double = 0
-    var memoryMB: Double = 0
 
     var project: LocalhostProject { LocalhostProject(folder: cwd) }
     var framework: LocalhostFramework { LocalhostFramework.detect(command: command, cwd: cwd) }
@@ -241,7 +239,6 @@ struct LocalhostFramework: Equatable {
 }
 
 final class LocalhostSessions: ObservableObject {
-    private static let log = StoredFile.logger("Localhost")
 
     static let shared = LocalhostSessions()
 
@@ -263,6 +260,8 @@ final class LocalhostSessions: ObservableObject {
     private var hurryUntil = Date.distantPast
     private var activeObserver: NSObjectProtocol?
     private let queue = DispatchQueue(label: "com.steventsvik.ghostty-extreme.localhost", qos: .utility)
+    /// Only used on `queue`.
+    private let meter = LocalhostLoad.Meter()
     private var toastDismiss: DispatchWorkItem?
     /// Polls in a row that a live session wasn't listening, by id.
     private var quietPolls: [String: Int] = [:]
@@ -372,8 +371,6 @@ final class LocalhostSessions: ObservableObject {
             update(event.id) {
                 $0.state = .stopped(code: event.code ?? 0)
                 $0.ports = []
-                $0.cpu = 0
-                $0.memoryMB = 0
             }
         case "detached":
             update(event.id) { $0.state = .detached }
@@ -686,17 +683,8 @@ final class LocalhostSessions: ObservableObject {
     /// What a poll found out about one session.
     private struct Reading {
         let ports: [Int]
-        let cpu: Double
-        let mem: Double
+        let load: LocalhostLoad.Reading
         let announced: URL?
-    }
-
-    struct ProcessInfoRow {
-        let pid: Int32
-        let ppid: Int32
-        let cpu: Double
-        let rssKB: Double
-        let command: String
     }
 
     func poll() {
@@ -731,22 +719,20 @@ final class LocalhostSessions: ObservableObject {
                 claimed.formUnion(family)
                 claimed.insert(runner)
                 let ports = Set(family.flatMap { listening[$0] ?? [] }).sorted()
-                // Whole numbers, rounded the way they're shown: a fraction of a percent would
-                // otherwise make every poll a change, redrawing each window's sidebar and
-                // writing the session's status again.
-                let cpu = family.compactMap { table[$0]?.cpu }.reduce(0, +).rounded()
-                let mem = (family.compactMap { table[$0]?.rssKB }.reduce(0, +) / 1024).rounded()
+                let load = self.meter.read(family)
                 LocalhostAddress.trimLog(at: session.log)
                 // The address it printed, read here since it's a file (and the server's own text).
                 var probe = session
                 probe.ports = ports
                 let announced = probe.wantsAddress
                     ? LocalhostAddress.announced(in: LocalhostAddress.read(logAt: session.log), listening: ports) : nil
-                results[session.id] = Reading(ports: ports, cpu: cpu, mem: mem, announced: announced)
+                results[session.id] = Reading(ports: ports, load: load, announced: announced)
             }
+            self.meter.forget(except: claimed)
             let others = scanOthers ? Self.otherServers(listening: listening, table: table, excluding: claimed) : []
             DispatchQueue.main.async {
                 self.polling = false
+                LocalhostLoad.shared.show(results.mapValues(\.load))
                 for (id, result) in results {
                     // A live server whose port stays closed for a few polls in a row (not just
                     // a dev server's quick reload) isn't live any more.
@@ -756,8 +742,6 @@ final class LocalhostSessions: ObservableObject {
                     self.quietPolls[id] = quiet
                     self.update(id) { session in
                         session.ports = result.ports
-                        session.cpu = result.cpu
-                        session.memoryMB = result.mem
                         if let announced = result.announced {
                             session.announced = announced
                             session.mainPort = announced.port
@@ -776,21 +760,19 @@ final class LocalhostSessions: ObservableObject {
         }
     }
 
-    static func processTable() -> [Int32: ProcessInfoRow] {
-        let output = run("/bin/ps", ["-axo", "pid=,ppid=,pcpu=,rss=,command="])
-        var table: [Int32: ProcessInfoRow] = [:]
-        for line in output.split(separator: "\n") {
-            let parts = line.split(separator: " ", maxSplits: 4, omittingEmptySubsequences: true)
-            guard parts.count == 5, let pid = Int32(parts[0]), let ppid = Int32(parts[1]) else { continue }
-            table[pid] = ProcessInfoRow(pid: pid, ppid: ppid, cpu: Double(parts[2]) ?? 0,
-                                        rssKB: Double(parts[3]) ?? 0, command: String(parts[4]))
+    /// The user's processes and the parent of each, read from the kernel. It used to be `ps`,
+    /// started again for every poll.
+    static func processTable() -> [Int32: Int32] {
+        var table: [Int32: Int32] = [:]
+        for pid in ProcessProbe.userPIDs() {
+            if let info = ProcessProbe.bsdInfo(pid) { table[pid] = info.ppid }
         }
         return table
     }
 
-    static func descendants(of root: Int32, in table: [Int32: ProcessInfoRow]) -> Set<Int32> {
+    static func descendants(of root: Int32, in table: [Int32: Int32]) -> Set<Int32> {
         var children: [Int32: [Int32]] = [:]
-        for row in table.values { children[row.ppid, default: []].append(row.pid) }
+        for (pid, parent) in table { children[parent, default: []].append(pid) }
         var result: Set<Int32> = []
         var stack = children[root] ?? []
         while let pid = stack.popLast() {
@@ -819,32 +801,31 @@ final class LocalhostSessions: ObservableObject {
         "codex", "script", "ghostty", "sudo",
     ]
 
-    private static func otherServers(listening: [Int32: [Int]], table: [Int32: ProcessInfoRow],
+    private static func otherServers(listening: [Int32: [Int]], table: [Int32: Int32],
                                      excluding claimed: Set<Int32>) -> [LocalhostOtherServer] {
         let me = ProcessInfo.processInfo.processIdentifier
         func name(_ command: String) -> String {
             let first = command.split(separator: " ").first.map(String.init) ?? command
             return (first as NSString).lastPathComponent
         }
-        var candidates: [(pid: Int32, ports: [Int], root: ProcessInfoRow)] = []
-        for (pid, ports) in listening where !claimed.contains(pid) && pid != me {
-            guard let row = table[pid] else { continue }
-            let runtime = name(row.command).lowercased()
-            guard devRuntimes.contains(runtime) || devRuntimes.contains(where: { runtime.hasPrefix($0) }) else { continue }
-            // Walk up to the command the user (or agent) actually ran, e.g. `npm run dev`.
-            var root = row
-            while let parent = table[root.ppid], parent.pid > 1,
-                  !boundaries.contains(name(parent.command).lowercased()) {
-                root = parent
-            }
-            candidates.append((pid, ports.sorted(), root))
+        func command(_ pid: Int32) -> String {
+            ProcessProbe.commandLine(pid) ?? ProcessProbe.bsdInfo(pid)?.name ?? ""
         }
-        return candidates.map { candidate in
-            LocalhostOtherServer(
-                pid: candidate.pid, rootPID: candidate.root.pid,
-                rootCommand: prettyCommand(candidate.root.command),
-                ports: candidate.ports, cwd: ProcessProbe.cwd(candidate.root.pid),
-                name: name(table[candidate.pid]?.command ?? ""))
+        return listening.compactMap { pid, ports -> LocalhostOtherServer? in
+            guard !claimed.contains(pid), pid != me, table[pid] != nil else { return nil }
+            let own = command(pid)
+            let runtime = name(own).lowercased()
+            guard devRuntimes.contains(runtime) || devRuntimes.contains(where: { runtime.hasPrefix($0) }) else { return nil }
+            // Walk up to the command the user (or agent) actually ran, e.g. `npm run dev`.
+            var root = (pid: pid, command: own)
+            while let parent = table[root.pid], parent > 1, table[parent] != nil {
+                let above = command(parent)
+                guard !boundaries.contains(name(above).lowercased()) else { break }
+                root = (parent, above)
+            }
+            return LocalhostOtherServer(
+                pid: pid, rootPID: root.pid, rootCommand: prettyCommand(root.command),
+                ports: ports.sorted(), cwd: ProcessProbe.cwd(root.pid), name: name(own))
         }
         .sorted { ($0.ports.first ?? 0) < ($1.ports.first ?? 0) }
     }
@@ -861,25 +842,6 @@ final class LocalhostSessions: ObservableObject {
             if ["npm", "pnpm", "yarn", "bun", "python", "python3", "ruby", "php", "node"].contains(base) { words[0] = base }
         }
         return words.joined(separator: " ")
-    }
-
-    private static func run(_ path: String, _ args: [String]) -> String {
-        let process = Process()
-        process.executableURL = URL(fileURLWithPath: path)
-        process.arguments = args
-        let out = Pipe()
-        process.standardOutput = out
-        process.standardError = FileHandle.nullDevice
-        do {
-            try process.run()
-        } catch {
-            // Without ps the list is just empty, but that's worth knowing about.
-            log.error("Couldn't run \(path, privacy: .public): \(error.localizedDescription, privacy: .public)")
-            return ""
-        }
-        let data = out.fileHandleForReading.readDataToEndOfFile()
-        process.waitUntilExit()
-        return String(decoding: data, as: UTF8.self)
     }
 }
 
