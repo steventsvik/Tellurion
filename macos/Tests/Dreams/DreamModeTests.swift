@@ -186,7 +186,7 @@ struct DreamModeTests {
         try await withLab(.init(json: good)) { lab, root, _, again in
             lab.dream(root)
             try await finish(lab)
-            let home = URL(fileURLWithPath: root).deletingLastPathComponent(), kept = home.appendingPathComponent("store/sessions/v1.json").path
+            let home = URL(fileURLWithPath: root).deletingLastPathComponent(), kept = home.appendingPathComponent("store/sessions/v2.json").path
             #expect(FileManager.default.fileExists(atPath: kept))
             lab.turnedOff()
             try await wait { !FileManager.default.fileExists(atPath: kept) }

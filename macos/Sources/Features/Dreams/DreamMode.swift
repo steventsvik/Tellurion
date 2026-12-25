@@ -174,7 +174,7 @@ final class DreamMode: ObservableObject {
     init(store: URL = AgentTools.root.appendingPathComponent("dreams", isDirectory: true), roots: SessionSearchRoots = .standard,
          think: @escaping Think = DreamMode.ask) {
         self.store = store
-        library = DreamLibrary(file: store.appendingPathComponent("sessions/v1.json"), roots: roots)
+        library = DreamLibrary(file: store.appendingPathComponent("sessions/v2.json"), roots: roots)
         self.think = think
     }
 
@@ -335,7 +335,7 @@ final class DreamMode: ObservableObject {
                     result.again = read.again
                     result.new = read.new.map { found.withProof($0) }
                 } else {
-                    record.problem = thought.problem ?? "\(thinker.title)'s answer couldn't be read."
+                    record.problem = Self.short(thought.problem) ?? "\(thinker.title)'s answer couldn't be read."
                 }
             }
             record.ideas = result.new.count
@@ -367,7 +367,7 @@ final class DreamMode: ObservableObject {
         let since = project.lookedUntil ?? now.addingTimeInterval(-DreamMoments.lately)
         let moments = DreamMoments.numbered(project.fresh(DreamMoments.find(works, since: since, now: now)))
         return Gathered(works: works, sessions: DreamMoments.sessions(works, after: since, until: now), moments: moments,
-                        known: moments.isEmpty ? [] : known(project.root), counted: project.recount(works, until: now),
+                        known: moments.isEmpty ? [] : DreamAnswer.told(known(project.root)), counted: project.recount(works, until: now),
                         report: DreamReport.make(all, root: project.root, now: now))
     }
 
@@ -377,13 +377,13 @@ final class DreamMode: ObservableObject {
     }
 
     private static func rules(_ text: String) -> [String] {
-        text.split(whereSeparator: \.isNewline).map { $0.trimmingCharacters(in: .whitespaces) }.filter { $0.hasPrefix("- ") }.map { String($0.dropFirst(2).prefix(160)) }
+        text.split(whereSeparator: \.isNewline).map { $0.trimmingCharacters(in: .whitespaces) }.filter { $0.hasPrefix("- ") }.map { String($0.dropFirst(2)) }
     }
 
     /// What the project's agents are told already, a line each.
     static func known(_ notes: [ProjectMemory.Note]) -> [String] {
         notes.flatMap { note -> [String] in
-            guard note.source == .instructions else { return [String("\(note.title): \(note.summary)".prefix(200))] }
+            guard note.source == .instructions else { return ["\(note.title): \(note.summary)"] }
             return rules(note.body)
         }
     }
@@ -391,6 +391,9 @@ final class DreamMode: ObservableObject {
     private static func offMain<Value>(_ work: @escaping () -> Value) async -> Value {
         await withCheckedContinuation { done in DispatchQueue.global(qos: .utility).async { done.resume(returning: work()) } }
     }
+
+    /// A program's own words on what went wrong: a line, however much it said.
+    private static func short(_ problem: String?) -> String? { problem.map { DreamAnswer.line($0, 300) }.flatMap { $0.isEmpty ? nil : $0 } }
 
     /// One request, with no tools: it can only answer.
     static func ask(_ thinker: Thinker, _ question: Question, _ run: HeadlessAgent.Run) async -> Thought {
@@ -497,7 +500,7 @@ final class DreamMode: ObservableObject {
             if let text = thought.json.flatMap({ DreamAnswer.rewritten($0, for: idea) }) {
                 self.set(idea.id, in: root) { $0.rewrite = text }
             } else {
-                self.problem = thought.problem ?? "\(thinker.title) had no better words for it."
+                self.problem = Self.short(thought.problem) ?? "\(thinker.title) had no better words for it."
             }
         }
     }

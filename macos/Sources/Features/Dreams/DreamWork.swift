@@ -80,8 +80,15 @@ struct DreamReader {
     private mutating func cleaned(_ text: String, before: String? = nil, date: Date, key: String? = nil) -> DreamWork.Said? {
         let short = scrubber.short(text)
         guard !short.isEmpty else { return nil }
-        // The end is what you were answering.
-        return DreamWork.Said(text: short, before: before.map { scrubber.short(String($0.suffix(240))) }, date: date, key: key)
+        return DreamWork.Said(text: short, before: before.map { ending($0) }, date: date, key: key)
+    }
+
+    /// The end of what an agent said, which is what you were answering. Credentials are taken
+    /// out before it's cut: half of one no longer looks like one.
+    private mutating func ending(_ text: String) -> String {
+        var end = text.suffix(4000)
+        if end.startIndex > text.startIndex { end = end.drop { !$0.isWhitespace } }
+        return scrubber.short(String(scrubber.long(String(end)).text.suffix(240)))
     }
 
     private mutating func prompt(_ text: String, _ date: Date?) {
@@ -127,7 +134,8 @@ struct DreamReader {
 
     private mutating func ran(_ command: String, failed: Bool, _ date: Date?) {
         guard let date else { return }
-        let command = DreamWords.command(command)
+        // Cleaned whole: what makes a command the same as another is kept and shown too.
+        let command = failed ? scrubber.long(DreamWords.command(command)).text : DreamWords.command(command)
         if failed, let item = cleaned(command, date: date, key: DreamWords.key(command)) { work.failures.append(item) }
         guard !failed else { return }
         if DreamWords.putsBack(command), let item = cleaned(command, date: date, key: "put back") { work.undone.append(item) }
@@ -139,7 +147,7 @@ struct DreamReader {
     private mutating func takeClaude(_ entry: [String: Any]) {
         if (entry["entrypoint"] as? String)?.hasPrefix("sdk") == true { automatic = true }
         guard entry["isSidechain"] as? Bool != true, entry["isMeta"] as? Bool != true else { return }
-        if work.folder.isEmpty, let folder = entry["cwd"] as? String { work.folder = folder }
+        if work.folder.isEmpty { work.folder = Self.folder(entry["cwd"]) }
         let message = entry["message"] as? [String: Any]
         guard let content = message?["content"] else { return }
         let date = (entry["timestamp"] as? String).flatMap(Self.date)
@@ -148,7 +156,7 @@ struct DreamReader {
         switch entry["type"] as? String {
         case "assistant":
             spoke(text, date)
-            work.output += (message?["usage"] as? [String: Any])?["output_tokens"] as? Int ?? 0
+            work.output = FileNumber.sum(work.output, FileNumber.count((message?["usage"] as? [String: Any])?["output_tokens"]))
             for part in parts where part["type"] as? String == "tool_use" {
                 guard let id = part["id"] as? String, let name = part["name"] as? String else { continue }
                 let input = part["input"] as? [String: Any]
@@ -169,9 +177,9 @@ struct DreamReader {
         let decision = entry["permissionDecision"] as? [String: Any]
         let source = decision?["source"] as? String ?? ""
         let refused = entry["toolDenialKind"] as? String
-        if let date {
-            let what = tool.text.isEmpty ? tool.name : tool.text
-            let key = DreamWords.permission(tool.name, tool.text)
+        if let date, refused == "user-rejected" || source.hasPrefix("user") {
+            let what = scrubber.long(tool.text.isEmpty ? tool.name : tool.text).text
+            let key = DreamWords.permission(scrubber.short(tool.name), tool.text.isEmpty ? "" : what)
             if refused == "user-rejected", let item = cleaned(what, date: date, key: key) { work.refusals.append(item) }
             // Answering an agent's question isn't allowing it something.
             if refused == nil, source.hasPrefix("user"), !["AskUserQuestion", "ExitPlanMode", "EnterPlanMode"].contains(tool.name), decision?["decision"] as? String == "accept", let item = cleaned(what, date: date, key: key) {
@@ -197,7 +205,7 @@ struct DreamReader {
         switch (entry["type"] as? String, payload["type"] as? String) {
         case ("session_meta", _):
             if payload["source"] as? String == "exec" { automatic = true }
-            if work.folder.isEmpty { work.folder = payload["cwd"] as? String ?? "" }
+            if work.folder.isEmpty { work.folder = Self.folder(payload["cwd"]) }
         case ("event_msg", "user_message"):
             if !codexItems, let text = payload["message"] as? String { prompt(text, date) }
         case ("event_msg", "agent_message"):
@@ -206,7 +214,7 @@ struct DreamReader {
             prompt("[Request interrupted", date)
         case ("event_msg", "token_count"):
             let total = (payload["info"] as? [String: Any])?["total_token_usage"] as? [String: Any]
-            work.output = max(work.output, total?["output_tokens"] as? Int ?? 0)
+            work.output = max(work.output, FileNumber.count(total?["output_tokens"]))
         case ("event_msg", "item_completed"):
             guard let item = payload["item"] as? [String: Any] else { return }
             takeItem(item, date)
@@ -242,6 +250,9 @@ struct DreamReader {
               !text.hasPrefix("# AGENTS.md"), !text.hasPrefix("This session is being continued") else { return nil }
         return text
     }
+
+    /// A folder is only ever a whole path: a file could say anything there.
+    static func folder(_ value: Any?) -> String { (value as? String).flatMap { $0.hasPrefix("/") ? $0 : nil } ?? "" }
 
     private static let precise = Date.ISO8601FormatStyle(includingFractionalSeconds: true)
     private static let plain = Date.ISO8601FormatStyle()
@@ -329,6 +340,8 @@ final class DreamLibrary {
     static let mostBytes = 40 * 1024 * 1024
 
     private let file: URL
+    /// What an earlier version kept, which was cleaned less thoroughly.
+    private var earlier: URL { file.deletingLastPathComponent().appendingPathComponent("v1.json") }
     private let roots: SessionSearchRoots
     private let lock = NSLock()
     private static let log = StoredFile.logger("Dreams")
@@ -343,6 +356,7 @@ final class DreamLibrary {
         lock.lock()
         defer { lock.unlock() }
         let old = (try? Data(contentsOf: file)).flatMap { try? JSONDecoder().decode([String: Entry].self, from: $0) } ?? [:]
+        if old.isEmpty { StoredFile.remove(earlier, what: "what the sessions said", log: Self.log) }
         var kept: [String: Entry] = [:]
         var changed = false
         let since = now.addingTimeInterval(-Self.days * 86_400)
@@ -373,6 +387,7 @@ final class DreamLibrary {
         lock.lock()
         defer { lock.unlock() }
         StoredFile.remove(file, what: "what the sessions say", log: Self.log)
+        StoredFile.remove(earlier, what: "what the sessions said", log: Self.log)
     }
 
     private static func read(_ file: SessionFileInfo) -> DreamWork? {
@@ -382,7 +397,7 @@ final class DreamLibrary {
         guard let data = try? handle.read(upToCount: mostBytes) else { return nil }
         var work = DreamReader.read(data, agent: file.agent, session: file.session)
         // Codex says where it ran only at the start, which a long session's end leaves out.
-        if work?.folder.isEmpty == true { work?.folder = SessionSearchMeta.read(file).cwd ?? "" }
+        if work?.folder.isEmpty == true { work?.folder = DreamReader.folder(SessionSearchMeta.read(file).cwd) }
         return work
     }
 }

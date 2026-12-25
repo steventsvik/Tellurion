@@ -247,10 +247,10 @@ enum DreamMoments {
     private static func heavy(_ works: [DreamWork]) -> DreamMoment? {
         let sizes = works.map(\.output).filter { $0 > 0 }.sorted()
         guard sizes.count >= 6 else { return nil }
-        let much = max(sizes[sizes.count / 2] * 3, 60_000)
+        let much = max(FileNumber.count(sizes[sizes.count / 2]) * 3, 60_000)
         let found = works.filter { $0.output >= much && $0.changes == 0 }
         guard found.count >= 2 else { return nil }
-        let total = found.reduce(0) { $0 + $1.output }
+        let total = found.reduce(0) { FileNumber.sum($0, $1.output) }
         let text = "\(found.count) sessions in two weeks wrote \(total.formatted(.number.notation(.compactName))) tokens together and changed no file."
         return moment(.heavy, text, found.compactMap { work in work.prompts.first.map { (work, $0) } }, key: "heavy",
                       examples: Array(found.compactMap(\.prompts.first?.text).prefix(4)))
