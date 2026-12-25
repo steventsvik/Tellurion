@@ -378,4 +378,86 @@ struct DreamCoreTests {
             #expect(try String(contentsOfFile: memory + "/MEMORY.md", encoding: .utf8) == change.index)
         }
     }
+
+    @Test func aListThatCantBeReadIsLeftAloneAndNothingIsHalfSaved() throws {
+        try withProject { root, memory in
+            try FileManager.default.createDirectory(atPath: memory, withIntermediateDirectories: true)
+            let list = URL(fileURLWithPath: memory + "/MEMORY.md"), other = Data([0x2D, 0x20, 0xE9, 0xFF, 0x0A])
+            let change = try #require(try DreamChange.apply(made(.memory), root: root, memory: memory))
+            try change.undo()
+            try other.write(to: list)
+            #expect(throws: (any Error).self) { try DreamChange.apply(made(.memory), root: root, memory: memory) }
+            #expect(try FileManager.default.contentsOfDirectory(atPath: memory) == ["MEMORY.md"])
+            #expect(throws: (any Error).self) { try change.redo() }
+            #expect(try Data(contentsOf: list) == other, "what it says isn't lost")
+        }
+    }
+
+    @Test func aRulesFileInAnotherEncodingIsLeftAlone() throws {
+        try withProject { root, memory in
+            let file = URL(fileURLWithPath: root + "/CLAUDE.md"), latin = Data([0x63, 0x61, 0x66, 0xE9])
+            try latin.write(to: file)
+            #expect(throws: (any Error).self) { try DreamChange.apply(made(.rule), root: root, memory: memory) }
+            #expect(try Data(contentsOf: file) == latin)
+        }
+    }
+
+    @Test func aRuleOnTheLastLineOrWithWindowsLineEndsIsFound() throws {
+        try withProject { root, memory in
+            let file = root + "/CLAUDE.md"
+            for text in ["- One\n- Use pnpm.", "- One\r\n- Use pnpm.\r\n"] {
+                try text.write(toFile: file, atomically: true, encoding: .utf8)
+                #expect(throws: DreamChange.Failure.self) { try DreamChange.apply(made(.rule), root: root, memory: memory) }
+            }
+            for text in ["- One\r\n", "# Rules\r\n", "# Rules", ""] {
+                try text.write(toFile: file, atomically: true, encoding: .utf8)
+                let change = try #require(try DreamChange.apply(made(.rule), root: root, memory: memory))
+                #expect(!change.text.hasPrefix("\n\n") || text == "# Rules", "one line sets it apart")
+                try change.undo()
+                #expect(try String(contentsOfFile: file, encoding: .utf8) == text)
+            }
+        }
+    }
+
+    @Test func aRulesFileLinkedOutOfTheProjectHasToBeMarkdown() throws {
+        try withProject { root, memory in
+            let home = (root as NSString).deletingLastPathComponent, shell = home + "/.zshrc", shared = home + "/shared.md"
+            for file in [shell, shared] { try "x\n".write(toFile: file, atomically: true, encoding: .utf8) }
+            try FileManager.default.createSymbolicLink(atPath: root + "/CLAUDE.md", withDestinationPath: "../.zshrc")
+            #expect(throws: DreamChange.Failure.self) { try DreamChange.apply(made(.rule), root: root, memory: memory) }
+            #expect(try String(contentsOfFile: shell, encoding: .utf8) == "x\n")
+            try FileManager.default.removeItem(atPath: root + "/CLAUDE.md")
+            try FileManager.default.createSymbolicLink(atPath: root + "/CLAUDE.md", withDestinationPath: "../shared.md")
+            _ = try DreamChange.apply(made(.rule), root: root, memory: memory)
+            #expect(try String(contentsOfFile: shared, encoding: .utf8) == "x\n\n- Use pnpm.\n")
+            // Inside the project it's the project's own business.
+            try FileManager.default.removeItem(atPath: root + "/CLAUDE.md")
+            try "- a\n".write(toFile: root + "/.rules", atomically: true, encoding: .utf8)
+            try FileManager.default.createSymbolicLink(atPath: root + "/CLAUDE.md", withDestinationPath: ".rules")
+            _ = try DreamChange.apply(made(.rule), root: root, memory: memory)
+            #expect(try String(contentsOfFile: root + "/.rules", encoding: .utf8) == "- a\n- Use pnpm.\n")
+        }
+    }
+
+    @Test func aTitleCantBreakASkillsHeader() throws {
+        try withProject { root, memory in
+            var idea = made(.skill)
+            idea.title = #"Say "C:\new" \"#
+            let change = try #require(try DreamChange.apply(idea, root: root, memory: memory))
+            #expect(change.text.contains(#"description: "Say 'C:\\new' \\""# + "\n---"))
+            idea.text = " \n\u{200B}"
+            #expect(throws: DreamChange.Failure.self) { try DreamChange.apply(idea, root: root, memory: memory) }
+        }
+    }
+
+    @Test func anEditedRulesFileKeepsWhatYouWroteAndAMissingOneIsFine() throws {
+        try withProject { root, memory in
+            let change = try #require(try DreamChange.apply(made(.rule), root: root, memory: memory))
+            try "- Use yarn.\n".write(toFile: change.path, atomically: true, encoding: .utf8)
+            #expect(throws: DreamChange.Failure.self) { try change.undo() }
+            #expect(try String(contentsOfFile: change.path, encoding: .utf8) == "- Use yarn.\n")
+            try FileManager.default.removeItem(atPath: change.path)
+            try change.undo()
+        }
+    }
 }

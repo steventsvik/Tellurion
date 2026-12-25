@@ -162,6 +162,8 @@ final class DreamMode: ObservableObject {
     private var look: HeadlessAgent.Run?
     private var rewrite: HeadlessAgent.Run?
     private var lookedAt: [String: Date] = [:]
+    /// The ideas whose words are being written or taken back, so a second click does nothing.
+    private var saving: Set<UUID> = []
     private var timer: Timer?
     private var loaded = false
     private static let log = StoredFile.logger("Dreams")
@@ -435,7 +437,7 @@ final class DreamMode: ObservableObject {
     /// Saves an idea's text, as you left it, where agents will read it. One that's yours to
     /// act on is only noted, so later dreams can tell whether it helped.
     func accept(_ idea: DreamIdea, text: String, in root: String) {
-        guard project(root)?.ideas.contains(where: { $0.id == idea.id && $0.state != .accepted }) == true else { return }
+        guard kept(idea, in: root).map({ $0.state != .accepted }) == true, !saving.contains(idea.id) else { return }
         problem = nil
         var edited = idea
         edited.text = text
@@ -444,15 +446,20 @@ final class DreamMode: ObservableObject {
 
     /// Puts the better words in the old ones' place, and counts from here.
     func acceptRewrite(_ idea: DreamIdea, text: String, in root: String) {
-        guard idea.state == .accepted, idea.rewrite != nil else { return }
+        guard var edited = kept(idea, in: root), edited.state == .accepted, edited.rewrite != nil, !saving.contains(idea.id) else { return }
         problem = nil
-        var edited = idea
+        let old = edited.applied
         edited.text = text
-        save(edited, in: root, undoing: idea.applied)
+        save(edited, in: root, undoing: old)
     }
 
+    /// The idea as it is now: a view may still show how it was.
+    private func kept(_ idea: DreamIdea, in root: String) -> DreamIdea? { project(root)?.ideas.first { $0.id == idea.id } }
+
     private func save(_ idea: DreamIdea, in root: String, undoing old: DreamChange?) {
+        saving.insert(idea.id)
         Task { @MainActor in
+            defer { self.saving.remove(idea.id) }
             let result = await Self.offMain { () -> Result<DreamChange?, Error> in
                 Result {
                     let memory = idea.kind == .memory ? ProjectMemory.load(folder: root).claudeFolder : ""
@@ -469,6 +476,13 @@ final class DreamMode: ObservableObject {
             }
             switch result {
             case .success(let applied):
+                guard self.kept(idea, in: root) != nil else {
+                    // Turned off meanwhile. A change nobody remembers couldn't be taken back.
+                    return await Self.offMain {
+                        guard (try? applied?.undo()) != nil else { return }
+                        try? old?.redo()
+                    }
+                }
                 self.set(idea.id, in: root) {
                     // Rewritten, the time under the old words is what the new ones are held against.
                     if old != nil, $0.proof.sinceSessions >= DreamProof.enough { ($0.proof.before, $0.proof.beforeSessions) = ($0.proof.since, $0.proof.sinceSessions) }
@@ -511,6 +525,7 @@ final class DreamMode: ObservableObject {
 
     /// Takes back what accepting it wrote; the idea waits for you again.
     func undo(_ idea: DreamIdea, in root: String) {
+        guard let idea = kept(idea, in: root), idea.state == .accepted, !saving.contains(idea.id) else { return }
         problem = nil
         do {
             try idea.applied?.undo()
@@ -528,6 +543,8 @@ final class DreamMode: ObservableObject {
     func bringBack(_ idea: DreamIdea, in root: String) { set(idea.id, in: root) { $0.state = .new } }
 
     private func set(_ id: UUID, in root: String, _ edit: (inout DreamIdea) -> Void) {
+        // One that isn't there makes no project of its own: that would hide the one on disk.
+        guard project(root)?.ideas.contains(where: { $0.id == id }) == true else { return }
         change(root) { project in
             if let index = project.ideas.firstIndex(where: { $0.id == id }) { edit(&project.ideas[index]) }
         }

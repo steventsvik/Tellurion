@@ -195,4 +195,72 @@ struct DreamModeTests {
             #expect(later.project(root)?.ideas.count == 1, "your ideas stay")
         }
     }
+
+    // MARK: Clicks at awkward times
+
+    private let skill = Data(#"{"ideas":[{"kind":"skill","title":"Use pnpm","why":"w","name":"use-pnpm","text":"Use pnpm.","moments":["m1"]}],"again":[]}"#.utf8)
+
+    @Test func aSecondClickSavesNothingTwice() async throws {
+        try await withLab(.init(json: skill)) { lab, root, _, _ in
+            lab.dream(root)
+            try await finish(lab)
+            let idea = try #require(lab.project(root)?.ideas.first)
+            for _ in 0..<3 { lab.accept(idea, text: "Use pnpm.", in: root) }
+            lab.undo(idea, in: root)
+            try await wait { lab.project(root)?.ideas.first?.state == .accepted }
+            try await Task.sleep(nanoseconds: 200_000_000)
+            #expect(try FileManager.default.contentsOfDirectory(atPath: root + "/.claude/skills") == ["use-pnpm"] && lab.problem == nil)
+            // The view may still hold the idea as it was before it was saved.
+            lab.undo(idea, in: root)
+            #expect(try FileManager.default.contentsOfDirectory(atPath: root + "/.claude/skills").isEmpty)
+        }
+    }
+
+    @Test func turnedOffWhileItSavesItLeavesNothingBehind() async throws {
+        try await withLab(.init(json: skill)) { lab, root, _, again in
+            lab.dream(root)
+            try await finish(lab)
+            let before = try #require(lab.project(root))
+            lab.accept(try #require(before.ideas.first), text: "Use pnpm.", in: root)
+            lab.turnedOff()
+            try await Task.sleep(nanoseconds: 500_000_000)
+            #expect(!FileManager.default.fileExists(atPath: root + "/.claude/skills/use-pnpm"))
+            let later = again()
+            later.load()
+            #expect(later.projects == [before], "no second, empty project hides the first")
+        }
+    }
+
+    @Test func aSaveThatFailsIsSaidAndCanBeTriedAgain() async throws {
+        try await withLab(.init(json: good)) { lab, root, _, _ in
+            lab.dream(root)
+            try await finish(lab)
+            let idea = try #require(lab.project(root)?.ideas.first), file = root + "/CLAUDE.md"
+            try "- Use pnpm.\n".write(toFile: file, atomically: true, encoding: .utf8)
+            lab.accept(idea, text: "Use pnpm.", in: root)
+            try await wait { lab.problem != nil }
+            #expect(lab.project(root)?.ideas.first?.state == .new)
+            try await Task.sleep(nanoseconds: 50_000_000)
+            lab.accept(idea, text: "Use pnpm, never npm.", in: root)
+            try await wait { lab.project(root)?.ideas.first?.state == .accepted }
+            #expect(lab.problem == nil)
+        }
+    }
+
+    @Test func aDamagedFileDoesntHideTheOthers() async throws {
+        try await withLab(.init(json: good)) { lab, root, _, again in
+            lab.dream(root)
+            try await finish(lab)
+            let store = URL(fileURLWithPath: root).deletingLastPathComponent().appendingPathComponent("store")
+            for (name, text) in [("a", ""), ("b", "{\"root\":7}"), ("c", "[]")] { try text.write(to: store.appendingPathComponent(name + ".json"), atomically: true, encoding: .utf8) }
+            let later = again()
+            later.load()
+            #expect(later.projects == lab.projects && later.projects.count == 1)
+            let file = store.appendingPathComponent("\(later.projects[0].id.uuidString).json").path
+            #expect((try FileManager.default.attributesOfItem(atPath: file)[.posixPermissions] as? NSNumber)?.intValue == 0o600)
+            try FileManager.default.removeItem(at: store)
+            later.load()
+            #expect(later.projects.isEmpty)
+        }
+    }
 }
