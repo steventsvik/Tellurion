@@ -247,8 +247,12 @@ extension OrchestratorHost {
             guard agent != nil || name == "shell" else {
                 return failed("Not started: there's no agent called \"\(OrchestratorTeams.clip(name, 40))\". The agent to start goes in \"agent\" (claude, codex…), what it's for in \"role\"")
             }
-            let folder = action.folder.map { ($0 as NSString).expandingTildeInPath }
-            if let folder, !FileManager.default.fileExists(atPath: folder) { return failed("Not started: no folder \(OrchestratorTeams.clip(action.folder ?? "", 200))") }
+            let folder: String?
+            switch OrchestratorSpawn.place(action.folder) {
+            case .project: folder = nil
+            case .folder(let path): folder = path
+            case .refused(let why): return failed(why)
+            }
             let role = action.role?.isEmpty == false ? action.role : nil
             guard spawnWired(agent, role: role, task: action.task, folder: folder, for: id) != nil else { return nil }
             return did("Started " + (agent?.kind.displayName ?? "a terminal") + (role.map { " · \($0)" } ?? ""))

@@ -130,6 +130,48 @@ enum OrchestratorSpawn {
         if name == OrchestratorControls.shell { return name }
         return AgentCLI.catalog.first { $0.binary == name || $0.kind.rawValue == name }?.binary
     }
+
+    /// Where a spawn starts.
+    enum Place: Equatable {
+        /// It asked for no folder: the project's.
+        case project
+        case folder(String)
+        case refused(String)
+    }
+
+    /// The folder a spawn asks for, checked. It comes from a model's reply, so it has to be a
+    /// folder that's there, with no control characters in its name, and not one of
+    /// Tellurion's own, where its hooks, prompts and keys' files are. The worktrees Tellurion
+    /// makes for projects are kept in its folder and are projects like any other.
+    static func place(_ asked: String?, own: [URL] = [AgentTools.root, AgentTools.supportFolder],
+                      worktrees: URL = AgentWorktrees.directory) -> Place {
+        guard let asked = asked?.trimmingCharacters(in: .whitespacesAndNewlines), !asked.isEmpty else { return .project }
+        guard !asked.unicodeScalars.contains(where: { $0.properties.generalCategory == .control }) else {
+            return .refused("Not started: a folder's name has no line breaks or other control characters in it")
+        }
+        let path = ((asked as NSString).expandingTildeInPath as NSString).standardizingPath
+        var isFolder: ObjCBool = false
+        guard FileManager.default.fileExists(atPath: path, isDirectory: &isFolder), isFolder.boolValue else {
+            return .refused("Not started: no folder \(OrchestratorTeams.clip(asked, 200))")
+        }
+        let real = real(path)
+        // Exactly as the disk spells it: another spelling of a worktree is refused with the rest.
+        if real.hasPrefix(Self.real(worktrees.path) + "/") { return .folder(path) }
+        // However it's spelled: the disk doesn't tell capitals apart, and a link can lead
+        // there by another name.
+        for folder in own.map({ Self.real($0.path).lowercased() }) where real.lowercased() == folder || real.lowercased().hasPrefix(folder + "/") {
+            return .refused("Not started: agents aren't started in Tellurion's own folder")
+        }
+        return .folder(path)
+    }
+
+    /// Where a path really leads, every link on the way followed; the path itself when it
+    /// can't be followed.
+    static func real(_ path: String) -> String {
+        guard let found = realpath(path, nil) else { return (path as NSString).standardizingPath }
+        defer { free(found) }
+        return String(cString: found)
+    }
 }
 
 /// The models on offer for an orchestrator's brain.
