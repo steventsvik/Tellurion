@@ -10,7 +10,7 @@ import os
 ///
 /// It samples on its own queue, so it keeps working while the main thread is stuck, and it
 /// writes a report to `~/.ghostty-extreme/health` when something is wrong. A report holds
-/// numbers about the app and the names of its own steps; nothing from terminals, files or
+/// numbers about the app and the names of its own steps and functions; nothing from terminals, files or
 /// folders, and it never leaves the Mac unless the user attaches it to an issue.
 final class AppHealth: NSObject, MXMetricManagerSubscriber {
     static let shared = AppHealth()
@@ -34,6 +34,10 @@ final class AppHealth: NSObject, MXMetricManagerSubscriber {
     /// A stall this long gets a report while it's still going, in case the app is force quit.
     private static let reportStallAfter: TimeInterval = 10
 
+    /// Seconds between two looks at what a stalled app is doing. Stalls come in bursts, and a
+    /// look costs about a second of one processor.
+    private static let traceGap: TimeInterval = 20
+
     private static let log = StoredFile.logger("health")
     private static let sharedState = OSAllocatedUnfairLock(initialState: Snapshot())
     private static let crumb = OSAllocatedUnfairLock<String?>(initialState: nil)
@@ -52,6 +56,14 @@ final class AppHealth: NSObject, MXMetricManagerSubscriber {
     private var reportedSeverity = 0
     private var notified = false
     private var stallReported = false
+    /// The main thread, and how long it had run when it was last asked.
+    private var mainThread: thread_act_t?
+    private var mainRan: TimeInterval?
+    private var screenWasOff = false
+    /// The trace of the stall that's going, and when the last one was taken.
+    private var trace: String?
+    private var traced: TimeInterval?
+    private let traceQueue = DispatchQueue(label: "com.steventsvik.ghostty-extreme.health.trace", qos: .userInitiated)
 
     // MARK: For the rest of the app
 
@@ -70,8 +82,11 @@ final class AppHealth: NSObject, MXMetricManagerSubscriber {
 
     /// Starts watching. Once, when the first window is up.
     func start() {
+        dispatchPrecondition(condition: .onQueue(.main))
+        let mainThread = pthread_mach_thread_np(pthread_self())
         queue.async {
             guard self.timer == nil else { return }
+            self.mainThread = mainThread
             MXMetricManager.shared.add(self)
             Self.markRunning()
             let timer = DispatchSource.makeTimerSource(queue: self.queue)
@@ -130,17 +145,23 @@ final class AppHealth: NSObject, MXMetricManagerSubscriber {
     // MARK: Watching (on the queue)
 
     private func tick() {
-        let now = Date()
+        let now = Date(), awake = FreezeTrace.awake
         ticks += 1
-        if watch.tick(now: now) {
+        if watch.tick(now: awake) {
             stallReported = false
+            trace = nil
+            mainRan = mainThread.flatMap(FreezeTrace.cpuTime)
+            screenWasOff = FreezeTrace.screenIsOff
             DispatchQueue.main.async {
-                let answered = Date()
-                self.queue.async { self.mainThreadAnswered(answered) }
+                let answered = Date(), awake = FreezeTrace.awake
+                self.queue.async { self.mainThreadAnswered(answered, awake: awake) }
             }
-        } else if let waited = watch.waiting(now: now), waited >= Self.reportStallAfter, !stallReported {
-            stallReported = true
-            save(reason: "the main thread has not answered for \(Int(waited)) s")
+        } else if let waited = watch.waiting(now: awake) {
+            if !screenWasOff { takeTrace(waited: waited, awake: awake) }
+            if waited >= Self.reportStallAfter, !stallReported {
+                stallReported = true
+                save(reason: "the main thread has not answered for \(Int(waited)) s")
+            }
         }
         if ticks % Self.sampleEvery == 1 { sample(now) }
         if ticks % Self.cachesEvery == 1 {
@@ -151,13 +172,46 @@ final class AppHealth: NSObject, MXMetricManagerSubscriber {
         }
     }
 
-    private func mainThreadAnswered(_ time: Date) {
-        guard let seconds = watch.answered(now: time) else { return }
+    /// The share of the last `waited` seconds the main thread was running.
+    private func mainBusy(_ waited: TimeInterval) -> Double? {
+        guard let mainRan, waited > 0, let ran = mainThread.flatMap(FreezeTrace.cpuTime) else { return nil }
+        return (min(1, max(0, (ran - mainRan) / waited)) * 100).rounded() / 100
+    }
+
+    /// Keeps what the app is doing, once for each stall: it's still going, so this is the
+    /// only moment that shows. The look itself runs elsewhere, so the stall is still timed.
+    private func takeTrace(waited: TimeInterval, awake: TimeInterval) {
+        guard trace == nil, awake - (traced ?? -.infinity) >= Self.traceGap else { return }
+        let name = "freeze-\(StoredFile.stamp()).txt"
+        trace = name
+        traced = awake
+        let conditions = FreezeTrace.Conditions(waited: waited, busy: mainBusy(waited), load: FreezeTrace.load())
+        traceQueue.async {
+            guard let text = FreezeTrace.take(conditions, version: Self.version) else {
+                Self.log.error("Couldn't see what the app was doing during a freeze")
+                self.queue.async {
+                    if self.trace == name { self.trace = nil }
+                    for index in self.stalls.indices where self.stalls[index].trace == name { self.stalls[index].trace = nil }
+                }
+                return
+            }
+            StoredFile.write(Data(text.utf8), to: Self.folder.appendingPathComponent(name), what: "what the app was doing", log: Self.log)
+            StoredFile.prune(in: Self.folder, prefix: "freeze-", keep: FreezeTrace.kept)
+            TestHooks.note("freeze trace: \(name)")
+        }
+    }
+
+    private func mainThreadAnswered(_ time: Date, awake: TimeInterval) {
+        guard let seconds = watch.answered(now: awake) else { return }
+        let off = screenWasOff || FreezeTrace.screenIsOff
         let stall = HealthStall(time: time.addingTimeInterval(-seconds), seconds: (seconds * 10).rounded() / 10,
-                                during: Self.crumb.withLock { $0 })
+                                during: Self.crumb.withLock { $0 }, busy: mainBusy(seconds), load: FreezeTrace.load(),
+                                screenOff: off ? true : nil, trace: trace)
         stalls.append(stall)
         if stalls.count > Self.stallLimit { stalls.removeFirst(stalls.count - Self.stallLimit) }
-        Self.log.error("The main thread didn't answer for \(stall.seconds, privacy: .public) s (last step: \(stall.during ?? "unknown", privacy: .public))")
+        if off { return }
+        let reading = FreezeTrace.reading(busy: stall.busy, load: stall.load)
+        Self.log.error("The main thread didn't answer for \(stall.seconds, privacy: .public) s: \(reading, privacy: .public)")
         publish()
         if seconds >= 5 { save(reason: "the main thread did not answer for \(Int(seconds)) s") }
         DispatchQueue.main.async { SetupChecks.shared.refresh() }
@@ -183,18 +237,20 @@ final class AppHealth: NSObject, MXMetricManagerSubscriber {
     }
 
     private func publish() {
+        let stalls = stalls.filter { $0.screenOff != true }
         let longest = stalls.max { $0.seconds < $1.seconds }
         let snapshot = Snapshot(verdict: judge.verdict(samples), footprint: samples.last?.footprint ?? 0, stalls: stalls.count,
                                 longestStall: longest?.seconds ?? 0, longestStallDuring: longest?.during)
         Self.sharedState.withLock { $0 = snapshot }
     }
 
+    private static let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "unknown"
+
     /// A note that the app is up with a window, and which copy it is: `launch-test.sh` waits
     /// for it, and it's taken away again when the app quits the usual way.
     static let runningFile = folder.appendingPathComponent("running.json")
 
     private static func markRunning() {
-        let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "unknown"
         let note = ["pid": String(ProcessInfo.processInfo.processIdentifier), "version": version, "started": StoredFile.stamp()]
         StoredFile.write(json: note, to: runningFile, what: "the note that the app is running", log: log)
         NotificationCenter.default.addObserver(forName: NSApplication.willTerminateNotification, object: nil, queue: nil) { _ in
@@ -208,7 +264,7 @@ final class AppHealth: NSObject, MXMetricManagerSubscriber {
     private func save(reason: String) -> URL? {
         let report = HealthReport(
             written: Date(), reason: reason,
-            version: Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "unknown",
+            version: Self.version,
             macOS: ProcessInfo.processInfo.operatingSystemVersionString, model: Self.model,
             physicalMemory: ProcessInfo.processInfo.physicalMemory, uptime: Date().timeIntervalSince(started).rounded(),
             verdict: judge.verdict(samples).name, footprint: samples.last?.footprint ?? Self.footprint(),

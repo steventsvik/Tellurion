@@ -71,33 +71,33 @@ struct HealthJudgeTests {
 
     @Test func aShortWaitIsNotAStall() {
         var watch = StallWatch()
-        let sent = watch.tick(now: start)
+        let sent = watch.tick(now: 0)
         #expect(sent)
-        #expect(watch.waiting(now: start.addingTimeInterval(1)) == nil)
-        let stall = watch.answered(now: start.addingTimeInterval(1.5))
+        #expect(watch.waiting(now: 1) == nil)
+        let stall = watch.answered(now: 1.5)
         #expect(stall == nil)
     }
 
     @Test func aLongWaitIsAStallOfThatLength() {
         var watch = StallWatch()
-        let first = watch.tick(now: start)
+        let first = watch.tick(now: 0)
         // No second ping while the first is unanswered.
-        let second = watch.tick(now: start.addingTimeInterval(1))
+        let second = watch.tick(now: 1)
         #expect(first && !second)
-        #expect(watch.waiting(now: start.addingTimeInterval(12)) == 12)
-        let stall = watch.answered(now: start.addingTimeInterval(113))
+        #expect(watch.waiting(now: 12) == 12)
+        let stall = watch.answered(now: 113)
         #expect(stall == 113)
         // Answered: watching starts over.
-        #expect(watch.waiting(now: start.addingTimeInterval(114)) == nil)
-        let again = watch.tick(now: start.addingTimeInterval(114))
-        let quick = watch.answered(now: start.addingTimeInterval(114.1))
+        #expect(watch.waiting(now: 114) == nil)
+        let again = watch.tick(now: 114)
+        let quick = watch.answered(now: 114.1)
         #expect(again)
         #expect(quick == nil)
     }
 
     @Test func anAnswerWithNoPingMeansNothing() {
         var watch = StallWatch()
-        let stall = watch.answered(now: start)
+        let stall = watch.answered(now: 0)
         #expect(stall == nil)
     }
 
