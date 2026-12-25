@@ -1022,7 +1022,7 @@ class AppDelegate: NSObject,
         didReceive: UNNotificationResponse,
         withCompletionHandler: () -> Void
     ) {
-        if !AgentPermissions.handle(didReceive) {
+        if !AgentPermissions.handle(didReceive), !ArtexAlerts.handle(didReceive) {
             ghostty.handleUserNotification(response: didReceive)
         }
         withCompletionHandler()
