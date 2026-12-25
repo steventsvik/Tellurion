@@ -85,7 +85,7 @@ enum TestHooks {
     static var phoneSwitch: String? { value("TELLURION_PHONE_TEST") }
 
     /// Appends a line to the test log, if there is one. The line is only built when it is.
-    static func note(_ line: @autoclosure () -> String) {
+    static func note(_ line: @autoclosure () -> String, to log: String? = TestHooks.log) {
         guard let path = log else { return }
         if !FileManager.default.fileExists(atPath: path) { FileManager.default.createFile(atPath: path, contents: nil) }
         guard let handle = FileHandle(forWritingAtPath: path) else { return }
@@ -115,7 +115,7 @@ enum TestHooks {
     static var phonePort: UInt16? { nil }
     static var phonePairingCode: String? { nil }
     static var phoneSwitch: String? { nil }
-    static func note(_ line: @autoclosure () -> String) {}
+    static func note(_ line: @autoclosure () -> String, to log: String? = nil) {}
 #endif
 }
 #endif
