@@ -15,8 +15,14 @@ enum ScheduledWindow {
     /// Opens the editor with a prompt already in it. Nothing is scheduled until you save it.
     static func write(name: String, folder: String, prompt: String) {
         guard TellurionSettings.isOn(.scheduled) else { return TellurionSettingsWindow.show() }
-        ScheduledTasks.shared.draft = ScheduledTask(name: name, folder: folder, prompt: prompt)
+        ScheduledTasks.shared.draft = draft(name: name, folder: folder, prompt: prompt)
         show(folder: folder)
+    }
+
+    /// A model may have worded it: nothing in it is hidden from you in the editor, and the name
+    /// is one line.
+    static func draft(name: String, folder: String, prompt: String) -> ScheduledTask {
+        ScheduledTask(name: ScheduledGitHub.line(CheckOutput.clean(name)), folder: folder, prompt: CheckOutput.clean(prompt, keepingTabs: true))
     }
 
     /// The command palette's entry.
