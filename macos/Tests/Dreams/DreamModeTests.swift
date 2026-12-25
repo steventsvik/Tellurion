@@ -33,12 +33,34 @@ struct DreamModeTests {
 
     @Test func aDreamCountsForAcceptedIdeasAndAFailedOneForNone() {
         var project = DreamProject(root: "/p", ideas: [idea("A", .accepted), idea("B", .accepted), idea("C")])
+        for index in 0..<2 { project.ideas[index].accepted = at(1, 0) }
         let moment = DreamMoment(id: "m1", kind: .correction, text: "again", date: Date())
-        project.take([idea("c"), idea("D")], again: [project.ideas[0].id: [moment]], record: DreamRecord(), until: at(1, 1))
-        #expect(project.ideas.map(\.title) == ["A", "B", "C", "D"] && project.ideas.map(\.looks) == [1, 1, 0, 0])
-        #expect(project.ideas[0].again == [moment] && project.lookedUntil == at(1, 1))
-        project.take([], again: [:], record: DreamRecord(problem: "No network"), until: at(2, 1))
-        #expect(project.ideas[0].looks == 1 && project.lookedUntil == at(1, 1), "what a failed dream read is read again")
+        let sessions = (1...5).map { DreamWork(session: "\($0)", agent: "claude", folder: "/p", last: at($0 + 1, 0), prompts: [.init(text: "Go", date: at($0 + 1, 0))]) }
+        let counted = project.recount(sessions, until: at(4, 5))
+        #expect(counted.count == 2 && counted[project.ideas[0].id]?.sinceSessions == 3)
+        project.take(.init(new: [idea("c"), idea("D")], again: [project.ideas[0].id: [moment]], counted: counted), record: DreamRecord(date: at(4, 5)), until: at(4, 5))
+        #expect(project.ideas.map(\.title) == ["A", "B", "C", "D"] && project.ideas.map(\.proof.sinceSessions) == [3, 3, 0, 0])
+        #expect(project.ideas[0].again == [moment] && project.ideas[0].proof.since == 1 && project.lookedUntil == at(4, 5))
+        project.take(.init(counted: project.recount(sessions, until: at(9, 1))), record: DreamRecord(date: at(9, 1), problem: "No network"), until: at(9, 1))
+        #expect(project.ideas[0].proof.sinceSessions == 3 && project.lookedUntil == at(4, 5), "what a failed dream read is read again")
+        project.take(.init(counted: project.recount(sessions, until: at(9, 1))), record: DreamRecord(date: at(9, 1)), until: at(9, 1))
+        #expect(project.ideas[0].proof.sinceSessions == 5, "each session counts once")
+    }
+
+    @Test func aHabitIsOnlyNewsAgainOnceItHasGrown() {
+        var project = DreamProject(root: "/p")
+        func habit(_ times: Int) -> DreamMoment { DreamMoment(id: "", kind: .waiting, text: "w", times: times, date: Date(), key: "waiting") }
+        #expect(project.fresh([habit(10)]).count == 1)
+        project.take(.init(shown: [habit(10)]), record: DreamRecord(), until: Date())
+        #expect(project.fresh([habit(12)]).isEmpty && project.fresh([habit(15)]).count == 1)
+        #expect(project.fresh([DreamMoment(id: "", kind: .correction, text: "no", date: Date())]).count == 1)
+    }
+
+    @Test func theNewestDreamsFirstIdeaIsTheOneThing() {
+        var project = DreamProject(root: "/p")
+        project.take(.init(new: [idea("Old")]), record: DreamRecord(date: at(1, 1)), until: at(1, 1))
+        project.take(.init(new: [idea("First"), idea("Second")]), record: DreamRecord(date: at(2, 1)), until: at(2, 1))
+        #expect(project.waiting.map(\.title) == ["First", "Second", "Old"])
     }
 
     /// A project with one saved session that holds a correction, and a stand-in for the model.
@@ -57,8 +79,8 @@ struct DreamModeTests {
         }
         let asked = Asked()
         func lab() -> DreamMode {
-            DreamMode(store: home.appendingPathComponent("store"), roots: SessionSearchRoots(claude: home.appendingPathComponent("projects"), codex: nil)) { _, prompt, _ in
-                asked.prompts.append(prompt)
+            DreamMode(store: home.appendingPathComponent("store"), roots: SessionSearchRoots(claude: home.appendingPathComponent("projects"), codex: nil)) { _, question, _ in
+                asked.prompts.append(question.body)
                 return thought
             }
         }
@@ -89,7 +111,7 @@ struct DreamModeTests {
             // Nothing new since: no model is asked, and nothing is counted against the idea.
             lab.dream(root)
             try await finish(lab)
-            #expect(asked().count == 1 && lab.project(root)?.dreams.last?.moments == 0 && lab.project(root)?.ideas.first?.looks == 1)
+            #expect(asked().count == 1 && lab.project(root)?.dreams.last?.moments == 0 && lab.project(root)?.ideas.first?.proof.before == 1)
             lab.undo(try #require(lab.project(root)?.ideas.first), in: root)
             #expect(!FileManager.default.fileExists(atPath: file) && lab.project(root)?.ideas.first?.state == .new)
         }
@@ -125,6 +147,52 @@ struct DreamModeTests {
             try await finish(lab)
             try await Task.sleep(nanoseconds: 200_000_000)
             #expect(lab.project(root)?.dreams.count == 2 && lab.project(root)?.ideas.count == 1 && asked().count == 1)
+        }
+    }
+
+    private func wait(_ done: () -> Bool) async throws {
+        for _ in 0..<200 where !done() { try await Task.sleep(nanoseconds: 25_000_000) }
+        try #require(done())
+    }
+
+    @Test func thePageShowsHowYouWorkWithoutAskingAModel() async throws {
+        try await withLab(.init(json: good)) { lab, root, asked, _ in
+            lab.look(root)
+            try await wait { lab.reports[root] != nil }
+            #expect(asked().isEmpty && lab.reports[root]?.sessions == 1 && lab.projects.isEmpty)
+            #expect(lab.reports[root]?.projects.isEmpty == true, "a temporary folder isn't offered as a project")
+        }
+    }
+
+    @Test func anIdeaThatDidntHelpGetsBetterWordsYouApprove() async throws {
+        try await withLab(.init(json: Data(#"{"ideas":[{"kind":"rule","title":"Use pnpm","why":"w","name":"use-pnpm","text":"Use pnpm.","tool":"none","moments":["m1"]}],"again":[],"text":"Run pnpm add, never npm install."}"#.utf8))) { lab, root, asked, _ in
+            lab.dream(root)
+            try await finish(lab)
+            lab.accept(try #require(lab.project(root)?.ideas.first), text: "Use pnpm.", in: root)
+            try await wait { lab.project(root)?.ideas.first?.state == .accepted }
+            let file = root + "/CLAUDE.md"
+            lab.askForRewrite(try #require(lab.project(root)?.ideas.first), in: root)
+            try await wait { lab.project(root)?.ideas.first?.rewrite != nil }
+            #expect(asked().count == 2 && asked()[1].contains("Use pnpm.") && lab.rewriting == nil)
+            #expect(try String(contentsOfFile: file, encoding: .utf8) == "- Use pnpm.\n", "nothing changes until you say so")
+            lab.acceptRewrite(try #require(lab.project(root)?.ideas.first), text: "Run pnpm add, never npm install.", in: root)
+            try await wait { lab.project(root)?.ideas.first?.rewrite == nil }
+            #expect(try String(contentsOfFile: file, encoding: .utf8) == "- Run pnpm add, never npm install.\n")
+            #expect(lab.project(root)?.ideas.first?.text == "Run pnpm add, never npm install.")
+        }
+    }
+
+    @Test func turningItOffForgetsWhatWasReadAboutYou() async throws {
+        try await withLab(.init(json: good)) { lab, root, _, again in
+            lab.dream(root)
+            try await finish(lab)
+            let home = URL(fileURLWithPath: root).deletingLastPathComponent(), kept = home.appendingPathComponent("store/sessions/v1.json").path
+            #expect(FileManager.default.fileExists(atPath: kept))
+            lab.turnedOff()
+            try await wait { !FileManager.default.fileExists(atPath: kept) }
+            let later = again()
+            later.load()
+            #expect(later.project(root)?.ideas.count == 1, "your ideas stay")
         }
     }
 }

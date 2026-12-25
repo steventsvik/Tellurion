@@ -13,8 +13,44 @@ struct DreamProject: Codable, Equatable, Identifiable {
     var dreams: [DreamRecord] = []
     /// Sessions up to here were looked at.
     var lookedUntil: Date?
+    /// How big each habit was when a model last thought about it, so it isn't asked again.
+    var seen: [String: Int] = [:]
 
-    var name: String { (root as NSString).lastPathComponent }
+    var name: String { DreamScope.name(root) }
+
+    /// What's new since the last dream: a habit counts again once it has grown by half.
+    func fresh(_ moments: [DreamMoment]) -> [DreamMoment] {
+        moments.filter { moment in
+            guard moment.kind != .correction, let before = seen[Self.seenKey(moment)] else { return true }
+            return moment.times >= before + max(3, before / 2)
+        }
+    }
+
+    static func seenKey(_ moment: DreamMoment) -> String { "\(moment.kind.rawValue) \(moment.key)" }
+
+    /// The ideas waiting for you, the most useful first: the newest dream's, in its order.
+    var waiting: [DreamIdea] {
+        ideas.enumerated().filter { $0.element.state == .new }
+            .sorted { $0.element.found != $1.element.found ? $0.element.found > $1.element.found : $0.offset < $1.offset }.map(\.element)
+    }
+
+    var accepted: [DreamIdea] {
+        ideas.filter { $0.state == .accepted }.sorted { ($0.accepted ?? $0.found) > ($1.accepted ?? $1.found) }
+    }
+
+    /// How often accepted ideas' problems came up since they were last counted.
+    func recount(_ works: [DreamWork], until: Date) -> [UUID: DreamProof] {
+        var counted: [UUID: DreamProof] = [:]
+        for idea in ideas where idea.state == .accepted {
+            var proof = idea.proof
+            guard let from = proof.until ?? idea.accepted, from < until else { continue }
+            proof.sinceSessions += DreamMoments.sessions(works, after: from, until: until)
+            proof.since += idea.moments.reduce(0) { $0 + DreamMoments.count($1, in: works, after: from, until: until) }
+            proof.until = until
+            counted[idea.id] = proof
+        }
+        return counted
+    }
 
     static let quiet: TimeInterval = 300
 
@@ -27,24 +63,41 @@ struct DreamProject: Codable, Equatable, Identifiable {
         return max(nightlySince, dreams.last?.date ?? .distantPast) < last
     }
 
+    /// What a dream came back with.
+    struct Result {
+        var new: [DreamIdea] = []
+        var again: [UUID: [DreamMoment]] = [:]
+        var counted: [UUID: DreamProof] = [:]
+        var shown: [DreamMoment] = []
+    }
+
     /// Takes in what a dream found. You may have accepted or dismissed ideas while it ran.
-    mutating func take(_ new: [DreamIdea], again: [UUID: [DreamMoment]], record: DreamRecord, until: Date) {
+    mutating func take(_ result: Result, record: DreamRecord, until: Date) {
         let titles = Set(ideas.map { $0.title.lowercased() })
-        ideas += new.filter { !titles.contains($0.title.lowercased()) }
+        ideas += result.new.filter { !titles.contains($0.title.lowercased()) }.map {
+            var idea = $0
+            idea.found = record.date
+            return idea
+        }
         if record.problem == nil {
-            for index in ideas.indices where ideas[index].state == .accepted && ideas[index].found < record.date {
-                ideas[index].looks += 1
-                ideas[index].again += again[ideas[index].id] ?? []
+            for index in ideas.indices where ideas[index].state == .accepted {
+                guard let proof = result.counted[ideas[index].id], let from = ideas[index].accepted, from < record.date else { continue }
+                let again = result.again[ideas[index].id] ?? []
+                ideas[index].proof = proof
+                ideas[index].proof.since += again.count
+                ideas[index].again += again
             }
+            for moment in result.shown where moment.kind != .correction { seen[Self.seenKey(moment)] = moment.times }
             lookedUntil = until
         }
         dreams = (dreams + [record]).suffix(100)
     }
 }
 
-/// Dream Mode: looks back over your sessions, and suggests what your agents could learn from
-/// them. Reading the sessions uses no model; one request with no tools turns what was found
-/// into ideas; and an idea changes nothing until you accept it.
+/// Dream Mode: looks back over your sessions, and suggests what would make you and your agents
+/// work better together. Reading the sessions uses no model; one request with no tools turns
+/// what was found into ideas; an idea changes nothing until you accept it; and later dreams
+/// count whether it helped.
 final class DreamMode: ObservableObject {
     static let shared = DreamMode()
 
@@ -70,12 +123,28 @@ final class DreamMode: ObservableObject {
         var problem: String?
     }
 
-    typealias Think = (_ thinker: Thinker, _ prompt: String, _ run: HeadlessAgent.Run) async -> Thought
+    /// What a thinker is asked: once, with no tools.
+    struct Question {
+        var instructions: String
+        var schema: String
+        var body: String
+
+        /// For a model that has no other way to be told the shape of its answer.
+        var spelledOut: String { instructions + "\n\nAnswer with only a JSON object of this schema:\n\(schema)" }
+    }
+
+    typealias Think = (_ thinker: Thinker, _ question: Question, _ run: HeadlessAgent.Run) async -> Thought
 
     @Published private(set) var projects: [DreamProject] = []
     /// The project that's dreaming, and what it's doing.
     @Published private(set) var dreaming: (root: String, step: String)?
     @Published private(set) var problem: String?
+    /// How you worked lately, by project. Made without a model.
+    @Published private(set) var reports: [String: DreamReport] = [:]
+    /// The project whose report is being read.
+    @Published private(set) var looking: String?
+    /// The idea that's being given better words.
+    @Published private(set) var rewriting: UUID?
     @AppStorage("DreamMode.thinker") private var thinkerName = Thinker.sonnet.rawValue
 
     var thinker: Thinker {
@@ -87,9 +156,12 @@ final class DreamMode: ObservableObject {
     }
 
     private let store: URL
-    private let roots: SessionSearchRoots
+    private let library: DreamLibrary
     private let think: Think
     private var run: HeadlessAgent.Run?
+    private var look: HeadlessAgent.Run?
+    private var rewrite: HeadlessAgent.Run?
+    private var lookedAt: [String: Date] = [:]
     private var timer: Timer?
     private var loaded = false
     private static let log = StoredFile.logger("Dreams")
@@ -102,7 +174,7 @@ final class DreamMode: ObservableObject {
     init(store: URL = AgentTools.root.appendingPathComponent("dreams", isDirectory: true), roots: SessionSearchRoots = .standard,
          think: @escaping Think = DreamMode.ask) {
         self.store = store
-        self.roots = roots
+        library = DreamLibrary(file: store.appendingPathComponent("sessions/v1.json"), roots: roots)
         self.think = think
     }
 
@@ -127,6 +199,13 @@ final class DreamMode: ObservableObject {
         timer = nil
         loaded = false
         projects = []
+        look?.stop()
+        rewrite?.stop()
+        (look, rewrite, looking, rewriting) = (nil, nil, nil, nil)
+        (reports, lookedAt) = ([:], [:])
+        let library = library
+        // What was gathered about your sessions goes with it. Your ideas stay.
+        DispatchQueue.global(qos: .utility).async { library.forget() }
     }
 
     /// The clock runs only while some project dreams at night.
@@ -174,6 +253,26 @@ final class DreamMode: ObservableObject {
         }
     }
 
+    // MARK: Looking
+
+    /// Reads how you worked lately: the page's numbers and habits. No model is asked. What was
+    /// read a few minutes ago still stands.
+    func look(_ root: String, now: Date = Date()) {
+        guard looking == nil, now.timeIntervalSince(lookedAt[root] ?? .distantPast) > 600 else { return }
+        looking = root
+        let run = HeadlessAgent.Run(), library = library
+        look = run
+        Task.detached(priority: .utility) {
+            let report = await Self.offMain { DreamReport.make(library.sessions(now: now) { run.isStopped }, root: root, now: now) }
+            await MainActor.run {
+                guard self.look === run else { return }
+                (self.look, self.looking) = (nil, nil)
+                self.lookedAt[root] = now
+                self.reports[root] = report
+            }
+        }
+    }
+
     // MARK: Dreaming
 
     /// Ends the dream at once, also while a read is stuck: what comes back late is dropped.
@@ -182,13 +281,16 @@ final class DreamMode: ObservableObject {
     private func giveUp(_ why: String) {
         guard let run, let dreaming else { return }
         run.stop()
-        finish(run, dreaming.root, DreamRecord(problem: why), ([], [:]), until: Date())
+        finish(run, dreaming.root, DreamRecord(problem: why), .init(), nil, until: Date())
     }
 
-    private func finish(_ run: HeadlessAgent.Run, _ root: String, _ record: DreamRecord,
-                        _ answer: (new: [DreamIdea], again: [UUID: [DreamMoment]]), until: Date) {
+    private func finish(_ run: HeadlessAgent.Run, _ root: String, _ record: DreamRecord, _ result: DreamProject.Result, _ report: DreamReport?, until: Date) {
         guard self.run === run else { return }
-        change(root) { $0.take(answer.new, again: answer.again, record: record, until: until) }
+        change(root) { $0.take(result, record: record, until: until) }
+        if let report {
+            reports[root] = report
+            lookedAt[root] = until
+        }
         dreaming = nil
         self.run = nil
         problem = record.problem
@@ -201,9 +303,8 @@ final class DreamMode: ObservableObject {
         dreaming = (root, Self.reading)
         let run = HeadlessAgent.Run()
         self.run = run
-        let thinker = thinker, think = think, roots = roots, begun = Date()
-        let since = project(root)?.lookedUntil ?? begun.addingTimeInterval(-DreamMoments.firstLook)
-        let ideas = project(root)?.ideas ?? []
+        let thinker = thinker, think = think, library = library, begun = Date()
+        let project = project(root) ?? DreamProject(root: root)
         // macOS holds a read until you've answered whether Tellurion may see a folder.
         DispatchQueue.main.asyncAfter(deadline: .now() + Self.readLimit) { [weak self, weak run] in
             guard let self, let run, self.run === run, self.dreaming?.step == Self.reading else { return }
@@ -211,14 +312,10 @@ final class DreamMode: ObservableObject {
         }
         Task.detached(priority: .utility) {
             var record = DreamRecord(date: begun)
-            let (found, known) = await Self.offMain { () -> (DreamMoments.Found, [String]) in
-                let found = DreamMoments.find(root: root, since: since, roots: roots) { run.isStopped }
-                let notes = found.moments.isEmpty ? [] : ProjectMemory.load(folder: root).notes
-                return (found, Self.known(notes))
-            }
+            let found = await Self.offMain { Self.gather(library.sessions(now: begun) { run.isStopped }, for: project, now: begun) }
             record.sessions = found.sessions
             record.moments = found.moments.count
-            var answer: (new: [DreamIdea], again: [UUID: [DreamMoment]]) = ([], [:])
+            var result = DreamProject.Result(counted: found.counted, shown: found.moments)
             if run.isStopped {
                 record.problem = "Stopped."
             } else if !found.moments.isEmpty {
@@ -227,28 +324,67 @@ final class DreamMode: ObservableObject {
                     if self.run === run { self.dreaming = (root, "Thinking about \(count) moment\(count == 1 ? "" : "s")") }
                 }
                 record.thinker = thinker.title
-                let thought = await think(thinker, DreamAnswer.prompt(found.moments, known: known, ideas: ideas), run)
+                let everywhere = root == DreamScope.everywhere
+                let question = Question(instructions: DreamAnswer.instructions + (everywhere ? DreamAnswer.everywhere : ""), schema: DreamAnswer.schema,
+                                        body: DreamAnswer.prompt(found.moments, known: found.known, ideas: project.ideas, projects: everywhere))
+                let thought = await think(thinker, question, run)
                 record.dollars = thought.dollars
                 if run.isStopped {
                     record.problem = "Stopped."
-                } else if let json = thought.json, let read = DreamAnswer.read(json, moments: found.moments, ideas: ideas) {
-                    answer = read
+                } else if let json = thought.json, let read = DreamAnswer.read(json, moments: found.moments, ideas: project.ideas, everywhere: everywhere) {
+                    result.again = read.again
+                    result.new = read.new.map { found.withProof($0) }
                 } else {
                     record.problem = thought.problem ?? "\(thinker.title)'s answer couldn't be read."
                 }
             }
-            record.ideas = answer.new.count
-            let done = record, result = answer
-            await MainActor.run { self.finish(run, root, done, result, until: begun) }
+            record.ideas = result.new.count
+            let done = record, came = result
+            await MainActor.run { self.finish(run, root, done, came, found.report, until: begun) }
         }
+    }
+
+    /// What a dream has to go on, read off the main thread.
+    private struct Gathered {
+        var works: [DreamWork]
+        var sessions: Int
+        var moments: [DreamMoment]
+        var known: [String]
+        var counted: [UUID: DreamProof]
+        var report: DreamReport
+
+        /// With how often its problem came up in the four weeks before it.
+        func withProof(_ idea: DreamIdea) -> DreamIdea {
+            var idea = idea
+            idea.proof.before = idea.moments.reduce(0) { $0 + (DreamMoments.isCountable($1.kind) ? max($1.times, DreamMoments.count($1, in: works, after: .distantPast)) : 1) }
+            idea.proof.beforeSessions = DreamMoments.sessions(works, after: .distantPast)
+            return idea
+        }
+    }
+
+    private static func gather(_ all: [DreamWork], for project: DreamProject, now: Date) -> Gathered {
+        let works = DreamScope.sessions(all, in: project.root)
+        let since = project.lookedUntil ?? now.addingTimeInterval(-DreamMoments.lately)
+        let moments = DreamMoments.numbered(project.fresh(DreamMoments.find(works, since: since, now: now)))
+        return Gathered(works: works, sessions: DreamMoments.sessions(works, after: since, until: now), moments: moments,
+                        known: moments.isEmpty ? [] : known(project.root), counted: project.recount(works, until: now),
+                        report: DreamReport.make(all, root: project.root, now: now))
+    }
+
+    private static func known(_ root: String) -> [String] {
+        guard root == DreamScope.everywhere else { return known(ProjectMemory.load(folder: root).notes) }
+        return rules((try? String(contentsOfFile: DreamChange.target(.rule, name: "", root: root, memory: ""), encoding: .utf8)) ?? "")
+    }
+
+    private static func rules(_ text: String) -> [String] {
+        text.split(whereSeparator: \.isNewline).map { $0.trimmingCharacters(in: .whitespaces) }.filter { $0.hasPrefix("- ") }.map { String($0.dropFirst(2).prefix(160)) }
     }
 
     /// What the project's agents are told already, a line each.
     static func known(_ notes: [ProjectMemory.Note]) -> [String] {
         notes.flatMap { note -> [String] in
             guard note.source == .instructions else { return [String("\(note.title): \(note.summary)".prefix(200))] }
-            return note.body.split(whereSeparator: \.isNewline).map { $0.trimmingCharacters(in: .whitespaces) }
-                .filter { $0.hasPrefix("- ") }.map { String($0.dropFirst(2).prefix(160)) }
+            return rules(note.body)
         }
     }
 
@@ -257,16 +393,16 @@ final class DreamMode: ObservableObject {
     }
 
     /// One request, with no tools: it can only answer.
-    static func ask(_ thinker: Thinker, _ prompt: String, _ run: HeadlessAgent.Run) async -> Thought {
-        if thinker == .mac { return await askHere(prompt) }
+    static func ask(_ thinker: Thinker, _ question: Question, _ run: HeadlessAgent.Run) async -> Thought {
+        if thinker == .mac { return await askHere(question) }
         return await offMain {
             let engine: HeadlessAgent.Engine = thinker == .codex ? .codex : .claude
             guard let tool = ToolPath.find(engine.rawValue) else { return Thought(problem: "\(engine.title) isn't installed.") }
-            let instructions = DreamAnswer.instructions + (engine == .codex ? "\n\nAnswer with only a JSON object of this schema:\n\(DreamAnswer.schema)" : "")
-            var arguments = HeadlessAgent.arguments(engine, instructions: instructions, schema: DreamAnswer.schema, session: nil,
+            let instructions = engine == .codex ? question.spelledOut : question.instructions
+            var arguments = HeadlessAgent.arguments(engine, instructions: instructions, schema: question.schema, session: nil,
                                                     model: engine == .codex ? nil : thinker.rawValue)
             if engine == .claude { arguments += ["--max-budget-usd", String(most)] }
-            let input = HeadlessAgent.prompt(engine, instructions: instructions, session: nil, body: prompt)
+            let input = HeadlessAgent.prompt(engine, instructions: instructions, session: nil, body: question.body)
             let result = HeadlessAgent.run(run, tool: tool, arguments: arguments, input: Data(input.utf8), limit: 300)
             let parsed = HeadlessAgent.parse(result, engine: engine)
             return Thought(json: parsed.json, dollars: parsed.usage?.dollars, problem: run.timedOut ? "\(engine.title) took too long." : parsed.error)
@@ -274,8 +410,8 @@ final class DreamMode: ObservableObject {
     }
 
     /// A model in Ollama or LM Studio. When none can, that's said: it never goes to a paid one.
-    static func askHere(_ prompt: String, client: SmallJobClient = .live) async -> Thought {
-        let instructions = DreamAnswer.instructions + "\n\nAnswer with only a JSON object of this schema:\n\(DreamAnswer.schema)"
+    static func askHere(_ question: Question, client: SmallJobClient = .live) async -> Thought {
+        let instructions = question.spelledOut, prompt = question.body
         let chosen = UserDefaults.standard.string(forKey: SmallJobs.modelKey)
         switch SmallJobModels.pick(await client.models(), chosen: chosen, characters: instructions.count + prompt.count, output: 2000) {
         case .none(let why): return Thought(problem: "No model on this Mac could: \(why). Load one in Ollama or LM Studio, or pick another here.")
@@ -293,30 +429,80 @@ final class DreamMode: ObservableObject {
 
     // MARK: Ideas
 
-    /// Saves an idea's text, as you left it, where agents will read it.
+    /// Saves an idea's text, as you left it, where agents will read it. One that's yours to
+    /// act on is only noted, so later dreams can tell whether it helped.
     func accept(_ idea: DreamIdea, text: String, in root: String) {
         guard project(root)?.ideas.contains(where: { $0.id == idea.id && $0.state != .accepted }) == true else { return }
         problem = nil
         var edited = idea
         edited.text = text
+        save(edited, in: root, undoing: nil)
+    }
+
+    /// Puts the better words in the old ones' place, and counts from here.
+    func acceptRewrite(_ idea: DreamIdea, text: String, in root: String) {
+        guard idea.state == .accepted, idea.rewrite != nil else { return }
+        problem = nil
+        var edited = idea
+        edited.text = text
+        save(edited, in: root, undoing: idea.applied)
+    }
+
+    private func save(_ idea: DreamIdea, in root: String, undoing old: DreamChange?) {
         Task { @MainActor in
-            let result = await Self.offMain { () -> Result<DreamChange, Error> in
-                Result { try DreamChange.apply(edited, root: root, memory: ProjectMemory.load(folder: root).claudeFolder) }
+            let result = await Self.offMain { () -> Result<DreamChange?, Error> in
+                Result {
+                    let memory = idea.kind == .memory ? ProjectMemory.load(folder: root).claudeFolder : ""
+                    guard let old else { return try DreamChange.apply(idea, root: root, memory: memory) }
+                    try old.undo()
+                    do {
+                        return try DreamChange.apply(idea, root: root, memory: memory)
+                    } catch {
+                        // The old words were fine to have: back where they were.
+                        try? old.redo()
+                        throw error
+                    }
+                }
             }
             switch result {
             case .success(let applied):
                 self.set(idea.id, in: root) {
-                    $0.text = text
+                    // Rewritten, the time under the old words is what the new ones are held against.
+                    if old != nil, $0.proof.sinceSessions >= DreamProof.enough { ($0.proof.before, $0.proof.beforeSessions) = ($0.proof.since, $0.proof.sinceSessions) }
+                    $0.text = idea.text
                     $0.applied = applied
                     $0.state = .accepted
-                    $0.found = Date()
-                    $0.looks = 0
+                    $0.accepted = Date()
+                    $0.proof = DreamProof(before: $0.proof.before, beforeSessions: $0.proof.beforeSessions)
                     $0.again = []
+                    $0.rewrite = nil
                 }
             case .failure(let error): self.problem = error.localizedDescription
             }
         }
     }
+
+    /// Asks once for better words for an idea that didn't help. They wait for you.
+    func askForRewrite(_ idea: DreamIdea, in root: String) {
+        guard rewriting == nil, idea.state == .accepted, idea.kind.isSaved else { return }
+        problem = nil
+        rewriting = idea.id
+        let run = HeadlessAgent.Run(), thinker = thinker, think = think
+        rewrite = run
+        let question = Question(instructions: DreamAnswer.rewriting, schema: DreamAnswer.rewritingSchema, body: DreamAnswer.rewritingPrompt(idea))
+        Task { @MainActor in
+            let thought = await think(thinker, question, run)
+            guard self.rewrite === run else { return }
+            (self.rewrite, self.rewriting) = (nil, nil)
+            if let text = thought.json.flatMap({ DreamAnswer.rewritten($0, for: idea) }) {
+                self.set(idea.id, in: root) { $0.rewrite = text }
+            } else {
+                self.problem = thought.problem ?? "\(thinker.title) had no better words for it."
+            }
+        }
+    }
+
+    func dropRewrite(_ idea: DreamIdea, in root: String) { set(idea.id, in: root) { $0.rewrite = nil } }
 
     func dismiss(_ idea: DreamIdea, in root: String) { set(idea.id, in: root) { $0.state = .dismissed } }
 
@@ -327,6 +513,8 @@ final class DreamMode: ObservableObject {
             try idea.applied?.undo()
             set(idea.id, in: root) {
                 $0.applied = nil
+                $0.accepted = nil
+                $0.rewrite = nil
                 $0.state = .new
             }
         } catch {

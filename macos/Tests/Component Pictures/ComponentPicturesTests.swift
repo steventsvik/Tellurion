@@ -35,9 +35,11 @@ enum ComponentPictures {
                     ForEach(AgentCharacter.allCases, id: \.self) { AgentCharacterView(character: $0, pixel: 4) }
                 }
             },
-            Component("dream-welcome", width: 760) { dream(DreamProject(root: "/work/acme-shop")) },
-            Component("dream-ideas", width: 760) { dream(dreamt, open: dreamt.ideas.last?.id) },
-            Component("dream-learned", width: 760) { dream(dreamt, part: .learned) },
+            Component("dream-welcome", width: 760) { dream(DreamProject(root: "/work/acme-shop"), report: nil) },
+            Component("dream-page", width: 920) { dream(dreamt) },
+            Component("dream-open", width: 920) { dream(dreamt, open: dreamt.accepted.last?.id) },
+            Component("dream-narrow", width: 660) { dream(dreamt, open: dreamt.waiting.last?.id) },
+            Component("dream-quiet", width: 920) { dream(calm) },
             Component("buttons", width: 260) {
                 HStack(spacing: 8) {
                     Button("Allow") {}.buttonStyle(TellurionButtonStyle(prominent: true))
@@ -47,24 +49,51 @@ enum ComponentPictures {
         ]
     }
 
-    private static func dream(_ project: DreamProject, part: DreamPage.Part = .ideas, open: UUID? = nil) -> some View {
-        DreamPage(project: project, others: ["/work/other"], step: nil, busy: false, problem: nil, thinker: .sonnet, act: .init(), part: part, open: open)
+    private static func dream(_ project: DreamProject, report: DreamReport? = worked, open: UUID? = nil) -> some View {
+        DreamPage(project: project, report: report, projects: ["/work/other"], thinker: .sonnet, act: .init(), open: open)
     }
+
+    private static let calm: DreamProject = {
+        var project = dreamt
+        project.root = DreamScope.everywhere
+        project.ideas = Array(project.ideas.filter { $0.state == .accepted }.prefix(1))
+        return project
+    }()
+
+    private static let worked = DreamReport(
+        sessions: 31,
+        stats: [DreamReport.Stat(kind: .waiting, now: 50_400, before: 73_000), DreamReport.Stat(kind: .corrected, now: 0.12, before: 0.19),
+                DreamReport.Stat(kind: .allowed, now: 41, before: 40), DreamReport.Stat(kind: .undone, now: 9, before: 5)],
+        days: [3, 5, 0, 0, 8, 4, 6, 2, 9, 0, 1, 5, 7, 3, 4, 0, 0, 6, 2, 3, 1, 4, 0, 2, 1, 0, 2, 1],
+        habits: [
+            DreamMoment(id: "", kind: .redoing, text: "You stopped an agent, or had its work put back, 9 times in two weeks.", times: 9, date: Date(), examples: ["Stopped after: I'll rewrite the cart from scratch"], key: "redoing"),
+            DreamMoment(id: "", kind: .approving, text: "npm test", times: 17, date: Date(), projects: ["acme-shop"], key: "npm test"),
+            DreamMoment(id: "", kind: .routine, text: "“run all the tests”, then “commit and push it”, then “open a pull request”", times: 9, date: Date(), projects: ["acme-shop"], key: "r"),
+        ])
 
     private static let dreamt: DreamProject = {
         let date = Date(timeIntervalSince1970: 1_798_000_000)
         func said(_ text: String, _ kind: DreamMoment.Kind = .correction, times: Int = 1) -> DreamMoment {
             DreamMoment(id: text, kind: kind, text: text, times: times, date: date)
         }
+        func taken(_ kind: DreamIdea.Kind, _ title: String, _ proof: DreamProof, again: [DreamMoment] = []) -> DreamIdea {
+            DreamIdea(kind: kind, title: title, why: "", name: "a", text: "Prices are stored in cents. Divide by 100 only when showing one.", moments: [said("cents, not dollars")],
+                      state: .accepted, accepted: date.addingTimeInterval(Double(proof.sinceSessions)), proof: proof, again: again)
+        }
         var project = DreamProject(root: "/work/acme-shop", nightlySince: date)
         project.dreams = [DreamRecord(date: Date(), sessions: 14, moments: 9, ideas: 3, thinker: "Claude Sonnet", dollars: 0.03)]
         project.ideas = [
-            DreamIdea(kind: .rule, title: "Run the type check before saying it's done", why: "", name: "a", text: "x", moments: [], state: .accepted, looks: 4),
-            DreamIdea(kind: .memory, title: "Prices are stored in cents", why: "", name: "b", text: "x", moments: [], state: .accepted, again: [said("cents, not dollars")]),
-            DreamIdea(kind: .skill, title: "Write release notes from merged pull requests", why: "You asked for this in four sessions, with much the same steps.", name: "release-notes", text: "x", moments: []),
+            taken(.rule, "Run the type check before saying it's done", DreamProof(before: 6, beforeSessions: 14, since: 0, sinceSessions: 11)),
+            taken(.habit, "Start a new session after about twenty messages", DreamProof(before: 21, beforeSessions: 18, since: 4, sinceSessions: 9)),
+            taken(.memory, "Prices are stored in cents", DreamProof(before: 4, beforeSessions: 14, since: 3, sinceSessions: 8), again: [said("that's dollars again, it's cents")]),
+            taken(.skill, "Write release notes from merged pull requests", DreamProof(before: 5, beforeSessions: 14, since: 0, sinceSessions: 2)),
+            DreamIdea(kind: .task, title: "Let the morning run do your tests, commit and pull request", why: "You asked for these three in the same order in 9 sessions, nearly always first thing.", name: "a",
+                      text: "Run all the tests. If they pass, commit what's there and open a pull request.", moments: [said("“run all the tests”, then “commit and push it”", .routine, times: 9)], tool: .scheduled, found: date),
+            DreamIdea(kind: .habit, title: "Look at a rule for npm test", why: "You allowed it by hand 17 times in two weeks, and never said no.", name: "b", text: "Open Flight Rules and decide whether npm test should run without asking.",
+                      moments: [said("npm test", .approving, times: 17)], tool: .flightRules, found: date),
             DreamIdea(kind: .memory, title: "Use pnpm, not npm", why: "You corrected this three times in two weeks.", name: "use-pnpm",
                       text: "This project uses pnpm. Never run npm install: it writes a second lockfile, and the deploy then fails.",
-                      moments: [said("No, always use pnpm here"), said("you used npm again, the lockfile is broken"), said("npm install", .failing, times: 5)]),
+                      moments: [said("No, always use pnpm here"), said("you used npm again, the lockfile is broken"), said("npm install", .failing, times: 5)], found: date),
         ]
         return project
     }()
