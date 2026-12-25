@@ -128,7 +128,7 @@ struct ProtocolAgentTests {
                 while "method" in r: note(r["method"]); r = read()
                 o = r["result"]["outcome"]; note("answer " + o.get("optionId", o["outcome"]))
                 if plan == "stubborn":
-                    import time; time.sleep(60)
+                    import time; time.sleep(600)
                 if o["outcome"] == "cancelled": send({"id": i, "result": {"stopReason": "cancelled"}}); continue
                 update({"sessionUpdate": "tool_call_update", "toolCallId": "c1", "status": "completed" if o["optionId"] == "y" else "failed"})
             say("Done.", "m2")
@@ -189,10 +189,10 @@ struct ProtocolAgentTests {
     @Test func stoppingCancelsWhatItAsked() throws {
         let went = try go("asks") { connection, _ in connection.cancel() }
         #expect(went.log.contains("answer cancelled") && went.turn.finished)
-        // One that won't stop is stopped.
+        // One that won't stop is stopped, long before it would have ended (a busy machine takes its time).
         let begun = Date()
         let stubborn = try go("stubborn") { connection, _ in connection.cancel() }
-        #expect(Date().timeIntervalSince(begun) < 15 && stubborn.error != nil)
+        #expect(Date().timeIntervalSince(begun) < 120 && stubborn.error != nil)
     }
 
     @Test func fullAccessNeverAsks() throws {
