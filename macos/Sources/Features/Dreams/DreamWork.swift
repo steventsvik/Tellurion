@@ -13,6 +13,8 @@ struct DreamWork: Codable, Equatable {
         var date: Date
         /// What makes it the same as another, when its text alone doesn't.
         var key: String?
+        /// Whether it puts an agent right, worked out once when it's read.
+        var corrects: Bool?
     }
 
     struct Wait: Codable, Equatable {
@@ -66,6 +68,7 @@ struct DreamReader {
     static func read(_ data: Data, agent: String, session: String) -> DreamWork? {
         var reader = DreamReader(agent: agent, session: session)
         for line in data.split(separator: UInt8(ascii: "\n")) where line.count < 2_000_000 {
+            if agent == "codex", isUnused(line) { continue }
             autoreleasepool {
                 guard let entry = try? JSONSerialization.jsonObject(with: line) as? [String: Any] else { return }
                 if agent == "codex" { reader.takeCodex(entry) } else { reader.takeClaude(entry) }
@@ -74,6 +77,11 @@ struct DreamReader {
         }
         return reader.work.prompts.isEmpty ? nil : reader.work
     }
+
+    /// Most of what Codex writes is what the model was sent and answered, which isn't looked at.
+    /// It says so at the start of the line. In a value a quote would have a backslash before it.
+    private static func isUnused(_ line: Data) -> Bool { line.prefix(120).range(of: unused) != nil }
+    private static let unused = Data(#""type":"response_item""#.utf8)
 
     // MARK: What both have
 
@@ -110,8 +118,8 @@ struct DreamReader {
             if (DreamWork.shortestWait...DreamWork.longestWait).contains(gap) { work.waits.append(.init(date: answered, seconds: gap)) }
         }
         close()
-        let item = cleaned(text, before: said, date: date)
-        if let item {
+        if var item = cleaned(text, before: said, date: date) {
+            item.corrects = DreamWords.isCorrection(item.text, answering: item.before != nil)
             work.prompts.append(item)
             if DreamWords.asksToUndo(text) { work.undone.append(item) }
         }
