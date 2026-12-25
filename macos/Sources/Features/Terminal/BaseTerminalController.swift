@@ -906,6 +906,8 @@ class BaseTerminalController: NSWindowController,
             titleSurface.$title
                 .combineLatest(titleSurface.$bell)
                 .map { [weak self] in self?.computeTitle(title: $0, bell: $1) ?? "" }
+                // Tellurion: setting a window's title lays its title bar out again, even to the same one.
+                .removeDuplicates()
                 .sink { [weak self] in self?.titleDidChange(to: $0) }
                 .store(in: &focusedSurfaceCancellables)
         } else {

@@ -81,10 +81,22 @@ final class VerticalTabsProjects: ObservableObject {
     /// The home folder as project folders are compared. Asked for every pane on every tick.
     private static let home = ProjectPath.canonical(NSHomeDirectory())
 
+    /// Recent answers by root, for as long as the root itself stands: asked for every pane on
+    /// every tick, and each answer is a look at the disk. Main thread.
+    private static var canonicalRoots = BoundedCache<String, (id: String, found: Date)>(limit: 256)
+
     /// The project a folder belongs to, compared ignoring case; nil for a home folder or
     /// the disk, which aren't projects.
     private static func projectID(of folder: String) -> String? {
-        let id = ProjectPath.canonical(LocalhostProject(folder: folder).root)
+        let root = LocalhostProject(folder: folder).root
+        let now = Date()
+        let id: String
+        if let known = canonicalRoots.peek(root), now.timeIntervalSince(known.found) < LocalhostProject.knownFor {
+            id = known.id
+        } else {
+            id = ProjectPath.canonical(root)
+            canonicalRoots[root] = (id, now)
+        }
         guard id != home, id != "/", !home.hasPrefix(id + "/") else { return nil }
         return id
     }

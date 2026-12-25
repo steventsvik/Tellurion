@@ -6,6 +6,9 @@ What changed in each Tellurion (formerly GhosttyEXTREME) release. Work in progre
 
 ## Unreleased
 
+- **Less work while agents work.** Agents animate a spinner in their terminal's title, up to ten times a second, and each frame made Tellurion lay the whole window out again. Those frames no longer count as changes. With the sidebar open, the window's title leaves the spinner out, as the sidebar already shows who is working; with the sidebar closed, it stays.
+- The time beside a session in the sidebar counts on by itself. It used to move only when something else about the session changed.
+
 ## 2.7.0
 
 - **Proofs: Lean 4 theorem proving for any agent.** A new Proofs window (command palette, **Proofs**) gives Claude Code, Codex or Hermes a set of proof tools: state a theorem in Lean 4, search Mathlib, split the work into lemmas, submit proofs and disproofs. A lemma only counts as proved once Lean has built it and it rests on the standard axioms alone.
