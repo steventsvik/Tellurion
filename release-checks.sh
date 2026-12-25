@@ -22,8 +22,13 @@ SHORTEST_VISIBLE=16
 # A hooks build has far more. Fewer means the names moved and this search no longer finds them.
 FEWEST_NAMES=20
 
-# What a key or token looks like: API keys, GitHub tokens, AWS keys, a private key, Slack tokens.
-SECRETS='(sk-(ant|proj)-[A-Za-z0-9_-]{20,}|ghp_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{30,}|AKIA[0-9A-Z]{16}|-----BEGIN [A-Z ]*PRIVATE KEY|xox[baprs]-[A-Za-z0-9-]{10,})'
+# What a key or token looks like: API keys (Anthropic, OpenAI, OpenRouter and those that are sk-
+# and hex digits, Google, Stripe, Linear, Hugging Face), GitHub, GitLab and npm tokens, AWS keys,
+# a private key, Slack tokens, Tailscale keys.
+SECRETS='(sk-(ant|proj|or|svcacct|admin)-[A-Za-z0-9_-]{20,}|sk-[0-9a-f]{32,}|AIza[A-Za-z0-9_-]{35}|[rs]k_live_[A-Za-z0-9]{16,}'
+SECRETS+='|lin_(api|oauth)_[A-Za-z0-9]{30,}|hf_[A-Za-z0-9]{30,}|gh[opsur]_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{30,}'
+SECRETS+='|glpat-[A-Za-z0-9_-]{20,}|npm_[A-Za-z0-9]{36}|(AKIA|ASIA)[0-9A-Z]{16}|-----BEGIN [A-Z ]*PRIVATE KEY'
+SECRETS+='|xox[abeoprs]-[A-Za-z0-9-]{10,}|tskey-[a-z]+-[A-Za-z0-9]{8,})'
 
 problem() { echo "$1" >&2; exit 2; }
 
