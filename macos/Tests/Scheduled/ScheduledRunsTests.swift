@@ -207,4 +207,76 @@ import Testing
         scheduler().runNow(task.id, now: day)
         #expect(launches.isEmpty)
     }
+
+    // MARK: GitHub's answers
+
+    private func watching() -> (ScheduledTasks, ScheduledTask) {
+        let task = task { $0.trigger.kind = .issue; $0.primed = true; $0.seen = ["issue-1"] }
+        write([task])
+        let model = scheduler()
+        model.step(now: day)
+        #expect(looks.count == 1)
+        return (model, task)
+    }
+
+    @Test func anAnswerStartsWhatIsNew() {
+        let (model, _) = watching()
+        looks[0]([item(1), item(2)])
+        #expect(launches.count == 1 && model.tasks[0].seen == ["issue-1", "issue-2"])
+    }
+
+    @Test func anAnswerAfterTheSwitchIsOffStartsNothing() {
+        let (model, _) = watching()
+        isOn = false
+        model.start()
+        looks[0]([item(2)])
+        #expect(launches.isEmpty)
+        #expect(model.tasks[0].seen == ["issue-1"])
+    }
+
+    @Test func anAnswerFromBeforeTheSwitchWasOffStartsNothing() {
+        let (model, _) = watching()
+        isOn = false
+        model.start()
+        isOn = true
+        model.start()
+        looks[0]([item(2)])
+        #expect(launches.isEmpty)
+        // It's asked again, and that answer counts.
+        model.step(now: day.addingTimeInterval(60))
+        #expect(looks.count == 2)
+        looks.last?([item(2)])
+        #expect(launches.count == 1)
+    }
+
+    @Test func aTaskSwitchedOffAndOnAsksAgain() {
+        let (model, task) = watching()
+        model.setEnabled(false, for: task.id)
+        model.setEnabled(true, for: task.id)
+        looks[0]([item(2)])
+        #expect(launches.isEmpty)
+        model.step(now: day.addingTimeInterval(60))
+        #expect(looks.count == 2)
+    }
+
+    @Test func anEditedTaskIsNotAnsweredWithTheOldQuestion() {
+        let (model, task) = watching()
+        var edited = task
+        edited.folder = "/work/other"
+        model.save(edited)
+        looks[0]([item(1), item(2)])
+        #expect(!model.tasks[0].primed && model.tasks[0].seen.isEmpty)
+        // The new project's own first answer is the one that says what was there before.
+        model.step(now: day.addingTimeInterval(60))
+        #expect(looks.count == 2)
+        looks.last?([item(7)])
+        #expect(launches.isEmpty && model.tasks[0].primed && model.tasks[0].seen == ["issue-7"])
+        // Nor is one that goes by the clock now.
+        model.step(now: day.addingTimeInterval(600))
+        edited = model.tasks[0]
+        edited.trigger.kind = .daily
+        model.save(edited)
+        looks.last?([item(8)])
+        #expect(launches.isEmpty)
+    }
 }

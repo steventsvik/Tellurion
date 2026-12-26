@@ -52,7 +52,8 @@ final class ScheduledTasks: ObservableObject {
     /// Why the last chat couldn't be started, and whose it was.
     @Published private(set) var chatProblem: (agent: UUID, message: String)?
     private var lookedAt: [UUID: Date] = [:]
-    private var looking: Set<UUID> = []
+    /// The look at GitHub each task is waiting on. An answer to any other is thrown away.
+    private var looking: [UUID: UUID] = [:]
     private static let queue = DispatchQueue(label: "com.steventsvik.ghostty-extreme.scheduled", qos: .utility)
 
     /// Opens a run's session: the task, its whole prompt, and what hears how it went.
@@ -77,6 +78,8 @@ final class ScheduledTasks: ObservableObject {
 
     /// Called at launch and whenever the tasks or the feature's switch change.
     func start() {
+        // What was asked before the switch went off doesn't count, even once it's on again.
+        if !isOn() { looking.keys.forEach(forgetLook) }
         let wanted = isOn() && tasks.contains(where: \.enabled)
         if wanted, timer == nil {
             let timer = Timer(timeInterval: Self.tick, repeats: true) { [weak self] _ in self?.step() }
@@ -108,11 +111,14 @@ final class ScheduledTasks: ObservableObject {
         if let index = tasks.firstIndex(where: { $0.id == task.id }) {
             let old = tasks[index]
             // A changed time counts from now, and a changed GitHub question starts over.
-            if old.trigger != task.trigger || old.enabled != task.enabled { task.anchor = Date() }
+            if old.trigger != task.trigger || old.enabled != task.enabled {
+                task.anchor = Date()
+                forgetLook(task.id)
+            }
             if old.trigger != task.trigger || old.folder != task.folder {
                 task.seen = []
                 task.primed = false
-                lookedAt[task.id] = nil
+                forgetLook(task.id)
             }
             tasks[index] = task
         } else {
@@ -249,7 +255,7 @@ final class ScheduledTasks: ObservableObject {
 
     func remove(_ id: UUID) {
         tasks.removeAll { $0.id == id }
-        lookedAt[id] = nil
+        forgetLook(id)
         chats[id] = nil
         AgentChats.shared.forget(id)
         proposals[id] = nil
@@ -336,11 +342,19 @@ final class ScheduledTasks: ObservableObject {
     // MARK: GitHub
 
     private func look(_ task: ScheduledTask, now: Date) {
-        guard !looking.contains(task.id), now.timeIntervalSince(lookedAt[task.id] ?? .distantPast) >= Self.gitHubGap,
+        guard looking[task.id] == nil, now.timeIntervalSince(lookedAt[task.id] ?? .distantPast) >= Self.gitHubGap,
               ScheduledGitHub.arguments(for: task.trigger) != nil else { return }
-        looking.insert(task.id)
+        let look = UUID()
+        looking[task.id] = look
         lookedAt[task.id] = now
-        ask(task) { [weak self] items in self?.looked(task.id, items: items) }
+        ask(task) { [weak self] items in self?.looked(task.id, look: look, items: items) }
+    }
+
+    /// The answer the task waits on, if any, is to a question that no longer stands: it's
+    /// asked again at the next tick.
+    private func forgetLook(_ id: UUID) {
+        looking[id] = nil
+        lookedAt[id] = nil
     }
 
     private static func askGitHub(_ task: ScheduledTask, done: @escaping ([ScheduledGitHub.Item]?) -> Void) {
@@ -368,9 +382,10 @@ final class ScheduledTasks: ObservableObject {
 
     /// `items` is nil when GitHub couldn't be asked (no `gh`, not signed in, no network): the
     /// task waits for the next look as it was.
-    private func looked(_ id: UUID, items: [ScheduledGitHub.Item]?) {
-        looking.remove(id)
-        guard let items, let index = tasks.firstIndex(where: { $0.id == id }), tasks[index].enabled else { return }
+    private func looked(_ id: UUID, look: UUID, items: [ScheduledGitHub.Item]?) {
+        guard looking[id] == look else { return }
+        looking[id] = nil
+        guard isOn(), let items, let index = tasks.firstIndex(where: { $0.id == id }), tasks[index].enabled else { return }
         let decided = ScheduledGitHub.decide(items, seen: tasks[index].seen, primed: tasks[index].primed)
         tasks[index].seen = decided.seen
         tasks[index].primed = true
