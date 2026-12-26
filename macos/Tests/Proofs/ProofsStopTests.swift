@@ -8,7 +8,8 @@ import Testing
     @Test func endingItEndsWhatItStarted() async throws {
         let process = Process()
         process.executableURL = URL(fileURLWithPath: "/bin/sh")
-        process.arguments = ["-c", "/bin/sh -c 'sleep 300 & wait' & wait"]
+        // With `-m` each has a process group of its own, which ending the first one doesn't reach.
+        process.arguments = ["-c", "set -m; /bin/sh -c 'set -m; sleep 300 & wait' & wait"]
         try process.run()
         defer { if process.isRunning { process.terminate() } }
         func started() -> Set<Int32> { LocalhostSessions.descendants(of: process.processIdentifier, in: LocalhostSessions.processTable()) }
