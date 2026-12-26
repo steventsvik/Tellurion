@@ -132,3 +132,64 @@ test("pairing with another Mac starts with none of the last one's screens", with
   assert.equal(phone.screens().length, 0);
   assert.equal(phone.run("state.tabs.length"), 0);
 }));
+
+// MARK: Unpairing
+
+test("offline, the phone says that the Mac still lists it", withClock(async () => {
+  const phone = await open();
+  phone.connect();
+  phone.socket.drops();
+  phone.get("forget-btn").fire("click");
+  mock.timers.tick(60_000);
+  assert.equal(phone.saved.has("gx.token"), false);
+  assert.doesNotMatch(phone.message, /is unpaired/);
+  assert.match(phone.message, /still lists/);
+  assert.match(phone.message, /Remove/);
+  // Forgotten here: it doesn't go on trying to reach the Mac.
+  assert.equal(phone.sockets.length, 1);
+}));
+
+test("it says unpaired once the Mac has saved that, and not before", withClock(async () => {
+  const phone = await open();
+  phone.connect();
+  phone.get("forget-btn").fire("click");
+  assert.deepEqual(phone.socket.sent.at(-1), { t: "unpair" });
+  mock.timers.tick(1000);
+  assert.equal(phone.message, "");
+  phone.socket.says({ t: "unpaired", saved: true });
+  assert.match(phone.message, /is unpaired/);
+  assert.equal(phone.saved.has("gx.token"), false);
+  // Nothing that was waiting changes that afterwards.
+  mock.timers.tick(60_000);
+  assert.match(phone.message, /is unpaired/);
+}));
+
+test("a Mac that couldn't save it is said", withClock(async () => {
+  const phone = await open();
+  phone.connect();
+  phone.get("forget-btn").fire("click");
+  phone.socket.says({ t: "unpaired", saved: false });
+  assert.equal(phone.saved.has("gx.token"), false);
+  assert.doesNotMatch(phone.message, /is unpaired/);
+  assert.match(phone.message, /couldn’t save/);
+}));
+
+test("a Mac that goes away or never answers isn't taken for a yes", withClock(async () => {
+  for (const end of [(phone) => phone.socket.drops(), () => mock.timers.tick(60_000)]) {
+    const phone = await open();
+    phone.connect();
+    phone.get("forget-btn").fire("click");
+    end(phone);
+    assert.match(phone.message, /may still list/);
+    assert.equal(phone.saved.has("gx.token"), false);
+    mock.timers.tick(60_000);
+    assert.equal(phone.sockets.length, 1);
+  }
+}));
+
+test("only a phone that asked is unpaired by the Mac's answer", withClock(async () => {
+  const phone = await open();
+  phone.connect();
+  phone.socket.says({ t: "unpaired", saved: true });
+  assert.equal(phone.saved.get("gx.token"), "token");
+}));

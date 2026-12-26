@@ -7,6 +7,7 @@ What changed in each Tellurion (formerly GhosttyEXTREME) release. Work in progre
 ## Unreleased
 
 - **Phone:** the screens of closed tabs no longer pile up on the phone, and unpairing clears everything it had from your Mac.
+- **Phone:** Unpair This Phone says "unpaired" only once your Mac has removed the phone and saved that. When the Mac can't be reached, it says that the Mac still lists the phone, and how to remove it there.
 
 ## 2.7.0
 
