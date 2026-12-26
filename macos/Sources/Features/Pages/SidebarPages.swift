@@ -34,7 +34,7 @@ enum SidebarPage: String, CaseIterable, Identifiable {
         case .artex: return "Autonomous security tests of your own targets"
         case .modelLab: return "Teach a model your examples, or train one from nothing"
         case .experiments: return "Improve one number, one attempt at a time"
-        case .dreams: return "What your agents could learn from your past sessions"
+        case .dreams: return "What would make you and your agents work better together"
         case .chat: return "Your chat with a standing agent"
         }
     }
@@ -98,7 +98,8 @@ enum SidebarPage: String, CaseIterable, Identifiable {
         case .orchestrator: return CGSize(width: 900, height: 520)
         case .modelLab: return CGSize(width: 760, height: 520)
         case .experiments: return CGSize(width: 640, height: 480)
-        case .inbox, .agents, .dreams: return CGSize(width: 560, height: 480)
+        case .dreams: return CGSize(width: 640, height: 480)
+        case .inbox, .agents: return CGSize(width: 560, height: 480)
         case .chat: return CGSize(width: 420, height: 360)
         }
     }

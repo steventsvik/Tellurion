@@ -17,24 +17,31 @@ struct DreamChange: Codable, Equatable {
         var errorDescription: String? { message }
     }
 
+    private static func folder(_ root: String) -> String { root == DreamScope.everywhere ? HookInstaller.home : root }
+
     /// Where an idea would go, to show before it's accepted.
     static func target(_ kind: DreamIdea.Kind, name: String, root: String, memory: String) -> String {
         switch kind {
         case .memory: return "\(memory)/\(name).md"
-        case .skill: return "\(root)/.claude/skills/\(name)/SKILL.md"
+        case .skill: return "\(folder(root))/.claude/skills/\(name)/SKILL.md"
+        case .task, .habit: return ""
         case .rule:
+            // For every project: the file Claude Code reads in all of them.
+            if root == DreamScope.everywhere { return "\(folder(root))/.claude/CLAUDE.md" }
             // Where the project keeps its rules already; Claude Code's file when it has none.
             let own = "\(root)/CLAUDE.md", shared = "\(root)/AGENTS.md"
             return !exists(own) && exists(shared) ? shared : own
         }
     }
 
-    static func apply(_ idea: DreamIdea, root: String, memory: String) throws -> DreamChange {
+    /// Nil for an idea that is yours to act on: it saves nothing.
+    static func apply(_ idea: DreamIdea, root: String, memory: String) throws -> DreamChange? {
         let text = DreamAnswer.plain(idea.text, keepingLines: idea.kind != .rule)
         guard !text.isEmpty else { throw Failure(message: "There's nothing to save.") }
         let name = DreamAnswer.slug(idea.name, or: idea.title)
         let summary = idea.title.replacingOccurrences(of: "\"", with: "'")
         switch idea.kind {
+        case .task, .habit: return nil
         case .rule:
             let path = target(.rule, name: name, root: root, memory: memory)
             let current = exists(path) ? try String(contentsOfFile: path, encoding: .utf8) : nil
@@ -48,7 +55,7 @@ struct DreamChange: Codable, Equatable {
         case .memory, .skill:
             var free = name
             var number = 2
-            while exists(target(idea.kind, name: free, root: root, memory: memory)) || (idea.kind == .skill && exists("\(root)/.claude/skills/\(free)")) {
+            while exists(target(idea.kind, name: free, root: root, memory: memory)) || (idea.kind == .skill && exists("\(folder(root))/.claude/skills/\(free)")) {
                 free = "\(name)-\(number)"
                 number += 1
             }
@@ -87,6 +94,15 @@ struct DreamChange: Codable, Equatable {
             try Self.write(parts.joined(separator: gap), to: path)
         }
         try dropIndex()
+    }
+
+    /// Writes back what `undo` just took out, at the end of its file.
+    func redo() throws {
+        let current = Self.exists(path) ? try String(contentsOfFile: path, encoding: .utf8) : ""
+        try Self.write(current + text, to: path)
+        guard let index else { return }
+        let list = ((path as NSString).deletingLastPathComponent as NSString).appendingPathComponent("MEMORY.md")
+        try Self.write(((try? String(contentsOfFile: list, encoding: .utf8)) ?? "") + index, to: list)
     }
 
     private func dropIndex() throws {

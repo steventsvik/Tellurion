@@ -11,11 +11,13 @@ What changed in each Tellurion (formerly GhosttyEXTREME) release. Work in progre
   - **Results you can trust.** No model judges an attempt. A gain has to be larger than the number moves by itself, an attempt that touches a file you didn't agree to is dropped, and the start and the best are measured again at the end.
   - **Your folder isn't touched.** What was kept is on a branch of its own, a commit for each change. Turn it on in **Settings → Agents**, under **Experiment lab**.
 
-- **Dream Mode: your agents learn from your past sessions.** Turn it on in Settings, then open **Dream Mode** from the sidebar, the tools or the command palette. It looks back over a project's Claude Code and Codex sessions for moments where you corrected an agent, asked for the same thing again, or a command kept failing, and suggests what would help: a memory, a project rule or a skill.
+- **Dream Mode: find out what would make you and your agents work better together.** Turn it on in Settings, then open **Dream Mode** from the sidebar, the tools or the command palette. It looks back over your Claude Code and Codex sessions, in one project or in all of them, and puts the one thing worth changing first.
+  - **It looks at how you work, too.** Not only where you corrected an agent or a command kept failing, but how long agents waited for you, what you allow by hand every time, what you ask for in the same order, work that was stopped or undone, and long sessions that go wrong more often. These numbers show as soon as you open the page, and use no model.
+  - **Ideas that fit.** A memory, a rule or a skill for your agents, a task to run by the clock, or something for you to try, with the part of Tellurion that helps. An idea about permissions only ever opens your Flight Rules.
   - **You decide.** Every idea shows the moments behind it and the exact text, which you can edit. Nothing is saved until you accept it, and **Take It Back** undoes it.
+  - **It shows whether it helped.** After five more sessions, each idea you took says how often the problem came up before and since. If it's no better, **Find Better Words** suggests a new text for you to approve.
   - **At night, if you like.** Pick an hour: it dreams once nobody has used the Mac for five minutes, while Tellurion is open, and not in Low Power Mode.
-  - **It costs little.** Finding the moments uses no model. A dream then makes one request, to Claude, Codex or a model on this Mac, and none when there's nothing new. What looks like a key or a password is taken out first.
-  - **It checks itself.** Later dreams say whether a problem came back after you accepted the idea for it.
+  - **It costs little.** A dream makes one request, to Claude, Codex or a model on this Mac, and none when there's nothing new. What looks like a key or a password is taken out first.
 
 ## 2.7.0
 
