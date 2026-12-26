@@ -405,6 +405,14 @@ struct ScheduledEditor: View {
             ForEach(StartableAgent.offered(keeping: task.agent)) { agent in
                 Text(agent.title).tag(agent.id)
             }
+            if task.isAgent {
+                // These chat in the window, and have no way to be started on a run.
+                ForEach(ProtocolAgent.all.filter { agent in
+                    StartableAgent.named(agent.id) == nil && (agent.id == task.agent || ProtocolAgent.installed().contains(agent))
+                }) { agent in
+                    Text(agent.title).tag(agent.id)
+                }
+            }
         }
         .labelsHidden().pickerStyle(.menu).fixedSize()
     }

@@ -17,6 +17,10 @@ final class AgentChat: ObservableObject {
         var unread: Bool?
         /// What was written and not sent.
         var draft: String?
+        /// The models its program offers, as it last said.
+        var offered: [AgentChatModel]?
+        /// What the program says the conversation has cost, to tell what each turn adds.
+        var sessionDollars: Double?
     }
 
     /// A chat put away by New Chat, kept in the agent's folder under `chats`.
@@ -108,6 +112,38 @@ final class AgentChat: ObservableObject {
     /// It answered while you were somewhere else, and you haven't looked yet.
     @Published private(set) var unread = false
 
+    /// What it wants to do and is waiting for you to allow, oldest first.
+    @Published private(set) var asking: [ProtocolAsk] = []
+    /// The models its program offers, when that is only known from the program itself.
+    @Published private(set) var offered: [AgentChatModel] = []
+
+    /// Answers the oldest question. `restOfTurn` allows it and everything after it until the
+    /// turn is over, which Tellurion keeps to: the agent is never told "always".
+    func answer(_ ask: ProtocolAsk, _ answer: ProtocolAsk.Answer) {
+        guard asking.contains(where: { $0.id == ask.id }), let connection else { return }
+        if answer == .restOfTurn {
+            allowsRest = true
+            for open in asking where open.allow != nil { connection.answer(open.id, allow: true) }
+            asking.removeAll { $0.allow != nil }
+        } else {
+            asking.removeAll { $0.id == ask.id }
+            connection.answer(ask.id, allow: answer == .once)
+        }
+    }
+
+    private func wants(_ ask: ProtocolAsk, for task: ScheduledTask) {
+        guard !stopped, let connection else { return }
+        if allowsRest, ask.allow != nil { return connection.answer(ask.id, allow: true) }
+        asking.append(ask)
+        if Self.announces(unread: !AgentChats.shared.isShowing(agent), appActive: NSApp?.isActive ?? true, stopped: false,
+                          testing: ProcessInfo.processInfo.environment["TELLURION_TEST_HOME"] != nil) {
+            Self.announce("\(task.name) needs you", ask.title, from: task)
+        }
+    }
+
+    private var connection: ProtocolConnection?
+    private var allowsRest = false
+    private var sessionDollars: Double = 0
     private var session: String?
     private var process: Process?
     private var stopped = false
@@ -163,6 +199,8 @@ final class AgentChat: ObservableObject {
         // In a folder of its own it may write its notes; in a project it looks until you say more.
         access = stored.access ?? (task.folder.isEmpty ? .edits : .looks)
         model = stored.model
+        offered = stored.offered ?? []
+        sessionDollars = stored.sessionDollars ?? 0
         unread = stored.unread ?? false
         draft = stored.draft ?? ""
         savedDraft = stored.draft
@@ -224,11 +262,12 @@ final class AgentChat: ObservableObject {
     /// Goes back to an earlier chat; the one that was open is put away in its place.
     func resume(_ chat: Earlier) {
         guard !busy, let data = try? Data(contentsOf: chat.url), let stored = try? JSONDecoder().decode(Stored.self, from: data) else { return }
-        Self.shelve(Stored(session: session, messages: messages, access: access, dollars: dollars), in: shelf)
+        Self.shelve(Stored(session: session, messages: messages, access: access, dollars: dollars, sessionDollars: sessionDollars), in: shelf)
         try? FileManager.default.removeItem(at: chat.url)
         session = stored.session
         messages = stored.messages
         dollars = stored.dollars ?? 0
+        sessionDollars = stored.sessionDollars ?? 0
         problem = nil
         save()
         earlier = Self.earlier(in: shelf)
@@ -241,7 +280,7 @@ final class AgentChat: ObservableObject {
 
     private func save() {
         let stored = Stored(session: session, messages: Array(messages.suffix(Self.kept)), access: access, dollars: dollars, model: model, unread: unread ? true : nil,
-                            draft: Self.keptDraft(draft))
+                            draft: Self.keptDraft(draft), offered: offered.isEmpty ? nil : offered, sessionDollars: sessionDollars > 0 ? sessionDollars : nil)
         savedDraft = stored.draft
         StoredFile.write(json: stored, to: file, what: "an agent's chat", log: Self.log)
     }
@@ -250,13 +289,22 @@ final class AgentChat: ObservableObject {
     /// one that was open is put away with the agent's earlier chats.
     func clear() {
         guard !busy else { return }
-        Self.shelve(Stored(session: session, messages: messages, access: access, dollars: dollars), in: shelf)
+        Self.shelve(Stored(session: session, messages: messages, access: access, dollars: dollars, sessionDollars: sessionDollars), in: shelf)
         session = nil
         messages = []
         dollars = 0
+        sessionDollars = 0
         problem = nil
         save()
         earlier = Self.earlier(in: shelf)
+    }
+
+    /// Another program answers from now on. It can't pick up this one's conversation, which is
+    /// put away, and doesn't have its models.
+    func changedProgram() {
+        offered = []
+        model = nil
+        clear()
     }
 
     /// Things to say first, offered in an empty chat: its template's first job when it was
@@ -287,7 +335,9 @@ final class AgentChat: ObservableObject {
 
     func stop() {
         stopped = true
+        asking = []
         process?.terminate()
+        connection?.cancel()
     }
 
     /// Sends `text` as your message and runs the agent's turn. `opening`: the chat's first
@@ -314,6 +364,12 @@ final class AgentChat: ObservableObject {
         stopped = false
         if !opening { Journal.record(.chat, project: task.project, "You asked \(task.name): \(ScheduledGitHub.line(text, limit: 160))") }
         save()
+        if case .shared(let agent) = engine {
+            let ask = ProtocolTurn.Ask(text: text, intro: intro, session: session, access: access, model: model, folder: folder,
+                                       readable: AgentChatTurn.folders(of: files + reading), spent: sessionDollars)
+            queue.async { [weak self] in self?.converse(agent, ask, task: task, begun: begun) }
+            return
+        }
         queue.async { [weak self] in
             let result = Self.run(engine, arguments: arguments, input: input, folder: folder, started: { process in
                 DispatchQueue.main.async { self?.process = process; if self?.stopped == true { process.terminate() } }
@@ -321,6 +377,37 @@ final class AgentChat: ObservableObject {
                 DispatchQueue.main.async { if self?.started == begun { self?.turn = turn } }
             })
             DispatchQueue.main.async { self?.finish(result.turn, error: result.error, task: task, engine: engine, begun: begun) }
+        }
+    }
+
+    /// A turn over the Agent Client Protocol. Called off the main thread.
+    private func converse(_ agent: ProtocolAgent, _ ask: ProtocolTurn.Ask, task: ScheduledTask, begun: Date) {
+        func onMain(_ work: @escaping (AgentChat) -> Void) {
+            DispatchQueue.main.async { [weak self] in if let self, self.started == begun { work(self) } }
+        }
+        let result: (turn: AgentChatTurn, error: String?)
+        if let tool = TestHooks.chatTool ?? ToolPath.find(agent.binary) {
+            result = ProtocolTurn.run(agent, tool: tool, ask: ask, events: .init(
+                started: { connection in
+                    DispatchQueue.main.async { [weak self] in
+                        guard let self, self.started == begun, !self.stopped else { return connection.cancel() }
+                        self.connection = connection
+                    }
+                },
+                progress: { turn in onMain { $0.turn = turn } },
+                models: { models in onMain { $0.offered = models } },
+                asked: { ask in onMain { $0.wants(ask, for: task) } }))
+        } else {
+            result = (AgentChatTurn(), "\(agent.title) isn't installed.")
+        }
+        DispatchQueue.main.async { [weak self] in
+            guard let self else { return }
+            self.connection = nil
+            self.asking = []
+            self.allowsRest = false
+            if result.turn.session != ask.session { self.sessionDollars = 0 }
+            self.sessionDollars += result.turn.dollars ?? 0
+            self.finish(result.turn, error: result.error, task: task, engine: .shared(agent), begun: begun)
         }
     }
 
@@ -356,6 +443,7 @@ final class AgentChat: ObservableObject {
         } else if !turn.denied.isEmpty {
             message.problem = "Turned down for want of your approval: \(turn.denied.joined(separator: ", ")). Give \(task.name) more access below to allow it."
         }
+        if turn.forgot, message.problem == nil { message.problem = "\(engine.title) couldn't pick up the earlier conversation, so it began a new one." }
         if message.text.isEmpty, message.problem == nil, message.work.isEmpty, message.proposal == nil { message.problem = "\(engine.title) didn't answer." }
         messages.append(message)
         if messages.count > Self.kept { messages.removeFirst(messages.count - Self.kept) }
@@ -381,9 +469,14 @@ final class AgentChat: ObservableObject {
 
     /// One notification per agent: a newer answer takes the older one's place.
     private static func announce(_ message: AgentChatMessage, from task: ScheduledTask) {
+        announce(message.problem != nil && message.text.isEmpty ? "\(task.name) couldn't answer" : "\(task.name) answered",
+                 AgentChats.plain(message.text.isEmpty ? message.problem ?? "" : message.text, limit: 160), from: task)
+    }
+
+    private static func announce(_ title: String, _ body: String, from task: ScheduledTask) {
         let content = UNMutableNotificationContent()
-        content.title = message.problem != nil && message.text.isEmpty ? "\(task.name) couldn't answer" : "\(task.name) answered"
-        content.body = AgentChats.plain(message.text.isEmpty ? message.problem ?? "" : message.text, limit: 160)
+        content.title = title
+        content.body = body
         let request = UNNotificationRequest(identifier: "tellurion-agent-chat-\(task.id.uuidString)", content: content, trigger: nil)
         let center = UNUserNotificationCenter.current()
         // As for an agent waiting in a tab: macOS asks once, and no is an answer.

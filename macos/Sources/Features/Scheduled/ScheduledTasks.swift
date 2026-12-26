@@ -168,9 +168,14 @@ final class ScheduledTasks: ObservableObject {
     /// An agent whose program can run a turn without a terminal chats in a pane of the window
     /// (`AgentChats`), so nothing is opened or switched; `inTab` asks for the terminal anyway.
     func chat(_ id: UUID, inTab: Bool = false) {
-        if !inTab, let task = tasks.first(where: { $0.id == id }), AgentChats.inPane(task), let tabs = SidebarPages.frontTabs {
-            AgentChats.shared.open(task, over: tabs.window)
-            return
+        if let task = tasks.first(where: { $0.id == id }), AgentChats.inPane(task) {
+            // One that can't be started in a terminal has nowhere else to chat.
+            let only = StartableAgent.named(task.agent) == nil
+            if only || !inTab, let window = SidebarPages.frontTabs?.window ?? (only ? TerminalWindows.front?.window ?? TerminalWindows.all.first?.window : nil) {
+                AgentChats.shared.open(task, over: window)
+                return
+            }
+            if only { return }
         }
         if let surface = chatSurface(for: id) {
             TerminalWindows.show(surface)
