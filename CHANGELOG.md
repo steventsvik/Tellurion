@@ -6,6 +6,8 @@ What changed in each Tellurion (formerly GhosttyEXTREME) release. Work in progre
 
 ## Unreleased
 
+- **Phone:** the screens of closed tabs no longer pile up on the phone, and unpairing clears everything it had from your Mac.
+
 ## 2.7.0
 
 - **Dream Mode: find out what would make you and your agents work better together.** Turn it on in Settings, then open **Dream Mode** from the sidebar, the tools or the command palette. It looks back over your Claude Code and Codex sessions, in one project or in all of them, and puts the one thing worth changing first.

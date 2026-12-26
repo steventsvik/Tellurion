@@ -54,11 +54,11 @@ jobs:
       - name: Editor scripts
         run: node --check macos/EditorWeb/*.js
 
-      - name: Glasses app
+      - name: Phone and glasses apps
         run: |
-          for f in macos/PhoneWeb/glasses/*.js macos/PhoneWeb/glasses/test/*.js; do node --check "$f"; done
+          for f in macos/PhoneWeb/*.js macos/PhoneWeb/test/*.mjs macos/PhoneWeb/glasses/*.js macos/PhoneWeb/glasses/test/*.js; do node --check "$f"; done
           sh -n macos/PhoneWeb/glasses/pack/pack.sh
-          node --test macos/PhoneWeb/glasses/test/*.test.js
+          node --test macos/PhoneWeb/test/*.test.mjs macos/PhoneWeb/glasses/test/*.test.js
 
       - name: Shell scripts
         run: |

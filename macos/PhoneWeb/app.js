@@ -115,6 +115,7 @@ $("pair-form").addEventListener("submit", async (event) => {
         : "Couldn't pair. Check the code and try again.");
       return;
     }
+    clearMac();
     state.token = body.token;
     state.mac = body.mac || "Mac";
     state.device = name;
@@ -133,7 +134,19 @@ $("pair-form").addEventListener("submit", async (event) => {
 function unpaired(message) {
   state.token = null;
   store.remove("gx.token");
+  clearMac();
   showPairing("", message);
+}
+
+/// Lets go of everything the Mac showed here and what was typed for it.
+function clearMac() {
+  state.tabs = [];
+  state.watching = null;
+  screens.clear();
+  drafts.clear();
+  input.value = "";
+  lastScreen = null;
+  if (term) term.reset();
 }
 
 // MARK: Connection
@@ -199,11 +212,12 @@ function receive(message) {
       break;
     case "tabs":
       state.tabs = message.tabs || [];
+      for (const id of [...screens.keys()]) if (!state.tabs.some((tab) => tab.id === id)) screens.delete(id);
       renderTabs();
       if (state.watching) { renderTermHeader(); renderStrip(); }
       break;
     case "screen":
-      screens.set(message.id, message);
+      keepScreen(message);
       if (message.id === state.watching) drawScreen(message);
       break;
     case "error":
@@ -329,6 +343,8 @@ let term = null;
 let lastScreen = null;
 /// The last screen seen of each tab, so going back to one shows it at once.
 const screens = new Map();
+/// How many of them are kept: the ones seen last.
+const mostScreens = 12;
 /// Unsent text, per tab.
 const drafts = new Map();
 /// Set when the page itself asked to go back, so the list slides back in.
@@ -366,6 +382,12 @@ function makeTerm() {
 // input of its own, so switch once.
 function showCursor() {
   term.write("\x1b[?1049h\x1b[?1049l");
+}
+
+function keepScreen(screen) {
+  screens.delete(screen.id);
+  screens.set(screen.id, screen);
+  if (screens.size > mostScreens) screens.delete(screens.keys().next().value);
 }
 
 function currentTab() {
