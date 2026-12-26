@@ -52,6 +52,8 @@ final class AgentChat: ObservableObject {
     /// agent or a terminal, or quitting, loses nothing. Its files are kept while the app runs.
     var draft = ""
     var draftFiles: [URL] = []
+    /// Goes up when something is put back in the message box, which then shows it.
+    @Published private(set) var returned = 0
     /// The unsent message as the chat's file has it.
     private var savedDraft: String?
 
@@ -61,6 +63,9 @@ final class AgentChat: ObservableObject {
         guard Self.draftChanged(draft, saved: savedDraft) else { return }
         save()
     }
+
+    /// Said while the chat's file can't be written.
+    static let unsaved = "This chat couldn't be saved, so what's new in it may be gone after Tellurion quits. Check that your disk has room."
 
     /// Whether the unsent message differs from the one in the chat's file.
     static func draftChanged(_ draft: String, saved: String?) -> Bool {
@@ -72,36 +77,51 @@ final class AgentChat: ObservableObject {
         draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : String(draft.prefix(20_000))
     }
 
-    /// What you wrote while it was working: sent as your next message when the turn ends.
+    /// What you wrote while it was working: sent as your next message when the turn ends well.
+    /// It is only ever held while that turn runs. When the turn is stopped or fails it goes back
+    /// in the message box, so it can't be sent by itself into another chat or to another program.
     @Published private(set) var queued: String?
+    private var waiting: [(text: String, files: [URL])] = []
 
     /// Adds to what is waiting to be sent; with nothing running there is nothing to wait for.
     /// `files`: what was attached to it, which the agent is let read when it goes.
     func queue(_ text: String, files: [URL] = []) {
-        guard busy else { return }
-        queued = Self.queued(queued, adding: text)
-        if queued != nil { queuedFiles += files }
+        let text = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard busy, !text.isEmpty || !files.isEmpty else { return }
+        waiting.append((text, files))
+        queued = Self.queued(queued, adding: AgentChatTurn.message(text, files: files))
     }
 
     func unqueue() {
         queued = nil
-        queuedFiles = []
+        waiting = []
     }
 
-    /// Sends what is waiting now; for a message left over from a turn you stopped.
-    func sendQueued(to task: ScheduledTask) {
+    /// Sends what is waiting, now that the turn it was written behind is done.
+    private func sendQueued(to task: ScheduledTask) {
         guard !busy, let next = queued else { return }
-        let files = queuedFiles
+        let held = waiting
         unqueue()
-        send(next, to: task, reading: files)
-        // Not sent after all (the chat's budget is used up): it stays where you can see it.
-        if !busy {
-            queued = next
-            queuedFiles = files
-        }
+        send(next, to: task, reading: held.flatMap(\.files))
+        // Not sent after all: the chat's budget is used up.
+        if !busy { putBack(held) }
     }
 
-    private var queuedFiles: [URL] = []
+    /// Puts messages that didn't go back in the message box, before what is being written there.
+    private func putBack(_ held: [(text: String, files: [URL])]) {
+        guard !held.isEmpty else { return }
+        draft = (held.map(\.text) + [draft]).reduce(nil) { Self.queued($0, adding: $1) } ?? ""
+        var files: [URL] = []
+        for file in held.flatMap(\.files) + draftFiles where !files.contains(file) { files.append(file) }
+        draftFiles = files
+        returned += 1
+    }
+
+    private func returnQueued() {
+        let held = waiting
+        unqueue()
+        putBack(held)
+    }
 
     static func queued(_ waiting: String?, adding text: String) -> String? {
         let text = text.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -149,6 +169,7 @@ final class AgentChat: ObservableObject {
     private var process: Process?
     private var stopped = false
     private let file: URL
+    private let tool: String?
     private let queue = DispatchQueue(label: "com.steventsvik.ghostty-extreme.agent-chat", qos: .userInitiated)
 
     var busy: Bool { started != nil }
@@ -184,8 +205,10 @@ final class AgentChat: ObservableObject {
         }
     }
 
-    init(_ task: ScheduledTask) {
+    /// `tool`: a test's stand-in for the agent's own program.
+    init(_ task: ScheduledTask, tool: String? = nil) {
         agent = task.id
+        self.tool = tool
         let store = Self.store(for: task.id)
         file = store.appendingPathComponent("chat.json")
         Self.bringOver(from: StandingAgents.folder(for: task), to: store)
@@ -230,23 +253,22 @@ final class AgentChat: ObservableObject {
         return title.isEmpty ? "Chat" : title
     }
 
-    /// Puts a chat away in `shelf` and drops the oldest past `keep`. Nothing is written for
-    /// a chat nobody said anything in.
+    /// Puts a chat away in `shelf`. Nothing is written for a chat nobody said anything in.
     @discardableResult
-    static func shelve(_ stored: Stored, in shelf: URL, keep: Int = shelved) -> URL? {
+    static func shelve(_ stored: Stored, in shelf: URL) throws -> URL? {
         guard let last = stored.messages.last else { return nil }
         let formatter = DateFormatter()
         formatter.locale = Locale(identifier: "en_US_POSIX")
         formatter.dateFormat = "yyyyMMdd-HHmmss"
         let url = shelf.appendingPathComponent("\(formatter.string(from: last.date))-\(UUID().uuidString.prefix(6)).json")
-        do {
-            try FileManager.default.createDirectory(at: shelf, withIntermediateDirectories: true)
-            try JSONEncoder().encode(stored).write(to: url, options: .atomic)
-        } catch {
-            return nil
-        }
-        for old in earlier(in: shelf).dropFirst(keep) { try? FileManager.default.removeItem(at: old.url) }
+        try FileManager.default.createDirectory(at: shelf, withIntermediateDirectories: true)
+        try JSONEncoder().encode(stored).write(to: url, options: .atomic)
         return url
+    }
+
+    /// Drops the oldest chats in `shelf` past `keep`.
+    static func trim(_ shelf: URL, keep: Int = shelved) {
+        for old in earlier(in: shelf).dropFirst(keep) { try? FileManager.default.removeItem(at: old.url) }
     }
 
     /// The chats in `shelf`, newest first.
@@ -262,15 +284,48 @@ final class AgentChat: ObservableObject {
 
     /// Goes back to an earlier chat; the one that was open is put away in its place.
     func resume(_ chat: Earlier) {
-        guard !busy, let data = try? Data(contentsOf: chat.url), let stored = try? JSONDecoder().decode(Stored.self, from: data) else { return }
-        Self.shelve(Stored(session: session, messages: messages, access: access, dollars: dollars, sessionDollars: sessionDollars), in: shelf)
+        guard !busy else { return }
+        guard let data = try? Data(contentsOf: chat.url), let stored = try? JSONDecoder().decode(Stored.self, from: data) else {
+            problem = "That chat couldn't be read, so this one stays open."
+            return
+        }
+        guard open(stored) else { return }
         try? FileManager.default.removeItem(at: chat.url)
+        shelfChanged()
+    }
+
+    /// Puts the open chat away and opens `next` in its place. Until both are on disk nothing is
+    /// removed: if either can't be written the open chat stays as it was, and the user is told.
+    private func open(_ next: Stored) -> Bool {
+        let current = Stored(session: session, messages: messages, access: access, dollars: dollars, sessionDollars: sessionDollars)
+        let away: URL?
+        do {
+            away = try Self.shelve(current, in: shelf)
+        } catch {
+            Self.log.error("Couldn't put an agent's chat away: \(error.localizedDescription, privacy: .public)")
+            problem = "This chat couldn't be put away, so it stays open: \(error.localizedDescription)"
+            return false
+        }
+        show(next)
+        guard save() else {
+            show(current)
+            if let away { try? FileManager.default.removeItem(at: away) }
+            problem = "The other chat couldn't be saved as the open one, so this one stays open. Check that your disk has room."
+            return false
+        }
+        problem = nil
+        return true
+    }
+
+    private func show(_ stored: Stored) {
         session = stored.session
         messages = stored.messages
         dollars = stored.dollars ?? 0
         sessionDollars = stored.sessionDollars ?? 0
-        problem = nil
-        save()
+    }
+
+    private func shelfChanged() {
+        Self.trim(shelf)
         earlier = Self.earlier(in: shelf)
     }
 
@@ -279,33 +334,41 @@ final class AgentChat: ObservableObject {
         earlier = Self.earlier(in: shelf)
     }
 
-    private func save() {
+    /// Writes the chat down. When that fails the user is told, and what's unsent still counts
+    /// as not written.
+    @discardableResult
+    private func save() -> Bool {
         let stored = Stored(session: session, messages: Array(messages.suffix(Self.kept)), access: access, dollars: dollars, model: model, unread: unread ? true : nil,
                             draft: Self.keptDraft(draft), offered: offered.isEmpty ? nil : offered, sessionDollars: sessionDollars > 0 ? sessionDollars : nil)
+        guard StoredFile.write(json: stored, to: file, what: "an agent's chat", log: Self.log) else {
+            if problem == nil { problem = Self.unsaved }
+            return false
+        }
         savedDraft = stored.draft
-        StoredFile.write(json: stored, to: file, what: "an agent's chat", log: Self.log)
+        if problem == Self.unsaved { problem = nil }
+        return true
     }
 
     /// Starts over: the next message begins a new conversation, with its own budget. The
     /// one that was open is put away with the agent's earlier chats.
-    func clear() {
-        guard !busy else { return }
-        Self.shelve(Stored(session: session, messages: messages, access: access, dollars: dollars, sessionDollars: sessionDollars), in: shelf)
-        session = nil
-        messages = []
-        dollars = 0
-        sessionDollars = 0
-        problem = nil
-        save()
-        earlier = Self.earlier(in: shelf)
+    func clear() { _ = startOver() }
+
+    /// `clear`. False when the open chat couldn't be put away, and is still open.
+    private func startOver() -> Bool {
+        guard !busy, open(Stored()) else { return false }
+        shelfChanged()
+        return true
     }
 
     /// Another program answers from now on. It can't pick up this one's conversation, which is
-    /// put away, and doesn't have its models.
-    func changedProgram() {
-        offered = []
-        model = nil
-        clear()
+    /// put away, and doesn't have its models. False when the conversation couldn't be put away:
+    /// the program must stay what it was, or it would be handed the other one's conversation.
+    func changedProgram() -> Bool {
+        let before = (offered, model)
+        (offered, model) = ([], nil)
+        if startOver() { return true }
+        (offered, model) = before
+        return false
     }
 
     /// Things to say first, offered in an empty chat: its template's first job when it was
@@ -338,6 +401,8 @@ final class AgentChat: ObservableObject {
     func stop(quitting: Bool = false) {
         stopped = true
         asking = []
+        returnQueued()
+        if quitting { keepDraft() }
         process?.terminate()
         connection?.cancel(atOnce: quitting)
     }
@@ -372,8 +437,8 @@ final class AgentChat: ObservableObject {
             queue.async { [weak self] in self?.converse(agent, ask, task: task, begun: begun) }
             return
         }
-        queue.async { [weak self] in
-            let result = Self.run(engine, arguments: arguments, input: input, folder: folder, started: { process in
+        queue.async { [weak self, tool] in
+            let result = Self.run(engine, tool: tool, arguments: arguments, input: input, folder: folder, started: { process in
                 DispatchQueue.main.async { self?.process = process; if self?.stopped == true { process.terminate() } }
             }, progress: { turn in
                 DispatchQueue.main.async { if self?.started == begun { self?.turn = turn } }
@@ -388,7 +453,7 @@ final class AgentChat: ObservableObject {
             DispatchQueue.main.async { [weak self] in if let self, self.started == begun { work(self) } }
         }
         let result: (turn: AgentChatTurn, error: String?)
-        if let tool = TestHooks.chatTool ?? ToolPath.find(agent.binary) {
+        if let tool = tool ?? TestHooks.chatTool ?? ToolPath.find(agent.binary) {
             result = ProtocolTurn.run(agent, tool: tool, ask: ask, events: .init(
                 started: { connection in
                     DispatchQueue.main.async { [weak self] in
@@ -450,6 +515,10 @@ final class AgentChat: ObservableObject {
         messages.append(message)
         if messages.count > Self.kept { messages.removeFirst(messages.count - Self.kept) }
         unread = !AgentChats.shared.isShowing(agent)
+        // What you wrote meanwhile goes next, unless you stopped it or it failed: then it's
+        // yours to send again.
+        let goesOn = !stopped && turn.failure == nil && error == nil
+        if !goesOn { returnQueued() }
         save()
         if Self.announces(unread: unread, appActive: NSApp?.isActive ?? true, stopped: stopped,
                           testing: ProcessInfo.processInfo.environment["TELLURION_TEST_HOME"] != nil) {
@@ -458,9 +527,7 @@ final class AgentChat: ObservableObject {
         if !message.text.isEmpty {
             Journal.record(.chat, project: task.project, "\(task.name) answered: \(ScheduledGitHub.line(message.text, limit: 160))")
         }
-        // What you wrote meanwhile goes next, unless you stopped it or it failed: then it
-        // waits in the message box's place for you to send or drop.
-        if queued != nil, !stopped, turn.failure == nil, error == nil { sendQueued(to: task) }
+        if goesOn { sendQueued(to: task) }
     }
 
     /// Whether an answer gets a macOS notification: only one you haven't seen, that you didn't
@@ -503,10 +570,10 @@ final class AgentChat: ObservableObject {
 
     /// Runs one turn and reads it as it comes. Your login shell's PATH and nothing else from
     /// Tellurion's environment. Called off the main thread.
-    static func run(_ engine: AgentChatEngine, arguments: [String], input: Data, folder: String,
+    static func run(_ engine: AgentChatEngine, tool: String? = nil, arguments: [String], input: Data, folder: String,
                     started: (Process) -> Void, progress: @escaping (AgentChatTurn) -> Void) -> (turn: AgentChatTurn, error: String?) {
         var turn = AgentChatTurn()
-        guard let tool = TestHooks.chatTool ?? ToolPath.find(engine.rawValue) else { return (turn, "\(engine.title) isn't installed.") }
+        guard let tool = tool ?? TestHooks.chatTool ?? ToolPath.find(engine.rawValue) else { return (turn, "\(engine.title) isn't installed.") }
         guard FileManager.default.fileExists(atPath: folder) else { return (turn, "The agent's folder is gone.") }
         let process = Process()
         process.executableURL = URL(fileURLWithPath: tool)

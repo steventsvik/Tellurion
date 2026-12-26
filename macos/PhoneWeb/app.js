@@ -115,6 +115,7 @@ $("pair-form").addEventListener("submit", async (event) => {
         : "Couldn't pair. Check the code and try again.");
       return;
     }
+    clearMac();
     state.token = body.token;
     state.mac = body.mac || "Mac";
     state.device = name;
@@ -131,9 +132,44 @@ $("pair-form").addEventListener("submit", async (event) => {
 });
 
 function unpaired(message) {
+  clearTimeout(leaving);
+  leaving = null;
   state.token = null;
   store.remove("gx.token");
+  clearMac();
   showPairing("", message);
+}
+
+/// Set while the Mac hasn't said yet that it removed this phone.
+let leaving = null;
+const removeOnMac = "click the phone at the bottom right of a terminal, then Remove next to this phone’s name.";
+
+/// Asks the Mac to drop this phone, then forgets the Mac here, and says which of the two
+/// happened: a phone the Mac still lists isn't called unpaired.
+function unpair() {
+  if (leaving) return;
+  if (!state.connected) {
+    unpaired(`This phone has forgotten your Mac. Your Mac couldn’t be reached, so it still lists this phone. To remove it there, ${removeOnMac}`);
+    return;
+  }
+  setConnection("Unpairing…");
+  leaving = setTimeout(unconfirmed, 5000);
+  send({ t: "unpair" });
+}
+
+function unconfirmed() {
+  unpaired(`This phone has forgotten your Mac. Your Mac didn’t confirm it, so it may still list this phone. To remove it there, ${removeOnMac}`);
+}
+
+/// Lets go of everything the Mac showed here and what was typed for it.
+function clearMac() {
+  state.tabs = [];
+  state.watching = null;
+  screens.clear();
+  drafts.clear();
+  input.value = "";
+  lastScreen = null;
+  if (term) term.reset();
 }
 
 // MARK: Connection
@@ -157,6 +193,7 @@ function connect() {
     state.connected = false;
     clearInterval(state.pingTimer);
     if (!state.token) return;
+    if (leaving) { unconfirmed(); return; }
     // Back off to 10 s while the Mac is away; a visible page retries at once.
     const delay = Math.min(10000, 500 * 2 ** state.retry++);
     setConnection(navigator.onLine === false ? "Offline" : "Reconnecting…", true);
@@ -199,12 +236,19 @@ function receive(message) {
       break;
     case "tabs":
       state.tabs = message.tabs || [];
+      for (const id of [...screens.keys()]) if (!state.tabs.some((tab) => tab.id === id)) screens.delete(id);
       renderTabs();
       if (state.watching) { renderTermHeader(); renderStrip(); }
       break;
     case "screen":
-      screens.set(message.id, message);
+      keepScreen(message);
       if (message.id === state.watching) drawScreen(message);
+      break;
+    case "unpaired":
+      if (!leaving) break;
+      unpaired(message.saved
+        ? "This phone is unpaired. Pair it again from your Mac to use it."
+        : `Your Mac removed this phone but couldn’t save that, so the phone may be listed again after Tellurion restarts. If it is, ${removeOnMac}`);
       break;
     case "error":
       if (message.code === "unpaired") unpaired("This phone was unpaired on the Mac. Pair it again to continue.");
@@ -318,9 +362,7 @@ $("sheet-close").addEventListener("click", () => { $("sheet").hidden = true; });
 $("sheet").addEventListener("click", (event) => { if (event.target === $("sheet")) $("sheet").hidden = true; });
 $("forget-btn").addEventListener("click", () => {
   $("sheet").hidden = true;
-  // Tell the Mac to drop this phone too, then forget the token here.
-  send({ t: "unpair" });
-  setTimeout(() => unpaired("This phone is unpaired. Pair it again from your Mac to use it."), 150);
+  unpair();
 });
 
 // MARK: Terminal
@@ -329,6 +371,8 @@ let term = null;
 let lastScreen = null;
 /// The last screen seen of each tab, so going back to one shows it at once.
 const screens = new Map();
+/// How many of them are kept: the ones seen last.
+const mostScreens = 12;
 /// Unsent text, per tab.
 const drafts = new Map();
 /// Set when the page itself asked to go back, so the list slides back in.
@@ -366,6 +410,12 @@ function makeTerm() {
 // input of its own, so switch once.
 function showCursor() {
   term.write("\x1b[?1049h\x1b[?1049l");
+}
+
+function keepScreen(screen) {
+  screens.delete(screen.id);
+  screens.set(screen.id, screen);
+  if (screens.size > mostScreens) screens.delete(screens.keys().next().value);
 }
 
 function currentTab() {

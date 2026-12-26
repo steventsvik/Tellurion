@@ -12,6 +12,12 @@ What changed in each Tellurion (formerly GhosttyEXTREME) release. Work in progre
   - When a file changed on disk, typing in the moment the editor read it again was replaced by the disk's version. Your typing stays, and the tab is marked as differing from the disk.
   - Saving a file that an agent or another program changed since you opened it wrote over their work without a word. The editor now asks first.
 - **A file opened twice at once has one tab.** Two tabs could share one file, and closing either left the other unusable.
+- **Phone:** the screens of closed tabs no longer pile up on the phone, and unpairing clears everything it had from your Mac.
+- **Phone:** Unpair This Phone says "unpaired" only once your Mac has removed the phone and saved that. When the Mac can't be reached, it says that the Mac still lists the phone, and how to remove it there.
+- **Agent chats:** when a chat can't be saved or put away, such as on a full disk, it stays open and says so. New Chat and going back to an earlier chat no longer risk losing either one.
+- **Agent chats:** a message you wrote while an agent was working, and its files, goes back in the message box when you stop the turn or it fails. It is never sent by itself into another chat or to another program.
+- **Local Models:** going from one Hugging Face search to another no longer shows the wrong list or a spinner that never ends.
+- **Experiment Lab:** a copy of your project that couldn't be removed is remembered and tried again the next time you open the Lab, and deleting an experiment says when its copy is still there.
 
 ## 2.7.0
 
