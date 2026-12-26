@@ -3,7 +3,7 @@ import Testing
 @testable import Ghostty
 
 /// Real git repositories and commands, and a stand-in for the agent.
-struct ExperimentRunnerTests {
+@Suite(.ownThreads) struct ExperimentRunnerTests {
     private final class Project {
         let home = FileManager.default.temporaryDirectory.resolvingSymlinksInPath().appendingPathComponent("experiment-\(UUID().uuidString)")
         var root: URL { home.appendingPathComponent("shop") }

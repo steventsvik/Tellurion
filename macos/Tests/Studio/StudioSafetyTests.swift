@@ -6,7 +6,7 @@ import Testing
 
 /// What a scene, a maker, a download and a file on disk can't do. A shell script stands in for
 /// Blender, inside the Studio's own sandbox, so nothing here starts the real one.
-@Suite(.serialized) struct StudioSafetyTests {
+@Suite(.serialized, .ownThreads) struct StudioSafetyTests {
     private func withFolder(_ work: (URL) throws -> Void) throws {
         let folder = FileManager.default.temporaryDirectory.resolvingSymlinksInPath().appendingPathComponent("studio-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)

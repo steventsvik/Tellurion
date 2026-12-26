@@ -3,7 +3,7 @@ import Testing
 @testable import Ghostty
 
 /// The other end misbehaving: what it writes, what it never reads, and how it goes.
-struct ProtocolConnectionTests {
+@Suite(.ownThreads) struct ProtocolConnectionTests {
     // MARK: Lines
 
     @Test func linesAreCutHoweverTheyCome() {

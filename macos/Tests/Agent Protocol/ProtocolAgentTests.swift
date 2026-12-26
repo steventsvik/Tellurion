@@ -3,7 +3,7 @@ import Testing
 @testable import Ghostty
 
 /// The agents, what they ask, and whole turns with a small program in an agent's place.
-struct ProtocolAgentTests {
+@Suite(.ownThreads) struct ProtocolAgentTests {
     private func ask(_ kind: String, _ paths: [String] = [], input: [String: Any] = [:], options: [[String: Any]]? = nil) -> ProtocolAsk {
         ProtocolAsk(id: 1, call: ["kind": kind, "title": "t", "locations": paths.map { ["path": $0] }, "rawInput": input],
                     options: options ?? [["optionId": "y", "kind": "allow_once"], ["optionId": "a", "kind": "allow_always"], ["optionId": "n", "kind": "reject_once"]])
