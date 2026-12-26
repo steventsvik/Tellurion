@@ -136,6 +136,7 @@ struct DreamRecord: Codable, Equatable, Identifiable {
 enum DreamAnswer {
     static let mostIdeas = 5
     static let longestText = 4000
+    static let mostKnown = 60
 
     static let instructions = """
     You help one person who works with coding agents get more out of them. You get moments from their past sessions: times they \
@@ -188,11 +189,22 @@ enum DreamAnswer {
         func list(_ title: String, _ items: [String]) {
             lines += ["", title] + (items.isEmpty ? ["(nothing)"] : items.map { "- \($0)" })
         }
-        list("Already known:", Array(known.prefix(60)))
+        list("Already known:", Array(known.prefix(mostKnown)))
         list("Accepted before:", accepted(ideas).map { "\($0.key): \($0.idea.title)" })
         list("Suggested or turned down before, don't suggest again:", ideas.filter { $0.state != .accepted }.suffix(30).map(\.title))
         list("Parts of their app:", DreamTool.allCases.map { "\($0.rawValue) (\(isOn($0.feature) ? "on" : "off")): \($0.use)" })
-        return lines.joined(separator: "\n")
+        return withoutHome(lines.joined(separator: "\n"))
+    }
+
+    /// Your account's name isn't the model's business.
+    static func withoutHome(_ text: String, home: String = NSHomeDirectory()) -> String {
+        text.replacingOccurrences(of: home + "/", with: "~/")
+    }
+
+    /// What agents are told already, a line each, cleaned like everything else that's sent.
+    static func told(_ lines: [String]) -> [String] {
+        var scrubber = ArtexFixScrubber()
+        return lines.prefix(mostKnown).map { String(scrubber.short($0).prefix(200)) }.filter { !$0.isEmpty }
     }
 
     /// The accepted ideas under the short names the model knows them by.
@@ -211,8 +223,8 @@ enum DreamAnswer {
     static let rewritingSchema = #"{"type":"object","additionalProperties":false,"required":["text"],"properties":{"text":{"type":"string"}}}"#
 
     static func rewritingPrompt(_ idea: DreamIdea) -> String {
-        (["Kind: \(idea.kind.title)", "Title: \(idea.title)", "", "The text now:", idea.text, "", "It came from:"] + idea.moments.map { "- \($0.text)" }
-            + ["", "And came up again:"] + (idea.again.isEmpty ? ["- the same, \(idea.proof.since) times"] : idea.again.suffix(10).map { "- \($0.text)" })).joined(separator: "\n")
+        withoutHome((["Kind: \(idea.kind.title)", "Title: \(idea.title)", "", "The text now:", idea.text, "", "It came from:"] + idea.moments.map { "- \($0.text)" }
+            + ["", "And came up again:"] + (idea.again.isEmpty ? ["- the same, \(idea.proof.since) times"] : idea.again.suffix(10).map { "- \($0.text)" })).joined(separator: "\n"))
     }
 
     static func rewritten(_ data: Data, for idea: DreamIdea) -> String? {
@@ -279,11 +291,11 @@ enum DreamAnswer {
 
     /// Without what hides or reorders text: what you read is what is saved.
     static func plain(_ text: String, keepingLines: Bool) -> String {
-        let clean = CheckOutput.clean(text, keepingTabs: true).trimmingCharacters(in: .whitespacesAndNewlines)
+        let clean = ArtexFixScrubber.visible(text, keepingTabs: true).trimmingCharacters(in: .whitespacesAndNewlines)
         return keepingLines ? clean : ArtexFixScrubber.oneLine(clean)
     }
 
-    private static func line(_ text: String?, _ limit: Int) -> String { String(plain(text ?? "", keepingLines: false).prefix(limit)) }
+    static func line(_ text: String?, _ limit: Int) -> String { String(plain(text ?? "", keepingLines: false).prefix(limit)) }
 
     static func slug(_ text: String, or fallback: String = "") -> String {
         func made(_ text: String) -> String {

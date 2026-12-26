@@ -13,6 +13,17 @@ struct ResumeAfterUpdateTests {
               localModel: localModel, localProvider: localProvider)
     }
 
+    /// A quit that was called off leaves nothing to type at some later launch.
+    @MainActor @Test(.enabled(if: TestHooks.home != nil)) func aQuitCalledOffLeavesNoPlan() throws {
+        let file = AgentTools.root.appendingPathComponent("resume-after-update.json"), plan = Data("{}".utf8)
+        try FileManager.default.createDirectory(at: AgentTools.root, withIntermediateDirectories: true)
+        try plan.write(to: file)
+        UserDefaults.standard.set(ResumeAfterUpdate.seal(plan), forKey: ResumeAfterUpdate.sealKey)
+        ResumeAfterUpdate.forget()
+        #expect(!FileManager.default.fileExists(atPath: file.path) && UserDefaults.standard.string(forKey: ResumeAfterUpdate.sealKey) == nil)
+        ResumeAfterUpdate.forget()
+    }
+
     @Test func aSavedSessionIsResumed() {
         #expect(ResumeAfterUpdate.command(for: entry(.claude, session)) == "claude --resume \(session)")
         #expect(ResumeAfterUpdate.command(for: entry(.codex, session)) == "codex resume \(session)")

@@ -1,8 +1,9 @@
 #if os(macOS)
 import Foundation
 
-/// Who writes what a project is made from: your own Claude Code or Codex, allowed to read and
-/// change files in the project's "work" folder and nothing else.
+/// Who writes what a project is made from: your own Claude Code or Codex, allowed to change files
+/// in the project's "work" folder. (Codex's own sandbox also lets it read elsewhere, and write in
+/// the temporary folders.)
 enum StudioMaker: String, Codable, CaseIterable, Identifiable {
     case claude, codex
 
@@ -12,8 +13,10 @@ enum StudioMaker: String, Codable, CaseIterable, Identifiable {
         self == .claude ? [("sonnet", "Sonnet"), ("opus", "Opus"), ("haiku", "Haiku")] : []
     }
 
-    /// The most one message may cost, at API prices.
+    /// The most one message may cost, at API prices, with all the asking again it leads to.
     static let cap = 2.0
+    /// Less than this is left of it: not worth starting.
+    static let least = 0.05
 
     struct Answer: Equatable {
         var text = ""
@@ -22,31 +25,31 @@ enum StudioMaker: String, Codable, CaseIterable, Identifiable {
         var problem: String?
     }
 
-    func arguments(instructions: String, session: String?, model: String?, pictures: [URL] = []) -> [String] {
+    func arguments(instructions: String, session: String?, model: String?, pictures: [URL] = [], budget: Double = cap) -> [String] {
         switch self {
         case .claude:
             // No commands, servers, hooks or settings of yours: it reads and writes files here.
             var arguments = ["-p", "--output-format", "stream-json", "--verbose", "--model", model ?? "sonnet", "--tools", "Read,Edit,Write",
                              "--strict-mcp-config", "--setting-sources", "", "--permission-mode", "acceptEdits",
-                             "--max-budget-usd", String(Self.cap), "--system-prompt", instructions]
+                             "--max-budget-usd", String(format: "%.2f", locale: nil, budget), "--system-prompt", instructions]
             if let session, AgentChatEngine.isSession(session) { arguments += ["--resume", session] }
             return arguments
         case .codex:
-            let options = ["--json", "--skip-git-repo-check", "--sandbox", "workspace-write", "-c", "sandbox_mode=\"workspace-write\"",
+            // The pictures first: Codex takes every word after -i for one more, up to the next option.
+            let options = pictures.flatMap { ["-i", $0.path] } + ["--json", "--skip-git-repo-check", "--sandbox", "workspace-write", "-c", "sandbox_mode=\"workspace-write\"",
                            "-c", "sandbox_workspace_write.network_access=false", "-c", "notify=[]", "-c", "mcp_servers={}"]
-                + pictures.flatMap { ["-i", $0.path] }
             if let session, AgentChatEngine.isSession(session) { return ["exec"] + options + ["resume", "--", session, "-"] }
             return ["exec"] + options + ["--", "-"]
         }
     }
 
     /// One message to it, to the end of its answer. Off the main thread.
-    func ask(_ text: String, instructions: String, session: String?, model: String?, pictures: [URL] = [], folder: URL,
+    func ask(_ text: String, instructions: String, session: String?, model: String?, pictures: [URL] = [], budget: Double = cap, folder: URL,
              handle: StudioRun, limit: TimeInterval = 600, tool: String? = nil, step: @escaping (String) -> Void = { _ in }) -> Answer {
         guard let tool = tool ?? TestHooks.chatTool ?? ToolPath.find(rawValue) else { return Answer(problem: "\(title) isn't installed.") }
         var turn = AgentChatTurn(), codex = Codex()
         let input = self == .codex && session == nil ? instructions + "\n\n" + text : text
-        let result = HeadlessAgent.run(handle.agent, tool: tool, arguments: arguments(instructions: instructions, session: session, model: model, pictures: pictures),
+        let result = HeadlessAgent.run(handle.agent, tool: tool, arguments: arguments(instructions: instructions, session: session, model: model, pictures: pictures, budget: budget),
                                        input: Data(input.utf8), limit: limit, folder: folder) { line in
             if self == .claude {
                 turn.take(line, from: .claude)

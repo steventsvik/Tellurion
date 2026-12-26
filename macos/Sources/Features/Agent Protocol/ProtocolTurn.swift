@@ -33,6 +33,8 @@ struct ProtocolTurn {
 
     static func run(_ agent: ProtocolAgent, tool: String, ask: Ask, events: Events) -> (turn: AgentChatTurn, error: String?) {
         guard FileManager.default.fileExists(atPath: ask.folder) else { return (AgentChatTurn(), "The agent's folder is gone.") }
+        // A name that isn't a whole path would be looked for in the project.
+        guard tool.hasPrefix("/") else { return (AgentChatTurn(), "\(agent.title) isn't installed.") }
         let connection: ProtocolConnection
         do {
             connection = try ProtocolConnection(tool: tool, arguments: agent.arguments, folder: ask.folder,
@@ -74,12 +76,13 @@ struct ProtocolTurn {
 
         func go() throws {
             connection.updated = { [unowned self] session, update in took(update, session) }
+            connection.quiet = { [unowned self] in show() }
             connection.asked = { [unowned self] ask in
                 if ask.isCovered(by: self.ask.access, folder: self.ask.folder, readable: self.ask.readable) {
                     connection.answer(ask.id, allow: true)
                 } else {
                     // What it did up to here shows beside what it asks.
-                    events.progress(turn)
+                    show()
                     events.asked(ask)
                 }
             }
@@ -166,8 +169,16 @@ struct ProtocolTurn {
             guard listening, session == turn.session else { return }
             let before = turn.revision
             turn.take(update, call: (update["toolCallId"] as? String).flatMap { connection.calls[$0] } ?? [:], spent: ask.spent)
-            guard turn.revision != before, Date().timeIntervalSince(shown) > 0.2 else { return }
+            guard turn.revision != before else { return }
+            let next = shown.addingTimeInterval(AgentChatTurn.pause(size: turn.size))
+            // What comes too soon after the last is shown a moment later, not when the agent
+            // next says something: that can be minutes away.
+            if next <= Date() { show() } else if connection.quietAt == nil { connection.quietAt = next }
+        }
+
+        private func show() {
             shown = Date()
+            connection.quietAt = nil
             events.progress(turn)
         }
     }

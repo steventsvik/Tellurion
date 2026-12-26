@@ -260,6 +260,9 @@ struct FeatureToggleList: View {
                             .fixedSize(horizontal: false, vertical: true)
                     }
                     Spacer(minLength: 12)
+                    if let window = feature.settingsWindow, settings.isOn(feature) {
+                        Button("Open…", action: window.open).accessibilityLabel("Open \(feature.title)")
+                    }
                     Toggle("", isOn: Binding(get: { settings.isOn(feature) }, set: { settings.set(feature, on: $0) }))
                         .toggleStyle(.switch)
                         .labelsHidden()

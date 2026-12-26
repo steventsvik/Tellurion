@@ -42,13 +42,13 @@ extension Studio {
                 do { _ = try StudioScan.add(files, to: folder.appendingPathComponent("photos"), stopped: { run.isStopped }) } catch { wrong = error.localizedDescription }
                 return { [wrong] project in
                     project.date = Date()
-                    if let wrong { Studio.shared.problem = wrong }
+                    if let wrong, wrong != "Stopped." { Studio.shared.problem = wrong }
                 }
             }
         }
-        work(id, step: "Bringing it in") { _, _ in
+        work(id, step: "Bringing it in") { run, _ in
             var made: [StudioAsset] = [], wrong: String?
-            for file in files.prefix(200) {
+            for file in files.prefix(200) where !run.isStopped {
                 do { made.append(try Studio.taken(file, title: title, for: kind, into: folder)) } catch { wrong = error.localizedDescription }
             }
             return { [made, wrong] project in
@@ -91,7 +91,7 @@ extension Studio {
     nonisolated static func painted(_ text: String, base: URL?, shape: StudioProject.Shape, folder: URL, run: StudioRun, tool: String? = nil,
                                     step: @escaping (String) -> Void = { _ in }) -> (asset: StudioAsset?, answer: StudioMaker.Answer) {
         let work = folder.appendingPathComponent("work", isDirectory: true), result = work.appendingPathComponent("result.png")
-        try? FileManager.default.createDirectory(at: work, withIntermediateDirectories: true)
+        do { try StudioStore.own(work) } catch { return (nil, StudioMaker.Answer(problem: "The project's folder is full or can't be written.")) }
         try? FileManager.default.removeItem(at: result)
         var answer = StudioMaker.codex.ask(StudioImage.message(text, shape: shape, changing: base != nil), instructions: "", session: nil, model: nil, pictures: base.map { [$0] } ?? [],
                                            folder: work, handle: run, tool: tool)
@@ -115,19 +115,21 @@ extension Studio {
         guard !busy(id) else { return }
         problem = nil
         let from = file(asset.file, in: id), folder = folder(id)
-        work(id, step: step) { _, _ in
-            let made = Studio.kept(asset.title, as: "picture.png", in: folder) { try StudioImage.save(edit(StudioImage.load(from)), to: $0) }
+        work(id, step: step) { run, _ in
+            let made = Studio.kept(asset.title, as: "picture.png", in: folder, run: run) { try StudioImage.save(edit(StudioImage.load(from)), to: $0) }
             return { $0.take(made) }
         }
     }
 
     /// Something `write` makes beside the project's files, then kept among them.
-    nonisolated static func kept(_ title: String, media: StudioAsset.Media = .picture, as name: String, in folder: URL, _ write: (URL) throws -> Void) -> Result<StudioAsset, Error> {
+    nonisolated static func kept(_ title: String, media: StudioAsset.Media = .picture, as name: String, in folder: URL, run: StudioRun? = nil,
+                                 _ write: (URL) throws -> Void) -> Result<StudioAsset, Error> {
         let new = folder.appendingPathComponent("files", isDirectory: true).appendingPathComponent(".new-\(UUID().uuidString)." + (name as NSString).pathExtension)
         defer { try? FileManager.default.removeItem(at: new) }
         return Result {
             try FileManager.default.createDirectory(at: new.deletingLastPathComponent(), withIntermediateDirectories: true)
             try write(new)
+            if run?.isStopped == true { throw StudioImage.Failure("Stopped.") }
             guard let file = StudioStore.keep(new, as: name, in: folder) else { throw StudioImage.Failure("It couldn't be saved. Check that the disk isn't full.") }
             return StudioAsset(file: file, media: media, title: title, seconds: media == .picture || media == .model ? nil : length(new))
         }
@@ -184,12 +186,12 @@ extension Studio {
         guard !busy(id), !text.isEmpty else { return }
         problem = nil
         let folder = folder(id)
-        work(id, step: "Reading it") { _, _ in
+        work(id, step: "Reading it") { run, _ in
             let made = Studio.kept(ScheduledGitHub.line(text, limit: 60), media: .sound, as: "voice.wav", in: folder) { url in
                 let done = DispatchSemaphore(value: 0)
                 var wrong: Error?
                 Task { @MainActor in
-                    do { try await StudioSound.speak(text, voice: voice, pace: pace, to: url) } catch { wrong = error }
+                    do { try await StudioSound.speak(text, voice: voice, pace: pace, to: url, run: run) } catch { wrong = error }
                     done.signal()
                 }
                 done.wait()
@@ -203,8 +205,8 @@ extension Studio {
         guard !busy(id) else { return }
         problem = nil
         let from = file(asset.file, in: id), folder = folder(id)
-        work(id, step: "Trimming it") { _, _ in
-            let made = Studio.kept(asset.title, media: .sound, as: "sound.wav", in: folder) { try StudioSound.trimmed(from, trim, into: $0) }
+        work(id, step: "Trimming it") { run, _ in
+            let made = Studio.kept(asset.title, media: .sound, as: "sound.wav", in: folder) { try StudioSound.trimmed(from, trim, into: $0, stopped: { run.isStopped }) }
             return { $0.take(made) }
         }
     }

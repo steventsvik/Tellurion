@@ -160,6 +160,13 @@ struct AgentChatTurn: Equatable {
     static let textLimit = 400_000
     static let workLimit = 400
 
+    /// How much has been written, in bytes.
+    var size: Int { texts.reduce(live.utf8.count) { $0 + $1.utf8.count } }
+
+    /// How long to leave between two looks at a reply this long, in seconds: a few times a
+    /// second is as often as the window needs, and a long one takes longer to lay out.
+    static func pause(size: Int) -> TimeInterval { size > 100_000 ? 1 : size > 20_000 ? 0.5 : 0.2 }
+
     /// The reply so far.
     var text: String {
         let parts = (texts + [live]).map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
@@ -187,7 +194,7 @@ struct AgentChatTurn: Equatable {
             message = id
             add(chunk)
         case "tool_call", "tool_call_update":
-            guard let id = update["toolCallId"] as? String else { return }
+            guard let id = update["toolCallId"] as? String, id.utf8.count <= 500 else { return }
             let text = Self.describe(call: call)
             if let index = work.lastIndex(where: { $0.call == id }) {
                 if work[index].text != text {
@@ -202,7 +209,7 @@ struct AgentChatTurn: Equatable {
         case "usage_update":
             // The whole conversation's cost; only what this turn added is new.
             guard let cost = update["cost"] as? [String: Any], cost["currency"] as? String == "USD",
-                  let amount = (cost["amount"] as? NSNumber)?.doubleValue, amount.isFinite, amount >= 0 else { return }
+                  let amount = (cost["amount"] as? NSNumber)?.doubleValue, (0..<1_000_000).contains(amount) else { return }
             dollars = amount >= spent ? amount - spent : amount
         default: break
         }
@@ -239,8 +246,9 @@ struct AgentChatTurn: Equatable {
     }
 
     private mutating func add(_ chunk: String) {
-        guard !chunk.isEmpty, live.utf8.count + texts.reduce(0, { $0 + $1.utf8.count }) < Self.textLimit else { return }
-        live += chunk
+        let room = Self.textLimit - size
+        guard !chunk.isEmpty, room > 0 else { return }
+        live += chunk.utf8.count > room ? String(chunk.prefix(room)) : chunk
         revision += 1
     }
 

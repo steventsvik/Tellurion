@@ -86,7 +86,7 @@ import Testing
         #expect(claude.contains("Read,Edit,Write") && claude.contains("--strict-mcp-config") && claude.suffix(2) == ["--resume", "abc"])
         #expect(!StudioMaker.claude.arguments(instructions: "i", session: "-x", model: nil).contains("-x"))
         let codex = StudioMaker.codex.arguments(instructions: "i", session: nil, model: nil, pictures: [URL(fileURLWithPath: "/p.png")])
-        #expect(codex.contains("workspace-write") && codex.contains("sandbox_workspace_write.network_access=false") && codex.suffix(4) == ["-i", "/p.png", "--", "-"])
+        #expect(codex.contains("workspace-write") && codex.contains("sandbox_workspace_write.network_access=false") && codex.prefix(4) == ["exec", "-i", "/p.png", "--json"] && codex.suffix(2) == ["--", "-"])
         var events = StudioMaker.Codex()
         for line in [#"{"type":"thread.started","thread_id":"t1"}"#, "nonsense", #"{"type":"error","message":"again"}"#,
                      #"{"type":"item.completed","item":{"type":"agent_message","text":"Done."}}"#, #"{"type":"turn.completed"}"#] { _ = events.take(Data(line.utf8)) }

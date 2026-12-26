@@ -3,7 +3,7 @@ import Testing
 @testable import Ghostty
 
 /// Real git repositories and commands, and a stand-in for the agent.
-struct ExperimentRunnerTests {
+@Suite(.ownThreads) struct ExperimentRunnerTests {
     private final class Project {
         let home = FileManager.default.temporaryDirectory.resolvingSymlinksInPath().appendingPathComponent("experiment-\(UUID().uuidString)")
         var root: URL { home.appendingPathComponent("shop") }
@@ -212,6 +212,247 @@ struct ExperimentRunnerTests {
     @Test(arguments: [(1204.4, "KB", "1,204 KB"), (0.4129, "s", "0.413 s"), (12.34, "%", "12.3%"), (3, "", "3")])
     func numbersAreShownAtAReadableLength(_ value: Double, _ unit: String, _ expected: String) {
         #expect(ExperimentFormat.value(value, unit) == expected)
+    }
+
+    // MARK: What isn't the experiment's
+
+    private func git(_ arguments: [String], _ folder: String) -> String {
+        AgentTools.git(["-c", "user.name=t", "-c", "user.email=t@example.com"] + arguments, in: folder).output.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    @Test func aBranchOfYoursIsNeverMoved() async throws {
+        let project = try Project()
+        let (moved, done, tip) = try await offMain { () -> (Bool, ExperimentRun, String) in
+            let root = project.root.path
+            _ = self.git(["switch", "-q", "-c", "mine"], root)
+            self.write("mine\n", "src/mine", in: root)
+            _ = self.git(["add", "-A"], root)
+            _ = self.git(["commit", "-qm", "my work"], root)
+            let before = self.git(["rev-parse", "mine"], root)
+            _ = self.git(["switch", "-q", "-"], root)
+            let runner = ExperimentRunner()
+            let ready = try runner.prepare(self.plan(attempts: 3), folder: root, directory: project.copies).get()
+            var turn = 0
+            let done = runner.run(ready, agent: { _, folder, _, _ in
+                turn += 1
+                _ = self.git(["switch", "-q", turn == 2 ? "--detach" : "mine"], folder)
+                self.write("\(100 - turn * 10)\n", "src/size", in: folder)
+                return .init(text: "Try \(turn)")
+            }, update: { _ in })
+            try #require(!before.isEmpty)
+            return (before != self.git(["rev-parse", "mine"], root), done, self.git(["rev-parse", done.branch], root))
+        }
+        #expect(!moved)
+        #expect(done.attempts.map(\.outcome) == [.kept, .kept, .kept] && tip == done.best)
+    }
+
+    @Test func aCopyWithoutItsGitNeverReachesTheRepositoryAroundIt() async throws {
+        let project = try Project()
+        let (done, around, commits) = try await offMain { () -> (ExperimentRun, String, String) in
+            let home = project.home.path
+            _ = self.git(["init", "-q"], home)
+            self.write("one\n", "dotfile", in: home)
+            _ = self.git(["add", "dotfile"], home)
+            _ = self.git(["commit", "-qm", "dotfiles"], home)
+            self.write("two\n", "dotfile", in: home)
+            let runner = ExperimentRunner()
+            let ready = try runner.prepare(self.plan(attempts: 3), folder: project.root.path, directory: project.copies).get()
+            let done = runner.run(ready, agent: { _, folder, _, _ in
+                try? FileManager.default.removeItem(atPath: folder + "/.git")
+                self.write("1\n", "src/size", in: folder)
+                return .init(text: "Broke it")
+            }, update: { _ in })
+            return (done, self.git(["status", "--porcelain", "dotfile"], home), self.git(["rev-list", "--count", "HEAD"], home))
+        }
+        #expect(done.attempts.count == 1 && done.best == done.base && done.note == ExperimentRunner.lost)
+        #expect(around == "M dotfile" && commits == "1")
+        #expect(FileManager.default.fileExists(atPath: done.worktree + "/src/size"))
+    }
+
+    @Test func aRepositoryMadeInTheCopyIsTakenAway() async throws {
+        let project = try Project()
+        let done = try await offMain {
+            let runner = ExperimentRunner()
+            let ready = try runner.prepare(self.plan(attempts: 1), folder: project.root.path, directory: project.copies).get()
+            return runner.run(ready, agent: { _, folder, _, _ in
+                _ = self.git(["init", "-q", "other"], folder)
+                self.write("x", "other/file", in: folder)
+                _ = self.git(["add", "-A"], folder + "/other")
+                _ = self.git(["commit", "-qm", "other"], folder + "/other")
+                return .init(text: "Made another")
+            }, update: { _ in })
+        }
+        #expect(done.attempts.map(\.outcome) == [.dropped])
+        #expect(!FileManager.default.fileExists(atPath: done.worktree + "/other"))
+    }
+
+    @Test func goingOnKeepsWhatYouDidInTheCopy() async throws {
+        let project = try Project()
+        let (edited, committed, cut) = try await offMain { () -> (ExperimentRun, ExperimentRun, ExperimentRun) in
+            let agent: ExperimentRunner.Agent = { _, folder, _, _ in
+                let size = (try? String(contentsOfFile: folder + "/src/size", encoding: .utf8)) ?? ""
+                self.write("\((Int(size.trimmingCharacters(in: .whitespacesAndNewlines)) ?? 0) - 10)\n", "src/size", in: folder)
+                return .init(text: "Smaller")
+            }
+            let ready = try ExperimentRunner().prepare(self.plan(attempts: 1), folder: project.root.path, directory: project.copies).get()
+            var done = ExperimentRunner().run(ready, agent: agent, update: { _ in })
+            done.plan.attempts = 2
+            self.write("my note\n", "notes", in: done.worktree)
+            let edited = ExperimentRunner().run(done, agent: agent, update: { _ in })
+            try #require(FileManager.default.fileExists(atPath: done.worktree + "/notes"))
+            _ = self.git(["add", "-A"], done.worktree)
+            _ = self.git(["commit", "-qm", "mine"], done.worktree)
+            let committed = ExperimentRunner().run(done, agent: agent, update: { _ in })
+            try #require(FileManager.default.fileExists(atPath: done.worktree + "/notes"))
+            // What a run left when the app closed is half an attempt, and goes.
+            done.cutOff = true
+            return (edited, committed, ExperimentRunner().run(done, agent: agent, update: { _ in }))
+        }
+        #expect(edited.state == .stopped && edited.note.contains("notes") && edited.attempts.count == 1)
+        #expect(committed.state == .stopped && committed.note.contains("commits") && committed.attempts.count == 1)
+        #expect(cut.state == .finished && cut.attempts.map(\.outcome) == [.kept, .kept] && cut.bestNumber.typical == 80 && cut.cutOff == nil)
+        #expect(!FileManager.default.fileExists(atPath: cut.worktree + "/notes"))
+    }
+
+    @Test func inAFolderOfTheProjectOnlyThatFolderMayChange() async throws {
+        let project = try Project()
+        let done = try await offMain { () -> ExperimentRun in
+            try FileManager.default.createDirectory(at: project.root.appendingPathComponent("app/src"), withIntermediateDirectories: true)
+            self.write("100\n", "app/src/size", in: project.root.path)
+            _ = self.git(["add", "-A"], project.root.path)
+            _ = self.git(["commit", "-qm", "app"], project.root.path)
+            let runner = ExperimentRunner()
+            let ready = try runner.prepare(self.plan(attempts: 2), folder: project.root.path + "/app", directory: project.copies).get()
+            var turn = 0
+            return runner.run(ready, agent: { _, folder, _, _ in
+                turn += 1
+                self.write("\(100 - turn * 10)\n", "src/size", in: folder)
+                if turn == 2 { self.write("1\n", "../src/size", in: folder) }
+                return .init(text: "Try \(turn)")
+            }, update: { _ in })
+        }
+        #expect(done.attempts.map(\.outcome) == [.kept, .dropped])
+        #expect(done.attempts[0].files == ["src/size"] && done.attempts[1].reason.contains("../src/size"))
+    }
+
+    @Test func aRecordThatNamesAnotherFolderIsRefused() async throws {
+        let project = try Project()
+        var ready = try await offMain { try ExperimentRunner().prepare(self.plan(attempts: 1), folder: project.root.path, directory: project.copies).get() }
+        #expect(ready.isSound(within: project.copies) && !ready.isSound())
+        let worktree = ready.worktree
+        await offMainValue {
+            ExperimentRunner.remove(worktree: project.copies.path + "/../shop", branch: ready.branch, root: ready.root, directory: project.copies)
+            ExperimentRunner.remove(worktree: worktree, branch: "main", root: ready.root, directory: project.copies)
+            ExperimentRunner.remove(worktree: worktree, branch: "-D", root: ready.root, directory: project.copies)
+        }
+        #expect(FileManager.default.fileExists(atPath: worktree) && FileManager.default.fileExists(atPath: project.root.path))
+        ready.folder = project.root.path
+        #expect(!ready.isSound(within: project.copies))
+        ready.folder = worktree
+        ready.best = "--hard"
+        #expect(!ready.isSound(within: project.copies))
+    }
+
+    // MARK: Commands that don't behave
+
+    private func measured(_ command: String, _ runner: ExperimentRunner, in project: Project) -> (String, TimeInterval) {
+        let begun = Date()
+        switch runner.measure(plan(attempts: 1, measure: command), in: project.root.path) {
+        case .success(let number): return ("\(number.typical)", Date().timeIntervalSince(begun))
+        case .failure(let failure): return (failure.message, Date().timeIntervalSince(begun))
+        }
+    }
+
+    private func isAlive(_ file: String, in project: Project) throws -> Bool {
+        let text = try String(contentsOf: project.root.appendingPathComponent(file), encoding: .utf8)
+        return kill(try #require(Int32(text.trimmingCharacters(in: .whitespacesAndNewlines))), 0) == 0
+    }
+
+    @Test func whatACommandLeavesRunningIsEnded() async throws {
+        let project = try Project()
+        let (said, _) = await offMainValue { self.measured("sleep 300 & echo $! > left; echo 5", ExperimentRunner(), in: project) }
+        try await Task.sleep(nanoseconds: 300_000_000)
+        #expect(said == "5.0")
+        #expect(try !isAlive("left", in: project))
+    }
+
+    @Test(arguments: [false, true])
+    func aCommandThatWontStopIsMadeTo(_ quitting: Bool) async throws {
+        let project = try Project()
+        let (said, seconds) = await offMainValue { () -> (String, TimeInterval) in
+            let runner = ExperimentRunner()
+            DispatchQueue.global().asyncAfter(deadline: .now() + 1.5) { quitting ? runner.quit() : runner.stop() }
+            return self.measured("trap '' TERM; echo $$ > left; while true; do sleep 1; done", runner, in: project)
+        }
+        #expect(said == "Stopped." && seconds < 15)
+        #expect(try !isAlive("left", in: project))
+    }
+
+    @Test func stoppingBeforeAnythingRunsIsSafe() async throws {
+        let project = try Project()
+        let said = await offMainValue { () -> String in
+            let runner = ExperimentRunner()
+            runner.hold(Process())
+            runner.quit()
+            return self.measured("echo ran > ran; echo 5", runner, in: project).0
+        }
+        #expect(said == "Stopped." && !FileManager.default.fileExists(atPath: project.root.path + "/ran"))
+    }
+
+    @Test func aCommandThatPrintsWithoutEndIsEnded() async throws {
+        let project = try Project()
+        let (said, seconds) = await offMainValue { () -> (String, TimeInterval) in
+            let runner = ExperimentRunner()
+            runner.printLimit = 1_000_000
+            return self.measured("while true; do yes xxxxxxxx | head -c 200000; sleep 0.1; done", runner, in: project)
+        }
+        #expect(said.contains("printed too much") && seconds < 20)
+    }
+
+    @Test func howLongACommandTakesIsMeasured() async throws {
+        let project = try Project()
+        let number = try await offMain { () -> ExperimentNumber in
+            var plan = self.plan(attempts: 1, measure: "sleep 0.3")
+            plan.reading = .seconds
+            return try ExperimentRunner().measure(plan, in: project.root.path).get()
+        }
+        #expect(number.samples.count == 3 && number.typical >= 0.3 && number.typical < 5)
+    }
+
+    @Test func anAttemptThatCantBeMeasuredFailsAndItsFilesAreCounted() async throws {
+        let project = try Project()
+        let done = try await offMain {
+            let runner = ExperimentRunner()
+            let ready = try runner.prepare(self.plan(attempts: 2), folder: project.root.path, directory: project.copies).get()
+            var turn = 0
+            return runner.run(ready, agent: { _, folder, _, _ in
+                turn += 1
+                self.write("nothing\n", "src/size", in: folder)
+                if turn == 2 { for index in 0..<250 { self.write("x", "src/\(index)", in: folder) } }
+                return turn == 1 ? .init(text: "", error: "No \u{1B}[31mluck\nat all") : .init(text: "Many files")
+            }, update: { _ in })
+        }
+        #expect(done.attempts.map(\.outcome) == [.failed, .failed] && done.attempts[0].reason == "No luck")
+        #expect(done.attempts[1].reason.contains("one number") && done.attempts[1].files.count == ExperimentRunner.mostFiles)
+        #expect(done.best == done.base && done.confirmed == nil)
+    }
+
+    @Test func aGainThatWasLuckIsSaid() async throws {
+        let project = try Project()
+        let done = try await offMain {
+            // The number has nothing to do with what the attempt changes.
+            let counter = project.home.appendingPathComponent("count").path
+            try "100".write(toFile: counter, atomically: true, encoding: .utf8)
+            let runner = ExperimentRunner()
+            let ready = try runner.prepare(self.plan(attempts: 1, measure: "cat '\(counter)'"), folder: project.root.path, directory: project.copies).get()
+            return runner.run(ready, agent: { _, folder, _, _ in
+                self.write("x", "src/new", in: folder)
+                try? "50".write(toFile: counter, atomically: true, encoding: .utf8)
+                return .init(text: "Nothing real")
+            }, update: { run in if run.note.hasPrefix("Measuring") { try? "90".write(toFile: counter, atomically: true, encoding: .utf8) } })
+        }
+        #expect(done.attempts.map(\.outcome) == [.kept] && done.state == .finished)
+        #expect(done.confirmed?.holds == false && done.confirmed?.best.typical == 90 && done.note.contains("attempt"))
     }
 
     private func offMain<T>(_ work: @escaping () throws -> T) async throws -> T {
