@@ -36,6 +36,23 @@ struct ProcessRunnerTests {
         }
     }
 
+    /// The same however it ends: stopped for taking too long, cut short, or leaving its input
+    /// unread or something of its own running.
+    @Test func thePipesAreClosedHoweverItEnds() throws {
+        let endings: [(String, TimeInterval, Int)] = [("trap '' TERM; while :; do sleep 0.1; done", 0.3, 100), ("yes | head -c 300000; yes | head -c 300000 >&2", 60, 10),
+                                                      ("exit 0", 60, 100), ("sleep 5 & exit 0", 60, 100)]
+        for (script, limit, most) in endings {
+            let process = shell(script)
+            let result = ProcessRunner.run(process, input: Data(count: 300_000), timeout: limit, maxOutput: most)
+            #expect(result.timedOut == (limit < 1) && result.truncated == (most == 10), "\(script)")
+            for side in [process.standardOutput, process.standardError] {
+                let pipe = try #require(side as? Pipe)
+                #expect(throws: (any Error).self, "\(script)") { try pipe.fileHandleForReading.read(upToCount: 1) }
+                #expect(throws: (any Error).self, "\(script)") { try pipe.fileHandleForWriting.write(contentsOf: Data("x".utf8)) }
+            }
+        }
+    }
+
     /// More than a pipe holds on standard error before anything on standard output: reading
     /// one to the end and then the other would wait forever.
     @Test func aLotOfErrorOutputBeforeOutputDoesNotBlock() {

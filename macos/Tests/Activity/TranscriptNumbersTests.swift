@@ -142,4 +142,19 @@ struct TranscriptNumbersTests {
         #expect(codex.tokensIn == FileNumber.most)
         #expect(codex.tokensOut <= FileNumber.most && codex.tokensOut >= 0)
     }
+
+    /// Every session is read in one go when its summary is rebuilt. What each line left behind
+    /// used to stay until the last one was read: more than the transcripts themselves.
+    @Test func whatALineLeavesBehindIsGoneBeforeTheNext() {
+        weak var left: NSObject?
+        var read = 0, held = 0
+        ActivityStats.eachRecord(in: data(Array(repeating: claude("a"), count: 20) + ["not a record"])) { _ in
+            read += 1
+            if left != nil { held += 1 }
+            let object = NSObject()
+            _ = Unmanaged.passRetained(object).autorelease()
+            left = object
+        }
+        #expect(read == 20 && held == 0)
+    }
 }
