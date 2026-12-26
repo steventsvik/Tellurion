@@ -161,19 +161,21 @@ jobs:
           TEST_RUNNER_TELLURION_TEST_HOME: ${{ runner.temp }}/tellurion-home
         run: |
           mkdir -p "$TEST_RUNNER_TELLURION_TEST_HOME"
+          # One test at a time: all at once, a small Mac ran each so slowly that tests of how
+          # long something takes failed, a different one each run.
           # The run's output is long, so it goes to a file and only the tests' own lines are
-          # shown. If it is still going after 20 minutes, something never returned: what is
+          # shown. If it is still going after 30 minutes, something never returned: what is
           # running and where each test process is stuck are printed, and the run is stopped.
           LOG="$RUNNER_TEMP/unit-tests.log"
           xcodebuild -project Ghostty.xcodeproj -scheme Ghostty \
             SYMROOT="$PWD/build" ARCHS=arm64 ONLY_ACTIVE_ARCH=YES \
             CODE_SIGN_IDENTITY=- CODE_SIGNING_REQUIRED=NO \
-            -only-testing:GhosttyTests test > "$LOG" 2>&1 &
+            -parallel-testing-enabled NO -only-testing:GhosttyTests test > "$LOG" 2>&1 &
           run=$!
           (
-            sleep 1200
+            sleep 1800
             kill -0 "$run" 2>/dev/null || exit 0
-            echo "Still running after 20 minutes."
+            echo "Still running after 30 minutes."
             ps -axo pid,etime,command | grep -E 'build/Debug|xctest|tailscale|git |jj ' | grep -v grep || true
             for stuck in $(pgrep -f 'build/Debug/.*/Contents/MacOS/' || true); do
               sample "$stuck" 2 -file "$RUNNER_TEMP/stuck.txt" > /dev/null 2>&1 || true
