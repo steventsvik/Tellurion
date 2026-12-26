@@ -71,6 +71,12 @@ enum ComponentPictures {
                 StudioTrimPanel(project: StudioProject(kind: .sound, name: "A"), asset: StudioAsset(file: "a.wav", media: .sound, title: "A", seconds: 4),
                                 studio: Studio(root: URL(fileURLWithPath: "/nowhere")), trim: .constant(.init(from: 0.1, to: 0.8, fadeIn: 0.2)))
             },
+            Component("move-to-applications", width: 290) {
+                VStack {
+                    MoveToApplicationsCard(place: .copy, move: {}, later: {})
+                    MoveToApplicationsCard(place: .diskImage, problem: "It couldn't be moved: the disk is full.", move: {}, later: {})
+                }
+            },
             Component("buttons", width: 260) {
                 HStack(spacing: 8) {
                     Button("Allow") {}.buttonStyle(TellurionButtonStyle(prominent: true))
