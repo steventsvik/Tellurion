@@ -177,11 +177,9 @@ struct ExperimentLabTests {
         lab.delete()
     }
 
-    @Test(.enabled(if: ProcessInfo.processInfo.environment["TELLURION_TEST_HOME"] != nil))
-    func aCopyLeftByAMeasurementIsTakenAway() async throws {
-        let stage = try Stage("#!/bin/bash\n")
-        let root = stage.root.path
-        let made = try #require(await withCheckedContinuation { (done: CheckedContinuation<AgentWorktrees.Record?, Never>) in
+    /// A copy of the project in `root`, as a measurement makes one.
+    private func copy(of root: String) async throws -> AgentWorktrees.Record {
+        try #require(await withCheckedContinuation { (done: CheckedContinuation<AgentWorktrees.Record?, Never>) in
             DispatchQueue.global().async {
                 try? "1\n".write(toFile: root + "/size", atomically: true, encoding: .utf8)
                 for arguments in [["init", "-q"], ["add", "-A"], ["-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-qm", "start"]] {
@@ -190,6 +188,62 @@ struct ExperimentLabTests {
                 done.resume(returning: try? AgentWorktrees.create(group: "experiment", agents: ["lab"], folder: root).get().first)
             }
         })
+    }
+
+    private func git(_ arguments: [String], _ folder: String) async {
+        await withCheckedContinuation { done in
+            DispatchQueue.global().async {
+                AgentTools.git(arguments, in: folder)
+                done.resume()
+            }
+        }
+    }
+
+    /// A copy git won't remove (a locked one) is remembered until it's gone, whichever way
+    /// the experiment came by it.
+    @Test(.enabled(if: ProcessInfo.processInfo.environment["TELLURION_TEST_HOME"] != nil))
+    func aCopyThatCouldntBeTakenAwayIsRemembered() async throws {
+        let stage = try Stage("#!/bin/bash\n")
+        let made = try await copy(of: stage.root.path)
+        await git(["worktree", "lock", made.path], made.root)
+        var record = ExperimentRecord(folder: stage.root.path)
+        record.unfinished = .init(worktree: made.path, branch: made.branch, root: made.root)
+        let file = AgentTools.root.appendingPathComponent("experiments/\(record.id.uuidString).json")
+        try StoredFile.writePrivately(StoredFile.encoder.encode(record), to: file)
+        defer { try? FileManager.default.removeItem(at: file) }
+        func names() throws -> Bool {
+            try String(contentsOf: file, encoding: .utf8).replacingOccurrences(of: "\\/", with: "/").contains(made.path)
+        }
+
+        let lab = ExperimentLab()
+        lab.open(folder: nil)
+        try await until("it's read") { lab.earlier.contains { $0.id == record.id } }
+        #expect(FileManager.default.fileExists(atPath: made.path))
+        #expect(try names())
+
+        // Deleting the experiment doesn't lose track of it either, and says so.
+        lab.show(record.id)
+        lab.delete()
+        try await until("it says so") { lab.problem != nil }
+        #expect(lab.earlier.contains { $0.id == record.id })
+        #expect(try names())
+
+        await git(["worktree", "unlock", made.path], made.root)
+        let again = ExperimentLab()
+        again.open(folder: nil)
+        try await until("it's read again") { again.earlier.contains { $0.id == record.id } }
+        #expect(!FileManager.default.fileExists(atPath: made.path))
+        #expect(try !names())
+        again.show(record.id)
+        again.delete()
+        try await until("it's deleted") { !FileManager.default.fileExists(atPath: file.path) }
+        #expect(again.problem == nil)
+    }
+
+    @Test(.enabled(if: ProcessInfo.processInfo.environment["TELLURION_TEST_HOME"] != nil))
+    func aCopyLeftByAMeasurementIsTakenAway() async throws {
+        let stage = try Stage("#!/bin/bash\n")
+        let root = stage.root.path, made = try await copy(of: root)
         var record = ExperimentRecord(folder: root)
         record.unfinished = .init(worktree: made.path, branch: made.branch, root: made.root)
         let store = AgentTools.root.appendingPathComponent("experiments"), file = store.appendingPathComponent("\(record.id.uuidString).json")

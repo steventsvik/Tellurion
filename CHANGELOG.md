@@ -11,6 +11,7 @@ What changed in each Tellurion (formerly GhosttyEXTREME) release. Work in progre
 - **Agent chats:** when a chat can't be saved or put away, such as on a full disk, it stays open and says so. New Chat and going back to an earlier chat no longer risk losing either one.
 - **Agent chats:** a message you wrote while an agent was working, and its files, goes back in the message box when you stop the turn or it fails. It is never sent by itself into another chat or to another program.
 - **Local Models:** going from one Hugging Face search to another no longer shows the wrong list or a spinner that never ends.
+- **Experiment Lab:** a copy of your project that couldn't be removed is remembered and tried again the next time you open the Lab, and deleting an experiment says when its copy is still there.
 
 ## 2.7.0
 
