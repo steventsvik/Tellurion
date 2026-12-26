@@ -159,7 +159,7 @@ private struct ToolsPanel: View {
         // What already happened.
         add(.activity, PixelIcon.chart.symbol, "Agent activity", "Time, prompts, files and tokens", ActivityDashboard.toggle)
         add(.sessionSearch, "magnifyingglass", "Search sessions", "Find a prompt, message, command or file", SessionSearch.toggle)
-        add(.journal, "book.closed", "Journal", "Everything that has happened, and a briefing from it", JournalWindow.show)
+        add(.journal, "book.closed", "Journal", "Everything that has happened, and a briefing from it", JournalWindow.open)
         section("History", ToolsTint.history)
 
         // What agents may do, and tests of what they built.
@@ -181,7 +181,7 @@ private struct ToolsPanel: View {
 
         add(.background, "gauge.with.dots.needle.67percent", "Background processes", "Servers and agents left running", HousekeepingWindow.show)
         add(.phone, PixelIcon.phone.symbol, "Phone", "Your terminal on your phone, paired devices", PhoneSetup.show)
-        add(.localModels, "cpu", "Local models", "Models on this Mac or on Venice", LocalModelsWindow.show)
+        add(.localModels, "cpu", "Local models", "Models on this Mac or on Venice", LocalModelsWindow.open)
         add(.modelLab, "flask", "Model lab", "Teach a model your examples, or train one from nothing") { ModelLabWindow.show(folder: pwd) }
         add(.experiments, "chart.line.downtrend.xyaxis", "Experiment lab", "Improve one number, one attempt at a time") { ExperimentWindow.show(folder: pwd) }
         add(.studio, "paintbrush.pointed", "Creation studio", "Make pictures, 3D scenes, films and sound") { StudioWindow.show() }
