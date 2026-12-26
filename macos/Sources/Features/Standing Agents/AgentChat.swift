@@ -52,6 +52,8 @@ final class AgentChat: ObservableObject {
     /// agent or a terminal, or quitting, loses nothing. Its files are kept while the app runs.
     var draft = ""
     var draftFiles: [URL] = []
+    /// Goes up when something is put back in the message box, which then shows it.
+    @Published private(set) var returned = 0
     /// The unsent message as the chat's file has it.
     private var savedDraft: String?
 
@@ -75,36 +77,51 @@ final class AgentChat: ObservableObject {
         draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : String(draft.prefix(20_000))
     }
 
-    /// What you wrote while it was working: sent as your next message when the turn ends.
+    /// What you wrote while it was working: sent as your next message when the turn ends well.
+    /// It is only ever held while that turn runs. When the turn is stopped or fails it goes back
+    /// in the message box, so it can't be sent by itself into another chat or to another program.
     @Published private(set) var queued: String?
+    private var waiting: [(text: String, files: [URL])] = []
 
     /// Adds to what is waiting to be sent; with nothing running there is nothing to wait for.
     /// `files`: what was attached to it, which the agent is let read when it goes.
     func queue(_ text: String, files: [URL] = []) {
-        guard busy else { return }
-        queued = Self.queued(queued, adding: text)
-        if queued != nil { queuedFiles += files }
+        let text = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard busy, !text.isEmpty || !files.isEmpty else { return }
+        waiting.append((text, files))
+        queued = Self.queued(queued, adding: AgentChatTurn.message(text, files: files))
     }
 
     func unqueue() {
         queued = nil
-        queuedFiles = []
+        waiting = []
     }
 
-    /// Sends what is waiting now; for a message left over from a turn you stopped.
-    func sendQueued(to task: ScheduledTask) {
+    /// Sends what is waiting, now that the turn it was written behind is done.
+    private func sendQueued(to task: ScheduledTask) {
         guard !busy, let next = queued else { return }
-        let files = queuedFiles
+        let held = waiting
         unqueue()
-        send(next, to: task, reading: files)
-        // Not sent after all (the chat's budget is used up): it stays where you can see it.
-        if !busy {
-            queued = next
-            queuedFiles = files
-        }
+        send(next, to: task, reading: held.flatMap(\.files))
+        // Not sent after all: the chat's budget is used up.
+        if !busy { putBack(held) }
     }
 
-    private var queuedFiles: [URL] = []
+    /// Puts messages that didn't go back in the message box, before what is being written there.
+    private func putBack(_ held: [(text: String, files: [URL])]) {
+        guard !held.isEmpty else { return }
+        draft = (held.map(\.text) + [draft]).reduce(nil) { Self.queued($0, adding: $1) } ?? ""
+        var files: [URL] = []
+        for file in held.flatMap(\.files) + draftFiles where !files.contains(file) { files.append(file) }
+        draftFiles = files
+        returned += 1
+    }
+
+    private func returnQueued() {
+        let held = waiting
+        unqueue()
+        putBack(held)
+    }
 
     static func queued(_ waiting: String?, adding text: String) -> String? {
         let text = text.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -384,6 +401,8 @@ final class AgentChat: ObservableObject {
     func stop(quitting: Bool = false) {
         stopped = true
         asking = []
+        returnQueued()
+        if quitting { keepDraft() }
         process?.terminate()
         connection?.cancel(atOnce: quitting)
     }
@@ -496,6 +515,10 @@ final class AgentChat: ObservableObject {
         messages.append(message)
         if messages.count > Self.kept { messages.removeFirst(messages.count - Self.kept) }
         unread = !AgentChats.shared.isShowing(agent)
+        // What you wrote meanwhile goes next, unless you stopped it or it failed: then it's
+        // yours to send again.
+        let goesOn = !stopped && turn.failure == nil && error == nil
+        if !goesOn { returnQueued() }
         save()
         if Self.announces(unread: unread, appActive: NSApp?.isActive ?? true, stopped: stopped,
                           testing: ProcessInfo.processInfo.environment["TELLURION_TEST_HOME"] != nil) {
@@ -504,9 +527,7 @@ final class AgentChat: ObservableObject {
         if !message.text.isEmpty {
             Journal.record(.chat, project: task.project, "\(task.name) answered: \(ScheduledGitHub.line(message.text, limit: 160))")
         }
-        // What you wrote meanwhile goes next, unless you stopped it or it failed: then it
-        // waits in the message box's place for you to send or drop.
-        if queued != nil, !stopped, turn.failure == nil, error == nil { sendQueued(to: task) }
+        if goesOn { sendQueued(to: task) }
     }
 
     /// Whether an answer gets a macOS notification: only one you haven't seen, that you didn't

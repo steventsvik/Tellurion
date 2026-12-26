@@ -9,6 +9,7 @@ What changed in each Tellurion (formerly GhosttyEXTREME) release. Work in progre
 - **Phone:** the screens of closed tabs no longer pile up on the phone, and unpairing clears everything it had from your Mac.
 - **Phone:** Unpair This Phone says "unpaired" only once your Mac has removed the phone and saved that. When the Mac can't be reached, it says that the Mac still lists the phone, and how to remove it there.
 - **Agent chats:** when a chat can't be saved or put away, such as on a full disk, it stays open and says so. New Chat and going back to an earlier chat no longer risk losing either one.
+- **Agent chats:** a message you wrote while an agent was working, and its files, goes back in the message box when you stop the turn or it fails. It is never sent by itself into another chat or to another program.
 
 ## 2.7.0
 
