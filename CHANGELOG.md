@@ -6,6 +6,13 @@ What changed in each Tellurion (formerly GhosttyEXTREME) release. Work in progre
 
 ## Unreleased
 
+- **The editor no longer loses what you typed.** Four ways it could:
+  - Closing a file and choosing to save it closed the file even when the save failed, for instance on a full disk. The file now stays open with your edits, and says what went wrong.
+  - Typing while a save was under way marked the new typing as saved, so closing the file dropped it without asking. Only what was written counts as saved now.
+  - When a file changed on disk, typing in the moment the editor read it again was replaced by the disk's version. Your typing stays, and the tab is marked as differing from the disk.
+  - Saving a file that an agent or another program changed since you opened it wrote over their work without a word. The editor now asks first.
+- **A file opened twice at once has one tab.** Two tabs could share one file, and closing either left the other unusable.
+
 ## 2.7.0
 
 - **Dream Mode: find out what would make you and your agents work better together.** Turn it on in Settings, then open **Dream Mode** from the sidebar, the tools or the command palette. It looks back over your Claude Code and Codex sessions, in one project or in all of them, and puts the one thing worth changing first.
