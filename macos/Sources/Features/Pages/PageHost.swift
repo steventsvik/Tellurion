@@ -91,6 +91,7 @@ struct PageHost: View {
         case (.artex, _): ArtexPentestWindow.page
         case (.modelLab, _): ModelLabWindow.page(folder: folder)
         case (.experiments, _): ExperimentWindow.page(folder: folder)
+        case (.proofs, _): ProofsWindow.page
         case (.dreams, _): DreamWindow.page(folder: folder)
         case (.studio, _): StudioWindow.page()
         case (.chat, _): AgentChatPage()
@@ -114,6 +115,7 @@ struct PageHost: View {
             case (.artex, _): ArtexPentestWindow.show()
             case (.modelLab, _): ModelLabWindow.show(folder: folder)
             case (.experiments, _): ExperimentWindow.show(folder: folder)
+            case (.proofs, _): ProofsWindow.show()
             case (.dreams, _): DreamWindow.show(folder: folder)
             case (.studio, _): StudioWindow.show()
             case (.chat, _): StandingAgentsWindow.show(folder: folder, agent: AgentChats.shared.showing)

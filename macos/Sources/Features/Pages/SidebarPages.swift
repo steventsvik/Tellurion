@@ -7,7 +7,7 @@ import SwiftUI
 /// until a session is picked again. The rail down the sidebar's edge is how you get to one.
 /// Only what is worked in gets a page; everything else stays a window under the rail's "…".
 enum SidebarPage: String, CaseIterable, Identifiable {
-    case orchestrator, agents, inbox, dreams, studio, artex, modelLab, experiments
+    case orchestrator, agents, inbox, dreams, studio, artex, modelLab, experiments, proofs
     /// A standing agent's chat. Reached from the agent, not from the rail.
     case chat
 
@@ -21,6 +21,7 @@ enum SidebarPage: String, CaseIterable, Identifiable {
         case .artex: return "ARTEX Pentest"
         case .modelLab: return "Model Lab"
         case .experiments: return "Experiment Lab"
+        case .proofs: return "Proofs"
         case .dreams: return "Dream Mode"
         case .studio: return "Creation Studio"
         case .chat: return "Chat"
@@ -35,6 +36,7 @@ enum SidebarPage: String, CaseIterable, Identifiable {
         case .artex: return "Autonomous security tests of your own targets"
         case .modelLab: return "Teach a model your examples, or train one from nothing"
         case .experiments: return "Improve one number, one attempt at a time"
+        case .proofs: return "Theorems your agents prove, checked by Lean"
         case .studio: return "Make pictures, 3D scenes, films and sound"
         case .dreams: return "What would make you and your agents work better together"
         case .chat: return "Your chat with a standing agent"
@@ -49,6 +51,7 @@ enum SidebarPage: String, CaseIterable, Identifiable {
         case .artex: return "shield.lefthalf.filled"
         case .modelLab: return "flask"
         case .experiments: return "chart.line.downtrend.xyaxis"
+        case .proofs: return "function"
         case .dreams: return "moon.stars"
         case .studio: return "paintbrush.pointed"
         case .chat: return "bubble.left"
@@ -64,6 +67,7 @@ enum SidebarPage: String, CaseIterable, Identifiable {
         case .artex: return [.pentest]
         case .modelLab: return [.modelLab]
         case .experiments: return [.experiments]
+        case .proofs: return [.proofs]
         case .dreams: return [.dreams]
         case .studio: return [.studio]
         case .chat: return [.scheduled]
@@ -90,7 +94,7 @@ enum SidebarPage: String, CaseIterable, Identifiable {
         case .inbox:
             return [Section(id: "issues", title: "Issues and pull requests", feature: .inbox),
                     Section(id: "changes", title: "Agents' changes", feature: .review)]
-        case .artex, .modelLab, .experiments, .dreams, .studio, .chat:
+        case .artex, .modelLab, .experiments, .proofs, .dreams, .studio, .chat:
             return []
         }
     }
@@ -104,13 +108,13 @@ enum SidebarPage: String, CaseIterable, Identifiable {
         case .experiments: return CGSize(width: 640, height: 480)
         case .studio: return CGSize(width: 860, height: 520)
         case .dreams: return CGSize(width: 640, height: 480)
-        case .inbox, .agents: return CGSize(width: 560, height: 480)
+        case .inbox, .agents, .proofs: return CGSize(width: 560, height: 480)
         case .chat: return CGSize(width: 420, height: 360)
         }
     }
 
     /// The rail's groups: your agents and what waits on you, then the workshops.
-    static let groups: [[SidebarPage]] = [[.orchestrator, .agents, .inbox, .dreams], [.studio, .artex, .modelLab, .experiments]]
+    static let groups: [[SidebarPage]] = [[.orchestrator, .agents, .inbox, .dreams], [.studio, .artex, .modelLab, .experiments, .proofs]]
 }
 
 /// Which page is showing. One for the app: every tab is its own window, and a page stays put
@@ -125,12 +129,19 @@ final class SidebarPages: ObservableObject {
     private var home: ObjectIdentifier?
     private var observer: NSObjectProtocol?
     private var presenting: NSObjectProtocol?
+    private var switched: NSObjectProtocol?
 
     private init() {
         // "Show me this terminal" (an agent's card, a note's Open, a notification).
         presenting = NotificationCenter.default.addObserver(
             forName: Ghostty.Notification.ghosttyPresentTerminal, object: nil, queue: .main
         ) { [weak self] _ in self?.close() }
+        // The page's feature was switched off while it showed.
+        switched = NotificationCenter.default.addObserver(
+            forName: TellurionSettings.featuresDidChange, object: nil, queue: .main
+        ) { [weak self] _ in
+            if let self, let page = self.page, !Self.isOffered(page) { self.close() }
+        }
         observer = NotificationCenter.default.addObserver(
             forName: NSWindow.didBecomeKeyNotification, object: nil, queue: .main
         ) { [weak self] note in
@@ -183,6 +194,16 @@ final class SidebarPages: ObservableObject {
     /// it's a window of tabs.
     static var frontTabs: TerminalController? {
         TerminalWindows.controller(of: NSApp.keyWindow ?? NSApp.mainWindow) as? TerminalController
+    }
+
+    /// Shows `page` in the window of tabs in front; `window` opens the tool on its own when
+    /// there is none, as from a tool's window or the phone.
+    static func show(_ page: SidebarPage, section: String? = nil, or window: () -> Void) {
+        if let tabs = frontTabs, isOffered(page) {
+            shared.open(page, section: section, over: tabs.window)
+        } else {
+            window()
+        }
     }
 }
 #endif

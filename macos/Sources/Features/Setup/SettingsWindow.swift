@@ -112,6 +112,7 @@ private struct TellurionSettingsView: View {
         case .features(let group):
             FeatureToggleList(features: group.features)
             if group == .models { SmallJobsSettingsBlock() }
+            if group == .agents { ProofsDownloadsBlock() }
         }
     }
 
