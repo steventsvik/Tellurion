@@ -2,11 +2,11 @@ import Testing
 @testable import Ghostty
 
 struct SidebarPagesTests {
-    /// Every page is reached from the rail once, except a standing agent's chat.
+    /// Every page is in one of the rail's groups, except History (at its foot) and an agent's chat.
     @Test func everyPageIsOnTheRailOnce() {
         let rail = SidebarPage.groups.flatMap { $0 }
         #expect(Set(rail).count == rail.count)
-        #expect(Set(rail) == Set(SidebarPage.allCases).subtracting([.chat]))
+        #expect(Set(rail) == Set(SidebarPage.allCases).subtracting([.chat, .history]))
     }
 
     /// Each page has a switch, an icon of its own and a line that says what it is.

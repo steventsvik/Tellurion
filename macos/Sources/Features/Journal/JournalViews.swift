@@ -8,14 +8,19 @@ enum JournalWindow {
 
     static func show() {
         guard TellurionSettings.isOn(.journal) else { return }
-        AgentToolWindows.show(id: windowID, title: "Journal", size: NSSize(width: 720, height: 700)) { JournalView() }
+        AgentToolWindows.show(id: windowID, title: "Journal", size: NSSize(width: 720, height: 700)) { page }
     }
+
+    static var page: some View { JournalView() }
+
+    /// In History, or in a window of its own when no window of tabs is in front.
+    static func open() { SidebarPages.show(.history, section: "journal", or: show) }
 
     static func paletteOption() -> CommandOption? {
         guard TellurionSettings.isOn(.journal) else { return nil }
         return CommandOption(title: "Journal",
                              description: "Everything that has happened in Tellurion, across your projects, and a briefing for any agent",
-                             leadingIcon: "book.closed", action: show)
+                             leadingIcon: "book.closed", action: open)
     }
 
     /// Puts a briefing in the prompt of `surface`, for you to send or change: it is typed,
@@ -64,6 +69,7 @@ private struct JournalView: View {
                 Text(verbatim: note).font(Tellurion.font(.caption)).foregroundColor(Tellurion.muted)
                     .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 16).padding(.bottom, 8)
             }
+            JournalToday(counts: Journal.counts(shown))
             Rectangle().fill(Tellurion.line).frame(height: 1)
             if shown.isEmpty {
                 empty
@@ -142,6 +148,30 @@ private struct JournalView: View {
         let name = ClassicPanes.name(target, in: TerminalWindows.controller(for: target) as? TerminalController)
         MainActor.assumeIsolated { JournalWindow.brief(target, with: text) }
         note = "The briefing is in \(name)'s prompt. Press Return there to send it."
+    }
+}
+
+/// Today in figures, for what is listed: how many times agents were asked, finished, ran.
+struct JournalToday: View {
+    let counts: [(kind: Journal.Kind, count: Int)]
+
+    var body: some View {
+        if !counts.isEmpty {
+            HStack(alignment: .firstTextBaseline, spacing: 18) {
+                Text("Today").font(Tellurion.font(.label, weight: .semibold)).foregroundColor(Tellurion.muted)
+                ForEach(counts, id: \.kind) { item in
+                    HStack(alignment: .firstTextBaseline, spacing: 5) {
+                        Text("\(item.count)").font(Tellurion.font(.heading, weight: .semibold)).monospacedDigit()
+                            .foregroundColor(item.kind == .failed ? Tellurion.danger : Tellurion.text)
+                        Text(item.kind.title).font(Tellurion.font(.caption)).foregroundColor(Tellurion.muted)
+                    }
+                    .accessibilityElement(children: .combine)
+                }
+                Spacer(minLength: 0)
+            }
+            .lineLimit(1)
+            .padding(.horizontal, 16).padding(.bottom, 10)
+        }
     }
 }
 

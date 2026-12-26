@@ -76,4 +76,13 @@ struct JournalTests {
         #expect(JournalRecorder.step(task: " ", activity: .working, seen: nil) == nil)
         #expect(JournalRecorder.step(task: nil, activity: .done, seen: nil) == nil)
     }
+
+    @Test func todaysFiguresCountOnlyTodayAndLeaveOutWhatDidntHappen() {
+        let now = Date()
+        func entry(_ kind: Journal.Kind, _ date: Date) -> Journal.Entry { Journal.Entry(date: date, project: "a", kind: kind, text: "x") }
+        let counts = Journal.counts([entry(.finished, now), entry(.asked, now), entry(.asked, now), entry(.failed, now.addingTimeInterval(-2 * 86_400))], on: now)
+        #expect(counts.map(\.kind) == [.asked, .finished])
+        #expect(counts.map(\.count) == [2, 1])
+        #expect(Journal.counts([], on: now).isEmpty)
+    }
 }

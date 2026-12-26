@@ -2,7 +2,7 @@
 import SwiftUI
 
 /// The narrow column down the sidebar's outer edge: the sessions, then each big tool as a page,
-/// then every other tool and Settings at the foot. Still: nothing here moves or ticks.
+/// then History, every other tool and Settings at the foot. Still: nothing here moves or ticks.
 struct SidebarRail: View {
     let owner: TerminalController
     @Binding var condensed: Bool
@@ -33,6 +33,10 @@ struct SidebarRail: View {
                         }
                     }
                 }
+            }
+            if SidebarPages.isOffered(.history) {
+                RailButton(symbol: SidebarPage.history.symbol, help: "\(SidebarPage.history.title): \(SidebarPage.history.detail)",
+                           selected: pages.page == .history) { pages.toggle(.history, over: owner.window) }
             }
             ToolsButton(owner: owner, condensed: $condensed, rail: true)
             RailButton(symbol: "gearshape", help: "Tellurion Settings", selected: false, action: TellurionSettingsWindow.show)

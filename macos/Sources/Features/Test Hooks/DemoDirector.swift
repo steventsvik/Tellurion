@@ -311,7 +311,7 @@ enum DemoDirector {
         case "review":
             ReviewInbox.show()
         case "activity":
-            ActivityDashboard.toggle()
+            ActivityDashboard.show()
         case "close":
             AgentToolWindows.close(id: arg)
         case "race":
@@ -335,7 +335,7 @@ enum DemoDirector {
         case "worktrees":
             AgentWorktreesWindow.show()
         case "search":
-            SessionSearch.toggle()
+            SessionSearch.show(folder: target?.focusedSurface?.pwd)
         case "orch":
             let shown = target.flatMap { ClassicOrchestrators.show(from: $0) }
             note("orch \(shown.map { "\($0.projectName) wired=\($0.team.members.count)" } ?? "no project")")

@@ -7,7 +7,9 @@ import SwiftUI
 /// until a session is picked again. The rail down the sidebar's edge is how you get to one.
 /// Only what is worked in gets a page; everything else stays a window under the rail's "…".
 enum SidebarPage: String, CaseIterable, Identifiable {
-    case orchestrator, agents, inbox, dreams, studio, artex, modelLab, experiments, proofs
+    case orchestrator, agents, inbox, dreams, studio, artex, localModels, modelLab, experiments, proofs
+    /// At the rail's foot: what already happened.
+    case history
     /// A standing agent's chat. Reached from the agent, not from the rail.
     case chat
 
@@ -19,11 +21,13 @@ enum SidebarPage: String, CaseIterable, Identifiable {
         case .agents: return "Agents"
         case .inbox: return "Inbox"
         case .artex: return "ARTEX Pentest"
+        case .localModels: return "Local Models"
         case .modelLab: return "Model Lab"
         case .experiments: return "Experiment Lab"
         case .proofs: return "Proofs"
         case .dreams: return "Dream Mode"
         case .studio: return "Creation Studio"
+        case .history: return "History"
         case .chat: return "Chat"
         }
     }
@@ -34,11 +38,13 @@ enum SidebarPage: String, CaseIterable, Identifiable {
         case .agents: return "Standing agents, scheduled tasks and the night shift"
         case .inbox: return "Issues, pull requests and agents' finished changes waiting on you"
         case .artex: return "Autonomous security tests of your own targets"
+        case .localModels: return "Chat with a model on this Mac, or on Venice"
         case .modelLab: return "Teach a model your examples, or train one from nothing"
         case .experiments: return "Improve one number, one attempt at a time"
         case .proofs: return "Theorems your agents prove, checked by Lean"
         case .studio: return "Make pictures, 3D scenes, films and sound"
         case .dreams: return "What would make you and your agents work better together"
+        case .history: return "The journal, agents' activity and a search of every session"
         case .chat: return "Your chat with a standing agent"
         }
     }
@@ -49,11 +55,13 @@ enum SidebarPage: String, CaseIterable, Identifiable {
         case .agents: return "person.2"
         case .inbox: return "tray"
         case .artex: return "shield.lefthalf.filled"
+        case .localModels: return "cpu"
         case .modelLab: return "flask"
         case .experiments: return "chart.line.downtrend.xyaxis"
         case .proofs: return "function"
         case .dreams: return "moon.stars"
         case .studio: return "paintbrush.pointed"
+        case .history: return "clock.arrow.circlepath"
         case .chat: return "bubble.left"
         }
     }
@@ -65,11 +73,13 @@ enum SidebarPage: String, CaseIterable, Identifiable {
         case .agents: return [.scheduled, .nightShift]
         case .inbox: return [.inbox, .review]
         case .artex: return [.pentest]
+        case .localModels: return [.localModels]
         case .modelLab: return [.modelLab]
         case .experiments: return [.experiments]
         case .proofs: return [.proofs]
         case .dreams: return [.dreams]
         case .studio: return [.studio]
+        case .history: return [.journal, .activity, .sessionSearch]
         case .chat: return [.scheduled]
         }
     }
@@ -94,27 +104,32 @@ enum SidebarPage: String, CaseIterable, Identifiable {
         case .inbox:
             return [Section(id: "issues", title: "Issues and pull requests", feature: .inbox),
                     Section(id: "changes", title: "Agents' changes", feature: .review)]
-        case .artex, .modelLab, .experiments, .proofs, .dreams, .studio, .chat:
+        case .history:
+            return [Section(id: "journal", title: "Journal", feature: .journal),
+                    Section(id: "activity", title: "Activity", feature: .activity),
+                    Section(id: "sessions", title: "Search sessions", feature: .sessionSearch)]
+        case .artex, .localModels, .modelLab, .experiments, .proofs, .dreams, .studio, .chat:
             return []
         }
     }
 
     /// The least room the page's content is laid out in; in a smaller window it scrolls.
-    var floor: CGSize {
+    func floor(_ section: String?) -> CGSize {
         switch self {
+        case .history: return section == "activity" ? CGSize(width: 900, height: 600) : CGSize(width: 680, height: 440)
         case .artex: return CGSize(width: 900, height: 600)
         case .orchestrator: return CGSize(width: 900, height: 520)
         case .modelLab: return CGSize(width: 760, height: 520)
         case .experiments: return CGSize(width: 640, height: 480)
         case .studio: return CGSize(width: 860, height: 520)
         case .dreams: return CGSize(width: 640, height: 480)
-        case .inbox, .agents, .proofs: return CGSize(width: 560, height: 480)
+        case .inbox, .agents, .proofs, .localModels: return CGSize(width: 560, height: 480)
         case .chat: return CGSize(width: 420, height: 360)
         }
     }
 
-    /// The rail's groups: your agents and what waits on you, then the workshops.
-    static let groups: [[SidebarPage]] = [[.orchestrator, .agents, .inbox, .dreams], [.studio, .artex, .modelLab, .experiments, .proofs]]
+    /// The rail's groups: your agents and what waits on you, then the workshops. History is at its foot.
+    static let groups: [[SidebarPage]] = [[.orchestrator, .agents, .inbox, .dreams], [.studio, .artex, .localModels, .modelLab, .experiments, .proofs]]
 }
 
 /// Which page is showing. One for the app: every tab is its own window, and a page stays put

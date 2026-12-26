@@ -127,6 +127,12 @@ enum Journal {
         return Entry(date: date, project: parts[1], kind: kind, text: parts[3...].joined(separator: " | "))
     }
 
+    /// How much of each kind `day` holds, in the order of the kinds; one with none is left out.
+    static func counts(_ entries: [Entry], on day: Date = Date()) -> [(kind: Kind, count: Int)] {
+        let found = Dictionary(grouping: entries.filter { Calendar.current.isDate($0.date, inSameDayAs: day) }, by: \.kind)
+        return Kind.allCases.compactMap { kind in found[kind].map { (kind, $0.count) } }
+    }
+
     // MARK: Reading
 
     /// Everything in the newest files, newest first. Reads files: call it off the main thread.

@@ -15,7 +15,7 @@ struct PageHost: View {
             bar(section: section)
             Rectangle().fill(Tellurion.line).frame(height: 1)
             GeometryReader { geometry in
-                let floor = page.floor
+                let floor = page.floor(section)
                 if geometry.size.width >= floor.width && geometry.size.height >= floor.height {
                     content(section).frame(width: geometry.size.width, height: geometry.size.height)
                 } else {
@@ -89,11 +89,15 @@ struct PageHost: View {
         case (.inbox, "changes"): ReviewInbox.page
         case (.inbox, _): IssueInboxWindow.page
         case (.artex, _): ArtexPentestWindow.page
+        case (.localModels, _): LocalModelsWindow.page
         case (.modelLab, _): ModelLabWindow.page(folder: folder)
         case (.experiments, _): ExperimentWindow.page(folder: folder)
         case (.proofs, _): ProofsWindow.page
         case (.dreams, _): DreamWindow.page(folder: folder)
         case (.studio, _): StudioWindow.page()
+        case (.history, "activity"): ActivityDashboard.page
+        case (.history, "sessions"): SessionSearch.page(folder: folder)
+        case (.history, _): JournalWindow.page
         case (.chat, _): AgentChatPage()
         }
     }
@@ -113,11 +117,15 @@ struct PageHost: View {
             case (.inbox, "changes"): ReviewInbox.show()
             case (.inbox, _): IssueInboxWindow.show()
             case (.artex, _): ArtexPentestWindow.show()
+            case (.localModels, _): LocalModelsWindow.show()
             case (.modelLab, _): ModelLabWindow.show(folder: folder)
             case (.experiments, _): ExperimentWindow.show(folder: folder)
             case (.proofs, _): ProofsWindow.show()
             case (.dreams, _): DreamWindow.show(folder: folder)
             case (.studio, _): StudioWindow.show()
+            case (.history, "activity"): ActivityDashboard.show()
+            case (.history, "sessions"): SessionSearch.show(folder: folder)
+            case (.history, _): JournalWindow.show()
             case (.chat, _): StandingAgentsWindow.show(folder: folder, agent: AgentChats.shared.showing)
             }
         }
