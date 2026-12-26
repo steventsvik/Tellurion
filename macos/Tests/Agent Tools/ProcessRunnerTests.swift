@@ -21,6 +21,21 @@ struct ProcessRunnerTests {
         #expect(!result.ok)
     }
 
+    /// One thread can run programs for hours without its autorelease pool being emptied, so the
+    /// pipes can't wait for that to be closed.
+    @Test func thePipesAreClosedWhenItEnds() throws {
+        let missing = Process()
+        missing.executableURL = URL(fileURLWithPath: "/nowhere/at-all")
+        for process in [shell("printf out; printf err >&2"), missing] {
+            _ = ProcessRunner.run(process, input: Data("in".utf8), timeout: 10)
+            for side in [process.standardOutput, process.standardError] {
+                let pipe = try #require(side as? Pipe)
+                #expect(throws: (any Error).self) { try pipe.fileHandleForReading.read(upToCount: 1) }
+                #expect(throws: (any Error).self) { try pipe.fileHandleForWriting.write(contentsOf: Data("x".utf8)) }
+            }
+        }
+    }
+
     /// More than a pipe holds on standard error before anything on standard output: reading
     /// one to the end and then the other would wait forever.
     @Test func aLotOfErrorOutputBeforeOutputDoesNotBlock() {
