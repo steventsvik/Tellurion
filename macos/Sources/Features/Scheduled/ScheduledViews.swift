@@ -43,6 +43,25 @@ extension ScheduledWindow {
     static func page(folder: String?) -> some View { ScheduledView(folder: folder) }
 }
 
+/// Said while a change to the tasks isn't on disk.
+struct ScheduledUnsavedNote: View {
+    @ObservedObject private var model = ScheduledTasks.shared
+
+    var body: some View {
+        if model.unsaved {
+            HStack(spacing: 10) {
+                Text("Your last changes here couldn't be saved. If Tellurion closes now, tasks you deleted or switched off come back as they were. Check that the disk isn't full, then try again.")
+                    .font(Tellurion.font(.label)).foregroundColor(Tellurion.warn)
+                    .fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: 8)
+                Button("Try Again") { model.persist() }.buttonStyle(TellurionButtonStyle())
+            }
+            .padding(.horizontal, 16).padding(.vertical, 10)
+            .background(Tellurion.panel)
+        }
+    }
+}
+
 private struct ScheduledView: View {
     let folder: String?
     @ObservedObject private var model = ScheduledTasks.shared
@@ -62,6 +81,7 @@ private struct ScheduledView: View {
             }
             .padding(.horizontal, 16).padding(.top, 30).padding(.bottom, 12)
             Rectangle().fill(Tellurion.line).frame(height: 1)
+            ScheduledUnsavedNote()
             if let task = editing {
                 ScheduledEditor(task: task, isNew: !model.tasks.contains { $0.id == task.id }, cancel: { editing = nil }, save: { saved in
                     model.save(saved)

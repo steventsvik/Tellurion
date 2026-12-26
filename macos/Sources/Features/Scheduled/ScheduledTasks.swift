@@ -24,6 +24,9 @@ final class ScheduledTasks: ObservableObject {
     @Published var draft: ScheduledTask?
     /// Newest first: what the page lists. An open run always stays in it.
     @Published private(set) var runs: [ScheduledRun] = []
+    /// The last change couldn't be written down: the next launch would start from the tasks as
+    /// they were before it. Said on the page until a save works.
+    @Published private(set) var unsaved = false
 
     private var store: ScheduledStore
     private var timer: Timer?
@@ -279,11 +282,13 @@ final class ScheduledTasks: ObservableObject {
         return surface
     }
 
-    private func persist() {
+    /// Writes everything down, with whatever couldn't be before.
+    func persist() {
         store.tasks = tasks
         store.runs = runs
         store.starts = starts
-        store.save()
+        let saved = store.save()
+        if unsaved == saved { unsaved = !saved }
     }
 
     // MARK: The clock

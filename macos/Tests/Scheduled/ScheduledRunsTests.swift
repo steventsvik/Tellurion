@@ -279,4 +279,25 @@ import Testing
         looks.last?([item(8)])
         #expect(launches.isEmpty)
     }
+
+    // MARK: Saving
+
+    @Test func aChangeThatCouldNotBeSavedIsSaid() throws {
+        let task = task()
+        write([task])
+        let model = scheduler()
+        #expect(!model.unsaved)
+        try FileManager.default.setAttributes([.posixPermissions: 0o555], ofItemAtPath: folder.path)
+        model.setEnabled(false, for: task.id)
+        // The next launch would have it switched on again, so that's said, and stays said.
+        #expect(!model.tasks[0].enabled && scheduler().tasks[0].enabled)
+        #expect(model.unsaved)
+        model.clearRuns()
+        #expect(model.unsaved)
+        // The next change that can be saved brings the ones before it along.
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: folder.path)
+        model.setCare(true, for: task.id)
+        #expect(!model.unsaved)
+        #expect(scheduler().tasks == model.tasks && !model.tasks[0].enabled)
+    }
 }
