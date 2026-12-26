@@ -57,6 +57,9 @@ enum ComponentPictures {
             Component("ask-long", width: 420) {
                 AgentAskCard(ask: ask(["kind": "execute", "rawInput": ["command": (1...30).map { "echo step \($0)" }.joined(separator: "\n")]]), name: "Scout", more: 0) { _ in }
             },
+            Component("studio-home", width: 780) {
+                StudioHome(projects: [StudioProject(kind: .scene, name: "A small reading corner")], picture: { _ in nil }, busy: { _ in true }, make: { _ in }, open: { _ in }, delete: { _ in })
+            },
             Component("buttons", width: 260) {
                 HStack(spacing: 8) {
                     Button("Allow") {}.buttonStyle(TellurionButtonStyle(prominent: true))

@@ -182,6 +182,7 @@ enum PaletteExtras {
             if let lab = ModelLabWindow.paletteOption(folder: surfaceView.pwd) { options.append(lab) }
             if let lab = ExperimentWindow.paletteOption(folder: surfaceView.pwd) { options.append(lab) }
             if let dreams = DreamWindow.paletteOption(folder: surfaceView.pwd) { options.append(dreams) }
+            if let studio = StudioWindow.paletteOption() { options.append(studio) }
             if TellurionSettings.isOn(.checks) { options.append(ProjectChecksWindow.paletteOption(folder: surfaceView.pwd)) }
             options.append(ProofsWindow.paletteOption())
             if TellurionSettings.isOn(.skills) {

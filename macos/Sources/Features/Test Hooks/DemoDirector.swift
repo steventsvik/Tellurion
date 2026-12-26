@@ -33,6 +33,7 @@ import IOSurface
 ///     agentpropose <when>|<prompt>  the first agent proposes an automation ("weekdays 09:00|Check CI")
 ///     agentnew                the Agents page, on the form for a new agent
 ///     agentimport <folder>    the Agents page, on the import plan for the Hermes agent in that folder
+///     studio open|render|spin|<words>  the newest Creation Studio project: open it, draw it, or ask it for something
 ///     journal                 the Journal window
 ///     schedule <n> <name>     a scheduled task in tab n's project, run at once in a plain terminal
 ///     scheduled <n>           the Scheduled Tasks window, for tab n's project
@@ -243,6 +244,17 @@ enum DemoDirector {
             if let agent = ScheduledTasks.shared.tasks.first(where: { $0.isAgent && (arg.isEmpty || $0.name.lowercased() == arg.lowercased()) }) {
                 ScheduledTasks.shared.chat(agent.id)
             }
+        case "studio":
+            // `studio open`: the newest project. `studio side`, `studio render|spin|blend`, or words to send it.
+            let studio = Studio.shared
+            studio.start()
+            guard let id = studio.projects.first?.id else { return }
+            studio.open = id
+            let words = [arg, rest].filter { !$0.isEmpty }.joined(separator: " ")
+            guard let project = studio.project(id), words != "open" else { return }
+            if let mode = ["render": StudioBlender.Mode.final, "spin": .spin, "blend": .blend][words] {
+                if let asset = studio.shown(in: project) { studio.draw(asset, in: id, mode: mode) }
+            } else { studio.send(words, to: id) }
         case "agentsay":
             // The first agent's chat in the window, with the rest of the line said to it.
             ScheduledTasks.shared.testPane(say: [arg, rest].filter { !$0.isEmpty }.joined(separator: " "))

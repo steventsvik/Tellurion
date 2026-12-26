@@ -51,7 +51,7 @@ extension TellurionFeature {
             return .agents
         case .review, .proof, .undo, .checks, .conflicts, .flightRules, .budgets:
             return .review
-        case .editor, .visualFix, .localhost, .commandHistory, .git, .ports, .background, .environment, .simulator, .usage, .menuBar:
+        case .editor, .visualFix, .localhost, .commandHistory, .git, .ports, .background, .environment, .simulator, .usage, .menuBar, .studio:
             return .tools
         case .memory, .sharedMemory, .skills, .dreams:
             return .memory
