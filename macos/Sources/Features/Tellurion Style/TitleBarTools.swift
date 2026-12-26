@@ -41,6 +41,8 @@ struct TitleBarTools: View {
             // Every tool, whether or not it has a place on the rail.
             if let controller { ToolsButton(owner: controller, condensed: $condensed, titleBar: true) }
         }
+        // Its own width, whatever the title bar offers: squeezed, the button read "To…".
+        .fixedSize()
         .padding(.trailing, 10)
         .frame(height: 28)
     }

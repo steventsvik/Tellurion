@@ -35,7 +35,7 @@ enum SidebarPage: String, CaseIterable, Identifiable {
     var detail: String {
         switch self {
         case .orchestrator: return "Each project's orchestrator and the agents it manages"
-        case .agents: return "Standing agents, scheduled tasks and the night shift"
+        case .agents: return "Standing agents, scheduled tasks, the night shift and races"
         case .inbox: return "Issues, pull requests and agents' finished changes waiting on you"
         case .artex: return "Autonomous security tests of your own targets"
         case .localModels: return "Chat with a model on this Mac, or on Venice"
@@ -70,7 +70,7 @@ enum SidebarPage: String, CaseIterable, Identifiable {
     var features: [TellurionFeature] {
         switch self {
         case .orchestrator: return [.orchestrator, .missionControl]
-        case .agents: return [.scheduled, .nightShift]
+        case .agents: return [.scheduled, .nightShift, .races]
         case .inbox: return [.inbox, .review]
         case .artex: return [.pentest]
         case .localModels: return [.localModels]
@@ -100,7 +100,8 @@ enum SidebarPage: String, CaseIterable, Identifiable {
         case .agents:
             return [Section(id: "standing", title: "Agents", feature: .scheduled),
                     Section(id: "scheduled", title: "Scheduled", feature: .scheduled),
-                    Section(id: "night", title: "Night shift", feature: .nightShift)]
+                    Section(id: "night", title: "Night shift", feature: .nightShift),
+                    Section(id: "races", title: "Races", feature: .races)]
         case .inbox:
             return [Section(id: "issues", title: "Issues and pull requests", feature: .inbox),
                     Section(id: "changes", title: "Agents' changes", feature: .review)]

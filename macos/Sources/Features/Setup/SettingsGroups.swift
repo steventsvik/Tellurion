@@ -62,6 +62,16 @@ extension TellurionFeature {
         }
     }
 
+    /// A feature that's set up rather than worked in has its window opened from its row in Settings.
+    var settingsWindow: (symbol: String, detail: String, open: () -> Void)? {
+        switch self {
+        case .flightRules: return ("airplane", "What every agent may do without asking", FlightRulesWindow.show)
+        case .budgets: return ("dollarsign.circle", "What a session may use before it stops", BudgetsWindow.show)
+        case .phone: return (PixelIcon.phone.symbol, "Your terminal on your phone, paired devices", PhoneSetup.show)
+        default: return nil
+        }
+    }
+
     /// The features whose name or description has every word of `query`.
     static func matching(_ query: String) -> [TellurionFeature] {
         let words = query.lowercased().split(separator: " ")

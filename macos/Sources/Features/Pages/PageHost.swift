@@ -85,6 +85,7 @@ struct PageHost: View {
         case (.orchestrator, _): OrchestratorPage(owner: owner)
         case (.agents, "scheduled"): ScheduledWindow.page(folder: folder)
         case (.agents, "night"): NightShiftWindow.page(folder: folder)
+        case (.agents, "races"): AgentRaceScoreboardView { AgentRaces.showSetup(from: owner) }
         case (.agents, _): StandingAgentsWindow.page(folder: folder)
         case (.inbox, "changes"): ReviewInbox.page
         case (.inbox, _): IssueInboxWindow.page
@@ -113,6 +114,7 @@ struct PageHost: View {
             case (.orchestrator, _): ClassicOrchestrators.show(from: owner)
             case (.agents, "scheduled"): ScheduledWindow.show(folder: folder)
             case (.agents, "night"): NightShiftWindow.show(folder: folder)
+            case (.agents, "races"): AgentRaceScores.showScoreboard()
             case (.agents, _): StandingAgentsWindow.show(folder: folder)
             case (.inbox, "changes"): ReviewInbox.show()
             case (.inbox, _): IssueInboxWindow.show()
