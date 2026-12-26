@@ -86,6 +86,9 @@ enum ProcessRunner {
 
         while streams.contains(where: \.open) {
             var polled = streams.filter(\.open).map { pollfd(fd: $0.fd, events: Int16(POLLIN), revents: 0) }
+            // Asked before looking for output, not after: a program can write its answer and exit
+            // between the two, and that answer would be left unread.
+            let exited = !process.isRunning
             let ready = poll(&polled, nfds_t(polled.count), 100)
             if ready > 0 {
                 for item in polled where item.revents != 0 {
@@ -99,7 +102,7 @@ enum ProcessRunner {
                         streams[index].open = false
                     }
                 }
-            } else if ready == 0, !process.isRunning {
+            } else if ready == 0, exited {
                 // It has exited and nothing more is coming: whatever still holds a pipe open
                 // (something it left running) isn't waited for.
                 break
