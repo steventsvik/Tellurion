@@ -60,7 +60,13 @@ struct SurfaceProgressBar: View {
                         .animation(.easeInOut(duration: 0.2), value: progress)
                 } else {
                     // Indeterminate states without specific progress - all use bouncing animation
+                    #if os(macOS)
+                    // Tellurion: agents show this for as long as they work, and as a SwiftUI
+                    // animation it had the whole window laid out again for every frame.
+                    BouncingBarLayer(color: color)
+                    #else
                     BouncingProgressBar(color: color)
+                    #endif
                 }
             }
         }
@@ -74,6 +80,7 @@ struct SurfaceProgressBar: View {
     }
 }
 
+#if !os(macOS)
 /// Bouncing progress bar for indeterminate states
 private struct BouncingProgressBar: View {
     let color: Color
@@ -109,4 +116,4 @@ private struct BouncingProgressBar: View {
         }
     }
 }
-
+#endif

@@ -559,6 +559,65 @@ struct ActivityBarLayer: NSViewRepresentable {
     }
 }
 
+/// A block going from one end of a track to the other and back: a terminal's program is
+/// working and hasn't said how far it is.
+struct BouncingBarLayer: NSViewRepresentable {
+    let color: Color
+
+    final class View: MotionLayerView {
+        /// How much of the track the block covers.
+        static let share: CGFloat = 0.25
+        let track = CALayer()
+        let block = CALayer()
+        private var width: CGFloat = 0
+
+        override init(frame: NSRect) {
+            super.init(frame: frame)
+            layer?.masksToBounds = true
+            layer?.addSublayer(track)
+            layer?.addSublayer(block)
+        }
+
+        override func layout() {
+            super.layout()
+            CATransaction.begin()
+            CATransaction.setDisableActions(true)
+            track.frame = bounds
+            block.frame = CGRect(x: 0, y: 0, width: bounds.width * Self.share, height: bounds.height)
+            CATransaction.commit()
+            if bounds.width != width {
+                width = bounds.width
+                restartAnimations()
+            }
+        }
+
+        override func restartAnimations() {
+            block.removeAnimation(forKey: "bounce")
+            guard bounds.width > 0, !MotionTest.off.contains("bar") else { return }
+            let move = CABasicAnimation(keyPath: "position.x")
+            move.fromValue = bounds.width * Self.share / 2
+            move.toValue = bounds.width * (1 - Self.share / 2)
+            move.duration = 1.2
+            move.autoreverses = true
+            move.repeatCount = .infinity
+            move.preferredFrameRateRange = Motion.chromeRate
+            move.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
+            block.add(move, forKey: "bounce")
+        }
+    }
+
+    func makeNSView(context: Context) -> View { View(frame: .zero) }
+
+    func updateNSView(_ view: View, context: Context) {
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        let solid = NSColor(color)
+        view.track.backgroundColor = solid.withAlphaComponent(0.3).cgColor
+        view.block.backgroundColor = solid.cgColor
+        CATransaction.commit()
+    }
+}
+
 // MARK: - One clock for every animation
 
 /// The sidebar's animations all tick on this one clock. Each tick of any SwiftUI timeline
