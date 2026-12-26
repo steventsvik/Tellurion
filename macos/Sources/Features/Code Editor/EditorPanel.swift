@@ -51,18 +51,22 @@ final class EditorPanel: ObservableObject {
         visibleTabs.contains(ObjectIdentifier(controller))
     }
 
+    /// Whether its editor was opened and still has its page, shown or not: files with changes
+    /// that aren't saved stay in it.
+    func isOpened(in controller: BaseTerminalController) -> Bool {
+        isVisible(controller) || sessions[ObjectIdentifier(controller)]?.hasWebView == true
+    }
+
     func session(for controller: BaseTerminalController) -> EditorSession {
         let id = ObjectIdentifier(controller)
         if let session = sessions[id] { return session }
         let session = EditorSession(controller: controller)
         sessions[id] = session
         // The editor goes away with its tab.
-        NotificationCenter.default.publisher(for: NSWindow.willCloseNotification, object: controller.window)
-            .sink { [weak self] _ in
-                self?.sessions.removeValue(forKey: id)?.close()
-                self?.visibleTabs.remove(id)
-            }
-            .store(in: &cancellables)
+        TerminalWindows.whenClosed(controller.window) { [weak self] in
+            self?.sessions.removeValue(forKey: id)?.close()
+            self?.visibleTabs.remove(id)
+        }
         return session
     }
 
@@ -511,7 +515,8 @@ final class EditorMenuTarget: NSObject, NSMenuItemValidation {
     static let shared = EditorMenuTarget()
 
     @objc func toggle(_ sender: Any?) {
-        EditorPanel.shared.toggle(from: EditorPanel.frontController)
+        guard let owner = EditorPanel.frontController else { return }
+        SidebarPages.besideTerminal(isOpen: EditorPanel.shared.isVisible(owner)) { EditorPanel.shared.toggle(from: owner) }
     }
 
     func validateMenuItem(_ menuItem: NSMenuItem) -> Bool {

@@ -59,10 +59,11 @@ final class ActivityStats {
     private var cache: [String: CacheEntry] = [:]
     private let lock = NSLock()
     // v2 added per-day API costs; v4 prices Fable 5.2 and Mythos 5.2; v5 keeps tokens and
-    // cost per model. Older summaries are rebuilt once, and the files they were kept in
-    // are removed.
-    private static let cacheFile = AgentTools.root.appendingPathComponent("activity-cache-v6.json")
-    private static let oldCacheFiles = ["activity-cache-v5.json", "activity-cache-v4.json", "activity-cache-v3.json", "activity-cache-v2.json", "activity-cache.json"]
+    // cost per model; v7 prices Opus 5.6 and Sonnet 5.6. Costs are kept with the summaries,
+    // so a new price needs a new version: older ones are rebuilt once, and the files they
+    // were kept in are removed.
+    private static let cacheFile = AgentTools.root.appendingPathComponent("activity-cache-v7.json")
+    private static let oldCacheFiles = ["activity-cache-v6.json", "activity-cache-v5.json", "activity-cache-v4.json", "activity-cache-v3.json", "activity-cache-v2.json", "activity-cache.json"]
     /// Gaps longer than this between events aren't counted as active time.
     private static let idleGap: TimeInterval = 300
 
@@ -134,7 +135,7 @@ final class ActivityStats {
         lock.unlock()
         if let cached, cached.size == size, cached.modified == modified { return cached.session }
         guard let data = try? Data(contentsOf: file, options: .alwaysMapped) else { return nil }
-        let session = agent == "codex" ? Self.parseCodex(data, id: id) : Self.parseClaude(data, id: id)
+        let session = autoreleasepool { agent == "codex" ? Self.parseCodex(data, id: id) : Self.parseClaude(data, id: id) }
         lock.lock()
         cache[file.path] = CacheEntry(size: size, modified: modified, session: session)
         lock.unlock()
@@ -218,8 +219,14 @@ final class ActivityStats {
         testPattern.firstMatch(in: command, range: NSRange(command.startIndex..., in: command)) != nil
     }
 
-    private static func lines(_ data: Data) -> [Data] {
-        data.split(separator: UInt8(ascii: "\n"))
+    /// Gives `body` each line that is a record. What reading one leaves behind is let go before
+    /// the next: every session is read in one go, and a year of them held gigabytes until the end.
+    static func eachRecord(in data: Data, _ body: ([String: Any]) -> Void) {
+        for line in data.split(separator: UInt8(ascii: "\n")) {
+            autoreleasepool {
+                if let record = try? JSONSerialization.jsonObject(with: line) as? [String: Any] { body(record) }
+            }
+        }
     }
 
     /// Adds active time between consecutive events.
@@ -248,8 +255,7 @@ final class ActivityStats {
         var times: [Date] = []
         var seenMessages: Set<String> = []
         var seenTools: Set<String> = []
-        for line in lines(data) {
-            guard let record = try? JSONSerialization.jsonObject(with: line) as? [String: Any] else { continue }
+        eachRecord(in: data) { record in
             let type = record["type"] as? String
             if type == "ai-title", let title = record["aiTitle"] as? String { session.title = title }
             if type == "cost-state" {
@@ -257,7 +263,7 @@ final class ActivityStats {
                 if record["totalLinesAdded"] is Int { session.linesAdded = FileNumber.count(record["totalLinesAdded"]) }
                 if record["totalLinesRemoved"] is Int { session.linesRemoved = FileNumber.count(record["totalLinesRemoved"]) }
             }
-            guard let time = date(record["timestamp"]) else { continue }
+            guard let time = date(record["timestamp"]) else { return }
             times.append(time)
             if session.cwd == nil, let cwd = record["cwd"] as? String { session.cwd = cwd }
             let message = record["message"] as? [String: Any]
@@ -275,7 +281,7 @@ final class ActivityStats {
                 }
             }
 
-            guard type == "assistant", let message else { continue }
+            guard type == "assistant", let message else { return }
             // Streamed replies repeat the same message (and usage) once per content block.
             if let messageID = message["id"] as? String, seenMessages.insert(messageID).inserted,
                let usage = message["usage"] as? [String: Any] {
@@ -325,8 +331,7 @@ final class ActivityStats {
         // Token totals are cumulative; each increase goes to the model in use at the time.
         var model = "unknown"
         var counted = [0, 0, 0]
-        for line in lines(data) {
-            guard let record = try? JSONSerialization.jsonObject(with: line) as? [String: Any] else { continue }
+        eachRecord(in: data) { record in
             let time = date(record["timestamp"])
             if let time { times.append(time) }
             let payload = record["payload"] as? [String: Any] ?? [:]

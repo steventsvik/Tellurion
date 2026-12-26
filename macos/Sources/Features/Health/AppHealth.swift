@@ -195,7 +195,7 @@ final class AppHealth: NSObject, MXMetricManagerSubscriber {
                 }
                 return
             }
-            StoredFile.write(Data(text.utf8), to: Self.folder.appendingPathComponent(name), what: "what the app was doing", log: Self.log)
+            Self.write(Data(text.utf8), to: Self.folder.appendingPathComponent(name), what: "what the app was doing")
             StoredFile.prune(in: Self.folder, prefix: "freeze-", keep: FreezeTrace.kept)
             TestHooks.note("freeze trace: \(name)")
         }
@@ -270,10 +270,22 @@ final class AppHealth: NSObject, MXMetricManagerSubscriber {
             verdict: judge.verdict(samples).name, footprint: samples.last?.footprint ?? Self.footprint(),
             samples: samples, stalls: stalls, caches: caches, mainThreadWork: OffMain.counts)
         let url = Self.folder.appendingPathComponent("report-\(StoredFile.stamp()).json")
-        guard StoredFile.write(json: report, to: url, what: "the health report", log: Self.log, encoder: Self.encoder) else { return nil }
+        guard let data = try? Self.encoder.encode(report), Self.write(data, to: url, what: "the health report") else { return nil }
         StoredFile.prune(in: Self.folder, prefix: "report-", keep: 20)
         TestHooks.note("health report: \(reason)")
         return url
+    }
+
+    /// Writes one of the health folder's files, readable by you only.
+    @discardableResult
+    static func write(_ data: Data, to url: URL, what: String) -> Bool {
+        do {
+            try StoredFile.writePrivately(data, to: url)
+            return true
+        } catch {
+            log.error("Couldn't save \(what, privacy: .public): \(error.localizedDescription, privacy: .public)")
+            return false
+        }
     }
 
     static var encoder: JSONEncoder {
@@ -288,7 +300,7 @@ final class AppHealth: NSObject, MXMetricManagerSubscriber {
         queue.async {
             for (index, payload) in payloads.enumerated() {
                 let url = Self.folder.appendingPathComponent("diagnostic-\(StoredFile.stamp())-\(index + 1).json")
-                StoredFile.write(Self.withoutFreeText(payload.jsonRepresentation()), to: url, what: "a diagnostic from macOS", log: Self.log)
+                Self.write(Self.withoutFreeText(payload.jsonRepresentation()), to: url, what: "a diagnostic from macOS")
             }
             StoredFile.prune(in: Self.folder, prefix: "diagnostic-", keep: 10)
         }
