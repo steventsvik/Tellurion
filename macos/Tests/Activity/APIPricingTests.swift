@@ -5,7 +5,7 @@ import Testing
 /// What a Claude response costs at API prices, for the models people are on now.
 struct APIPricingTests {
     @Test func theNewestModelsHaveAPrice() {
-        for model in ["claude-fable-5-2", "claude-mythos-5-2", "claude-fable-5-2[1m]", "claude-opus-5-5", "claude-sonnet-5-5"] {
+        for model in ["claude-fable-5-2", "claude-mythos-5-2", "claude-fable-5-2[1m]", "claude-opus-5-6", "claude-sonnet-5-6", "claude-opus-5-5", "claude-sonnet-5-5"] {
             #expect(APIPricing.claude(model: model, fast: false) != nil, "\(model)")
         }
     }
@@ -22,6 +22,16 @@ struct APIPricingTests {
         let cost = try #require(APIPricing.claudeCost(model: "claude-fable-5-2", usage: usage))
         #expect(abs(cost.input - 16) < 0.0001)
         #expect(abs(cost.output - 80) < 0.0001)
+    }
+
+    @Test func opus56AndSonnet56ArePricedAtTheirListPrices() throws {
+        let opus = try #require(APIPricing.claude(model: "claude-opus-5-6[1m]", fast: false))
+        #expect(opus == APIPricing.Rates(input: 4, output: 20, cacheWrite5m: 5, cacheWrite1h: 8, cacheRead: 0.2))
+        let fast = try #require(APIPricing.claude(model: "claude-opus-5-6", fast: true))
+        #expect(fast == APIPricing.Rates(input: 8, output: 40, cacheWrite5m: 10, cacheWrite1h: 16, cacheRead: 0.4))
+        let sonnet = try #require(APIPricing.claude(model: "claude-sonnet-5-6", fast: false))
+        #expect(sonnet == APIPricing.Rates(input: 2, output: 10, cacheWrite5m: 2.5, cacheWrite1h: 4, cacheRead: 0.1))
+        #expect(ClaudeUse.title("opus-5-6 fast") == "Opus 5.6 · fast")
     }
 
     @Test func aModelNobodyHasPricedHasNoCost() {
