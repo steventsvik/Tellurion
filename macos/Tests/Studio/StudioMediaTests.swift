@@ -6,7 +6,7 @@ import Testing
 @testable import Ghostty
 
 /// The Studio's own tools for pictures, sound, films and scans, on things made here.
-struct StudioMediaTests {
+@Suite(.ownThreads) struct StudioMediaTests {
     private func withFolder(_ work: (URL) throws -> Void) throws {
         let folder = FileManager.default.temporaryDirectory.resolvingSymlinksInPath().appendingPathComponent("studio-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
