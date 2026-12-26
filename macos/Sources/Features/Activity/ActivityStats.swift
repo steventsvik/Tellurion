@@ -59,10 +59,11 @@ final class ActivityStats {
     private var cache: [String: CacheEntry] = [:]
     private let lock = NSLock()
     // v2 added per-day API costs; v4 prices Fable 5.2 and Mythos 5.2; v5 keeps tokens and
-    // cost per model. Older summaries are rebuilt once, and the files they were kept in
-    // are removed.
-    private static let cacheFile = AgentTools.root.appendingPathComponent("activity-cache-v6.json")
-    private static let oldCacheFiles = ["activity-cache-v5.json", "activity-cache-v4.json", "activity-cache-v3.json", "activity-cache-v2.json", "activity-cache.json"]
+    // cost per model; v7 prices Opus 5.6 and Sonnet 5.6. Costs are kept with the summaries,
+    // so a new price needs a new version: older ones are rebuilt once, and the files they
+    // were kept in are removed.
+    private static let cacheFile = AgentTools.root.appendingPathComponent("activity-cache-v7.json")
+    private static let oldCacheFiles = ["activity-cache-v6.json", "activity-cache-v5.json", "activity-cache-v4.json", "activity-cache-v3.json", "activity-cache-v2.json", "activity-cache.json"]
     /// Gaps longer than this between events aren't counted as active time.
     private static let idleGap: TimeInterval = 300
 
