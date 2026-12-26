@@ -51,9 +51,15 @@ enum ProcessRunner {
         process.standardOutput = out
         if let err { process.standardError = err } else { process.standardError = FileHandle.nullDevice }
         if let feed { process.standardInput = feed } else { process.standardInput = FileHandle.nullDevice }
+        // Closed here, not when the pipes are let go: that waits for the thread's autorelease
+        // pool, and a job that runs programs for hours on one thread would keep every pipe it
+        // ever used, until the app had no more files to open.
+        defer { for pipe in [out, err].compactMap({ $0 }) { try? pipe.fileHandleForReading.close() } }
         do {
             try process.run()
         } catch {
+            for pipe in [out, err, feed].compactMap({ $0 }) { try? pipe.fileHandleForWriting.close() }
+            try? feed?.fileHandleForReading.close()
             return Output(status: -1, stdout: Data(), stderr: Data(), launchError: "\(error)")
         }
 
