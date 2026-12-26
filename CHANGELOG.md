@@ -10,6 +10,7 @@ What changed in each Tellurion (formerly GhosttyEXTREME) release. Work in progre
 - **Phone:** Unpair This Phone says "unpaired" only once your Mac has removed the phone and saved that. When the Mac can't be reached, it says that the Mac still lists the phone, and how to remove it there.
 - **Agent chats:** when a chat can't be saved or put away, such as on a full disk, it stays open and says so. New Chat and going back to an earlier chat no longer risk losing either one.
 - **Agent chats:** a message you wrote while an agent was working, and its files, goes back in the message box when you stop the turn or it fails. It is never sent by itself into another chat or to another program.
+- **Local Models:** going from one Hugging Face search to another no longer shows the wrong list or a spinner that never ends.
 
 ## 2.7.0
 
