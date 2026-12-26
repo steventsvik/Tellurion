@@ -207,7 +207,7 @@ private struct ToolsPanel: View {
         guard !words.isEmpty else { return sections }
         let named: (Tool) -> Bool = { ToolsPanelSize.matches(words, title: $0.title, detail: "", group: "") }
         let found = (sections + [elsewhere]).compactMap { section -> Section? in
-            let tools = section.tools.filter { ToolsPanelSize.matches(words, title: $0.title, detail: $0.detail, group: section.title) }
+            let tools = section.tools.filter { ToolsPanelSize.matches(words, title: $0.title, detail: $0.detail, group: $0.place ?? section.title) }
             return tools.isEmpty ? nil : Section(title: section.title, tools: ToolsPanelSize.first(named, of: tools), tint: section.tint)
         }
         // Return opens the first, so what was asked for by name comes before what mentions it.
@@ -329,18 +329,21 @@ enum ToolsPanelSize {
         return min(wanted, most)
     }
 
-    /// What was typed in the search box, as lowercased words.
+    /// `text` for comparing: without capitals or accents.
+    static func plain(_ text: String) -> String { text.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil) }
+
+    /// What was typed in the search box, as plain words.
     static func words(_ query: String) -> [String] {
-        query.lowercased().split(separator: " ").map(String.init)
+        plain(query).split(whereSeparator: \.isWhitespace).map(String.init)
     }
 
     /// `items` with the ones that pass first, each part in the order it was.
     static func first<T>(_ passes: (T) -> Bool, of items: [T]) -> [T] { items.filter(passes) + items.filter { !passes($0) } }
 
     /// Whether a tool answers a search: every word typed is in its name, its line of
-    /// description or its group's name.
+    /// description or the name of its group (for one that isn't in the list, of where it is).
     static func matches(_ words: [String], title: String, detail: String, group: String) -> Bool {
-        let text = (title + " " + detail + " " + group).lowercased()
+        let text = plain(title + " " + detail + " " + group)
         return words.allSatisfy { text.contains($0) }
     }
 }
