@@ -60,7 +60,7 @@ enum ComponentPictures {
             Component("proofs-page", width: 760) { proofs(proofsReady, projects: [primes]) },
             Component("proofs-tools", width: 760) { proofs(proofsReady, projects: [primes], showsTools: true) },
             Component("journal-today", width: 720) {
-                JournalToday(counts: [(.asked, 14), (.finished, 11), (.failed, 1), (.orchestrator, 3), (.run, 4), (.chat, 2), (.note, 2), (.answer, 1)])
+                JournalToday(counts: [(.asked, 14), (.finished, 11), (.failed, 1), (.run, 4)])
             },
             Component("experiment-welcome", width: 720) { ExperimentWelcome { _ in } },
             Component("experiment-plan", width: 720) { planCard(measured: false) },

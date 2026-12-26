@@ -69,7 +69,7 @@ private struct JournalView: View {
                 Text(verbatim: note).font(Tellurion.font(.caption)).foregroundColor(Tellurion.muted)
                     .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 16).padding(.bottom, 8)
             }
-            JournalToday(counts: Journal.counts(shown))
+            JournalToday(counts: Journal.counts(shown).filter { JournalToday.kinds.contains($0.kind) })
             Rectangle().fill(Tellurion.line).frame(height: 1)
             if shown.isEmpty {
                 empty
@@ -153,6 +153,8 @@ private struct JournalView: View {
 
 /// Today in figures, for what is listed: how many times agents were asked, finished, ran.
 struct JournalToday: View {
+    /// The kinds that say how the day went; the others are in the list below.
+    static let kinds: Set<Journal.Kind> = [.asked, .finished, .failed, .run]
     let counts: [(kind: Journal.Kind, count: Int)]
 
     var body: some View {
@@ -165,6 +167,7 @@ struct JournalToday: View {
                             .foregroundColor(item.kind == .failed ? Tellurion.danger : Tellurion.text)
                         Text(item.kind.title).font(Tellurion.font(.caption)).foregroundColor(Tellurion.muted)
                     }
+                    .fixedSize()
                     .accessibilityElement(children: .combine)
                 }
                 Spacer(minLength: 0)
