@@ -41,11 +41,6 @@ enum ComponentPictures {
             Component("experiment-results", width: 860) {
                 ExperimentResults(run: experiment, problem: nil, start: {}, stop: {}, open: {})
             },
-            Component("dream-welcome", width: 760) { dream(DreamProject(root: "/work/acme-shop"), report: nil) },
-            Component("dream-page", width: 920) { dream(dreamt) },
-            Component("dream-open", width: 920) { dream(dreamt, open: dreamt.accepted.last?.id) },
-            Component("dream-narrow", width: 660) { dream(dreamt, open: dreamt.waiting.last?.id) },
-            Component("dream-quiet", width: 920) { dream(calm) },
             Component("ask-command", width: 660) {
                 AgentAskCard(ask: ask(["kind": "execute", "rawInput": ["command": "npm run db:migrate && npm test"]]), name: "Scout", more: 2) { _ in }
             },
@@ -77,6 +72,11 @@ enum ComponentPictures {
                     MoveToApplicationsCard(place: .diskImage, problem: "It couldn't be moved: the disk is full.", move: {}, later: {})
                 }
             },
+            Component("dream-welcome", width: 760) { dream(DreamProject(root: "/work/acme-shop"), report: nil) },
+            Component("dream-page", width: 920) { dream(dreamt) },
+            Component("dream-open", width: 920) { dream(dreamt, open: dreamt.accepted.last?.id) },
+            Component("dream-narrow", width: 660) { dream(dreamt, open: dreamt.waiting.last?.id) },
+            Component("dream-quiet", width: 920) { dream(calm) },
             Component("buttons", width: 260) {
                 HStack(spacing: 8) {
                     Button("Allow") {}.buttonStyle(TellurionButtonStyle(prominent: true))

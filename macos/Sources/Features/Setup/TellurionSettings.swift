@@ -147,7 +147,7 @@ enum TellurionFeature: String, CaseIterable, Identifiable {
         case .missionControl: return "M"
         case .orchestrator: return "O"
         case .races: return "R"
-        case .nightShift, .modelLab, .studio, .dreams, .experiments, .journal: return nil
+        case .nightShift, .modelLab, .experiments, .dreams, .studio, .journal: return nil
         case .localhost: return "L"
         case .review: return "I"
         case .commandHistory: return "B"
@@ -230,8 +230,8 @@ final class TellurionSettings: ObservableObject {
     private init() {}
 
     /// Off until you turn them on, whatever the preset: they change where something is done,
-    /// or (ARTEX, dream mode, the experiment lab, proof of work) do something nobody should find switched on for them.
-    static let optIn: Set<TellurionFeature> = [.smallJobs, .pentest, .studio, .dreams, .experiments, .proof]
+    /// or (ARTEX, proof of work) do something nobody should find switched on for them.
+    static let optIn: Set<TellurionFeature> = [.smallJobs, .pentest, .proof, .experiments, .dreams, .studio]
 
     /// Whether `feature` is on. Safe from any thread.
     static func isOn(_ feature: TellurionFeature) -> Bool {
