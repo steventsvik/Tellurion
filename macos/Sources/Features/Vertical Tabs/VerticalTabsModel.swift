@@ -102,10 +102,12 @@ final class VerticalTabsModel: ObservableObject {
             center.publisher(for: .verticalTabsNeedRefresh),
             center.publisher(for: NSWindow.didBecomeKeyNotification),
             center.publisher(for: NSWindow.willCloseNotification))
+            // `debounce` keeps the last value: a notification would keep its closed window with it.
+            .map { _ in () }
             // Tab group membership settles a runloop tick after these events, and
             // bursts (e.g. closing several tabs) collapse into one refresh.
             .debounce(for: .milliseconds(16), scheduler: RunLoop.main)
-            .sink { [weak self] _ in self?.refresh() }
+            .sink { [weak self] in self?.refresh() }
             .store(in: &cancellables)
 
         UserDefaults.standard.publisher(for: \.VerticalTabsVisible)

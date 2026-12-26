@@ -30,6 +30,8 @@ final class ScheduledTasks: ObservableObject {
     private var observer: NSObjectProtocol?
     /// The tab each running run is in.
     private var surfaces: [UUID: Weak<Ghostty.SurfaceView>] = [:]
+    /// What each run's agent had been asked when the run was over.
+    private var askedAtEnd: [UUID: String] = [:]
     /// The tab each standing agent's chat is in, by the agent.
     private var chats: [UUID: Weak<Ghostty.SurfaceView>] = [:]
     /// A session an agent started from its chat or one of its runs, while it's open.
@@ -380,6 +382,7 @@ final class ScheduledTasks: ObservableObject {
                 if let index = self.tasks.firstIndex(where: { $0.id == task.id }) { self.tasks[index].lastRun = Date() }
                 let run = self.record(task, why: why, state: .started, branch: started.branch, folder: started.folder)
                 self.surfaces[run.id] = Weak(started.surface)
+                self.closeFinished(before: run)
                 Journal.record(.run, project: task.project, "\(task.name) started a run (\(why)): \(task.prompt)")
                 Self.log.notice("Started a scheduled task (\(task.agent, privacy: .public))")
             }
@@ -421,6 +424,102 @@ final class ScheduledTasks: ObservableObject {
         }
         // A finished run's tab stays the agent's for `tellurion remember` until it closes.
         persist()
+        askedAtEnd[id] = info.task ?? ""
+        // Saved now, in case the tab is closed by hand; the agent writes its record's last lines
+        // a moment after it says it's done.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [weak self, weak surface] in
+            guard let self, let surface else { return }
+            self.saveResults(of: id, in: surface) { _ in }
+        }
+    }
+
+    // MARK: Results
+
+    /// Writes down what a finished run came to. `then` hears whether it's on disk.
+    private func saveResults(of id: UUID, in surface: Ghostty.SurfaceView, then: @escaping (Bool) -> Void) {
+        guard let index = runs.firstIndex(where: { $0.id == id }), runs[index].state == .finished || runs[index].state == .failed else {
+            return then(false)
+        }
+        let info = VerticalTabsAgents.shared.info(for: surface)
+        // Codex on another host has a line of its own to come back with; that isn't kept.
+        if let info, info.veniceModel == nil, info.localCodex == nil {
+            runs[index].kind = info.kind == .claude ? "claude" : info.kind == .codex ? "codex" : nil
+            runs[index].session = info.kind == .codex ? info.codexSessionID
+                : info.transcriptPath.map { (($0 as NSString).lastPathComponent as NSString).deletingPathExtension }
+        }
+        let run = runs[index]
+        let ending = RunResults.Ending(
+            agent: info?.name ?? "unknown", transcript: info?.transcriptPath,
+            resume: run.resumeLine?.trimmingCharacters(in: .whitespacesAndNewlines), screen: surface.cachedScreenContents.get())
+        queue.async {
+            let saved = RunResults.save(run, ending)
+            DispatchQueue.main.async {
+                if saved, let index = self.runs.firstIndex(where: { $0.id == id }) {
+                    self.runs[index].saved = true
+                    self.persist()
+                }
+                then(saved)
+            }
+        }
+    }
+
+    /// The task's next run has started: the tabs of the ones before it that are over close,
+    /// each once its results are saved, unless you're using it or it still has something going.
+    private func closeFinished(before run: ScheduledRun) {
+        for old in runs where old.task == run.task && old.id != run.id && (old.state == .finished || old.state == .failed) {
+            guard let surface = surface(for: old) else { continue }
+            let tab = tab(of: old, in: surface)
+            TestHooks.note("finished run's tab: \(tab)")
+            guard tab.mayClose else { continue }
+            let agent = MainActor.assumeIsolated { surface.surfaceModel?.foregroundPID }.flatMap(Int32.init(exactly:))
+            queue.async { [weak self, weak surface] in
+                let processes = ProcessProbe.userPIDs().compactMap(ProcessProbe.bsdInfo)
+                let running = agent.map { RunResults.isRunningSomething(agent: $0, processes: processes) }
+                TestHooks.note("finished run's agent is running something: \(String(describing: running))")
+                // Not known counts as yes.
+                guard running == false else { return }
+                DispatchQueue.main.async {
+                    guard let self, let surface else { return }
+                    self.saveResults(of: old.id, in: surface) { saved in
+                        // Asked again: you may have come to it in the meantime.
+                        guard saved, self.surface(for: old) === surface, self.tab(of: old, in: surface).mayClose else { return }
+                        TerminalWindows.close(surface)
+                        self.surfaces[old.id] = nil
+                        self.askedAtEnd[old.id] = nil
+                        self.objectWillChange.send()
+                        Self.log.notice("Closed a finished run's tab; its results are saved")
+                    }
+                }
+            }
+        }
+    }
+
+    private func tab(of run: ScheduledRun, in surface: Ghostty.SurfaceView) -> RunResults.Tab {
+        let window = surface.window
+        return RunResults.Tab(
+            idle: AgentInbox.readiness(of: surface, anyAgent: true) == .ready,
+            takenOver: surface.lastTyped != nil || (VerticalTabsAgents.shared.info(for: surface)?.task ?? "") != askedAtEnd[run.id],
+            onShow: window == nil || window?.tabGroup == nil || window?.tabGroup?.selectedWindow === window,
+            split: TerminalWindows.controller(for: surface)?.surfaceTree.count != 1,
+            needed: !AgentInbox.shared.waiting(for: surface).isEmpty || LocalhostSessions.shared.session(for: surface) != nil,
+            running: false)
+    }
+
+    /// The file with what a run came to, while it's there.
+    func results(of run: ScheduledRun) -> URL? {
+        guard run.saved == true else { return nil }
+        let file = RunResults.file(for: run)
+        return FileManager.default.fileExists(atPath: file.path) ? file : nil
+    }
+
+    /// Goes on with a run whose tab has closed: its agent's session, in a new tab.
+    func resume(_ run: ScheduledRun) {
+        guard let line = run.resumeLine, FileManager.default.fileExists(atPath: run.folder),
+              let ghostty = (NSApp.delegate as? AppDelegate)?.ghostty else { return }
+        var config = Ghostty.SurfaceConfiguration()
+        config.workingDirectory = run.folder
+        config.initialInput = line
+        TerminalWindows.newTerminal(ghostty, from: nil, config: config, title: run.name)
     }
 
     /// The note left when a run's agent is done.

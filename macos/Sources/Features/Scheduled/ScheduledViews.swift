@@ -217,6 +217,13 @@ struct ScheduledRunRow: View {
                     NotificationCenter.default.post(name: Ghostty.Notification.ghosttyPresentTerminal, object: surface)
                 }
                 .buttonStyle(TellurionButtonStyle())
+            } else if let results = ScheduledTasks.shared.results(of: run) {
+                if run.resumeLine != nil, FileManager.default.fileExists(atPath: run.folder) {
+                    Button("Continue") { ScheduledTasks.shared.resume(run) }.buttonStyle(TellurionButtonStyle())
+                        .help("Opens the agent's session again in a new tab, where it left off")
+                }
+                Button("Results") { NSWorkspace.shared.open(results) }.buttonStyle(TellurionButtonStyle())
+                    .help("What it answered, and everything its terminal showed")
             }
         }
         .padding(.vertical, 5)

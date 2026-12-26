@@ -219,6 +219,12 @@ extension Ghostty {
         // by the user, this is set to the prior value (which may be empty, but non-nil).
         private var titleFromTerminal: String?
 
+        /// The title from the terminal that is about to be set (see `setTitle`).
+        private var titleWaiting: String?
+
+        /// When you last pressed a key in this terminal. Nil: it's only ever been typed into by the app.
+        private(set) var lastTyped: Date?
+
         // The cached contents of the screen.
         private(set) var cachedScreenContents: CachedValue<String>
         private(set) var cachedVisibleContents: CachedValue<String>
@@ -655,6 +661,10 @@ extension Ghostty {
             // SwiftUI go through this terminal's whole view and AppKit lay out its title bar.
             // Without the sidebar the spinner is the only sign of work, so it stays.
             let title = UserDefaults.standard.verticalTabsVisible ? AgentTitle.steady(title) : title
+            // Tellurion: ten spinner frames a second are one title. It's left alone while it's
+            // showing or about to be, so a frame neither makes a timer nor puts off the one waiting.
+            guard title != (titleWaiting ?? titleFromTerminal ?? self.title) else { return }
+            titleWaiting = title
             // This fixes an issue where very quick changes to the title could
             // cause an unpleasant flickering. We set a timer so that we can
             // coalesce rapid changes. The timer is short enough that it still
@@ -664,6 +674,7 @@ extension Ghostty {
                 withTimeInterval: 0.075,
                 repeats: false
             ) { [weak self] _ in
+                self?.titleWaiting = nil
                 // Set the title if it wasn't manually set.
                 guard self?.titleFromTerminal == nil else {
                     self?.titleFromTerminal = title
@@ -1141,6 +1152,7 @@ extension Ghostty {
 
             // On any keyDown event we unset our bell state
             bell = false
+            lastTyped = Date()
 
             // We need to translate the mods (maybe) to handle configs such as option-as-alt
             let translationModsGhostty = Ghostty.eventModifierFlags(

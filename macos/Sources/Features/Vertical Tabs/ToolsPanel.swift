@@ -5,7 +5,9 @@ import SwiftUI
 /// the ones that have no icon of their own. It carries a wrench so it reads as the place
 /// tools are kept, in each of the three places it sits.
 struct ToolsButton: View {
-    let owner: BaseTerminalController
+    /// Weak: the title bar outlives its closed window's content, so a button there that held the
+    /// tab's controller kept the tab, its terminal and whatever ran in it going after it closed.
+    weak var owner: BaseTerminalController?
     @Binding var condensed: Bool
     /// In the sidebar's rail: an icon like the rail's others, in place of the worded button.
     var rail = false
@@ -66,14 +68,16 @@ struct ToolsButton: View {
         .accessibilityLabel("Tools")
 #if TELLURION_TEST_HOOKS
         .onReceive(NotificationCenter.default.publisher(for: VerticalTabsTestSupport.showOverlay)) { _ in
-            if VerticalTabsTestSupport.overlayMode == (titleBar ? "titletools" : "tools"), owner.window?.isKeyWindow ?? false { open = true }
+            if VerticalTabsTestSupport.overlayMode == (titleBar ? "titletools" : "tools"), owner?.window?.isKeyWindow ?? false { open = true }
         }
 #endif
         .popover(isPresented: $open, arrowEdge: rail ? .trailing : .bottom) {
-            ToolsPanel(owner: owner, condensed: $condensed) { action in
-                open = false
-                // After the popover closes, so a window it opens comes to the front.
-                DispatchQueue.main.async(execute: action)
+            if let owner {
+                ToolsPanel(owner: owner, condensed: $condensed) { action in
+                    open = false
+                    // After the popover closes, so a window it opens comes to the front.
+                    DispatchQueue.main.async(execute: action)
+                }
             }
         }
     }
