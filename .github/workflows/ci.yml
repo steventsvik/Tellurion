@@ -15,11 +15,13 @@ on:
 permissions:
   contents: read
 
-# A new push to a pull request replaces the run before it. Pushes to dev, custom and next
-# each run to the end: a cancelled run there reads as a failure on the README's badge, and
-# several merges in a row would otherwise leave it red until the last one finished.
+# A new push to a pull request replaces the run before it. On dev the run that has started
+# always finishes, and of the ones waiting behind it only the newest is kept: several merges
+# in a row are tested together, by one run instead of one each. A run dropped that way can
+# show as a failure on the README's badge until the newest has finished. Pushes to custom
+# and next each run to the end.
 concurrency:
-  group: ci-${{ github.ref }}-${{ github.event_name == 'pull_request' && 'pr' || github.sha }}
+  group: ci-${{ github.ref }}-${{ github.event_name == 'pull_request' && 'pr' || (github.ref == 'refs/heads/dev' && 'dev' || github.sha) }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
@@ -114,9 +116,9 @@ jobs:
             macos/GhosttyKit.xcframework
             .zig-global-cache
             .zig-cache
-          key: ghosttykit-${{ runner.os }}-${{ runner.arch }}-brew-zig0.17-${{ hashFiles('build.zig', 'build.zig.zon', 'src/**', 'pkg/**', 'include/**', 'vendor/**') }}
+          key: ghosttykit-v2-${{ runner.os }}-${{ runner.arch }}-brew-zig0.17-${{ hashFiles('build.zig', 'build.zig.zon', 'src/**', 'pkg/**', 'include/**', 'vendor/**') }}
           restore-keys: |
-            ghosttykit-${{ runner.os }}-${{ runner.arch }}-brew-zig0.17-
+            ghosttykit-v2-${{ runner.os }}-${{ runner.arch }}-brew-zig0.17-
 
       - name: Toolchain
         run: |
@@ -126,9 +128,10 @@ jobs:
 
       # Always: the cache holds the xcframework and Zig's caches, so this is quick when it hits,
       # and it is what writes zig-out/share (shell completions, themes, locales), which the
-      # app copies in as resources and the cache leaves out.
+      # app copies in as resources and the cache leaves out. The version is fixed because the
+      # commit's id is otherwise compiled in, and every commit would rebuild the whole core.
       - name: Build the Zig core
-        run: zig build -Doptimize=ReleaseFast -Dxcframework-target=native -Demit-macos-app=false
+        run: zig build -Dversion-string=0.0.0-ci -Doptimize=ReleaseFast -Dxcframework-target=native -Demit-macos-app=false
 
       - name: Build the app
         working-directory: macos
