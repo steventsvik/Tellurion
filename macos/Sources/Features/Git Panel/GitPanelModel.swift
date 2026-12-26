@@ -13,10 +13,13 @@ final class GitPanelModel: ObservableObject {
     }
 
     struct Stash: Identifiable, Equatable {
+        /// Its place in the list, which another stash can take at any time.
         let ref: String
+        /// The commit it is, which never changes.
+        let hash: String
         let message: String
         let age: String
-        var id: String { ref }
+        var id: String { "\(ref) \(hash)" }
     }
 
     struct Commit: Identifiable, Equatable {
@@ -61,11 +64,11 @@ final class GitPanelModel: ObservableObject {
                     guard f.count >= 4 else { return nil }
                     return Branch(name: f[0], isCurrent: f[1] == "*", age: f[2], upstream: f[3])
                 }
-            let stashes = AgentTools.git(["stash", "list", "--format=%gd%x09%s%x09%cr"], in: root).output
+            let stashes = AgentTools.git(["stash", "list", "--format=%gd%x09%H%x09%s%x09%cr"], in: root).output
                 .split(separator: "\n").compactMap { line -> Stash? in
                     let f = line.split(separator: "\t", omittingEmptySubsequences: false).map(String.init)
-                    guard f.count >= 3 else { return nil }
-                    return Stash(ref: f[0], message: f[1], age: f[2])
+                    guard f.count >= 4 else { return nil }
+                    return Stash(ref: f[0], hash: f[1], message: f[2], age: f[3])
                 }
             let current = branches.first { $0.isCurrent }?.name
             let isButler = current == GitButler.workspaceBranch
@@ -123,9 +126,11 @@ final class GitPanelModel: ObservableObject {
         run(["stash", "push", "--include-untracked", "-m", "Tellurion \(AgentTools.timestamp())"], done: "Changes stashed")
     }
 
-    func apply(_ stash: Stash) { run(["stash", "apply", stash.ref], done: "Applied \(stash.ref)") }
-    func pop(_ stash: Stash) { run(["stash", "pop", stash.ref], done: "Popped \(stash.ref)") }
-    func drop(_ stash: Stash) { run(["stash", "drop", stash.ref], done: "Dropped \(stash.ref)") }
+    /// By its commit: the one you picked, wherever it is in the list by now.
+    func apply(_ stash: Stash) { run(["stash", "apply", stash.hash], done: "Applied \(stash.ref)") }
+    // Git takes a stash off the list only by its place, so that has to hold the same one still.
+    func pop(_ stash: Stash) { run(["stash", "pop", stash.ref], ifStill: stash, done: "Popped \(stash.ref)") }
+    func drop(_ stash: Stash) { run(["stash", "drop", stash.ref], ifStill: stash, done: "Dropped \(stash.ref)") }
 
     // MARK: GitButler
 
@@ -175,18 +180,25 @@ final class GitPanelModel: ObservableObject {
         SetupChecks.openTab(running: "cd \(AgentTools.shellQuote(root)) && \(Graphite.binary.map(AgentTools.shellQuote) ?? "gt") \(args)")
     }
 
-    private func run(_ args: [String], done: String) {
-        run(nil, args, done: done)
+    private func run(_ args: [String], ifStill stash: Stash? = nil, done: String) {
+        run(nil, args, ifStill: stash, done: done)
     }
 
-    /// Runs git, or `tool` when given, then reloads.
-    private func run(_ tool: String?, _ args: [String], done: String) {
+    /// Runs git, or `tool` when given, then reloads. With `stash`, only while that one is
+    /// still in the place it was listed at.
+    private func run(_ tool: String?, _ args: [String], ifStill stash: Stash? = nil, done: String) {
         busy = true
         error = nil
         notice = nil
         let root = self.root
         queue.async { [weak self] in
-            let result = tool.map { ToolPath.run($0, args, in: root) } ?? AgentTools.git(args, in: root)
+            let moved = stash.map { stash in
+                AgentTools.git(["rev-parse", "--verify", "--quiet", stash.ref], in: root).output
+                    .trimmingCharacters(in: .whitespacesAndNewlines) != stash.hash
+            } ?? false
+            let result = moved
+                ? AgentTools.Result(status: 1, output: "", error: "The stashes have changed since they were listed here, so nothing was done. The list is up to date now: pick the stash again.")
+                : tool.map { ToolPath.run($0, args, in: root) } ?? AgentTools.git(args, in: root)
             DispatchQueue.main.async {
                 guard let self else { return }
                 self.busy = false

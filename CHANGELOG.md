@@ -10,6 +10,7 @@ What changed in each Tellurion (formerly GhosttyEXTREME) release. Work in progre
 - **Scheduled Tasks:** clearing the list of recent runs, or a long list, no longer lets a task run more than eight times in a day.
 - **Scheduled Tasks:** switching them off, or changing a task, while GitHub is being asked no longer starts a run from the old question's answer.
 - **Scheduled Tasks and Agents:** when a change can't be saved, the page says so until it is, instead of a task you deleted or switched off quietly coming back at the next launch.
+- **Git panel:** Apply, Pop and Drop act on the stash you picked. If another terminal changed the stashes in the meantime, Pop and Drop do nothing and show you the new list.
 
 ## 2.7.0
 
