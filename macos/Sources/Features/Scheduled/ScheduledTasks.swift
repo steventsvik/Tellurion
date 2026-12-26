@@ -28,6 +28,9 @@ final class ScheduledTasks: ObservableObject {
     private var store: ScheduledStore
     private var timer: Timer?
     private var observer: NSObjectProtocol?
+    /// Runs whose session is still being opened (making a worktree takes a while), by a key of
+    /// their own. They count towards the limits from the moment they're asked for.
+    private var starting: [UUID: ScheduledRun] = [:]
     /// The tab each running run is in.
     private var surfaces: [UUID: Weak<Ghostty.SurfaceView>] = [:]
     /// What each run's agent had been asked when the run was over.
@@ -47,17 +50,30 @@ final class ScheduledTasks: ObservableObject {
     @Published private(set) var chatProblem: (agent: UUID, message: String)?
     private var lookedAt: [UUID: Date] = [:]
     private var looking: Set<UUID> = []
-    private let queue = DispatchQueue(label: "com.steventsvik.ghostty-extreme.scheduled", qos: .utility)
+    private static let queue = DispatchQueue(label: "com.steventsvik.ghostty-extreme.scheduled", qos: .utility)
 
-    private init() {
-        store = ScheduledStore()
+    /// Opens a run's session: the task, its whole prompt, and what hears how it went.
+    typealias Launch = (ScheduledTask, String, @escaping (Result<AgentLauncher.Started, AgentLauncher.Refusal>) -> Void) -> Void
+    /// Asks GitHub what a task waits for: nil when it couldn't be asked.
+    typealias Ask = (ScheduledTask, @escaping ([ScheduledGitHub.Item]?) -> Void) -> Void
+    private let launch: Launch
+    private let ask: Ask
+    private let isOn: () -> Bool
+
+    /// The app has one, `shared`. Tests make their own, and start and ask nothing real.
+    init(store: ScheduledStore = ScheduledStore(), launch: @escaping Launch = ScheduledTasks.open, ask: @escaping Ask = ScheduledTasks.askGitHub,
+         isOn: @escaping () -> Bool = { TellurionSettings.isOn(.scheduled) }) {
+        self.store = store
+        self.launch = launch
+        self.ask = ask
+        self.isOn = isOn
         tasks = store.tasks
         runs = store.runs
     }
 
     /// Called at launch and whenever the tasks or the feature's switch change.
     func start() {
-        let wanted = TellurionSettings.isOn(.scheduled) && tasks.contains(where: \.enabled)
+        let wanted = isOn() && tasks.contains(where: \.enabled)
         if wanted, timer == nil {
             let timer = Timer(timeInterval: Self.tick, repeats: true) { [weak self] _ in self?.step() }
             timer.tolerance = 10
@@ -243,9 +259,9 @@ final class ScheduledTasks: ObservableObject {
     }
 
     /// Starts it now, whatever its schedule says.
-    func runNow(_ id: UUID) {
+    func runNow(_ id: UUID, now: Date = Date()) {
         guard let task = tasks.first(where: { $0.id == id }), task.hasAutomation else { return }
-        begin(task, why: "Run now", item: nil)
+        begin(task, why: "Run now", item: nil, now: now)
     }
 
     func surface(for run: ScheduledRun) -> Ghostty.SurfaceView? {
@@ -261,8 +277,8 @@ final class ScheduledTasks: ObservableObject {
 
     // MARK: The clock
 
-    private func step(now: Date = Date()) {
-        guard TellurionSettings.isOn(.scheduled) else { return }
+    func step(now: Date = Date()) {
+        guard isOn() else { return }
         sweep()
         for task in tasks where task.enabled {
             if task.trigger.kind.isGitHub {
@@ -274,10 +290,10 @@ final class ScheduledTasks: ObservableObject {
                 break
             case .skip:
                 moveOn(task.id, now: now)
-                record(task, why: task.trigger.summary(), state: .notStarted, note: "Tellurion wasn't open at the time.")
+                record(task, why: task.trigger.summary(), state: .notStarted, note: "Tellurion wasn't open at the time.", now: now)
             case .run:
                 moveOn(task.id, now: now)
-                begin(task, why: task.trigger.summary(), item: nil)
+                begin(task, why: task.trigger.summary(), item: nil, now: now)
             }
         }
         StandingAgentCare.shared.step(tasks, now: now)
@@ -316,12 +332,17 @@ final class ScheduledTasks: ObservableObject {
 
     private func look(_ task: ScheduledTask, now: Date) {
         guard !looking.contains(task.id), now.timeIntervalSince(lookedAt[task.id] ?? .distantPast) >= Self.gitHubGap,
-              let arguments = ScheduledGitHub.arguments(for: task.trigger) else { return }
+              ScheduledGitHub.arguments(for: task.trigger) != nil else { return }
         looking.insert(task.id)
         lookedAt[task.id] = now
-        let id = task.id, folder = task.folder, kind = task.trigger.kind
+        ask(task) { [weak self] items in self?.looked(task.id, items: items) }
+    }
+
+    private static func askGitHub(_ task: ScheduledTask, done: @escaping ([ScheduledGitHub.Item]?) -> Void) {
+        guard let arguments = ScheduledGitHub.arguments(for: task.trigger) else { return done(nil) }
+        let folder = task.folder, kind = task.trigger.kind
         let needsDefault = kind == .failedRun && task.trigger.branch.isEmpty
-        queue.async { [weak self] in
+        queue.async {
             var items: [ScheduledGitHub.Item]?
             if let gh = SetupChecks.locate("gh") {
                 var branch: String?
@@ -336,7 +357,7 @@ final class ScheduledTasks: ObservableObject {
                     if listed.status == 0 { items = ScheduledGitHub.items(listed.output, kind: kind, defaultBranch: branch) }
                 }
             }
-            DispatchQueue.main.async { self?.looked(id, items: items) }
+            DispatchQueue.main.async { done(items) }
         }
     }
 
@@ -365,22 +386,31 @@ final class ScheduledTasks: ObservableObject {
         return nil
     }
 
-    private func begin(_ task: ScheduledTask, why: String, item: ScheduledGitHub.Item?) {
+    private static func open(_ task: ScheduledTask, prompt: String,
+                             done: @escaping (Result<AgentLauncher.Started, AgentLauncher.Refusal>) -> Void) {
+        AgentLauncher.start(name: task.name, agent: task.agent, prompt: prompt, folder: task.folder,
+                            worktree: task.worktree, dollars: task.dollars, profile: task.ownProfile, done: done)
+    }
+
+    private func begin(_ task: ScheduledTask, why: String, item: ScheduledGitHub.Item?, now: Date = Date()) {
         sweep()
-        let openNow = runs.filter { $0.state == .started }.count
-        if let refusal = Self.refusal(task, runs: runs, open: openNow) {
-            record(task, why: why, state: .notStarted, note: refusal)
+        let counted = runs + starting.values
+        if let refusal = Self.refusal(task, runs: counted, open: counted.filter { $0.state == .started }.count, now: now) {
+            record(task, why: why, state: .notStarted, note: refusal, now: now)
             return
         }
-        AgentLauncher.start(name: task.name, agent: task.agent, prompt: StandingAgents.prompt(for: task, item: item), folder: task.folder,
-                            worktree: task.worktree, dollars: task.dollars, profile: task.ownProfile) { [weak self] result in
+        let start = UUID()
+        starting[start] = ScheduledRun(task: task.id, name: task.name, date: now, why: why, state: .started, folder: task.folder)
+        launch(task, StandingAgents.prompt(for: task, item: item)) { [weak self] result in
             guard let self else { return }
+            // Its place goes to the run recorded below, or is free again.
+            self.starting[start] = nil
             switch result {
             case .failure(let refusal):
-                self.record(task, why: why, state: .notStarted, note: refusal.message)
+                self.record(task, why: why, state: .notStarted, note: refusal.message, now: now)
             case .success(let started):
                 if let index = self.tasks.firstIndex(where: { $0.id == task.id }) { self.tasks[index].lastRun = Date() }
-                let run = self.record(task, why: why, state: .started, branch: started.branch, folder: started.folder)
+                let run = self.record(task, why: why, state: .started, branch: started.branch, folder: started.folder, now: now)
                 self.surfaces[run.id] = Weak(started.surface)
                 self.closeFinished(before: run)
                 Journal.record(.run, project: task.project, "\(task.name) started a run (\(why)): \(task.prompt)")
@@ -391,8 +421,8 @@ final class ScheduledTasks: ObservableObject {
 
     @discardableResult
     private func record(_ task: ScheduledTask, why: String, state: ScheduledRun.State, branch: String? = nil,
-                        folder: String? = nil, note: String = "") -> ScheduledRun {
-        let run = ScheduledRun(task: task.id, name: task.name, date: Date(), why: why, state: state, branch: branch,
+                        folder: String? = nil, note: String = "", now: Date) -> ScheduledRun {
+        let run = ScheduledRun(task: task.id, name: task.name, date: now, why: why, state: state, branch: branch,
                                folder: folder ?? task.folder, note: note)
         runs.insert(run, at: 0)
         if runs.count > ScheduledStore.kept { runs.removeLast(runs.count - ScheduledStore.kept) }
@@ -451,7 +481,7 @@ final class ScheduledTasks: ObservableObject {
         let ending = RunResults.Ending(
             agent: info?.name ?? "unknown", transcript: info?.transcriptPath,
             resume: run.resumeLine?.trimmingCharacters(in: .whitespacesAndNewlines), screen: surface.cachedScreenContents.get())
-        queue.async {
+        Self.queue.async {
             let saved = RunResults.save(run, ending)
             DispatchQueue.main.async {
                 if saved, let index = self.runs.firstIndex(where: { $0.id == id }) {
@@ -472,7 +502,7 @@ final class ScheduledTasks: ObservableObject {
             TestHooks.note("finished run's tab: \(tab)")
             guard tab.mayClose else { continue }
             let agent = MainActor.assumeIsolated { surface.surfaceModel?.foregroundPID }.flatMap(Int32.init(exactly:))
-            queue.async { [weak self, weak surface] in
+            Self.queue.async { [weak self, weak surface] in
                 let processes = ProcessProbe.userPIDs().compactMap(ProcessProbe.bsdInfo)
                 let running = agent.map { RunResults.isRunningSomething(agent: $0, processes: processes) }
                 TestHooks.note("finished run's agent is running something: \(String(describing: running))")
