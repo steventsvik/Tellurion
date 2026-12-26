@@ -62,6 +62,9 @@ final class AgentChat: ObservableObject {
         save()
     }
 
+    /// Said while the chat's file can't be written.
+    static let unsaved = "This chat couldn't be saved, so what's new in it may be gone after Tellurion quits. Check that your disk has room."
+
     /// Whether the unsent message differs from the one in the chat's file.
     static func draftChanged(_ draft: String, saved: String?) -> Bool {
         keptDraft(draft) != saved
@@ -149,6 +152,7 @@ final class AgentChat: ObservableObject {
     private var process: Process?
     private var stopped = false
     private let file: URL
+    private let tool: String?
     private let queue = DispatchQueue(label: "com.steventsvik.ghostty-extreme.agent-chat", qos: .userInitiated)
 
     var busy: Bool { started != nil }
@@ -184,8 +188,10 @@ final class AgentChat: ObservableObject {
         }
     }
 
-    init(_ task: ScheduledTask) {
+    /// `tool`: a test's stand-in for the agent's own program.
+    init(_ task: ScheduledTask, tool: String? = nil) {
         agent = task.id
+        self.tool = tool
         let store = Self.store(for: task.id)
         file = store.appendingPathComponent("chat.json")
         Self.bringOver(from: StandingAgents.folder(for: task), to: store)
@@ -230,23 +236,22 @@ final class AgentChat: ObservableObject {
         return title.isEmpty ? "Chat" : title
     }
 
-    /// Puts a chat away in `shelf` and drops the oldest past `keep`. Nothing is written for
-    /// a chat nobody said anything in.
+    /// Puts a chat away in `shelf`. Nothing is written for a chat nobody said anything in.
     @discardableResult
-    static func shelve(_ stored: Stored, in shelf: URL, keep: Int = shelved) -> URL? {
+    static func shelve(_ stored: Stored, in shelf: URL) throws -> URL? {
         guard let last = stored.messages.last else { return nil }
         let formatter = DateFormatter()
         formatter.locale = Locale(identifier: "en_US_POSIX")
         formatter.dateFormat = "yyyyMMdd-HHmmss"
         let url = shelf.appendingPathComponent("\(formatter.string(from: last.date))-\(UUID().uuidString.prefix(6)).json")
-        do {
-            try FileManager.default.createDirectory(at: shelf, withIntermediateDirectories: true)
-            try JSONEncoder().encode(stored).write(to: url, options: .atomic)
-        } catch {
-            return nil
-        }
-        for old in earlier(in: shelf).dropFirst(keep) { try? FileManager.default.removeItem(at: old.url) }
+        try FileManager.default.createDirectory(at: shelf, withIntermediateDirectories: true)
+        try JSONEncoder().encode(stored).write(to: url, options: .atomic)
         return url
+    }
+
+    /// Drops the oldest chats in `shelf` past `keep`.
+    static func trim(_ shelf: URL, keep: Int = shelved) {
+        for old in earlier(in: shelf).dropFirst(keep) { try? FileManager.default.removeItem(at: old.url) }
     }
 
     /// The chats in `shelf`, newest first.
@@ -262,15 +267,48 @@ final class AgentChat: ObservableObject {
 
     /// Goes back to an earlier chat; the one that was open is put away in its place.
     func resume(_ chat: Earlier) {
-        guard !busy, let data = try? Data(contentsOf: chat.url), let stored = try? JSONDecoder().decode(Stored.self, from: data) else { return }
-        Self.shelve(Stored(session: session, messages: messages, access: access, dollars: dollars, sessionDollars: sessionDollars), in: shelf)
+        guard !busy else { return }
+        guard let data = try? Data(contentsOf: chat.url), let stored = try? JSONDecoder().decode(Stored.self, from: data) else {
+            problem = "That chat couldn't be read, so this one stays open."
+            return
+        }
+        guard open(stored) else { return }
         try? FileManager.default.removeItem(at: chat.url)
+        shelfChanged()
+    }
+
+    /// Puts the open chat away and opens `next` in its place. Until both are on disk nothing is
+    /// removed: if either can't be written the open chat stays as it was, and the user is told.
+    private func open(_ next: Stored) -> Bool {
+        let current = Stored(session: session, messages: messages, access: access, dollars: dollars, sessionDollars: sessionDollars)
+        let away: URL?
+        do {
+            away = try Self.shelve(current, in: shelf)
+        } catch {
+            Self.log.error("Couldn't put an agent's chat away: \(error.localizedDescription, privacy: .public)")
+            problem = "This chat couldn't be put away, so it stays open: \(error.localizedDescription)"
+            return false
+        }
+        show(next)
+        guard save() else {
+            show(current)
+            if let away { try? FileManager.default.removeItem(at: away) }
+            problem = "The other chat couldn't be saved as the open one, so this one stays open. Check that your disk has room."
+            return false
+        }
+        problem = nil
+        return true
+    }
+
+    private func show(_ stored: Stored) {
         session = stored.session
         messages = stored.messages
         dollars = stored.dollars ?? 0
         sessionDollars = stored.sessionDollars ?? 0
-        problem = nil
-        save()
+    }
+
+    private func shelfChanged() {
+        Self.trim(shelf)
         earlier = Self.earlier(in: shelf)
     }
 
@@ -279,33 +317,41 @@ final class AgentChat: ObservableObject {
         earlier = Self.earlier(in: shelf)
     }
 
-    private func save() {
+    /// Writes the chat down. When that fails the user is told, and what's unsent still counts
+    /// as not written.
+    @discardableResult
+    private func save() -> Bool {
         let stored = Stored(session: session, messages: Array(messages.suffix(Self.kept)), access: access, dollars: dollars, model: model, unread: unread ? true : nil,
                             draft: Self.keptDraft(draft), offered: offered.isEmpty ? nil : offered, sessionDollars: sessionDollars > 0 ? sessionDollars : nil)
+        guard StoredFile.write(json: stored, to: file, what: "an agent's chat", log: Self.log) else {
+            if problem == nil { problem = Self.unsaved }
+            return false
+        }
         savedDraft = stored.draft
-        StoredFile.write(json: stored, to: file, what: "an agent's chat", log: Self.log)
+        if problem == Self.unsaved { problem = nil }
+        return true
     }
 
     /// Starts over: the next message begins a new conversation, with its own budget. The
     /// one that was open is put away with the agent's earlier chats.
-    func clear() {
-        guard !busy else { return }
-        Self.shelve(Stored(session: session, messages: messages, access: access, dollars: dollars, sessionDollars: sessionDollars), in: shelf)
-        session = nil
-        messages = []
-        dollars = 0
-        sessionDollars = 0
-        problem = nil
-        save()
-        earlier = Self.earlier(in: shelf)
+    func clear() { _ = startOver() }
+
+    /// `clear`. False when the open chat couldn't be put away, and is still open.
+    private func startOver() -> Bool {
+        guard !busy, open(Stored()) else { return false }
+        shelfChanged()
+        return true
     }
 
     /// Another program answers from now on. It can't pick up this one's conversation, which is
-    /// put away, and doesn't have its models.
-    func changedProgram() {
-        offered = []
-        model = nil
-        clear()
+    /// put away, and doesn't have its models. False when the conversation couldn't be put away:
+    /// the program must stay what it was, or it would be handed the other one's conversation.
+    func changedProgram() -> Bool {
+        let before = (offered, model)
+        (offered, model) = ([], nil)
+        if startOver() { return true }
+        (offered, model) = before
+        return false
     }
 
     /// Things to say first, offered in an empty chat: its template's first job when it was
@@ -372,8 +418,8 @@ final class AgentChat: ObservableObject {
             queue.async { [weak self] in self?.converse(agent, ask, task: task, begun: begun) }
             return
         }
-        queue.async { [weak self] in
-            let result = Self.run(engine, arguments: arguments, input: input, folder: folder, started: { process in
+        queue.async { [weak self, tool] in
+            let result = Self.run(engine, tool: tool, arguments: arguments, input: input, folder: folder, started: { process in
                 DispatchQueue.main.async { self?.process = process; if self?.stopped == true { process.terminate() } }
             }, progress: { turn in
                 DispatchQueue.main.async { if self?.started == begun { self?.turn = turn } }
@@ -388,7 +434,7 @@ final class AgentChat: ObservableObject {
             DispatchQueue.main.async { [weak self] in if let self, self.started == begun { work(self) } }
         }
         let result: (turn: AgentChatTurn, error: String?)
-        if let tool = TestHooks.chatTool ?? ToolPath.find(agent.binary) {
+        if let tool = tool ?? TestHooks.chatTool ?? ToolPath.find(agent.binary) {
             result = ProtocolTurn.run(agent, tool: tool, ask: ask, events: .init(
                 started: { connection in
                     DispatchQueue.main.async { [weak self] in
@@ -503,10 +549,10 @@ final class AgentChat: ObservableObject {
 
     /// Runs one turn and reads it as it comes. Your login shell's PATH and nothing else from
     /// Tellurion's environment. Called off the main thread.
-    static func run(_ engine: AgentChatEngine, arguments: [String], input: Data, folder: String,
+    static func run(_ engine: AgentChatEngine, tool: String? = nil, arguments: [String], input: Data, folder: String,
                     started: (Process) -> Void, progress: @escaping (AgentChatTurn) -> Void) -> (turn: AgentChatTurn, error: String?) {
         var turn = AgentChatTurn()
-        guard let tool = TestHooks.chatTool ?? ToolPath.find(engine.rawValue) else { return (turn, "\(engine.title) isn't installed.") }
+        guard let tool = tool ?? TestHooks.chatTool ?? ToolPath.find(engine.rawValue) else { return (turn, "\(engine.title) isn't installed.") }
         guard FileManager.default.fileExists(atPath: folder) else { return (turn, "The agent's folder is gone.") }
         let process = Process()
         process.executableURL = URL(fileURLWithPath: tool)
