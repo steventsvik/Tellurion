@@ -65,6 +65,19 @@ enum TerminalWindows {
         }
     }
 
+    /// Runs `action` once, when `window` closes. Holds nothing of the window until then or after:
+    /// a Combine subscription to one window's notifications keeps that window for as long as the
+    /// subscription lasts.
+    static func whenClosed(_ window: NSWindow?, _ action: @escaping () -> Void) {
+        guard let window else { return }
+        var token: NSObjectProtocol?
+        token = NotificationCenter.default.addObserver(forName: NSWindow.willCloseNotification, object: window, queue: nil) { _ in
+            if let token { NotificationCenter.default.removeObserver(token) }
+            token = nil
+            action()
+        }
+    }
+
     /// Shows a terminal: selects its tab and gives it the cursor.
     static func show(_ surface: Ghostty.SurfaceView) {
         NotificationCenter.default.post(name: Ghostty.Notification.ghosttyPresentTerminal, object: surface)

@@ -57,12 +57,10 @@ final class EditorPanel: ObservableObject {
         let session = EditorSession(controller: controller)
         sessions[id] = session
         // The editor goes away with its tab.
-        NotificationCenter.default.publisher(for: NSWindow.willCloseNotification, object: controller.window)
-            .sink { [weak self] _ in
-                self?.sessions.removeValue(forKey: id)?.close()
-                self?.visibleTabs.remove(id)
-            }
-            .store(in: &cancellables)
+        TerminalWindows.whenClosed(controller.window) { [weak self] in
+            self?.sessions.removeValue(forKey: id)?.close()
+            self?.visibleTabs.remove(id)
+        }
         return session
     }
 
