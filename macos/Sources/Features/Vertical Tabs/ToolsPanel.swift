@@ -180,7 +180,7 @@ private struct ToolsPanel: View {
         add(.localModels, "cpu", "Local models", "Models on this Mac or on Venice", LocalModelsWindow.show)
         add(.modelLab, "flask", "Model lab", "Teach a model your examples, or train one from nothing") { ModelLabWindow.show(folder: pwd) }
         add(.experiments, "chart.line.downtrend.xyaxis", "Experiment lab", "Improve one number, one attempt at a time") { ExperimentWindow.show(folder: pwd) }
-        add(.studio, "paintbrush.pointed", "Creation studio", "Make 3D scenes by describing them") { StudioWindow.show() }
+        add(.studio, "paintbrush.pointed", "Creation studio", "Make pictures, 3D scenes, films and sound") { StudioWindow.show() }
         section("This Mac", ToolsTint.mac)
 
         let condense = condensed

@@ -36,7 +36,7 @@ enum SidebarPage: String, CaseIterable, Identifiable {
         case .modelLab: return "Teach a model your examples, or train one from nothing"
         case .experiments: return "Improve one number, one attempt at a time"
         case .dreams: return "What would make you and your agents work better together"
-        case .studio: return "Make 3D scenes by describing them"
+        case .studio: return "Make pictures, 3D scenes, films and sound"
         case .chat: return "Your chat with a standing agent"
         }
     }

@@ -122,7 +122,7 @@ enum TellurionFeature: String, CaseIterable, Identifiable {
         case .experiments: return "Agree with an advisor on a goal and the one number that shows it; an agent then tries one change after another in a copy of your project, and only what improves the number is kept"
         case .dreams: return "Looks back over your sessions for what you correct, repeat and wait for, suggests the one thing worth changing first, and shows later whether it helped. Nothing is saved until you accept it"
         case .modelLab: return "Teach an open model your own examples, or train one from nothing, on this Mac: pick a model, see what's inside it, give it examples or text to read, watch it learn and try the result"
-        case .studio: return "Make 3D scenes by describing them: your Claude Code or Codex builds the scene, and Blender on this Mac draws it"
+        case .studio: return "Make 3D scenes, pictures, films, sound and 3D scans by describing them or by hand: your Claude Code or Codex plans, and this Mac does the work"
         case .localModels: return "Chat with a model on this Mac (Ollama), offline, or use Venice from your own account: open it from the sidebar, or drag it under a chat"
         case .menuBar: return "Which agents need you, from the menu bar, a click from each one"
         case .conflicts: return "Warns when two agents change the same file in the same folder, and can give each agent of a group its own worktree"

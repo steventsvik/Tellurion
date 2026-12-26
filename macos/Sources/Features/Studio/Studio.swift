@@ -18,6 +18,9 @@ final class Studio: ObservableObject {
     @Published private(set) var blender: URL?
     @Published private(set) var looked = false
 
+    /// Projects whose next message makes something new, in place of changing what's shown.
+    @Published var anew: Set<UUID> = []
+
     private var runs: [UUID: StudioRun] = [:]
     private var loaded = false
     let root: URL
@@ -46,7 +49,8 @@ final class Studio: ObservableObject {
 
     @discardableResult
     func make(_ kind: StudioKind) -> UUID {
-        let project = StudioProject(kind: kind, name: "New \(kind.title)")
+        var project = StudioProject(kind: kind, name: "New \(kind.title.prefix(1) == "3" ? kind.title : kind.title.lowercased())")
+        if kind == .image { project.maker = .codex }
         projects.insert(project, at: 0)
         problem = StudioStore.save(project, root: root) ? nil : "The project couldn't be saved. Check that the disk isn't full."
         open = project.id
@@ -72,13 +76,18 @@ final class Studio: ObservableObject {
     }
 
     func shown(in project: StudioProject) -> StudioAsset? {
-        project.assets.first { $0.id == chosen[project.id] } ?? project.assets.last
+        if let asset = project.assets.first(where: { $0.id == chosen[project.id] }) { return asset }
+        // A film's own films before the pieces that were brought in.
+        guard project.kind == .film else { return project.assets.last }
+        let first = project.cut?.clips.first?.file
+        return project.assets.last { $0.script != nil } ?? project.assets.first { $0.file == first } ?? project.assets.last
     }
 
-    func show(_ asset: StudioAsset, in id: UUID) { chosen[id] = asset.id }
+    func show(_ asset: StudioAsset?, in id: UUID) { chosen[id] = asset?.id }
 
     /// Goes back to the version an asset was drawn from: the next change starts there.
     func goBack(to asset: StudioAsset, in id: UUID) {
+        if project(id)?.kind == .film { return goBack(toFilm: asset, in: id) }
         guard !busy(id), let script = asset.script, let kept = StudioStore.regular(file(script, in: id)), let text = try? Data(contentsOf: kept) else { return }
         do {
             try text.write(to: folder(id).appendingPathComponent("work/scene.py"), options: .atomic)
@@ -140,14 +149,17 @@ final class Studio: ObservableObject {
     func send(_ text: String, to id: UUID) {
         let text = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty, !busy(id), let project = project(id) else { return }
+        switch project.kind {
+        case .scene: break
+        case .image: return paint(text, in: project)
+        case .sound: return compose(text, in: project)
+        case .film: return plan(text, in: project)
+        case .scan: return
+        }
         guard let blender else { return problem = "Blender isn't on this Mac." }
         problem = nil
         let first = !project.messages.contains { $0.role == .agent && $0.problem == nil }
-        change(id) {
-            if $0.messages.isEmpty { $0.name = StudioProject.name(for: text) }
-            $0.messages.append(StudioMessage(role: .you, text: text))
-            $0.date = Date()
-        }
+        said(text, in: id)
         let ask = Turn(project: project, folder: folder(id), blender: blender, text: StudioScene.message(text, added: project.added), title: text, first: first)
         work(id, step: "Thinking") { run, step in
             let made = ask.go(run, step: step)
@@ -157,6 +169,15 @@ final class Studio: ObservableObject {
                 if let asset = made.asset { project.assets.append(asset) }
                 project.messages.append(StudioMessage(role: .agent, text: made.answer.text, problem: made.answer.problem, dollars: made.answer.dollars))
             }
+        }
+    }
+
+    /// Your message, in the talk; the first one names the project.
+    func said(_ text: String, in id: UUID) {
+        change(id) {
+            if $0.messages.isEmpty, $0.name.hasPrefix("New ") { $0.name = StudioProject.name(for: text) }
+            $0.messages.append(StudioMessage(role: .you, text: text))
+            $0.date = Date()
         }
     }
 
@@ -206,7 +227,7 @@ final class Studio: ObservableObject {
     }
 
     /// Runs `job` off the main thread, and applies what it returns to the project here.
-    private func work(_ id: UUID, step: String, _ job: @escaping (StudioRun, @escaping (String) -> Void) -> (inout StudioProject) -> Void) {
+    func work(_ id: UUID, step: String, _ job: @escaping (StudioRun, @escaping (String) -> Void) -> (inout StudioProject) -> Void) {
         let run = StudioRun()
         runs[id] = run
         steps[id] = step

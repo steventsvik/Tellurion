@@ -66,6 +66,27 @@ enum StudioMaker: String, Codable, CaseIterable, Identifiable {
         return answer
     }
 
+    struct Plan {
+        var json: Data?
+        var dollars: Double?
+        var problem: String?
+    }
+
+    /// One answer as JSON, from a maker with no tools at all. Off the main thread.
+    func plan(_ text: String, instructions: String, schema: String, model: String?, handle: StudioRun, tool: String? = nil) -> Plan {
+        guard let tool = tool ?? TestHooks.chatTool ?? ToolPath.find(rawValue) else { return Plan(problem: "\(title) isn't installed.") }
+        let engine: HeadlessAgent.Engine = self == .claude ? .claude : .codex
+        let told = self == .claude ? instructions : instructions + "\n\nAnswer with one JSON object of this schema and nothing else, and use no tools:\n" + schema
+        var arguments = HeadlessAgent.arguments(engine, instructions: told, schema: schema, session: nil, model: model)
+        if self == .claude { arguments += ["--max-budget-usd", String(Self.cap)] }
+        let input = HeadlessAgent.prompt(engine, instructions: told, session: nil, body: text)
+        let result = HeadlessAgent.run(handle.agent, tool: tool, arguments: arguments, input: Data(input.utf8), limit: 400)
+        if handle.isStopped { return Plan(problem: "Stopped.") }
+        if handle.agent.timedOut { return Plan(problem: "\(title) took too long, so it was stopped.") }
+        let parsed = HeadlessAgent.parse(result, engine: engine, model: model)
+        return Plan(json: parsed.json, dollars: parsed.usage?.dollars, problem: parsed.json == nil ? parsed.error.map { ScheduledGitHub.line(CheckOutput.clean($0), limit: 300) } ?? "\(title) didn't answer." : nil)
+    }
+
     /// Codex's events, a line at a time.
     struct Codex {
         var session: String?
@@ -86,7 +107,7 @@ enum StudioMaker: String, Codable, CaseIterable, Identifiable {
             case "item.started":
                 switch item?["type"] as? String {
                 case "command_execution": return "Running a command"
-                case "file_change": return "Writing the scene"
+                case "file_change": return "Writing"
                 case "tool_call" where item?["tool"] as? String == "image_generation": return "Painting"
                 default: return nil
                 }

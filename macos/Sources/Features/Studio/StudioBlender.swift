@@ -148,8 +148,16 @@ enum StudioBlender {
         bpy.ops.render.render(write_still=True)
         if mode == "draft" and job.get("model"):
             try:
+                # A curve would arrive as a bare line, without its thickness.
+                view = bpy.context.evaluated_depsgraph_get()
+                for thing in [o for o in bpy.context.scene.objects if o.type in {"CURVE", "SURFACE", "FONT", "META"} and not o.hide_render]:
+                    solid = bpy.data.objects.new(thing.name + " solid", bpy.data.meshes.new_from_object(thing.evaluated_get(view)))
+                    solid.matrix_world = thing.matrix_world.copy()
+                    bpy.context.scene.collection.objects.link(solid)
+                    thing.hide_render = True
+                    thing.hide_set(True)
                 bpy.ops.wm.usd_export(filepath=os.path.join(out, "scene.usdz"), export_animation=False, export_hair=False,
-                                      export_cameras=False, export_lights=False, convert_orientation=True,
+                                      export_cameras=True, export_lights=False, convert_orientation=True,
                                       export_global_forward_selection="NEGATIVE_Z", export_global_up_selection="Y")
             except Exception as error:
                 info["model_error"] = str(error)[:300]
