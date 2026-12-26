@@ -86,4 +86,12 @@ struct APIPricingTests {
         let old = try #require(APIPricing.claudeCost(model: "claude-haiku-4-5", usage: long))
         #expect(abs(old.output - 0.05) < 1e-9)
     }
+
+    @Test func aModelGetsItsOwnPriceOrNone() {
+        #expect(APIPricing.claude(model: "claude-opus-5-6-20261201", fast: false)?.input == 4, "a dated name is the same model")
+        #expect(APIPricing.claude(model: "claude-opus-5", fast: false)?.input == 5 && APIPricing.claude(model: "claude-opus-4-6", fast: false)?.input == 5)
+        for model in ["claude-opus-5-7", "claude-opus-5-60", "claude-opus-5-6-preview", "claude-sonnet-6", "opus", ""] {
+            #expect(APIPricing.claude(model: model, fast: false) == nil && APIPricing.claude(model: model, fast: true) == nil, "\(model)")
+        }
+    }
 }
