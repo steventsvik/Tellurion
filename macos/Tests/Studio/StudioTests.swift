@@ -4,7 +4,7 @@ import Foundation
 import Testing
 @testable import Ghostty
 
-struct StudioTests {
+@Suite(.ownThreads) struct StudioTests {
     private func withFolder(_ work: (URL) throws -> Void) throws {
         let folder = FileManager.default.temporaryDirectory.resolvingSymlinksInPath().appendingPathComponent("studio-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
