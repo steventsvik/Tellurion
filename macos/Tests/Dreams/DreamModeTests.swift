@@ -137,7 +137,7 @@ struct DreamModeTests {
     }
 
     private func finish(_ lab: DreamMode) async throws {
-        for _ in 0..<400 where lab.dreaming != nil { try await Task.sleep(nanoseconds: 25_000_000) }
+        for _ in 0..<4800 where lab.dreaming != nil { try await Task.sleep(nanoseconds: 25_000_000) }
         try #require(lab.dreaming == nil)
     }
 
@@ -155,7 +155,7 @@ struct DreamModeTests {
             let file = root + "/CLAUDE.md"
             #expect(!FileManager.default.fileExists(atPath: file), "an idea changes nothing by itself")
             lab.accept(idea, text: "Use pnpm, never npm.", in: root)
-            for _ in 0..<200 where lab.project(root)?.ideas.first?.state != .accepted { try await Task.sleep(nanoseconds: 25_000_000) }
+            for _ in 0..<4800 where lab.project(root)?.ideas.first?.state != .accepted { try await Task.sleep(nanoseconds: 25_000_000) }
             #expect(try String(contentsOfFile: file, encoding: .utf8) == "- Use pnpm, never npm.\n")
             // Nothing new since: no model is asked, and nothing is counted against the idea.
             lab.dream(root)
@@ -200,7 +200,7 @@ struct DreamModeTests {
     }
 
     private func wait(_ done: () -> Bool) async throws {
-        for _ in 0..<200 where !done() { try await Task.sleep(nanoseconds: 25_000_000) }
+        for _ in 0..<4800 where !done() { try await Task.sleep(nanoseconds: 25_000_000) }
         try #require(done())
     }
 

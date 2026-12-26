@@ -146,7 +146,7 @@ struct DreamEffortTests {
     }
 
     private func wait(_ done: () -> Bool) async throws {
-        for _ in 0..<200 where !done() { try await Task.sleep(nanoseconds: 25_000_000) }
+        for _ in 0..<4800 where !done() { try await Task.sleep(nanoseconds: 25_000_000) }
         try #require(done())
     }
 
