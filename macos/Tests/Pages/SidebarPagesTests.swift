@@ -1,7 +1,7 @@
 import Testing
 @testable import Ghostty
 
-struct SidebarPagesTests {
+@MainActor struct SidebarPagesTests {
     /// Every page is in one of the rail's groups, except History (at its foot) and an agent's chat.
     @Test func everyPageIsOnTheRailOnce() {
         let rail = SidebarPage.groups.flatMap { $0 }
@@ -21,5 +21,19 @@ struct SidebarPagesTests {
     @Test func proofsIsOffUntilItIsSwitchedOn() {
         #expect(TellurionSettings.optIn.contains(.proofs))
         #expect(SidebarPage.proofs.features == [.proofs])
+    }
+
+    /// The editor and the panes are under a page: opening one shows it, and one that was open
+    /// already isn't closed where nobody can see it.
+    @Test func whatIsBesideTheTerminalComesOutFromUnderAPage() throws {
+        let page = try #require(SidebarPage.allCases.first(where: SidebarPages.isOffered))
+        defer { SidebarPages.shared.close() }
+        var toggled = 0
+        for (covered, isOpen, expected) in [(true, false, 1), (true, true, 0), (false, true, 1), (false, false, 1)] {
+            if covered { SidebarPages.shared.open(page, over: nil) } else { SidebarPages.shared.close() }
+            toggled = 0
+            SidebarPages.besideTerminal(isOpen: isOpen) { toggled += 1 }
+            #expect(toggled == expected && SidebarPages.shared.page == nil, "covered \(covered), open \(isOpen)")
+        }
     }
 }

@@ -225,4 +225,27 @@ struct ExperimentLabTests {
         lab.start()
         #expect(!lab.isBusy && lab.problem != nil && lab.record?.run?.state == .stopped)
     }
+
+    /// An experiment runs its agents one after another on a single thread, for hours.
+    @Test func anAgentsPipesAreClosedWhenItEnds() async throws {
+        let home = FileManager.default.temporaryDirectory.appendingPathComponent("lab-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: home, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: home) }
+        let tool = home.appendingPathComponent("claude")
+        try Self.script.write(to: tool, atomically: true, encoding: .utf8)
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: tool.path)
+        TestHooks.chatStandIn = tool.path
+        defer { TestHooks.chatStandIn = nil }
+        let process = await withCheckedContinuation { (done: CheckedContinuation<Process?, Never>) in
+            DispatchQueue.global().async {
+                var process: Process?
+                _ = AgentChat.run(.claude, arguments: [], input: Data("hello".utf8), folder: home.path, started: { process = $0 }, progress: { _ in })
+                done.resume(returning: process)
+            }
+        }
+        for side in [process?.standardOutput, process?.standardError] {
+            let pipe = try #require(side as? Pipe)
+            #expect(throws: (any Error).self) { try pipe.fileHandleForReading.read(upToCount: 1) }
+        }
+    }
 }

@@ -93,7 +93,7 @@ private struct NightShiftCompose: View {
     @State private var hours = "8"
     @State private var root: String?
     @State private var looked = false
-    @State private var owner: BaseTerminalController? = TerminalWindows.front
+    @State private var owner = Weak(TerminalWindows.front)
 
     private var tasks: [NightTask] { NightShift.tasks(in: text) }
 
@@ -217,7 +217,7 @@ private struct NightShiftCompose: View {
         settings.taskDollars = Self.amount(capTask, taskDollars)
         settings.totalDollars = Self.amount(capTotal, totalDollars)
         settings.hours = Self.amount(capHours, hours)
-        NightShiftRunner.shared.start(root: root, tasks: tasks, settings: settings, from: owner)
+        NightShiftRunner.shared.start(root: root, tasks: tasks, settings: settings, from: owner.value)
         started()
     }
 }

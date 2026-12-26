@@ -26,9 +26,10 @@ struct SettingsGroupsTests {
         #expect(TellurionPreset.essentials.features.isDisjoint(with: TellurionSettings.optIn))
     }
 
+    // History has its own place at the rail's foot, and a chat is reached from its agent.
     @Test func everyPageIsInTheRailOnce() {
         let listed = SidebarPage.groups.flatMap { $0 }
-        #expect(Set(listed) == Set(SidebarPage.allCases).subtracting([.chat]) && listed.count == Set(listed).count)
+        #expect(Set(listed) == Set(SidebarPage.allCases).subtracting([.chat, .history]) && listed.count == Set(listed).count)
         for page in SidebarPage.allCases { #expect(!page.features.isEmpty && Set(page.sections.map(\.feature)).isSubset(of: page.features)) }
     }
 

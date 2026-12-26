@@ -306,11 +306,12 @@ final class VerticalTabsMenu: NSObject {
 
     @objc func toggleCommandBlocks(_ sender: Any?) {
         guard let owner = EditorPanel.frontController else { return }
-        CommandBlocksPanel.shared.toggle(owner)
+        SidebarPages.besideTerminal(isOpen: CommandBlocksPanel.shared.isVisible(owner)) { CommandBlocksPanel.shared.toggle(owner) }
     }
 
     @objc func toggleVisualFix(_ sender: Any?) {
-        VisualFixPanel.shared.toggle(nil)
+        guard let owner = VisualFixPanel.frontController else { return }
+        SidebarPages.besideTerminal(isOpen: VisualFixPanel.shared.isVisible(owner)) { VisualFixPanel.shared.toggle(owner) }
     }
 
     @objc func showActivity(_ sender: Any?) {

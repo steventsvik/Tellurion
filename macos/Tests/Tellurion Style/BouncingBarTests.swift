@@ -22,4 +22,17 @@ import Testing
         let move = try #require(bar.block.animation(forKey: "bounce") as? CABasicAnimation)
         #expect(move.toValue as? CGFloat == 700)
     }
+
+    @Test func itStopsWhileNobodySeesIt() {
+        let bar = BouncingBarLayer.View(frame: NSRect(x: 0, y: 0, width: 400, height: 2))
+        bar.layout()
+        bar.moving = false
+        #expect(bar.block.animation(forKey: "bounce") == nil)
+        // A new size meanwhile doesn't set it going.
+        bar.frame.size.width = 800
+        bar.layout()
+        #expect(bar.block.animation(forKey: "bounce") == nil)
+        bar.moving = true
+        #expect((bar.block.animation(forKey: "bounce") as? CABasicAnimation)?.toValue as? CGFloat == 700)
+    }
 }

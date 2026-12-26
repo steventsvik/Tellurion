@@ -74,12 +74,9 @@ extension TellurionFeature {
 
     /// The features whose name or description has every word of `query`.
     static func matching(_ query: String) -> [TellurionFeature] {
-        let words = query.lowercased().split(separator: " ")
+        let words = ToolsPanelSize.words(query)
         guard !words.isEmpty else { return [] }
-        return allCases.filter { feature in
-            let text = (feature.title + " " + feature.detail + " " + feature.group.title).lowercased()
-            return words.allSatisfy { text.contains($0) }
-        }
+        return allCases.filter { ToolsPanelSize.matches(words, title: $0.title, detail: $0.detail, group: $0.group.title) }
     }
 }
 

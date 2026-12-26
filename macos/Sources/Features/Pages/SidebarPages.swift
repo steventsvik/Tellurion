@@ -206,6 +206,14 @@ final class SidebarPages: ObservableObject {
         withAnimation(Motion.quick) { page = nil }
     }
 
+    /// Shows or hides something beside the terminal. A page covers that, so it goes first, and
+    /// what was already open under it stays: closing it unseen would look like nothing happened.
+    static func besideTerminal(isOpen: Bool, _ toggle: () -> Void) {
+        let covered = shared.page != nil
+        shared.close()
+        if !covered || !isOpen { toggle() }
+    }
+
     /// `feature` is being turned off: a page that was only there for it goes too, and with it
     /// whatever its view would still read or start.
     func turningOff(_ feature: TellurionFeature) {

@@ -47,4 +47,10 @@ struct ToolsPanelTests {
         #expect(!found("night budget"))
         #expect(ToolsPanelSize.words("  ").isEmpty)
     }
+
+    @Test func capitalsAccentsAndSpacesDontMatter() {
+        #expect(ToolsPanelSize.words(" \tRÉVIEW\u{A0} Pane ") == ["review", "pane"])
+        #expect(ToolsPanelSize.matches(["cafe"], title: "Café", detail: "", group: ""))
+        #expect(TellurionFeature.matching("  NÍGHT\tshift ").contains(.nightShift))
+    }
 }

@@ -67,3 +67,13 @@ struct FreezeTraceTests {
         #expect(old.seconds == 5.4 && old.trace == nil && old.screenOff == nil)
     }
 }
+
+struct HealthFileTests {
+    @Test func whatIsWrittenIsForYouOnly() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("health-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let file = folder.appendingPathComponent("freeze-1.txt")
+        #expect(AppHealth.write(Data("x".utf8), to: file, what: "a test"))
+        #expect(try FileManager.default.attributesOfItem(atPath: file.path)[.posixPermissions] as? Int == 0o600)
+    }
+}

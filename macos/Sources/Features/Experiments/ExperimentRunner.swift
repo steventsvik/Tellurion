@@ -66,6 +66,13 @@ final class ExperimentRunner {
     static let attemptLimit: TimeInterval = 1800
     /// The same, for this runner.
     var attemptLimit = ExperimentRunner.attemptLimit
+    /// An attempt gets at least this long, however little is left: less would only be wasted.
+    static let shortestAttempt: TimeInterval = 60
+
+    /// How long the next attempt's agent may work: never far past the time that was agreed.
+    static func limit(_ most: TimeInterval, _ spend: ExperimentSpend, _ plan: ExperimentPlan) -> TimeInterval {
+        min(most, max(Double(plan.minutes) * 60 - spend.seconds, shortestAttempt))
+    }
     /// How much a command may print before it's ended: it would fill the disk otherwise.
     static let printLimit = 100 * 1024 * 1024
     /// The same, for this runner.
@@ -192,6 +199,8 @@ final class ExperimentRunner {
         run.confirmed = nil
         run.state = .running
         var failures = 0
+        let longest = attemptLimit
+        defer { attemptLimit = longest }
         while !isStopped {
             if let reason = run.spend.reached(run.plan) {
                 run.note = reason
@@ -201,6 +210,7 @@ final class ExperimentRunner {
             run.note = "Attempt \(id)"
             update(run)
             let begun = DispatchTime.now()
+            attemptLimit = Self.limit(longest, run.spend, run.plan)
             var attempt = self.attempt(id, run, agent)
             attempt.seconds = Self.seconds(begun, .now())
             run.spend.seconds += attempt.seconds

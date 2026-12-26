@@ -519,6 +519,8 @@ final class AgentChat: ObservableObject {
         process.standardError = err
         do { try process.run() } catch { return (turn, "\(engine.title) couldn't be started: \(error.localizedDescription)") }
         started(process)
+        // Closed when it's done, not when the thread is: an experiment runs its agents on one.
+        defer { for pipe in [out, err] { try? pipe.fileHandleForReading.close() } }
         // Only the end of what it complains about is ever shown, so only that is kept.
         var errorData = Data()
         let errorRead = DispatchGroup()

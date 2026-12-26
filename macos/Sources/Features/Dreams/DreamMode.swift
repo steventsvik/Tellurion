@@ -207,8 +207,7 @@ final class DreamMode: ObservableObject {
         if observers.isEmpty {
             let center = NotificationCenter.default
             // Switched on again, the nights go on without the page being opened first.
-            observers = [center.addObserver(forName: TellurionSettings.featuresDidChange, object: nil, queue: .main) { [weak self] _ in self?.start() },
-                         center.addObserver(forName: NSApplication.willTerminateNotification, object: nil, queue: .main) { [weak self] _ in self?.quitting() }]
+            observers = [center.addObserver(forName: TellurionSettings.featuresDidChange, object: nil, queue: .main) { [weak self] _ in self?.start() }]
         }
         guard !loaded, TellurionSettings.isOn(.dreams) else { return }
         load()
@@ -225,7 +224,12 @@ final class DreamMode: ObservableObject {
 
     /// A program that's thinking doesn't go on without anybody to answer. Nothing is noted, so
     /// a night's dream is had after the next start.
-    private func quitting() { [run, look, rewrite].forEach { $0?.stop() } }
+    func quitting() {
+        [run, look, rewrite].forEach { $0?.stop() }
+        [dreamWork, rewriteWork].forEach { $0?.cancel() }
+        // What still comes back is for nobody, so it isn't written down either.
+        (run, look, rewrite) = (nil, nil, nil)
+    }
 
     func turnedOff() {
         stop()
@@ -485,12 +489,15 @@ final class DreamMode: ObservableObject {
 
     /// Saves an idea's text, as you left it, where agents will read it. One that's yours to
     /// act on is only noted, so later dreams can tell whether it helped.
-    func accept(_ idea: DreamIdea, text: String, in root: String) {
-        guard kept(idea, in: root).map({ $0.state != .accepted }) == true, !saving.contains(idea.id) else { return }
+    /// False when there's nothing to save: it was accepted already, or is being saved now.
+    @discardableResult
+    func accept(_ idea: DreamIdea, text: String, in root: String) -> Bool {
+        guard kept(idea, in: root).map({ $0.state != .accepted }) == true, !saving.contains(idea.id) else { return false }
         problem = nil
         var edited = idea
         edited.text = text
         save(edited, in: root, undoing: nil)
+        return true
     }
 
     /// Puts the better words in the old ones' place, and counts from here.

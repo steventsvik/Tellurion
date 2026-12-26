@@ -563,12 +563,17 @@ struct ActivityBarLayer: NSViewRepresentable {
 /// working and hasn't said how far it is.
 struct BouncingBarLayer: NSViewRepresentable {
     let color: Color
+    @Environment(\.tellurionOnScreen) private var onScreen
 
     final class View: MotionLayerView {
         /// How much of the track the block covers.
         static let share: CGFloat = 0.25
         let track = CALayer()
         let block = CALayer()
+        /// False while nobody can see it.
+        var moving = true {
+            didSet { if moving != oldValue { restartAnimations() } }
+        }
         private var width: CGFloat = 0
 
         override init(frame: NSRect) {
@@ -593,7 +598,7 @@ struct BouncingBarLayer: NSViewRepresentable {
 
         override func restartAnimations() {
             block.removeAnimation(forKey: "bounce")
-            guard bounds.width > 0, !MotionTest.off.contains("bar") else { return }
+            guard moving, bounds.width > 0, !MotionTest.off.contains("bar") else { return }
             let move = CABasicAnimation(keyPath: "position.x")
             move.fromValue = bounds.width * Self.share / 2
             move.toValue = bounds.width * (1 - Self.share / 2)
@@ -615,6 +620,7 @@ struct BouncingBarLayer: NSViewRepresentable {
         view.track.backgroundColor = solid.withAlphaComponent(0.3).cgColor
         view.block.backgroundColor = solid.cgColor
         CATransaction.commit()
+        view.moving = onScreen
     }
 }
 

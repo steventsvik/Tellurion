@@ -495,21 +495,27 @@ final class ScheduledTasks: ObservableObject {
     }
 
     private func tab(of run: ScheduledRun, in surface: Ghostty.SurfaceView) -> RunResults.Tab {
-        let window = surface.window
+        let window = surface.window, controller = TerminalWindows.controller(for: surface)
         return RunResults.Tab(
             idle: AgentInbox.readiness(of: surface, anyAgent: true) == .ready,
             takenOver: surface.lastTyped != nil || (VerticalTabsAgents.shared.info(for: surface)?.task ?? "") != askedAtEnd[run.id],
             onShow: window == nil || window?.tabGroup == nil || window?.tabGroup?.selectedWindow === window,
-            split: TerminalWindows.controller(for: surface)?.surfaceTree.count != 1,
+            split: controller?.surfaceTree.count != 1,
             needed: !AgentInbox.shared.waiting(for: surface).isEmpty || LocalhostSessions.shared.session(for: surface) != nil,
-            running: false)
+            running: false,
+            panes: controller.map(Self.hasPanes) ?? true)
+    }
+
+    /// Something of yours is open beside the terminal, or an editor you closed is kept behind it.
+    static func hasPanes(_ controller: BaseTerminalController) -> Bool {
+        EditorPanel.shared.isOpened(in: controller) || VisualFixPanel.shared.isVisible(controller) || ReviewPane.shared.isVisible(controller)
+            || SimulatorPane.shared.isVisible(controller) || CommandBlocksPanel.shared.isVisible(controller)
     }
 
     /// The file with what a run came to, while it's there.
     func results(of run: ScheduledRun) -> URL? {
         guard run.saved == true else { return nil }
-        let file = RunResults.file(for: run)
-        return FileManager.default.fileExists(atPath: file.path) ? file : nil
+        return RunResults.saved(for: run)
     }
 
     /// Goes on with a run whose tab has closed: its agent's session, in a new tab.
