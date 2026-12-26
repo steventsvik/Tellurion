@@ -10,10 +10,13 @@ enum LocalModelsWindow {
 
     static func show() {
         guard TellurionSettings.isOn(.localModels) else { return }
-        AgentToolWindows.show(id: windowID, title: "Local Models", size: NSSize(width: 680, height: 760)) {
-            LocalModelsWindowView()
-        }
+        AgentToolWindows.show(id: windowID, title: "Local Models", size: NSSize(width: 680, height: 760)) { page }
     }
+
+    static var page: some View { LocalModelsWindowView() }
+
+    /// The page, or a window of its own when no window of tabs is in front.
+    static func open() { SidebarPages.show(.localModels, or: show) }
 
     /// The terminal window in front of the others, to open a model in.
     static var frontTerminal: BaseTerminalController? {
@@ -114,6 +117,7 @@ private struct LocalModelWindowRow: View {
                 if item.host == .ollama || item.host == .lmStudio {
                     Button("Open in Codex") {
                         guard let owner = LocalModelsWindow.frontTerminal else { return }
+                        SidebarPages.shared.close()
                         LocalModelSessions.openCodex(item, from: owner)
                         owner.window?.makeKeyAndOrderFront(nil)
                     }
@@ -124,6 +128,8 @@ private struct LocalModelWindowRow: View {
                 }
                 Button("Open") {
                     guard let owner = LocalModelsWindow.frontTerminal else { return }
+                    // The chat can open under the page: back to the terminal to see it.
+                    SidebarPages.shared.close()
                     LocalModelSessions.open(item, from: owner)
                     owner.window?.makeKeyAndOrderFront(nil)
                 }
@@ -211,7 +217,7 @@ struct LocalModelsSidebarSection: View {
             }
             .buttonStyle(.plain)
             Spacer(minLength: 0)
-            Button { LocalModelsWindow.show() } label: {
+            Button { LocalModelsWindow.open() } label: {
                 Image(systemName: "arrow.up.right.square").font(.system(size: 10)).foregroundColor(Tellurion.dim)
             }
             .buttonStyle(.plain)

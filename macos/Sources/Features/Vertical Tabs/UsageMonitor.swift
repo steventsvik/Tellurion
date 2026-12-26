@@ -53,7 +53,9 @@ final class UsageMonitor: ObservableObject {
         center.publisher(for: NSApplication.didBecomeActiveNotification)
             .sink { [weak self] _ in self?.refresh() }
             .store(in: &cancellables)
-        center.publisher(for: VerticalTabsAgents.didChange)
+        // Without the notification itself: `debounce` keeps the last one, and with it the terminal
+        // it's about, after that has closed.
+        center.publisher(for: VerticalTabsAgents.didChange).map { _ in () }
             .debounce(for: .seconds(2), scheduler: RunLoop.main)
             .sink { [weak self] _ in self?.refresh() }
             .store(in: &cancellables)

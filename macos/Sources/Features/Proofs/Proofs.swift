@@ -33,6 +33,8 @@ enum Proofs {
         /// Lean itself: elan's `lake` and `lean`.
         var lean: Bool { tools["lake"] == true && tools["lean"] == true }
         var ready: Bool { engine && lean && mathlib }
+        /// Ready, and some agent can use it: from here on the page is about the proofs.
+        var started: Bool { ready && connected.values.contains(true) }
     }
 
     struct Ledger: Decodable, Equatable {
@@ -105,9 +107,8 @@ enum Proofs {
 
     /// Runs the script through the login shell, so `python3`, `git` and `lake` are found even
     /// when the app was opened from the Dock. Blocks: call off the main thread.
-    static func run(_ arguments: [String], timeout: TimeInterval) -> Result<Data, Failure> {
+    static func run(_ arguments: [String], timeout: TimeInterval, as process: Process = Process()) -> Result<Data, Failure> {
         guard let script else { return .failure(Failure(message: "This build of Tellurion doesn't include the proof tools.")) }
-        let process = Process()
         process.executableURL = URL(fileURLWithPath: CheckRunner.loginShell)
         process.arguments = ["-lc", #"exec python3 "$0" "$@""#, script.path] + arguments
         let output = ProcessRunner.run(process, timeout: timeout)
@@ -126,28 +127,44 @@ enum Proofs {
     }
 }
 
-/// What the Proofs window shows. Used from the main thread; the script runs off it.
+/// What the Proofs page shows. One for the app, so a download goes on while the page is closed
+/// and still says so when it's opened again. Used from the main thread; the script runs off it.
 final class ProofsModel: ObservableObject {
+    static let shared = ProofsModel()
+
     @Published private(set) var setup: Proofs.Setup?
     @Published private(set) var projects: [Proofs.Project] = []
     @Published private(set) var loaded = false
     /// What's being done now, in words: "Downloading Mathlib…".
     @Published private(set) var working: String?
     @Published private(set) var failure: String?
+    /// What's running for `working`, to stop it when Proofs is switched off.
+    private var process: Process?
+    /// `failure` is about reading the setup, so reading it without trouble takes it away.
+    private var couldNotRead = false
+    /// Reads of the setup and the ledger that haven't come back.
+    private var reading = 0
 
     private var ledgerStamp: [Date?] = []
     private let queue = DispatchQueue(label: "com.steventsvik.ghostty-extreme.proofs", qos: .userInitiated)
 
     func reload() {
+        reading += 1
         queue.async { [weak self] in
             let setup = Proofs.decode(Proofs.Setup.self, from: ["doctor"])
             let ledger = Proofs.decode(Proofs.Ledger.self, from: ["ledger"])
             let stamp = Self.stamp()
             DispatchQueue.main.async {
                 guard let self else { return }
-                if case .success(let value) = setup, value != self.setup { self.setup = value }
+                self.reading -= 1
+                if case .success(let value) = setup {
+                    if value != self.setup { self.setup = value }
+                    if self.couldNotRead { (self.failure, self.couldNotRead) = (nil, false) }
+                }
                 if case .success(let value) = ledger, value.projects != self.projects { self.projects = value.projects }
-                if case .failure(let error) = setup { self.failure = error.message }
+                if case .failure(let error) = setup, self.failure == nil || self.couldNotRead {
+                    (self.failure, self.couldNotRead) = (error.message, true)
+                }
                 self.ledgerStamp = stamp
                 self.loaded = true
             }
@@ -155,9 +172,10 @@ final class ProofsModel: ObservableObject {
     }
 
     /// Reloads when the ledger's files changed since they were last read. Cheap enough to
-    /// call every few seconds while the window shows: two `stat`s, no program started.
+    /// call every few seconds while the window shows: two `stat`s, no program started. One that
+    /// takes longer than that is waited for: an agent at work changes the ledger all the time.
     func reloadIfChanged() {
-        if working == nil, Self.stamp() != ledgerStamp { reload() }
+        if working == nil, reading == 0, Self.stamp() != ledgerStamp { reload() }
     }
 
     private static func stamp() -> [Date?] {
@@ -182,16 +200,49 @@ final class ProofsModel: ObservableObject {
         perform("Verifying \(project)…", ["gate", project], timeout: 2 * 3600)
     }
 
+    /// Switched off: stops what it's doing and takes the tools back from every agent that has
+    /// them. The proofs, and what was downloaded, stay.
+    func turnedOff() {
+        quitting()
+        // One that was just being started when that looked.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1) { if !TellurionSettings.isOn(.proofs) { self.quitting() } }
+        queue.async {
+            guard case .success(let setup) = Proofs.decode(Proofs.Setup.self, from: ["doctor"]) else { return }
+            for (agent, connected) in setup.connected where connected && !TellurionSettings.isOn(.proofs) {
+                _ = Proofs.run(["disconnect", agent], timeout: 150)
+            }
+        }
+    }
+
+    /// The app is closing, or Proofs is switched off: a download of hours doesn't go on with
+    /// nobody to say so. Setting up again goes on from what is there.
+    func quitting() { if let process { Self.end(process) } }
+
+    /// Ends `process` and what it started: the download itself runs in programs of the script's.
+    static func end(_ process: Process) {
+        guard process.isRunning else { return }
+        for pid in LocalhostSessions.descendants(of: process.processIdentifier, in: LocalhostSessions.processTable()) {
+            kill(pid, SIGTERM)
+        }
+        process.terminate()
+    }
+
     private func perform(_ label: String, _ arguments: [String], timeout: TimeInterval) {
         guard working == nil else { return }
         working = label
-        failure = nil
+        (failure, couldNotRead) = (nil, false)
+        let process = Process()
+        self.process = process
         queue.async { [weak self] in
-            let result = Proofs.run(arguments, timeout: timeout)
+            // Switched off before its turn came: it never starts.
+            let result = TellurionSettings.isOn(.proofs) ? Proofs.run(arguments, timeout: timeout, as: process)
+                : .failure(Proofs.Failure(message: "Proofs was switched off."))
             DispatchQueue.main.async {
                 guard let self else { return }
                 self.working = nil
-                if case .failure(let error) = result { self.failure = error.message }
+                self.process = nil
+                // Switched off meanwhile: it was stopped on purpose.
+                if case .failure(let error) = result, TellurionSettings.isOn(.proofs) { self.failure = error.message }
                 self.reload()
             }
         }

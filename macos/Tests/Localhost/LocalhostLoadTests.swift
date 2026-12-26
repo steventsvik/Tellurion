@@ -33,7 +33,10 @@ struct LocalhostLoadTests {
         try shell.run()
         defer { shell.terminate() }
         var family: Set<Int32> = []
-        for _ in 0..<100 where family.isEmpty {
+        // A busy Mac can take a while to start the shell and its child.
+        // The child is the shell's own copy for a moment, before it becomes the command.
+        func isTheCommand() -> Bool { family.first.flatMap(ProcessProbe.commandLine) == "/bin/sleep 30" }
+        for _ in 0..<3000 where !isTheCommand() {
             usleep(20_000)
             family = LocalhostSessions.descendants(of: shell.processIdentifier, in: LocalhostSessions.processTable())
         }

@@ -117,7 +117,7 @@ enum VerticalTabsTestSupport {
                     switch name {
                     case "localhost": LocalhostManager.show()
                     case "review": ReviewInbox.show()
-                    case "activity": ActivityDashboard.toggle()
+                    case "activity": ActivityDashboard.show()
                     case "blocks": CommandBlocksPanel.shared.show(controller)
                     case "setup": SetupCheckWindow.show()
                     case "welcome": WelcomeWindow.show()

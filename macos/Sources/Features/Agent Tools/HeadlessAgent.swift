@@ -81,15 +81,15 @@ enum HeadlessAgent {
         (session == nil && engine == .codex ? instructions + "\n\n" : "") + body
     }
 
-    /// Runs in its own folder, so its sessions stay out of your projects' histories. Gets your
+    /// Runs in its own folder unless given one, so its sessions stay out of your projects' histories. Gets your
     /// login shell's PATH and nothing else from Tellurion's environment (no event token).
     /// Call it off the main thread; `handle` stops it. One that takes longer than `limit` is
     /// ended and `handle.timedOut` says so; the handle isn't stopped by that, so a caller
     /// with another engine to try can go on with it.
     /// `watch` gets each line of its output as it comes, on the calling thread.
     static func run(_ handle: Run, tool: String, arguments: [String], input: Data, limit: TimeInterval = 120,
-                    watch: ((Data) -> Void)? = nil) -> AgentTools.Result {
-        let folder = AgentTools.root.appendingPathComponent("board-agent", isDirectory: true)
+                    folder: URL? = nil, watch: ((Data) -> Void)? = nil) -> AgentTools.Result {
+        let folder = folder ?? AgentTools.root.appendingPathComponent("board-agent", isDirectory: true)
         try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         let process = Process()
         process.executableURL = URL(fileURLWithPath: tool)

@@ -86,7 +86,10 @@ private struct AgentChatPane: View {
                                          retry: AgentChat.canRetry(chat.messages, busy: chat.busy) && message.id == chat.messages.last?.id
                                             ? { chat.retry(to: task) } : nil)
                         }
-                        if let turn = chat.turn { AgentChatLiveRow(turn: turn, task: task, started: chat.started) }
+                        if let turn = chat.turn { AgentChatLiveRow(turn: turn, task: task, started: chat.started, asking: !chat.asking.isEmpty) }
+                        if let ask = chat.asking.first {
+                            AgentAskCard(ask: ask, name: task.name, more: chat.asking.count - 1) { chat.answer(ask, $0) }.id(ask.id)
+                        }
                         if let queued = chat.queued {
                             HStack(alignment: .firstTextBaseline, spacing: 8) {
                                 Spacer(minLength: 60)
@@ -118,6 +121,7 @@ private struct AgentChatPane: View {
                 .onAppear { proxy.scrollTo(Self.bottom, anchor: .bottom) }
                 .onChange(of: chat.messages.count) { _ in proxy.scrollTo(Self.bottom, anchor: .bottom) }
                 .onChange(of: chat.turn) { _ in proxy.scrollTo(Self.bottom, anchor: .bottom) }
+                .onChange(of: chat.asking) { _ in proxy.scrollTo(Self.bottom, anchor: .bottom) }
             }
             composer
         }
@@ -135,7 +139,9 @@ private struct AgentChatPane: View {
             Spacer(minLength: 8)
             Menu {
                 Button("New Chat") { chat.clear() }.disabled(chat.busy || chat.messages.isEmpty)
-                Button("Chat in a Terminal Tab") { ScheduledTasks.shared.chat(task.id, inTab: true) }
+                if StartableAgent.named(task.agent) != nil {
+                    Button("Chat in a Terminal Tab") { ScheduledTasks.shared.chat(task.id, inTab: true) }
+                }
                 Divider()
                 Button("\(task.name)'s Page") { StandingAgentsWindow.show(folder: nil, agent: task.id) }
             } label: {
@@ -239,7 +245,7 @@ private struct AgentChatPane: View {
                                 chat.access = access
                             } label: {
                                 Text(chat.access == access ? "✓ \(access.title)" : access.title)
-                                Text(access.detail)
+                                Text(AgentChatEngine(rawValue: task.agent)?.detail(access) ?? access.detail)
                             }
                         }
                     } label: {
@@ -251,8 +257,9 @@ private struct AgentChatPane: View {
                         .foregroundColor(chat.access == .full ? Tellurion.warn : Tellurion.muted)
                     }
                     .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
-                    .help(chat.access.detail)
-                    let models = AgentChatEngine(rawValue: task.agent)?.models ?? []
+                    .help(AgentChatEngine(rawValue: task.agent)?.detail(chat.access) ?? chat.access.detail)
+                    let own = AgentChatEngine(rawValue: task.agent)?.models ?? []
+                    let models = own.isEmpty ? chat.offered.map { (id: $0.id, title: $0.title) } : own
                     if models.isEmpty {
                         Text(engine).font(Tellurion.font(.caption)).foregroundColor(Tellurion.dim)
                     } else {
@@ -448,14 +455,28 @@ private struct AgentChatLiveRow: View {
     let turn: AgentChatTurn
     let task: ScheduledTask
     let started: Date?
+    var asking = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            AgentChatWorkLine(work: turn.work, seconds: nil, task: task, running: true)
+            AgentChatWorkLine(work: turn.work, seconds: nil, task: task, running: true, waiting: asking)
             let text = AgentChatTurn.shown(turn.text)
             if !text.isEmpty { AgentChatText(text: text, live: true).equatable() }
+            if silent {
+                Text("Nothing from \(StandingAgents.program(task.agent)) for a minute. If its model runs on this Mac or another, check that it's there. Stop ends the wait.")
+                    .font(Tellurion.font(.label)).foregroundColor(Tellurion.muted).fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        // Some programs try a model that isn't there again and again, and never say so.
+        .task(id: waits) {
+            silent = false
+            guard waits, (try? await Task.sleep(nanoseconds: 60_000_000_000)) != nil else { return }
+            silent = true
         }
     }
+
+    @State private var silent = false
+    private var waits: Bool { !asking && turn.work.isEmpty && turn.text.isEmpty }
 }
 
 /// The agent's face and how long it worked; a click lists what it did.
@@ -464,6 +485,8 @@ private struct AgentChatWorkLine: View {
     let seconds: Double?
     let task: ScheduledTask
     let running: Bool
+    /// It has asked you something, and does nothing until you answer.
+    var waiting = false
     @State private var open = false
 
     var body: some View {
@@ -471,7 +494,7 @@ private struct AgentChatWorkLine: View {
             Button { if !work.isEmpty { open.toggle() } } label: {
                 HStack(spacing: 7) {
                     AgentCharacterView(character: task.look, pixel: 1.5)
-                    Text(title).font(Tellurion.font(.label)).foregroundColor(running ? Tellurion.core : Tellurion.muted).lineLimit(1)
+                    Text(waiting ? "Waiting for you" : title).font(Tellurion.font(.label)).foregroundColor(running ? Tellurion.core : Tellurion.muted).lineLimit(1)
                     if !work.isEmpty {
                         Image(systemName: open ? "chevron.down" : "chevron.right").font(.system(size: 8, weight: .semibold))
                             .foregroundColor(Tellurion.dim)
@@ -480,7 +503,7 @@ private struct AgentChatWorkLine: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .accessibilityLabel(title)
+            .accessibilityLabel(waiting ? "Waiting for you" : title)
             .accessibilityHint(work.isEmpty ? "" : "Lists what it did")
             if open {
                 VStack(alignment: .leading, spacing: 3) {
@@ -616,7 +639,26 @@ struct AgentChatText: View, Equatable {
     }
 
     /// Bold, italics, code and links inside a line; anything it can't read is shown as it is.
+    /// Kept, since a reply being written is laid out again and again and only its end is new.
     static func inline(_ text: String) -> Text {
+        if let kept = lines.object(forKey: text as NSString) { return kept.text }
+        let line = Line(read(text))
+        lines.setObject(line, forKey: text as NSString, cost: text.utf8.count)
+        return line.text
+    }
+
+    private final class Line {
+        let text: Text
+        init(_ text: Text) { self.text = text }
+    }
+
+    private static let lines: NSCache<NSString, Line> = {
+        let cache = NSCache<NSString, Line>()
+        cache.totalCostLimit = 1_000_000
+        return cache
+    }()
+
+    private static func read(_ text: String) -> Text {
         let options = AttributedString.MarkdownParsingOptions(interpretedSyntax: .inlineOnlyPreservingWhitespace)
         guard let attributed = try? AttributedString(markdown: text, options: options) else { return Text(text) }
         return Text(attributed)

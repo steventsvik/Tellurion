@@ -5,6 +5,15 @@ import UniformTypeIdentifiers
 @testable import Ghostty
 
 struct TransferablePasteboardTests {
+    /// Reading waits for the item to be exported, which needs one of the few threads that tests
+    /// run on. Waiting on those same threads could use up all of them on a Mac with few cores.
+    private func read(_ type: NSPasteboard.PasteboardType, from pasteboard: NSPasteboard) async -> Data? {
+        nonisolated(unsafe) let pasteboard = pasteboard
+        return await withCheckedContinuation { done in
+            DispatchQueue.global().async { done.resume(returning: pasteboard.data(forType: type)) }
+        }
+    }
+
     // MARK: - Test Helpers
 
     /// A simple Transferable type for testing pasteboard conversion.
@@ -58,7 +67,7 @@ struct TransferablePasteboardTests {
         #expect(item.types.contains(expectedType))
     }
 
-    @Test func pasteboardItemProvidesCorrectData() {
+    @Test func pasteboardItemProvidesCorrectData() async {
         let transferable = DummyTransferable(payload: "test data")
         guard let item = transferable.pasteboardItem() else {
             Issue.record("Expected pasteboard item to be created")
@@ -73,7 +82,7 @@ struct TransferablePasteboardTests {
         pasteboard.writeObjects([item])
 
         // Read back the data
-        guard let data = pasteboard.data(forType: pasteboardType) else {
+        guard let data = await read(pasteboardType, from: pasteboard) else {
             Issue.record("Expected data to be available on pasteboard")
             return
         }
@@ -98,7 +107,7 @@ struct TransferablePasteboardTests {
         #expect(item.types.contains(plainType))
     }
 
-    @Test func multipleTypesProvideCorrectData() {
+    @Test func multipleTypesProvideCorrectData() async {
         let transferable = MultiTypeTransferable(text: "shared content")
         guard let item = transferable.pasteboardItem() else {
             Issue.record("Expected pasteboard item to be created")
@@ -113,11 +122,11 @@ struct TransferablePasteboardTests {
         let utf8Type = NSPasteboard.PasteboardType(UTType.utf8PlainText.identifier)
         let plainType = NSPasteboard.PasteboardType(UTType.plainText.identifier)
 
-        if let utf8Data = pasteboard.data(forType: utf8Type) {
+        if let utf8Data = await read(utf8Type, from: pasteboard) {
             #expect(String(data: utf8Data, encoding: .utf8) == "shared content")
         }
 
-        if let plainData = pasteboard.data(forType: plainType) {
+        if let plainData = await read(plainType, from: pasteboard) {
             #expect(String(data: plainData, encoding: .utf8) == "shared content")
         }
     }

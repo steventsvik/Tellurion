@@ -12,6 +12,19 @@ enum ScheduledWindow {
         }
     }
 
+    /// Opens the editor with a prompt already in it. Nothing is scheduled until you save it.
+    static func write(name: String, folder: String, prompt: String) {
+        guard TellurionSettings.isOn(.scheduled) else { return TellurionSettingsWindow.show() }
+        ScheduledTasks.shared.draft = draft(name: name, folder: folder, prompt: prompt)
+        show(folder: folder)
+    }
+
+    /// A model may have worded it: nothing in it is hidden from you in the editor, and the name
+    /// is one line.
+    static func draft(name: String, folder: String, prompt: String) -> ScheduledTask {
+        ScheduledTask(name: ScheduledGitHub.line(CheckOutput.clean(name)), folder: folder, prompt: CheckOutput.clean(prompt, keepingTabs: true))
+    }
+
     /// The command palette's entry.
     static func paletteOption(folder: String?) -> CommandOption? {
         guard TellurionSettings.isOn(.scheduled) else { return nil }
@@ -59,6 +72,12 @@ private struct ScheduledView: View {
             }
         }
         .frame(minWidth: 520, minHeight: 420)
+        .onReceive(model.$draft.compactMap { $0 }) { task in
+            // Something you're writing already comes first.
+            guard editing == nil else { return }
+            editing = task
+            DispatchQueue.main.async { model.draft = nil }
+        }
         .onAppear {
             DispatchQueue.global(qos: .utility).async {
                 let found = SetupChecks.locate("gh") != nil
@@ -198,6 +217,13 @@ struct ScheduledRunRow: View {
                     NotificationCenter.default.post(name: Ghostty.Notification.ghosttyPresentTerminal, object: surface)
                 }
                 .buttonStyle(TellurionButtonStyle())
+            } else if let results = ScheduledTasks.shared.results(of: run) {
+                if run.resumeLine != nil, FileManager.default.fileExists(atPath: run.folder) {
+                    Button("Continue") { ScheduledTasks.shared.resume(run) }.buttonStyle(TellurionButtonStyle())
+                        .help("Opens the agent's session again in a new tab, where it left off")
+                }
+                Button("Results") { NSWorkspace.shared.open(results) }.buttonStyle(TellurionButtonStyle())
+                    .help("What it answered, and everything its terminal showed")
             }
         }
         .padding(.vertical, 5)
@@ -391,6 +417,14 @@ struct ScheduledEditor: View {
         Picker("", selection: $task.agent) {
             ForEach(StartableAgent.offered(keeping: task.agent)) { agent in
                 Text(agent.title).tag(agent.id)
+            }
+            if task.isAgent {
+                // These chat in the window, and have no way to be started on a run.
+                ForEach(ProtocolAgent.all.filter { agent in
+                    StartableAgent.named(agent.id) == nil && (agent.id == task.agent || ProtocolAgent.installed().contains(agent))
+                }) { agent in
+                    Text(agent.title).tag(agent.id)
+                }
             }
         }
         .labelsHidden().pickerStyle(.menu).fixedSize()

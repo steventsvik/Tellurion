@@ -101,6 +101,7 @@ final class HermesSessions: ObservableObject {
     /// The terminals showing Hermes, by surface.
     @Published private(set) var tabs: Set<ObjectIdentifier> = []
     private var views: [ObjectIdentifier: HermesWebView] = [:]
+    private var trees: [ObjectIdentifier: AnyCancellable] = [:]
     private var cancellables: Set<AnyCancellable> = []
 
     private init() {
@@ -138,23 +139,26 @@ final class HermesSessions: ObservableObject {
         views[id] = HermesWebView()
         TerminalWindows.setTitle("Hermes", of: surface)
         VerticalTabsAgents.shared.setStaticAgent(.hermes, task: "Hermes", on: surface)
-        // Forget it when it closes, or its window does.
-        let forget: () -> Void = { [weak self] in
-            self?.tabs.remove(id)
-            self?.views.removeValue(forKey: id)
-        }
-        if let window = controller.window {
-            NotificationCenter.default.publisher(for: NSWindow.willCloseNotification, object: window)
-                .sink { _ in forget() }
-                .store(in: &cancellables)
-        }
-        controller.$surfaceTree
-            .sink { [weak surface] tree in
-                guard let surface, !tree.contains(surface) else { return }
-                forget()
-            }
-            .store(in: &cancellables)
+        follow(surface, in: controller)
         VerticalTabs.setNeedsRefresh()
+    }
+
+    /// Forgets the session when it closes, or its window does.
+    func follow(_ surface: Ghostty.SurfaceView, in controller: BaseTerminalController) {
+        let id = ObjectIdentifier(surface)
+        TerminalWindows.whenClosed(controller.window) { [weak self] in self?.forget(id) }
+        // Let go of in `forget`: a subscription to the tree keeps its last value, and with it the
+        // terminal and what runs in it, after the tab has closed.
+        trees[id] = controller.$surfaceTree.sink { [weak self, weak surface] tree in
+            guard let surface, !tree.contains(surface) else { return }
+            self?.forget(id)
+        }
+    }
+
+    private func forget(_ id: ObjectIdentifier) {
+        tabs.remove(id)
+        views.removeValue(forKey: id)
+        trees.removeValue(forKey: id)
     }
 
     func view(for controller: BaseTerminalController) -> HermesWebView? {

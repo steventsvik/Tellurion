@@ -51,9 +51,15 @@ enum ProcessRunner {
         process.standardOutput = out
         if let err { process.standardError = err } else { process.standardError = FileHandle.nullDevice }
         if let feed { process.standardInput = feed } else { process.standardInput = FileHandle.nullDevice }
+        // Closed here, not when the pipes are let go: that waits for the thread's autorelease
+        // pool, and a job that runs programs for hours on one thread would keep every pipe it
+        // ever used, until the app had no more files to open.
+        defer { for pipe in [out, err].compactMap({ $0 }) { try? pipe.fileHandleForReading.close() } }
         do {
             try process.run()
         } catch {
+            for pipe in [out, err, feed].compactMap({ $0 }) { try? pipe.fileHandleForWriting.close() }
+            try? feed?.fileHandleForReading.close()
             return Output(status: -1, stdout: Data(), stderr: Data(), launchError: "\(error)")
         }
 
@@ -80,6 +86,9 @@ enum ProcessRunner {
 
         while streams.contains(where: \.open) {
             var polled = streams.filter(\.open).map { pollfd(fd: $0.fd, events: Int16(POLLIN), revents: 0) }
+            // Asked before looking for output, not after: a program can write its answer and exit
+            // between the two, and that answer would be left unread.
+            let exited = !process.isRunning
             let ready = poll(&polled, nfds_t(polled.count), 100)
             if ready > 0 {
                 for item in polled where item.revents != 0 {
@@ -93,7 +102,7 @@ enum ProcessRunner {
                         streams[index].open = false
                     }
                 }
-            } else if ready == 0, !process.isRunning {
+            } else if ready == 0, exited {
                 // It has exited and nothing more is coming: whatever still holds a pipe open
                 // (something it left running) isn't waited for.
                 break

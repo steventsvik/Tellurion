@@ -524,7 +524,8 @@ extension AgentRaces {
 // MARK: - Setup
 
 private struct AgentRaceSetupView: View {
-    let owner: BaseTerminalController
+    /// Weak, as in every window apart from the tab's own: held, its closed tab would go on.
+    weak var owner: BaseTerminalController?
     let folder: String?
 
     @State private var task = ""
@@ -623,6 +624,10 @@ private struct AgentRaceSetupView: View {
 
     private func start() {
         guard let folder else { return }
+        guard let owner = owner ?? TerminalWindows.front else {
+            error = "Open a terminal window first."
+            return
+        }
         starting = true
         error = nil
         let task = self.task.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -644,7 +649,7 @@ private struct AgentRaceSetupView: View {
 
 private struct AgentRaceView: View {
     let race: AgentRace
-    let owner: BaseTerminalController?
+    weak var owner: BaseTerminalController?
 
     @ObservedObject private var races = AgentRaces.shared
     @ObservedObject private var referee = AgentRaceReferee.shared
@@ -709,7 +714,7 @@ private struct AgentRaceView: View {
             } label: { Label(referee.judging.contains(race.id) ? "Judging…" : "Judge", systemImage: "scalemass") }
                 .disabled(referee.judging.contains(race.id))
                 .help("The project's check and your Claude Code or Codex recommend which entry to keep. The judge isn't told whose entry is whose.")
-            if let owner {
+            if let owner = owner ?? TerminalWindows.front {
                 Button {
                     AgentRaces.shared.judge(race, from: owner)
                 } label: { Label("Discuss in a tab", systemImage: "bubble.left.and.text.bubble.right") }

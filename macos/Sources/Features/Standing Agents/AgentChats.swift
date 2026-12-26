@@ -16,13 +16,13 @@ final class AgentChats: ObservableObject {
         // A turn's program is the app's own child with no terminal to hold it: it ends with the app.
         NotificationCenter.default.addObserver(forName: NSApplication.willTerminateNotification, object: nil, queue: .main) { [weak self] _ in
             self?.keepDrafts()
-            self?.stopAll()
+            self?.stopAll(quitting: true)
         }
     }
 
     /// Stops every turn that is running.
-    func stopAll() {
-        for chat in chats.values where chat.busy { chat.stop() }
+    func stopAll(quitting: Bool = false) {
+        for chat in chats.values where chat.busy { chat.stop(quitting: quitting) }
     }
 
     /// Writes down what is unsent in every chat.
@@ -40,7 +40,7 @@ final class AgentChats: ObservableObject {
         let chat = AgentChat(task)
         chats[task.id] = chat
         // The sidebar says "Working" while a turn runs: told when that starts and ends, not as it writes.
-        watching[task.id] = chat.$started.map { $0 != nil }.removeDuplicates().dropFirst()
+        watching[task.id] = chat.$started.combineLatest(chat.$asking).map { [$0 != nil, !$1.isEmpty] }.removeDuplicates().dropFirst()
             .sink { [weak self] _ in DispatchQueue.main.async { self?.objectWillChange.send() } }
         return chat
     }
@@ -49,6 +49,7 @@ final class AgentChats: ObservableObject {
     func status(of task: ScheduledTask) -> String? {
         guard Self.inPane(task) else { return nil }
         let chat = chat(for: task)
+        if !chat.asking.isEmpty { return Self.needsYou }
         return Self.status(busy: chat.busy, showing: isShowing(task.id), unread: chat.unread)
     }
 
@@ -58,6 +59,8 @@ final class AgentChats: ObservableObject {
 
     /// What the sidebar says of an answer nobody has looked at.
     static let replied = "Replied"
+    /// What it says of an agent that is waiting for you to allow something.
+    static let needsYou = "Needs you"
 
     /// Whether the agent's chat is the page on screen.
     func isShowing(_ agent: UUID) -> Bool {

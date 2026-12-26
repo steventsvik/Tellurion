@@ -23,6 +23,7 @@ enum TellurionLaunch {
         SetupChecks.writeSkipFlags()
         AgentBudgets.shared.start()
         ScheduledTasks.shared.start()
+        DreamMode.shared.start()
         JournalRecorder.shared.start()
         AgentRaceReferee.shared.start()
         AppHealth.shared.start()

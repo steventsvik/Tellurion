@@ -98,27 +98,27 @@ struct HealthJudge {
 struct StallWatch {
     /// Shorter waits than this aren't stalls: a busy moment, a window being laid out.
     var threshold: TimeInterval = 2
-    private var sent: Date?
+    private var sent: TimeInterval?
 
     /// Whether to send a ping now (none is waiting).
-    mutating func tick(now: Date) -> Bool {
+    mutating func tick(now: TimeInterval) -> Bool {
         guard sent == nil else { return false }
         sent = now
         return true
     }
 
     /// The main thread answered at `now`: how long it stalled, if it did.
-    mutating func answered(now: Date) -> TimeInterval? {
+    mutating func answered(now: TimeInterval) -> TimeInterval? {
         guard let sent else { return nil }
         self.sent = nil
-        let waited = now.timeIntervalSince(sent)
+        let waited = now - sent
         return waited >= threshold ? waited : nil
     }
 
     /// How long the main thread has been stalled as of `now`, if it is.
-    func waiting(now: Date) -> TimeInterval? {
+    func waiting(now: TimeInterval) -> TimeInterval? {
         guard let sent else { return nil }
-        let waited = now.timeIntervalSince(sent)
+        let waited = now - sent
         return waited >= threshold ? waited : nil
     }
 }
@@ -129,6 +129,13 @@ struct HealthStall: Codable, Equatable {
     var seconds: Double
     /// The work the app had last said it was starting. Names of the app's own steps only.
     var during: String?
+    /// The share of it the main thread was running, 0 to 1, and the Mac's load for each processor.
+    var busy: Double?
+    var load: Double?
+    /// The screen was off, so nobody saw it. Kept, and not counted.
+    var screenOff: Bool?
+    /// The file beside this report that says what the app was doing (`FreezeTrace`).
+    var trace: String?
 }
 
 /// What a health report holds: numbers about the app, and nothing from the user's

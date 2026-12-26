@@ -117,6 +117,8 @@ struct AgentRaceAdviceLine: View {
 
 /// The scoreboard window: standings on top, then every decided race.
 struct AgentRaceScoreboardView: View {
+    /// Starts a race, where there's a tab to start it from.
+    var start: (() -> Void)?
     @ObservedObject private var scores = AgentRaceScores.shared
     /// The root of the project shown; nil for all of them.
     @State private var project: String?
@@ -186,6 +188,7 @@ struct AgentRaceScoreboardView: View {
                     .disabled(scores.records.isEmpty)
             } label: { Label("Forget", systemImage: "trash") }
             .fixedSize()
+            if let start { Button("Race Agents…", action: start).buttonStyle(TellurionButtonStyle(prominent: true)) }
         }
         .padding(.horizontal, 16)
         .padding(.top, 30)

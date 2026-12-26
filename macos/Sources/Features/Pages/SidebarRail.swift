@@ -2,7 +2,7 @@
 import SwiftUI
 
 /// The narrow column down the sidebar's outer edge: the sessions, then each big tool as a page,
-/// then every other tool and Settings at the foot. Still: nothing here moves or ticks.
+/// then History, every other tool and Settings at the foot. Still: nothing here moves or ticks.
 struct SidebarRail: View {
     let owner: TerminalController
     @Binding var condensed: Bool
@@ -14,22 +14,30 @@ struct SidebarRail: View {
 
     var body: some View {
         VStack(spacing: 4) {
-            RailButton(symbol: "square.stack.3d.up", help: "Sessions: your tabs and their terminals",
-                       selected: pages.page == nil) { pages.close() }
-            ForEach(Array(SidebarPage.groups.enumerated()), id: \.offset) { _, group in
-                let shown = group.filter(SidebarPages.isOffered)
-                if !shown.isEmpty {
-                    Rectangle().fill(Tellurion.lineStrong).frame(width: 16, height: 1).padding(.vertical, 4)
-                    ForEach(shown) { page in
-                        RailButton(symbol: page.symbol, help: "\(page.title): \(page.detail)",
-                                   selected: pages.page == page,
-                                   marked: page == .inbox && settings.isOn(.review) && review.unseenCount > 0) {
-                            pages.toggle(page, over: owner.window)
+            // In a short window the pages scroll; the foot stays.
+            ScrollView(.vertical, showsIndicators: false) {
+                VStack(spacing: 4) {
+                    RailButton(symbol: "square.stack.3d.up", help: "Sessions: your tabs and their terminals",
+                               selected: pages.page == nil) { pages.close() }
+                    ForEach(Array(SidebarPage.groups.enumerated()), id: \.offset) { _, group in
+                        let shown = group.filter(SidebarPages.isOffered)
+                        if !shown.isEmpty {
+                            Rectangle().fill(Tellurion.lineStrong).frame(width: 16, height: 1).padding(.vertical, 4)
+                            ForEach(shown) { page in
+                                RailButton(symbol: page.symbol, help: "\(page.title): \(page.detail)",
+                                           selected: pages.page == page,
+                                           marked: page == .inbox && settings.isOn(.review) && review.unseenCount > 0) {
+                                    pages.toggle(page, over: owner.window)
+                                }
+                            }
                         }
                     }
                 }
             }
-            Spacer(minLength: 4)
+            if SidebarPages.isOffered(.history) {
+                RailButton(symbol: SidebarPage.history.symbol, help: "\(SidebarPage.history.title): \(SidebarPage.history.detail)",
+                           selected: pages.page == .history) { pages.toggle(.history, over: owner.window) }
+            }
             ToolsButton(owner: owner, condensed: $condensed, rail: true)
             RailButton(symbol: "gearshape", help: "Tellurion Settings", selected: false, action: TellurionSettingsWindow.show)
         }

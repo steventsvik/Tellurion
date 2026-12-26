@@ -8,15 +8,22 @@ enum ActivityDashboard {
     static let windowID = "activity"
 
     static func toggle() {
-        guard TellurionSettings.isOn(.activity) || AgentToolWindows.isOpen(windowID) else { return }
         if AgentToolWindows.isOpen(windowID) {
             AgentToolWindows.close(id: windowID)
+        } else if let tabs = SidebarPages.frontTabs, TellurionSettings.isOn(.activity) {
+            // In a window of tabs it's part of History.
+            SidebarPages.shared.toggle(.history, section: "activity", over: tabs.window)
         } else {
-            AgentToolWindows.show(id: windowID, title: "Agent Activity", size: NSSize(width: 1180, height: 820)) {
-                ActivityDashboardView()
-            }
+            show()
         }
     }
+
+    static func show() {
+        guard TellurionSettings.isOn(.activity) else { return }
+        AgentToolWindows.show(id: windowID, title: "Agent Activity", size: NSSize(width: 1180, height: 820)) { page }
+    }
+
+    static var page: some View { ActivityDashboardView() }
 }
 
 /// The period the dashboard covers: a preset, or any span of days you pick.

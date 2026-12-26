@@ -47,13 +47,13 @@ enum FeatureGroup: String, CaseIterable, Identifiable {
 extension TellurionFeature {
     var group: FeatureGroup {
         switch self {
-        case .missionControl, .orchestrator, .scheduled, .races, .nightShift, .agentCommand, .inbox, .journal, .activity, .sessionSearch:
+        case .missionControl, .orchestrator, .scheduled, .races, .nightShift, .experiments, .proofs, .agentCommand, .inbox, .journal, .activity, .sessionSearch:
             return .agents
-        case .review, .undo, .checks, .conflicts, .flightRules, .budgets:
+        case .review, .proof, .undo, .checks, .conflicts, .flightRules, .budgets:
             return .review
-        case .editor, .visualFix, .localhost, .commandHistory, .git, .ports, .background, .environment, .simulator, .usage, .menuBar:
+        case .editor, .visualFix, .localhost, .commandHistory, .git, .ports, .background, .environment, .simulator, .usage, .menuBar, .studio:
             return .tools
-        case .memory, .sharedMemory, .skills:
+        case .memory, .sharedMemory, .skills, .dreams:
             return .memory
         case .localModels, .modelLab, .smallJobs, .pentest:
             return .models
@@ -62,14 +62,21 @@ extension TellurionFeature {
         }
     }
 
+    /// A feature that's set up rather than worked in has its window opened from its row in Settings.
+    var settingsWindow: (symbol: String, detail: String, open: () -> Void)? {
+        switch self {
+        case .flightRules: return ("airplane", "What every agent may do without asking", FlightRulesWindow.show)
+        case .budgets: return ("dollarsign.circle", "What a session may use before it stops", BudgetsWindow.show)
+        case .phone: return (PixelIcon.phone.symbol, "Your terminal on your phone, paired devices", PhoneSetup.show)
+        default: return nil
+        }
+    }
+
     /// The features whose name or description has every word of `query`.
     static func matching(_ query: String) -> [TellurionFeature] {
-        let words = query.lowercased().split(separator: " ")
+        let words = ToolsPanelSize.words(query)
         guard !words.isEmpty else { return [] }
-        return allCases.filter { feature in
-            let text = (feature.title + " " + feature.detail + " " + feature.group.title).lowercased()
-            return words.allSatisfy { text.contains($0) }
-        }
+        return allCases.filter { ToolsPanelSize.matches(words, title: $0.title, detail: $0.detail, group: $0.group.title) }
     }
 }
 

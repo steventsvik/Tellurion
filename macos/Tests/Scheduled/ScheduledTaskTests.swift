@@ -78,6 +78,28 @@ struct ScheduledTaskTests {
         #expect(task { $0.trigger.kind = .failedRun; $0.trigger.branch = "" }.problem == nil)
     }
 
+    /// A program that only chats can be an agent's, and never what a run is started with.
+    @Test func aProgramThatOnlyChatsRunsNothing() throws {
+        let agent = task { $0.agent = "gemini"; $0.character = "scout"; $0.prompt = ""; $0.folder = "" }
+        #expect(agent.problem == nil && !agent.hasAutomation)
+        let automated = task { $0.agent = "gemini"; $0.character = "scout" }
+        #expect(automated.problem?.contains("not run on its own") == true)
+        #expect(ScheduledTasks.refusal(automated, runs: [], open: 0) == automated.problem)
+        #expect(task { $0.agent = "gemini" }.problem == "Choose an agent.")
+        func again(_ task: ScheduledTask) throws -> String { try JSONDecoder().decode(ScheduledTask.self, from: JSONEncoder().encode(task)).agent }
+        #expect(try again(agent) == "gemini")
+        // A plain task, or a program nobody knows, comes back on the usual one.
+        #expect(try again(task { $0.agent = "gemini" }) == "claude" && again(task { $0.agent = "rm -rf"; $0.character = "scout" }) == "claude")
+    }
+
+    /// What Dream Mode hands to the editor was worded by a model.
+    @Test func aDraftHidesNothing() {
+        let draft = ScheduledWindow.draft(name: "Tidy\nup\u{202E}", folder: "", prompt: "Run the tests.\u{200B}\u{1B}[8m\n\tThen stop.\u{E0041}")
+        #expect(draft.name == "Tidy up" && draft.prompt == "Run the tests.\n\tThen stop.")
+        #expect(draft.problem == "Choose the project's folder.")
+        #expect(ScheduledWindow.draft(name: String(repeating: "a", count: 900), folder: "/w", prompt: "x").name.count == 160)
+    }
+
     @Test func gitHubIsAskedOnlyWhatTheTaskNames() {
         var trigger = ScheduledTask.Trigger()
         trigger.kind = .issue

@@ -95,9 +95,9 @@ struct StandingAgentsSection: View {
                                 }
                                 Spacer(minLength: 4)
                                 let proposes = model.proposals[agent.id] != nil && chat?.needsYou != true
-                                let status = proposes ? "Proposes a schedule" : chat?.text ?? pane ?? StandingAgents.status(of: agent, runs: model.runs, said: said?.date)
+                                let status = pane == AgentChats.needsYou ? AgentChats.needsYou : proposes ? "Proposes a schedule" : chat?.text ?? pane ?? StandingAgents.status(of: agent, runs: model.runs, said: said?.date)
                                 Text(status).font(Tellurion.font(.caption))
-                                    .foregroundColor(proposes || chat?.needsYou == true || status.hasSuffix("open") || status == AgentChats.replied ? Tellurion.gold
+                                    .foregroundColor(proposes || chat?.needsYou == true || status.hasSuffix("open") || status == AgentChats.replied || status == AgentChats.needsYou ? Tellurion.gold
                                                      : chat != nil || pane != nil ? Tellurion.text.opacity(0.85) : Tellurion.muted)
                                     .lineLimit(1)
                                     .layoutPriority(1)
@@ -490,8 +490,8 @@ private struct StandingAgentProfile: View {
                         Text(agent.purpose).font(Tellurion.font(.body)).foregroundColor(Tellurion.text.opacity(0.85))
                             .fixedSize(horizontal: false, vertical: true)
                         Text(agent.hasAutomation
-                             ? "\(agent.trigger.summary()) in \(agent.project), with \(StartableAgent.named(agent.agent)?.title ?? "a plain terminal")"
-                             : "Runs on \(StartableAgent.named(agent.agent)?.title ?? "a plain terminal"). Nothing runs by itself yet: Edit gives it an automation.")
+                             ? "\(agent.trigger.summary()) in \(agent.project), with \(StandingAgents.program(agent.agent))"
+                             : "Runs on \(StandingAgents.program(agent.agent)). Nothing runs by itself yet: Edit gives it an automation.")
                             .font(Tellurion.font(.label)).foregroundColor(Tellurion.muted).fixedSize(horizontal: false, vertical: true)
                         if let app = agent.connected {
                             Text(agent.agent == (AgentImports.engineID(ofApp: app) ?? "hermes")
@@ -681,8 +681,12 @@ private struct StandingAgentProfile: View {
                         case .suggestion: return nil
                         }
                     }()
+                    let results: URL? = {
+                        guard surface == nil, case .run(let id) = item.source else { return nil }
+                        return runs.first { $0.id == id }.flatMap { model.results(of: $0) }
+                    }()
                     Button {
-                        if let surface { TerminalWindows.show(surface) }
+                        if let surface { TerminalWindows.show(surface) } else if let results { NSWorkspace.shared.open(results) }
                     } label: {
                         HStack(alignment: .firstTextBaseline, spacing: 8) {
                             Text(item.state.title).font(Tellurion.font(.caption, weight: .semibold))
@@ -694,16 +698,16 @@ private struct StandingAgentProfile: View {
                                 Text(verbatim: item.detail).font(Tellurion.font(.caption)).foregroundColor(Tellurion.muted).lineLimit(1)
                             }
                             Spacer(minLength: 4)
-                            if surface != nil {
-                                Image(systemName: "arrow.up.forward").font(.system(size: 9, weight: .semibold)).foregroundColor(Tellurion.muted)
+                            if surface != nil || results != nil {
+                                Image(systemName: surface != nil ? "arrow.up.forward" : "doc.text").font(.system(size: 9, weight: .semibold)).foregroundColor(Tellurion.muted)
                             }
                         }
                         .padding(.vertical, 3)
                         .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
-                    .disabled(surface == nil)
-                    .help(surface != nil ? "Go to its tab" : item.detail)
+                    .disabled(surface == nil && results == nil)
+                    .help(surface != nil ? "Go to its tab" : results != nil ? "Open what it came to" : item.detail)
                     .accessibilityLabel("\(item.state.title): \(item.title)")
                 }
             }

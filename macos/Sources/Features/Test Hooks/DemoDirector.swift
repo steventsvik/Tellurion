@@ -33,6 +33,7 @@ import IOSurface
 ///     agentpropose <when>|<prompt>  the first agent proposes an automation ("weekdays 09:00|Check CI")
 ///     agentnew                the Agents page, on the form for a new agent
 ///     agentimport <folder>    the Agents page, on the import plan for the Hermes agent in that folder
+///     studio open|render|spin|<words>  the newest Creation Studio project: open it, draw it, or ask it for something
 ///     journal                 the Journal window
 ///     schedule <n> <name>     a scheduled task in tab n's project, run at once in a plain terminal
 ///     scheduled <n>           the Scheduled Tasks window, for tab n's project
@@ -66,7 +67,7 @@ import IOSurface
 ///     toolspanel <n> <file>   draw tab n's Tools panel into a PNG, without opening it
 ///     lab <teach|blank> [size]  set the Model Lab up without opening it: what's on this Mac, the way to train, a blank model's size
 ///     labtext <path>          give the lab a file or folder of text to read
-///     page <name>             shows one of the rail's pages over the terminal (`inbox`, `artex`, …); `page none` closes it
+///     page <name> [part]      shows one of the rail's pages over the terminal (`inbox`, `history sessions`, …); `page none` closes it
 ///     artex <action> […]      what the ARTEX Pentest window's buttons do (see `ArtexPentestTestHooks.swift`)
 ///     labshot <page> <file>   draw one of the lab's pages (model, examples, train, result) into a PNG
 ///     snap <folder>           draw every visible window into <folder>/<title>.png
@@ -243,6 +244,21 @@ enum DemoDirector {
             if let agent = ScheduledTasks.shared.tasks.first(where: { $0.isAgent && (arg.isEmpty || $0.name.lowercased() == arg.lowercased()) }) {
                 ScheduledTasks.shared.chat(agent.id)
             }
+        case "studio":
+            // `studio kind <kind>`: the newest project of that kind. `studio open`: the newest project. `studio side`, `studio render|spin|blend`, or words to send it.
+            let studio = Studio.shared
+            studio.start()
+            if arg == "kind" {
+                studio.open = studio.projects.first { $0.kind.rawValue == rest }?.id
+                return
+            }
+            guard let id = studio.open ?? studio.projects.first?.id else { return }
+            studio.open = id
+            let words = [arg, rest].filter { !$0.isEmpty }.joined(separator: " ")
+            guard let project = studio.project(id), words != "open" else { return }
+            if let mode = ["render": StudioBlender.Mode.final, "spin": .spin, "blend": .blend][words] {
+                if let asset = studio.shown(in: project) { studio.draw(asset, in: id, mode: mode) }
+            } else if words == "film" { studio.film(id) } else if words == "scan" { studio.scan(id, detail: .preview) } else { studio.send(words, to: id) }
         case "agentsay":
             // The first agent's chat in the window, with the rest of the line said to it.
             ScheduledTasks.shared.testPane(say: [arg, rest].filter { !$0.isEmpty }.joined(separator: " "))
@@ -277,6 +293,9 @@ enum DemoDirector {
             if let folder = target?.focusedSurface?.pwd {
                 ScheduledTasks.shared.testRun(name: rest.isEmpty ? "Scheduled" : rest, prompt: "Check the dependencies.", folder: folder)
             }
+        case "runagain":
+            // The first task's next run, as its clock would start it.
+            if let task = ScheduledTasks.shared.tasks.first { ScheduledTasks.shared.runNow(task.id) }
         case "scheduled":
             ScheduledWindow.show(folder: target?.focusedSurface?.pwd)
         case "controlallow":
@@ -292,7 +311,7 @@ enum DemoDirector {
         case "review":
             ReviewInbox.show()
         case "activity":
-            ActivityDashboard.toggle()
+            ActivityDashboard.show()
         case "close":
             AgentToolWindows.close(id: arg)
         case "race":
@@ -316,7 +335,7 @@ enum DemoDirector {
         case "worktrees":
             AgentWorktreesWindow.show()
         case "search":
-            SessionSearch.toggle()
+            SessionSearch.show(folder: target?.focusedSurface?.pwd)
         case "orch":
             let shown = target.flatMap { ClassicOrchestrators.show(from: $0) }
             note("orch \(shown.map { "\($0.projectName) wired=\($0.team.members.count)" } ?? "no project")")
@@ -383,7 +402,7 @@ enum DemoDirector {
                  + "summary=\"\(run.map(OrchestratorTimeline.summary) ?? "no run")\" spends=\(spends) run=\(run?.id.uuidString ?? "none")")
         case "toolspanel":
             guard let target else { return }
-            note("toolspanel \(ToolsPanelSnapshot.write(owner: target, to: rest) ? "written" : "failed")")
+            note("toolspanel \(ToolsPanelSnapshot.write(owner: target, to: rest, search: TestHooks.value("TELLURION_TEST_SEARCH") ?? "") ? "written" : "failed")")
         case "toolsbuttons":
             guard let target else { return }
             note("toolsbuttons \(ToolsPanelSnapshot.writeButtons(owner: target, to: rest) ? "written" : "failed")")
@@ -406,7 +425,7 @@ enum DemoDirector {
         case "page":
             // A page over the terminal; anything that isn't a page's name goes back to it.
             if let page = SidebarPage(rawValue: arg) {
-                SidebarPages.shared.open(page, over: controller.window)
+                SidebarPages.shared.open(page, section: rest.isEmpty ? nil : rest, over: controller.window)
             } else {
                 SidebarPages.shared.close()
             }

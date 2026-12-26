@@ -180,8 +180,11 @@ enum PaletteExtras {
             if let journal = JournalWindow.paletteOption() { options.append(journal) }
             if let agents = StandingAgentsWindow.paletteOption(folder: surfaceView.pwd) { options.append(agents) }
             if let lab = ModelLabWindow.paletteOption(folder: surfaceView.pwd) { options.append(lab) }
+            if let lab = ExperimentWindow.paletteOption(folder: surfaceView.pwd) { options.append(lab) }
+            if let dreams = DreamWindow.paletteOption(folder: surfaceView.pwd) { options.append(dreams) }
+            if let studio = StudioWindow.paletteOption() { options.append(studio) }
             if TellurionSettings.isOn(.checks) { options.append(ProjectChecksWindow.paletteOption(folder: surfaceView.pwd)) }
-            options.append(ProofsWindow.paletteOption())
+            if let proofs = ProofsWindow.paletteOption() { options.append(proofs) }
             if TellurionSettings.isOn(.skills) {
                 options.append(CommandOption(
                     title: "Skills",
@@ -209,7 +212,7 @@ enum PaletteExtras {
                     symbols: ["⌃", "⌘", "E"],
                     leadingIcon: "chevron.left.forwardslash.chevron.right"
                 ) {
-                    EditorPanel.shared.toggle(from: owner)
+                    SidebarPages.besideTerminal(isOpen: EditorPanel.shared.isVisible(owner)) { EditorPanel.shared.toggle(from: owner) }
                 })
             }
             if !HermesSessions.shared.isHermes(owner), TellurionSettings.isOn(.visualFix) {
@@ -219,7 +222,7 @@ enum PaletteExtras {
                     symbols: ["⌃", "⌘", "V"],
                     leadingIcon: "scope"
                 ) {
-                    VisualFixPanel.shared.toggle(owner)
+                    SidebarPages.besideTerminal(isOpen: VisualFixPanel.shared.isVisible(owner)) { VisualFixPanel.shared.toggle(owner) }
                 })
             }
         }

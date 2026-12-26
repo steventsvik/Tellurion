@@ -546,7 +546,6 @@ final class VisualFixPanel: ObservableObject {
 
     @Published private(set) var visibleTabs: Set<ObjectIdentifier> = []
     private var sessions: [ObjectIdentifier: VisualFixSession] = [:]
-    private var cancellables: Set<AnyCancellable> = []
     private var widened: [ObjectIdentifier: CGFloat] = [:]
 
     func isVisible(_ controller: BaseTerminalController) -> Bool { visibleTabs.contains(ObjectIdentifier(controller)) }
@@ -556,12 +555,10 @@ final class VisualFixPanel: ObservableObject {
         if let session = sessions[id] { return session }
         let session = VisualFixSession(controller: controller)
         sessions[id] = session
-        NotificationCenter.default.publisher(for: NSWindow.willCloseNotification, object: controller.window)
-            .sink { [weak self] _ in
-                self?.sessions.removeValue(forKey: id)
-                self?.visibleTabs.remove(id)
-            }
-            .store(in: &cancellables)
+        TerminalWindows.whenClosed(controller.window) { [weak self] in
+            self?.sessions.removeValue(forKey: id)
+            self?.visibleTabs.remove(id)
+        }
         return session
     }
 

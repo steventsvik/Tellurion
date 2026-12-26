@@ -14,17 +14,24 @@ enum SessionSearch {
     fileprivate static let log = StoredFile.logger("SessionSearch")
 
     static func toggle() {
-        guard TellurionSettings.isOn(.sessionSearch) || AgentToolWindows.isOpen(windowID) else { return }
         if AgentToolWindows.isOpen(windowID) {
             AgentToolWindows.close(id: windowID)
+        } else if let tabs = SidebarPages.frontTabs, TellurionSettings.isOn(.sessionSearch) {
+            // In a window of tabs it's part of History.
+            SidebarPages.shared.toggle(.history, section: "sessions", over: tabs.window)
         } else {
             // Read before the window opens: the front tab is the one behind it.
-            let folder = TerminalWindows.front?.focusedSurface?.pwd
-            AgentToolWindows.show(id: windowID, title: "Search Sessions", size: NSSize(width: 940, height: 760)) {
-                SessionSearchView(frontFolder: folder)
-            }
+            show(folder: TerminalWindows.front?.focusedSurface?.pwd)
         }
     }
+
+    static func show(folder: String?) {
+        guard TellurionSettings.isOn(.sessionSearch) else { return }
+        AgentToolWindows.show(id: windowID, title: "Search Sessions", size: NSSize(width: 940, height: 760)) { page(folder: folder) }
+    }
+
+    /// `folder`: the front tab's, for keeping the search to its project.
+    static func page(folder: String?) -> some View { SessionSearchView(frontFolder: folder) }
 }
 
 /// Results as they come off the background threads, handed to the window a few times a

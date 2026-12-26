@@ -14,6 +14,7 @@ enum TellurionFeature: String, CaseIterable, Identifiable {
     case nightShift
     case localhost
     case review
+    case proof
     case undo
     case checks
     case commandHistory
@@ -36,6 +37,10 @@ enum TellurionFeature: String, CaseIterable, Identifiable {
     case glasses
     case flightRules
     case modelLab
+    case experiments
+    case proofs
+    case dreams
+    case studio
     case pentest
     case agentCommand
     case scheduled
@@ -55,6 +60,7 @@ enum TellurionFeature: String, CaseIterable, Identifiable {
         case .nightShift: return "Night shift"
         case .localhost: return "Localhost sessions"
         case .review: return "Review changes"
+        case .proof: return "Proof of work"
         case .undo: return "Undo agent turns"
         case .checks: return "Project checks"
         case .commandHistory: return "Command history"
@@ -71,6 +77,10 @@ enum TellurionFeature: String, CaseIterable, Identifiable {
         case .phone: return "Phone"
         case .localModels: return "Local models"
         case .modelLab: return "Model lab"
+        case .experiments: return "Experiment lab"
+        case .proofs: return "Proofs"
+        case .dreams: return "Dream mode"
+        case .studio: return "Creation studio"
         case .menuBar: return "Menu bar"
         case .conflicts: return "Conflict radar"
         case .budgets: return "Budgets"
@@ -96,6 +106,7 @@ enum TellurionFeature: String, CaseIterable, Identifiable {
         case .races: return "Give one task to several agents in separate copies and keep the best"
         case .localhost: return "Dev servers agents start open in their own tab and keep running"
         case .review: return "An inbox of each agent's finished changes, with comments and commit"
+        case .proof: return "Review opens on what there is to show for an agent's work: its check, what in the diff deserves a look, and your page before and after. Uses no paid model; a model on this Mac can describe the change"
         case .undo: return "A snapshot before every agent turn, so you can roll a turn back"
         case .checks: return "When an agent finishes, the project's own check runs, and done means it passed"
         case .commandHistory: return "Every command as a block with its output, and a fix chip when one fails"
@@ -110,7 +121,11 @@ enum TellurionFeature: String, CaseIterable, Identifiable {
         case .skills: return "Every skill your agents have installed, with updates, and what's trending on skills.sh"
         case .environment: return "A folder's tool versions and variables (mise, direnv), your containers, and local models"
         case .phone: return "Use your terminal from your phone over your own private Tailscale network"
+        case .experiments: return "Agree with an advisor on a goal and the one number that shows it; an agent then tries one change after another in a copy of your project, and only what improves the number is kept"
+        case .proofs: return "Your agents state theorems in Lean 4 and prove them, and a proof only counts once Lean has checked it. Needs about 7 GB on this Mac: its page downloads it when you say so, not this switch"
+        case .dreams: return "Looks back over your sessions for what you correct, repeat and wait for, suggests the one thing worth changing first, and shows later whether it helped. Nothing is saved until you accept it"
         case .modelLab: return "Teach an open model your own examples, or train one from nothing, on this Mac: pick a model, see what's inside it, give it examples or text to read, watch it learn and try the result"
+        case .studio: return "Make 3D scenes, pictures, films, sound and 3D scans by describing them or by hand: your Claude Code or Codex plans, and this Mac does the work"
         case .localModels: return "Chat with a model on this Mac (Ollama), offline, or use Venice from your own account: open it from the sidebar, or drag it under a chat"
         case .menuBar: return "Which agents need you, from the menu bar, a click from each one"
         case .conflicts: return "Warns when two agents change the same file in the same folder, and can give each agent of a group its own worktree"
@@ -135,7 +150,7 @@ enum TellurionFeature: String, CaseIterable, Identifiable {
         case .missionControl: return "M"
         case .orchestrator: return "O"
         case .races: return "R"
-        case .nightShift, .modelLab, .journal: return nil
+        case .nightShift, .modelLab, .experiments, .proofs, .dreams, .studio, .journal: return nil
         case .localhost: return "L"
         case .review: return "I"
         case .commandHistory: return "B"
@@ -145,7 +160,7 @@ enum TellurionFeature: String, CaseIterable, Identifiable {
         case .memory: return "Y"
         case .skills: return "U"
         case .environment: return "N"
-        case .undo, .checks, .usage, .ports, .git, .sharedMemory, .phone, .localModels, .menuBar,
+        case .proof, .undo, .checks, .usage, .ports, .git, .sharedMemory, .phone, .localModels, .menuBar,
              .conflicts, .budgets, .smallJobs, .glasses, .flightRules, .pentest, .agentCommand, .scheduled, .inbox, .simulator: return nil
         }
     }
@@ -218,8 +233,8 @@ final class TellurionSettings: ObservableObject {
     private init() {}
 
     /// Off until you turn them on, whatever the preset: they change where something is done,
-    /// or (ARTEX) do something nobody should find switched on for them.
-    static let optIn: Set<TellurionFeature> = [.smallJobs, .pentest]
+    /// or (ARTEX, proof of work) do something nobody should find switched on for them.
+    static let optIn: Set<TellurionFeature> = [.smallJobs, .pentest, .proof, .proofs, .experiments, .dreams, .studio]
 
     /// Whether `feature` is on. Safe from any thread.
     static func isOn(_ feature: TellurionFeature) -> Bool {
@@ -232,8 +247,12 @@ final class TellurionSettings: ObservableObject {
         guard Self.isOn(feature) != on else { return }
         objectWillChange.send()
         // Closed while still on: a feature that's off can close but never open.
-        if !on { Self.close(feature) }
+        if !on {
+            SidebarPages.shared.turningOff(feature)
+            Self.close(feature)
+        }
         UserDefaults.standard.set(on, forKey: feature.key)
+        Self.setClock(of: feature, on: on)
         Self.writeFlags()
         NotificationCenter.default.post(name: Self.featuresDidChange, object: feature)
     }
@@ -283,6 +302,16 @@ final class TellurionSettings: ObservableObject {
         }
     }
 
+    /// What a feature does by the clock starts and stops with its switch, not at the next launch.
+    /// Called once the switch is set: that's what the clocks look at.
+    private static func setClock(of feature: TellurionFeature, on: Bool) {
+        switch feature {
+        case .scheduled: ScheduledTasks.shared.start()
+        case .dreams where on: DreamMode.shared.start()
+        default: break
+        }
+    }
+
     /// Closes whatever a feature has open when it's turned off.
     private static func close(_ feature: TellurionFeature) {
         switch feature {
@@ -300,6 +329,18 @@ final class TellurionSettings: ObservableObject {
             }
         case .missionControl:
             AgentToolWindows.close(id: MissionControl.windowID)
+        case .experiments:
+            ExperimentLab.shared.quitting()
+            AgentToolWindows.close(id: ExperimentWindow.windowID)
+        case .proofs:
+            ProofsModel.shared.turnedOff()
+            AgentToolWindows.close(id: Proofs.windowID)
+        case .dreams:
+            DreamMode.shared.turnedOff()
+            AgentToolWindows.close(id: DreamWindow.windowID)
+        case .studio:
+            Task { @MainActor in Studio.shared.turnedOff() }
+            AgentToolWindows.close(id: StudioWindow.windowID)
         case .modelLab:
             ModelLab.shared.quitting()
             AgentToolWindows.close(id: ModelLabWindow.windowID)
@@ -315,6 +356,10 @@ final class TellurionSettings: ObservableObject {
         case .review:
             AgentToolWindows.close(id: ReviewInbox.windowID)
             ReviewPane.shared.closeAll()
+            // Its pictures belong to reviews.
+            ProofOfWork.shared.turnedOff()
+        case .proof:
+            ProofOfWork.shared.turnedOff()
         case .checks:
             AgentToolWindows.close(id: ProjectChecks.windowID)
             AgentToolWindows.close(id: ProjectCheckLog.windowID)

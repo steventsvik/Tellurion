@@ -244,7 +244,7 @@ final class VeniceAccount: ObservableObject {
     /// Shows a problem in the Local Models window.
     func showProblem(_ message: String) {
         LocalModelsModel.shared.error = message
-        LocalModelsWindow.show()
+        LocalModelsWindow.open()
     }
 
     private func confirmFirstUse() -> Bool {

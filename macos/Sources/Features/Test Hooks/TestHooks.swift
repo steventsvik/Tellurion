@@ -49,7 +49,9 @@ enum TestHooks {
     /// `TELLURION_TEST_SIMCTL=<program>`: run in place of `xcrun` for the Simulator pane.
     static var simulatorTool: String? { value("TELLURION_TEST_SIMCTL") }
     /// `TELLURION_TEST_CHAT=<program>`: run in place of the agent's own program for a chat in the window.
-    static var chatTool: String? { value("TELLURION_TEST_CHAT") }
+    static var chatTool: String? { chatStandIn ?? value("TELLURION_TEST_CHAT") }
+    /// The same for a unit test, which can't change the environment (see `TestHooksTests`).
+    static var chatStandIn: String?
     /// `TELLURION_TEST_WELCOME=1`: shows the welcome window even if it was finished before.
     static var welcome: Bool { flag("TELLURION_TEST_WELCOME") }
     /// `TELLURION_TEST_TOOL=<title>`: chooses that tool once the Tools panel is open.
@@ -85,7 +87,7 @@ enum TestHooks {
     static var phoneSwitch: String? { value("TELLURION_PHONE_TEST") }
 
     /// Appends a line to the test log, if there is one. The line is only built when it is.
-    static func note(_ line: @autoclosure () -> String) {
+    static func note(_ line: @autoclosure () -> String, to log: String? = TestHooks.log) {
         guard let path = log else { return }
         if !FileManager.default.fileExists(atPath: path) { FileManager.default.createFile(atPath: path, contents: nil) }
         guard let handle = FileHandle(forWritingAtPath: path) else { return }
@@ -115,7 +117,7 @@ enum TestHooks {
     static var phonePort: UInt16? { nil }
     static var phonePairingCode: String? { nil }
     static var phoneSwitch: String? { nil }
-    static func note(_ line: @autoclosure () -> String) {}
+    static func note(_ line: @autoclosure () -> String, to log: String? = nil) {}
 #endif
 }
 #endif

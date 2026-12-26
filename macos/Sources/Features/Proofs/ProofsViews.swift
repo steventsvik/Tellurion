@@ -2,83 +2,161 @@
 import AppKit
 import SwiftUI
 
-/// The Proofs window: whether the Lean proof tools are set up, which agents have them, and
-/// every proof project with its lemmas, the axioms each one rests on and its last verification.
+/// Proofs, as a page or a window: first what's needed to start and one button that downloads it,
+/// then every proof project with its lemmas, the axioms each one rests on and whether it checks.
 enum ProofsWindow {
     static func show() {
-        AgentToolWindows.show(id: Proofs.windowID, title: "Proofs", size: NSSize(width: 760, height: 680)) {
-            ProofsWindowView()
-        }
+        guard TellurionSettings.isOn(.proofs) else { return }
+        AgentToolWindows.show(id: Proofs.windowID, title: "Proofs", size: NSSize(width: 760, height: 680)) { page }
     }
 
+    static var page: some View { ProofsPage(model: .shared) }
+
     /// The command palette's entry.
-    static func paletteOption() -> CommandOption {
-        CommandOption(
+    static func paletteOption() -> CommandOption? {
+        guard TellurionSettings.isOn(.proofs) else { return nil }
+        return CommandOption(
             title: "Proofs",
             description: "Lean 4 proofs your agents are working on: lemmas, axioms and verification, all on this Mac",
             leadingIcon: "function"
         ) {
-            show()
+            SidebarPages.show(.proofs, or: show)
         }
     }
 }
 
-private struct ProofsWindowView: View {
-    @StateObject private var model = ProofsModel()
+private struct ProofsPage: View {
+    @ObservedObject var model: ProofsModel
+    @Environment(\.tellurionOnScreen) private var onScreen
+    /// The setup and the agents, once there's nothing left to do there.
+    @State private var showsTools = false
     private let tick = Timer.publish(every: 3, tolerance: 1, on: .main, in: .common).autoconnect()
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack {
-                TellurionWindowTitle(icon: .target, title: "Proofs",
-                                     subtitle: "Proved means Lean checked it")
+                TellurionWindowTitle(icon: .target, title: "Proofs", subtitle: "Proved means Lean checked it")
                 Spacer()
+                if model.setup?.started == true {
+                    Button(showsTools ? "Done" : "Tools and Agents…") { showsTools.toggle() }.buttonStyle(TellurionButtonStyle())
+                }
             }
             .padding(.horizontal, 16).padding(.top, 30).padding(.bottom, 12)
             Rectangle().fill(Tellurion.line).frame(height: 1)
             ScrollView {
-                VStack(alignment: .leading, spacing: 14) {
-                    Text("""
-                    Give an agent the proof tools and it can state a theorem in Lean 4, search Mathlib, split the work \
-                    into lemmas and submit proofs. A lemma only counts as proved once Lean has built it and it rests on \
-                    the standard axioms alone. Everything runs and is stored on this Mac.
-                    """)
-                    .font(Tellurion.font(11.5, weight: .regular)).foregroundColor(Tellurion.muted)
-                    .fixedSize(horizontal: false, vertical: true)
-                    if let failure = model.failure {
-                        Text(failure).font(Tellurion.font(11.5)).foregroundColor(Tellurion.danger)
-                            .fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
-                    }
-                    if let working = model.working, model.setup?.mathlib == true {
-                        HStack(spacing: 8) {
-                            ProgressView().controlSize(.small)
-                            Text(working).font(Tellurion.font(11.5)).foregroundColor(Tellurion.muted)
-                        }
-                    }
-                    if let setup = model.setup {
-                        ProofsSetupCard(setup: setup, model: model)
-                        ProofsAgentsCard(setup: setup, model: model)
-                    }
-                    if model.projects.isEmpty {
-                        Text(model.loaded ? "No proofs yet. Connect an agent above, then ask it to prove something."
-                                          : "Looking…")
-                            .font(Tellurion.font(12)).foregroundColor(Tellurion.dim).padding(.vertical, 26)
-                            .frame(maxWidth: .infinity)
-                    }
-                    ForEach(model.projects) { project in
-                        ProofProjectCard(project: project, model: model)
-                    }
-                }
-                .padding(16)
+                ProofsContent(setup: model.setup, projects: model.projects, loaded: model.loaded, working: model.working,
+                              failure: model.failure, showsTools: showsTools, model: model)
+                    .frame(maxWidth: 900)
+                    .padding(16)
+                    .frame(maxWidth: .infinity)
             }
         }
-        .frame(minWidth: 560, minHeight: 380)
-        .tellurionWindow()
+        .frame(minWidth: 540, minHeight: 380)
         .onAppear { model.reload() }
-        .onReceive(tick) { _ in
-            // Only while someone can see it: a hidden window does no work.
-            if NSApp.windows.contains(where: { $0.title == "Proofs" && $0.occlusionState.contains(.visible) }) {
-                model.reloadIfChanged()
+        // Only while someone can see it: a hidden page does no work.
+        .onReceive(tick) { _ in if onScreen { model.reloadIfChanged() } }
+    }
+}
+
+/// What the page holds, from what it's given, so its states can be drawn without the tools.
+struct ProofsContent: View {
+    let setup: Proofs.Setup?
+    let projects: [Proofs.Project]
+    let loaded: Bool
+    let working: String?
+    let failure: String?
+    let showsTools: Bool
+    let model: ProofsModel
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            if let failure {
+                Text(failure).font(Tellurion.font(.label)).foregroundColor(Tellurion.danger)
+                    .fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
+            }
+            if let working {
+                HStack(spacing: 8) {
+                    ProgressView().controlSize(.small)
+                    Text(working).font(Tellurion.font(.label)).foregroundColor(Tellurion.muted)
+                }
+            }
+            if let setup, !setup.started || showsTools {
+                Text("""
+                Give an agent the proof tools and it can state a theorem in Lean 4, search Mathlib, split the work \
+                into lemmas and submit proofs. A lemma only counts as proved once Lean has built it and it rests on \
+                the standard axioms alone. Everything runs and is stored on this Mac.
+                """)
+                .font(Tellurion.font(.label, weight: .regular)).foregroundColor(Tellurion.muted)
+                .fixedSize(horizontal: false, vertical: true)
+                ProofsSetupCard(setup: setup, working: working != nil, setUp: model.setUp, check: model.reload)
+                ProofsAgentsCard(setup: setup, working: working != nil, connect: model.setConnected)
+            }
+            if projects.isEmpty, setup?.started != false {
+                Text(loaded ? "No proofs yet. Ask an agent that has the tools to prove something." : "Looking…")
+                    .font(Tellurion.font(.label)).foregroundColor(Tellurion.muted).padding(.vertical, 26)
+                    .frame(maxWidth: .infinity)
+            }
+            ForEach(projects) { project in ProofProjectCard(project: project, model: model) }
+        }
+    }
+}
+
+/// Settings, while Proofs is off and its downloads are still here: the space they take, and
+/// giving it back.
+struct ProofsDownloadsBlock: View {
+    @ObservedObject private var settings = TellurionSettings.shared
+    @State private var size: Int64 = 0
+    @State private var deleting = false
+    @State private var failure: String?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            if !settings.isOn(.proofs), size > 0 {
+                HStack(spacing: 12) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Proofs left \(Housekeeping.bytes(size)) of downloads").font(Tellurion.font(.body, weight: .semibold))
+                            .foregroundColor(Tellurion.text)
+                        Text(failure ?? "Lean's Mathlib and the proof engine. Your proofs aren't part of it and stay.")
+                            .font(Tellurion.font(.caption, weight: .regular))
+                            .foregroundColor(failure == nil ? Tellurion.muted : Tellurion.danger)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    Spacer(minLength: 12)
+                    if deleting { ProgressView().controlSize(.small) }
+                    Button("Delete Downloads…", action: confirm).disabled(deleting)
+                }
+                .padding(10)
+                .tellurionPanel()
+            }
+        }
+        .task(id: settings.isOn(.proofs)) { if !settings.isOn(.proofs) { measure() } }
+    }
+
+    private func measure() {
+        DispatchQueue.global(qos: .utility).async {
+            let found = ProofsDownloads().size()
+            DispatchQueue.main.async { size = found }
+        }
+    }
+
+    private func confirm() {
+        let alert = NSAlert()
+        alert.messageText = "Delete the downloads for Proofs?"
+        alert.informativeText = "This frees \(Housekeeping.bytes(size)). Your proofs stay, but checking or continuing one needs the download again."
+        alert.addButton(withTitle: "Delete")
+        alert.addButton(withTitle: "Cancel")
+        alert.buttons.first?.hasDestructiveAction = true
+        alert.buttons.first?.keyEquivalent = ""
+        alert.buttons.last?.keyEquivalent = "\r"
+        guard alert.runModal() == .alertFirstButtonReturn, !settings.isOn(.proofs) else { return }
+        deleting = true
+        failure = nil
+        DispatchQueue.global(qos: .utility).async {
+            let problem = Result { try ProofsDownloads().delete() }
+            DispatchQueue.main.async {
+                deleting = false
+                if case .failure(let error) = problem { failure = "They couldn't all be deleted: " + error.localizedDescription }
+                measure()
             }
         }
     }
@@ -90,7 +168,7 @@ private struct ProofsCard<Content: View>: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 9) {
-            Text(title.uppercased()).font(Tellurion.font(10, weight: .semibold)).foregroundColor(Tellurion.dim)
+            Text(title).font(Tellurion.font(.label, weight: .semibold)).foregroundColor(Tellurion.muted)
             content
         }
         .padding(12)
@@ -119,28 +197,43 @@ private struct ProofsStatusRow: View {
 
 private struct ProofsSetupCard: View {
     let setup: Proofs.Setup
-    @ObservedObject var model: ProofsModel
+    let working: Bool
+    let setUp: () -> Void
+    let check: () -> Void
+
+    /// What Homebrew has and Tellurion doesn't install by itself.
+    private var missing: String? {
+        let names = [setup.lean ? nil : "elan-init", setup.tools["rg"] == true ? nil : "ripgrep"].compactMap { $0 }
+        return names.isEmpty ? nil : "brew install " + names.joined(separator: " ")
+    }
 
     var body: some View {
-        ProofsCard(title: "Setup") {
-            ProofsStatusRow(ok: setup.lean, title: "Lean",
-                            detail: setup.lean ? "Installed" : "Not installed · brew install elan-init")
+        ProofsCard(title: "What it needs") {
+            ProofsStatusRow(ok: setup.lean, title: "Lean", detail: setup.lean ? "Installed" : "The proof checker. Not installed")
             ProofsStatusRow(ok: setup.tools["rg"] == true, title: "ripgrep",
-                            detail: setup.tools["rg"] == true ? "Installed" : "Not installed · brew install ripgrep")
-            ProofsStatusRow(ok: setup.engine, title: "Proof engine",
-                            detail: setup.engine ? "Downloaded" : "Downloaded the first time the tools are used")
+                            detail: setup.tools["rg"] == true ? "Installed" : "Searches Mathlib. Not installed")
+            ProofsStatusRow(ok: setup.engine, title: "Proof engine", detail: setup.engine ? "Downloaded" : "About 2 MB")
             ProofsStatusRow(ok: setup.mathlib, title: "Mathlib",
-                            detail: setup.mathlib ? "Ready" : "Not downloaded yet: several gigabytes, once")
-            if let working = model.working {
+                            detail: setup.mathlib ? "Downloaded" : "Lean's library of mathematics. A\(ProofsDownloads.expected.dropFirst())")
+            if let missing {
+                Text("Install \(setup.lean ? "ripgrep" : setup.tools["rg"] == true ? "Lean" : "Lean and ripgrep") first, with Homebrew in a terminal:")
+                    .font(Tellurion.font(.caption)).foregroundColor(Tellurion.muted).padding(.top, 4)
                 HStack(spacing: 8) {
-                    ProgressView().controlSize(.small)
-                    Text(working).font(Tellurion.font(11.5)).foregroundColor(Tellurion.muted)
+                    Text(verbatim: missing).font(Tellurion.mono(.label)).foregroundColor(Tellurion.text).textSelection(.enabled)
+                    Button("Copy") {
+                        NSPasteboard.general.clearContents()
+                        NSPasteboard.general.setString(missing, forType: .string)
+                    }
+                    .buttonStyle(TellurionButtonStyle())
+                    Button("Check Again", action: check).buttonStyle(TellurionButtonStyle())
                 }
-            } else if !setup.mathlib {
-                Button("Set Up Mathlib") { model.setUp() }
+            }
+            if !setup.mathlib || !setup.engine {
+                Button("Download and Set Up", action: setUp)
                     .buttonStyle(TellurionButtonStyle(prominent: true))
-                    .disabled(!setup.lean)
-                    .help(setup.lean ? "Downloads the Lean toolchain and a prebuilt Mathlib into ~/.ghostty-extreme/proofs"
+                    .disabled(!setup.lean || working)
+                    .padding(.top, 4)
+                    .help(setup.lean ? "Downloads the proof engine and a prebuilt Mathlib into ~/.ghostty-extreme/proofs"
                                      : "Install Lean first")
             }
         }
@@ -149,7 +242,8 @@ private struct ProofsSetupCard: View {
 
 private struct ProofsAgentsCard: View {
     let setup: Proofs.Setup
-    @ObservedObject var model: ProofsModel
+    let working: Bool
+    let connect: (String, Bool) -> Void
 
     var body: some View {
         ProofsCard(title: "Agents with the proof tools") {
@@ -157,18 +251,18 @@ private struct ProofsAgentsCard: View {
                 let connected = setup.connected[agent.id] == true
                 HStack(spacing: 8) {
                     Circle().fill(connected ? Tellurion.live : Tellurion.dim).frame(width: 7, height: 7)
-                    Text(agent.name).font(Tellurion.font(12)).foregroundColor(Tellurion.text)
+                    Text(agent.name).font(Tellurion.font(.label)).foregroundColor(Tellurion.text)
                     Text(connected ? "Connected" : "Not connected")
-                        .font(Tellurion.font(11, weight: .regular)).foregroundColor(Tellurion.muted)
+                        .font(Tellurion.font(.caption, weight: .regular)).foregroundColor(Tellurion.muted)
                     Spacer(minLength: 8)
-                    Button(connected ? "Disconnect" : "Connect") { model.setConnected(agent.id, !connected) }
+                    Button(connected ? "Disconnect" : "Connect") { connect(agent.id, !connected) }
                         .buttonStyle(TellurionButtonStyle())
-                        .disabled(model.working != nil)
+                        .disabled(working)
                         .accessibilityLabel("\(connected ? "Disconnect" : "Connect") \(agent.name)")
                 }
             }
-            Text("Connecting adds a local MCP server through the agent's own command. Sessions started afterwards have the tools.")
-                .font(Tellurion.font(10.5, weight: .regular)).foregroundColor(Tellurion.dim)
+            Text("Connecting adds a local MCP server through the agent's own command. Sessions started afterwards have the tools. Switching Proofs off takes them back.")
+                .font(Tellurion.font(.caption, weight: .regular)).foregroundColor(Tellurion.muted)
                 .fixedSize(horizontal: false, vertical: true)
         }
     }

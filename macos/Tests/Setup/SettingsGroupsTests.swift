@@ -18,6 +18,33 @@ struct SettingsGroupsTests {
         #expect(SettingsPage(id: "nothing") == .general)
     }
 
+    /// What runs programs, reads your sessions or takes pictures by itself is yours to turn on.
+    @Test func theNewWorkshopsStartSwitchedOff() {
+        for feature in [TellurionFeature.proof, .experiments, .dreams, .studio, .pentest, .smallJobs] {
+            #expect(TellurionSettings.optIn.contains(feature), "\(feature.rawValue)")
+        }
+        #expect(TellurionPreset.essentials.features.isDisjoint(with: TellurionSettings.optIn))
+    }
+
+    // History has its own place at the rail's foot, and a chat is reached from its agent.
+    @Test func everyPageIsInTheRailOnce() {
+        let listed = SidebarPage.groups.flatMap { $0 }
+        #expect(Set(listed) == Set(SidebarPage.allCases).subtracting([.chat, .history]) && listed.count == Set(listed).count)
+        for page in SidebarPage.allCases { #expect(!page.features.isEmpty && Set(page.sections.map(\.feature)).isSubset(of: page.features)) }
+    }
+
+    @Test func aPageGoesWithItsLastFeature() {
+        func leaves(_ page: SidebarPage, _ feature: TellurionFeature, on: Set<TellurionFeature>) -> Bool {
+            SidebarPages.leaves(page, without: feature, isOn: on.contains)
+        }
+        for (page, feature) in [(SidebarPage.dreams, TellurionFeature.dreams), (.studio, .studio), (.experiments, .experiments), (.artex, .pentest), (.chat, .scheduled)] {
+            #expect(leaves(page, feature, on: [feature]))
+            #expect(!leaves(page, .editor, on: [feature, .editor]))
+        }
+        // One of two tools gone: the page still has the other.
+        #expect(!leaves(.inbox, .review, on: [.inbox, .review]) && leaves(.inbox, .review, on: [.review]))
+    }
+
     @Test func findingAFeatureLooksAtNamesAndDescriptions() {
         #expect(TellurionFeature.matching("night").contains(.nightShift))
         #expect(TellurionFeature.matching("tailscale") == [.phone])

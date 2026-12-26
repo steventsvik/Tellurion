@@ -100,6 +100,20 @@ struct SmallJobModelsTests {
         #expect(older[3].loaded && older[3].context == SmallJobModels.unknownContext)
     }
 
+    /// A job for this Mac must not leave it, however Ollama lists the model.
+    @Test func ollamasCloudModelsAreNotOnThisMac() {
+        let tags = json("""
+        {"models":[
+          {"name":"gpt-oss:120b-cloud","size":384,"remote_host":"https://ollama.com:443","remote_model":"gpt-oss:120b"},
+          {"name":"mine:latest","size":384,"remote_model":"gpt-oss:120b"},
+          {"name":"other:latest","size":384,"remote_host":"https://ollama.com:443"},
+          {"name":"glm-4.6:cloud"}, {"name":"localhost:5000/team/qwen:32B-Cloud"},
+          {"name":"cloud"}, {"name":"cloud-notes:7b"}, {"name":"localhost:5000/team/cloud:7b","remote_host":""}
+        ]}
+        """)
+        #expect(SmallJobModels.ollama(tags: tags, running: nil).map(\.name) == ["cloud", "cloud-notes:7b", "localhost:5000/team/cloud:7b"])
+    }
+
     @Test func lmStudioListSaysWhatIsLoadedAndSkipsEmbeddings() {
         let reply = json("""
         {"data":[

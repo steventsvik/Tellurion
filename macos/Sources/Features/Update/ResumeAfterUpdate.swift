@@ -115,6 +115,14 @@ enum ResumeAfterUpdate {
         for window in NSApp.windows { window.invalidateRestorableState() }
     }
 
+    /// The quit that `prepare` was for was called off: the plan goes, and windows are kept as
+    /// `window-save-state` says again.
+    static func forget() {
+        UserDefaults.standard.removeObject(forKey: sealKey)
+        try? FileManager.default.removeItem(at: file)
+        if let app = NSApp.delegate as? AppDelegate { AppDelegate.keepWindows(app.ghostty.config.windowSaveState) }
+    }
+
     // MARK: After the relaunch
 
     /// Called once at launch. Waits for restored windows, then resumes what ran in them.

@@ -329,7 +329,7 @@ private struct LocalhostOtherRow: View {
 
 private struct LocalhostNewServerView: View {
     @State var folder: String
-    let owner: BaseTerminalController?
+    weak var owner: BaseTerminalController?
     @State private var command = ""
 
     private var scripts: [(name: String, body: String)] { LocalhostFramework.serverScripts(in: folder) }
