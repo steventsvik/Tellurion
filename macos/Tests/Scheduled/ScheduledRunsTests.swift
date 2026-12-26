@@ -63,6 +63,21 @@ import Testing
         window?.windowController = nil
     }
 
+    /// Runs `task` as often as a day allows. Each run's tab is closed.
+    private func runAllDay(_ model: ScheduledTasks, _ task: ScheduledTask) async throws {
+        let closed = try await session()
+        closeTab()
+        for count in 1...ScheduledTask.runsADay {
+            model.runNow(task.id, now: day)
+            try #require(launches.count == count)
+            launches[count - 1](.success(closed))
+        }
+        model.runNow(task.id, now: day)
+        #expect(launches.count == ScheduledTask.runsADay)
+    }
+
+    private func item(_ number: Int) -> ScheduledGitHub.Item { .init(id: "issue-\(number)", title: "Issue #\(number)", context: "") }
+
     // MARK: Limits
 
     @Test func sessionsStillBeingOpenedCountAsOpen() async throws {
@@ -122,5 +137,74 @@ import Testing
         launches.last?(.failure(AgentLauncher.Refusal(message: "No worktree was made.")))
         model.runNow(task.id, now: day)
         #expect(launches.count == ScheduledTask.runsADay + 1)
+    }
+
+    // MARK: What the limits are counted from
+
+    @Test func clearingTheListDoesNotStartTheDayOver() async throws {
+        let task = task()
+        write([task])
+        let model = scheduler()
+        try await runAllDay(model, task)
+        model.clearRuns()
+        model.runNow(task.id, now: day)
+        #expect(launches.count == ScheduledTask.runsADay)
+        // Nor does opening Tellurion again.
+        model.clearRuns()
+        let again = scheduler()
+        again.runNow(task.id, now: day)
+        #expect(launches.count == ScheduledTask.runsADay)
+        // The next day does.
+        again.runNow(task.id, now: day.addingTimeInterval(24 * 3600))
+        #expect(launches.count == ScheduledTask.runsADay + 1)
+    }
+
+    @Test func aLongListOfRunsHidesNoneOfTheDays() async throws {
+        let task = task(), other = self.task("Other") { $0.folder = "gone" }
+        write([task, other])
+        let model = scheduler()
+        try await runAllDay(model, task)
+        for _ in 0..<ScheduledStore.kept { model.runNow(other.id, now: day) }
+        #expect(model.runs.count == ScheduledStore.kept && !model.runs.contains { $0.state != .notStarted })
+        model.runNow(task.id, now: day)
+        #expect(launches.count == ScheduledTask.runsADay)
+    }
+
+    @Test func anOpenRunIsNeverPushedOffTheList() async throws {
+        let tasks = (1...5).map { task("Task \($0)") }
+        write(tasks)
+        let model = scheduler(), open = try await session()
+        for task in tasks.prefix(4) { model.runNow(task.id, now: day) }
+        launches.forEach { $0(.success(open)) }
+        for _ in 0...ScheduledStore.kept { model.runNow(tasks[4].id, now: day) }
+        #expect(launches.count == ScheduledTasks.openLimit)
+        #expect(model.runs.filter { $0.state == .started }.count == ScheduledTasks.openLimit)
+        #expect(model.runs.count == ScheduledStore.kept)
+        // Their tab closes: there's room again.
+        closeTab()
+        model.runNow(tasks[4].id, now: day)
+        #expect(launches.count == ScheduledTasks.openLimit + 1)
+    }
+
+    /// 2.7.0 kept no count of its own: today's is made from the runs it listed.
+    @Test func aFileFrom270KeepsItsRunsAndItsCount() throws {
+        let task = task()
+        let runs = (0..<ScheduledTask.runsADay).map { _ in
+            ScheduledRun(task: task.id, name: task.name, date: day, why: "Run now", state: .finished, folder: task.folder)
+        }
+        // Another task's runs, and one that never started, aren't counted as this one's.
+        let other = self.task("Other")
+        let more = [ScheduledRun(task: other.id, name: other.name, date: day, why: "Run now", state: .finished, folder: other.folder),
+                    ScheduledRun(task: other.id, name: other.name, date: day, why: "Run now", state: .notStarted, folder: other.folder)]
+        write([task, other], runs: runs + more)
+        var file = try #require(JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [String: Any])
+        file = file.filter { ["tasks", "runs"].contains($0.key) }
+        try JSONSerialization.data(withJSONObject: file).write(to: url)
+        #expect(ScheduledStore(url: url).starts[other.id.uuidString] == [day])
+        let model = scheduler()
+        #expect(model.tasks == [task, other] && model.runs == runs + more)
+        model.clearRuns()
+        scheduler().runNow(task.id, now: day)
+        #expect(launches.isEmpty)
     }
 }

@@ -7,6 +7,7 @@ What changed in each Tellurion (formerly GhosttyEXTREME) release. Work in progre
 ## Unreleased
 
 - **Scheduled Tasks:** no more than four sessions are open at once, also when several tasks start at the same moment.
+- **Scheduled Tasks:** clearing the list of recent runs, or a long list, no longer lets a task run more than eight times in a day.
 
 ## 2.7.0
 

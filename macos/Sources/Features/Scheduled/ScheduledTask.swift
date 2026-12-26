@@ -436,6 +436,8 @@ struct ScheduledStore {
     private struct File: Codable {
         var tasks: [ScheduledTask]
         var runs: [ScheduledRun]?
+        /// Since 2.7.1.
+        var starts: [String: [Date]]?
     }
 
     private static let log = StoredFile.logger("Scheduled")
@@ -444,6 +446,8 @@ struct ScheduledStore {
     var tasks: [ScheduledTask] = []
     /// Newest first.
     var runs: [ScheduledRun] = []
+    /// When each task's runs of the last days were started, by the task's id.
+    var starts: [String: [Date]] = [:]
 
     init(url: URL = ScheduledStore.defaultURL) {
         self.url = url
@@ -456,13 +460,31 @@ struct ScheduledStore {
                 run.state = .closed
                 return run
             }
+            // A file from before they were kept: what its list of runs says.
+            starts = file.starts ?? Dictionary(grouping: runs.filter { $0.state != .notStarted }, by: \.task.uuidString).mapValues { $0.map(\.date) }
         }
+    }
+
+    /// The newest `kept` runs. One that's still open is never among those let go of.
+    static func trimmed(_ runs: [ScheduledRun]) -> [ScheduledRun] {
+        guard runs.count > kept else { return runs }
+        var room = kept - runs.filter { $0.state == .started }.count
+        return runs.filter { run in
+            if run.state == .started { return true }
+            room -= 1
+            return room >= 0
+        }
+    }
+
+    /// Only a day's starts are counted. Two days are kept, for a Mac that changes time zones.
+    static func recent(_ starts: [String: [Date]], now: Date) -> [String: [Date]] {
+        starts.mapValues { $0.filter { now.timeIntervalSince($0) < 48 * 3600 } }.filter { !$0.value.isEmpty }
     }
 
     @discardableResult
     func save() -> Bool {
         try? FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
-        return StoredFile.write(json: File(tasks: tasks, runs: Array(runs.prefix(Self.kept))), to: url,
+        return StoredFile.write(json: File(tasks: tasks, runs: Self.trimmed(runs), starts: starts), to: url,
                                 what: "the scheduled tasks", log: Self.log)
     }
 }

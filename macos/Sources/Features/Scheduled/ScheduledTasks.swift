@@ -22,7 +22,7 @@ final class ScheduledTasks: ObservableObject {
     @Published private(set) var tasks: [ScheduledTask] = []
     /// A task someone else began, waiting to be finished in the editor. Only you save it.
     @Published var draft: ScheduledTask?
-    /// Newest first.
+    /// Newest first: what the page lists. An open run always stays in it.
     @Published private(set) var runs: [ScheduledRun] = []
 
     private var store: ScheduledStore
@@ -30,7 +30,10 @@ final class ScheduledTasks: ObservableObject {
     private var observer: NSObjectProtocol?
     /// Runs whose session is still being opened (making a worktree takes a while), by a key of
     /// their own. They count towards the limits from the moment they're asked for.
-    private var starting: [UUID: ScheduledRun] = [:]
+    private var starting: [UUID: Date] = [:]
+    /// When each task's runs of the last days were started, by the task. The day's limit is
+    /// counted from this and not from the list, which you can clear and which only holds so many.
+    private var starts: [String: [Date]] = [:]
     /// The tab each running run is in.
     private var surfaces: [UUID: Weak<Ghostty.SurfaceView>] = [:]
     /// What each run's agent had been asked when the run was over.
@@ -69,6 +72,7 @@ final class ScheduledTasks: ObservableObject {
         self.isOn = isOn
         tasks = store.tasks
         runs = store.runs
+        starts = store.starts
     }
 
     /// Called at launch and whenever the tasks or the feature's switch change.
@@ -272,6 +276,7 @@ final class ScheduledTasks: ObservableObject {
     private func persist() {
         store.tasks = tasks
         store.runs = runs
+        store.starts = starts
         store.save()
     }
 
@@ -377,11 +382,11 @@ final class ScheduledTasks: ObservableObject {
     // MARK: Running
 
     /// Why no run may start right now, or nil.
-    static func refusal(_ task: ScheduledTask, runs: [ScheduledRun], open: Int, now: Date = Date(),
+    static func refusal(_ task: ScheduledTask, starts: [Date], open: Int, now: Date = Date(),
                         calendar: Calendar = .current) -> String? {
         if let problem = task.problem { return problem }
         if open >= openLimit { return "\(openLimit) scheduled sessions are already open." }
-        let today = runs.filter { $0.task == task.id && $0.state != .notStarted && calendar.isDate($0.date, inSameDayAs: now) }.count
+        let today = starts.filter { calendar.isDate($0, inSameDayAs: now) }.count
         if today >= ScheduledTask.runsADay { return "It has already run \(ScheduledTask.runsADay) times today." }
         return nil
     }
@@ -394,19 +399,22 @@ final class ScheduledTasks: ObservableObject {
 
     private func begin(_ task: ScheduledTask, why: String, item: ScheduledGitHub.Item?, now: Date = Date()) {
         sweep()
-        let counted = runs + starting.values
-        if let refusal = Self.refusal(task, runs: counted, open: counted.filter { $0.state == .started }.count, now: now) {
+        let key = task.id.uuidString, open = runs.filter { $0.state == .started }.count + starting.count
+        if let refusal = Self.refusal(task, starts: starts[key] ?? [], open: open, now: now) {
             record(task, why: why, state: .notStarted, note: refusal, now: now)
             return
         }
         let start = UUID()
-        starting[start] = ScheduledRun(task: task.id, name: task.name, date: now, why: why, state: .started, folder: task.folder)
+        starting[start] = now
+        starts = ScheduledStore.recent(starts, now: now)
+        starts[key, default: []].append(now)
         launch(task, StandingAgents.prompt(for: task, item: item)) { [weak self] result in
             guard let self else { return }
             // Its place goes to the run recorded below, or is free again.
             self.starting[start] = nil
             switch result {
             case .failure(let refusal):
+                if let index = self.starts[key]?.firstIndex(of: now) { self.starts[key]?.remove(at: index) }
                 self.record(task, why: why, state: .notStarted, note: refusal.message, now: now)
             case .success(let started):
                 if let index = self.tasks.firstIndex(where: { $0.id == task.id }) { self.tasks[index].lastRun = Date() }
@@ -425,7 +433,7 @@ final class ScheduledTasks: ObservableObject {
         let run = ScheduledRun(task: task.id, name: task.name, date: now, why: why, state: state, branch: branch,
                                folder: folder ?? task.folder, note: note)
         runs.insert(run, at: 0)
-        if runs.count > ScheduledStore.kept { runs.removeLast(runs.count - ScheduledStore.kept) }
+        runs = ScheduledStore.trimmed(runs)
         persist()
         return run
     }
