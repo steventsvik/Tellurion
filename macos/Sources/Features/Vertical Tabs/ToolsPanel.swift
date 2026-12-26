@@ -126,11 +126,21 @@ private struct ToolsPanel: View {
         let pwd = owner.focusedSurface?.pwd
         let hermes = HermesSessions.shared.isHermes(owner)
         let tab = [
-            hermes ? nil : tool(.editor, PixelIcon.code.symbol, "Code editor", "Watch the agent edit, live") { EditorPanel.shared.toggle(from: owner) },
-            hermes ? nil : tool(.visualFix, PixelIcon.target.symbol, "Visual Fix", "Point at your app, have it changed") { VisualFixPanel.shared.toggle(owner) },
-            tool(.review, "sidebar.right", "Review pane", "This turn's changes, beside the terminal", keys: false) { ReviewPane.shared.toggle(owner) },
-            hermes ? nil : tool(.commandHistory, "list.bullet.rectangle", "Command history", "Every command with its output") { CommandBlocksPanel.shared.toggle(owner) },
-            tool(.simulator, "iphone", "Simulator pane", "The project's iOS Simulator, beside it") { SimulatorPane.shared.toggle(owner) },
+            hermes ? nil : tool(.editor, PixelIcon.code.symbol, "Code editor", "Watch the agent edit, live") {
+                SidebarPages.besideTerminal(isOpen: EditorPanel.shared.isVisible(owner)) { EditorPanel.shared.toggle(from: owner) }
+            },
+            hermes ? nil : tool(.visualFix, PixelIcon.target.symbol, "Visual Fix", "Point at your app, have it changed") {
+                SidebarPages.besideTerminal(isOpen: VisualFixPanel.shared.isVisible(owner)) { VisualFixPanel.shared.toggle(owner) }
+            },
+            tool(.review, "sidebar.right", "Review pane", "This turn's changes, beside the terminal", keys: false) {
+                SidebarPages.besideTerminal(isOpen: ReviewPane.shared.isVisible(owner)) { ReviewPane.shared.toggle(owner) }
+            },
+            hermes ? nil : tool(.commandHistory, "list.bullet.rectangle", "Command history", "Every command with its output") {
+                SidebarPages.besideTerminal(isOpen: CommandBlocksPanel.shared.isVisible(owner)) { CommandBlocksPanel.shared.toggle(owner) }
+            },
+            tool(.simulator, "iphone", "Simulator pane", "The project's iOS Simulator, beside it") {
+                SidebarPages.besideTerminal(isOpen: SimulatorPane.shared.isVisible(owner)) { SimulatorPane.shared.toggle(owner) }
+            },
         ]
         let project = [
             tool(.localhost, PixelIcon.globe.symbol, "Localhost", "Dev servers your agents started", LocalhostManager.toggle),

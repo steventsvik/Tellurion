@@ -212,7 +212,7 @@ enum PaletteExtras {
                     symbols: ["⌃", "⌘", "E"],
                     leadingIcon: "chevron.left.forwardslash.chevron.right"
                 ) {
-                    EditorPanel.shared.toggle(from: owner)
+                    SidebarPages.besideTerminal(isOpen: EditorPanel.shared.isVisible(owner)) { EditorPanel.shared.toggle(from: owner) }
                 })
             }
             if !HermesSessions.shared.isHermes(owner), TellurionSettings.isOn(.visualFix) {
@@ -222,7 +222,7 @@ enum PaletteExtras {
                     symbols: ["⌃", "⌘", "V"],
                     leadingIcon: "scope"
                 ) {
-                    VisualFixPanel.shared.toggle(owner)
+                    SidebarPages.besideTerminal(isOpen: VisualFixPanel.shared.isVisible(owner)) { VisualFixPanel.shared.toggle(owner) }
                 })
             }
         }

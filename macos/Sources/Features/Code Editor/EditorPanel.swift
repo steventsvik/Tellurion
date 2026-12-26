@@ -511,7 +511,8 @@ final class EditorMenuTarget: NSObject, NSMenuItemValidation {
     static let shared = EditorMenuTarget()
 
     @objc func toggle(_ sender: Any?) {
-        EditorPanel.shared.toggle(from: EditorPanel.frontController)
+        guard let owner = EditorPanel.frontController else { return }
+        SidebarPages.besideTerminal(isOpen: EditorPanel.shared.isVisible(owner)) { EditorPanel.shared.toggle(from: owner) }
     }
 
     func validateMenuItem(_ menuItem: NSMenuItem) -> Bool {
