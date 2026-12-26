@@ -455,6 +455,25 @@ import Testing
         #expect(done.confirmed?.holds == false && done.confirmed?.best.typical == 90 && done.note.contains("attempt"))
     }
 
+    @Test func anAttemptGetsNoMoreThanTheTimeThatIsLeft() async throws {
+        let project = try Project()
+        let limits = try await offMain { () -> [TimeInterval] in
+            let runner = ExperimentRunner()
+            var ready = try runner.prepare(self.plan(attempts: 3), folder: project.root.path, directory: project.copies).get()
+            ready.spend.seconds = 50 * 60
+            var limits: [TimeInterval] = []
+            _ = runner.run(ready, agent: { _, _, _, runner in
+                limits.append(runner.attemptLimit)
+                return .init(text: "Nothing")
+            }, update: { _ in })
+            return limits + [runner.attemptLimit]
+        }
+        #expect(limits.count == 4 && limits[0] == 600 && limits[1] < 600 && limits[2] <= limits[1] && limits[3] == ExperimentRunner.attemptLimit)
+        let hour = plan(attempts: 1)
+        #expect(ExperimentRunner.limit(1800, ExperimentSpend(), hour) == 1800, "never longer than one may take")
+        #expect(ExperimentRunner.limit(1800, ExperimentSpend(seconds: 3599), hour) == ExperimentRunner.shortestAttempt)
+    }
+
     private func offMain<T>(_ work: @escaping () throws -> T) async throws -> T {
         try await withCheckedThrowingContinuation { done in
             DispatchQueue.global().async { done.resume(with: Result(catching: work)) }
