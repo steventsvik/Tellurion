@@ -110,10 +110,12 @@ enum DreamMoments {
     /// A gap this long is one you'd notice.
     static let longWait: TimeInterval = 300
 
-    /// Everything found: habits and what repeats, then your corrections since `since`.
+    /// Everything found: habits and what repeats, then your corrections since `since`. One
+    /// from after `now` waits for the next dream, which would otherwise find it again.
     static func find(_ works: [DreamWork], since: Date = .distantPast, now: Date = Date()) -> [DreamMoment] {
-        var found = habits(works, now: now) + failing(works) + repeated(works)
-        for (work, said) in corrections(works).filter({ $0.1.date > since }).sorted(by: { $0.1.date > $1.1.date }) {
+        let asks = asks(works)
+        var found = habits(works, asks, now: now) + failing(works) + repeated(asks)
+        for (work, said) in corrections(works).filter({ $0.1.date > since && $0.1.date <= now }).sorted(by: { $0.1.date > $1.1.date }) {
             found.append(DreamMoment(id: "", kind: .correction, text: said.text, before: said.before, date: said.date, projects: [name(work)], key: said.text))
         }
         return found
@@ -139,7 +141,7 @@ enum DreamMoments {
         works.flatMap { work in work.prompts.filter(isCorrection).map { (work, $0) } }
     }
 
-    static func isCorrection(_ said: DreamWork.Said) -> Bool { DreamWords.isCorrection(said.text, answering: said.before != nil) }
+    static func isCorrection(_ said: DreamWork.Said) -> Bool { said.corrects ?? DreamWords.isCorrection(said.text, answering: said.before != nil) }
 
     // MARK: What repeats
 
@@ -162,8 +164,8 @@ enum DreamMoments {
         grouped(works, \.failures).filter { $0.seen.count >= 3 }.prefix(8).map { moment(.failing, $0.seen[0].said.text, $0.seen, key: $0.key) }
     }
 
-    private static func repeated(_ works: [DreamWork]) -> [DreamMoment] {
-        asks(works).filter { group in
+    private static func repeated(_ asks: [[Seen]]) -> [DreamMoment] {
+        asks.filter { group in
             // The very same long text each time was sent by a schedule, not typed.
             Set(group.map(\.work.session)).count >= 3 && !(group[0].said.text.count > 200 && Set(group.map(\.said.text)).count == 1)
         }
@@ -171,32 +173,60 @@ enum DreamMoments {
         .map { moment(.repeated, $0[0].said.text, $0, key: $0[0].said.text, examples: Array($0.dropFirst().prefix(3).map(\.said.text))) }
     }
 
-    /// Your requests in groups that ask for much the same. Every one is compared with every
-    /// group, so only so many are looked at.
+    /// Your requests in groups that ask for much the same, the newest of each first.
     private static func asks(_ works: [DreamWork]) -> [[Seen]] {
         let all = works.flatMap { work in work.prompts.filter { !isCorrection($0) }.map { (work: work, said: $0) } }
-        var groups: [(terms: Set<String>, seen: [Seen])] = []
-        for item in all.sorted(by: { $0.said.date > $1.said.date }).prefix(1500) {
-            let terms = self.terms(item.said.text)
-            guard terms.count >= 4 else { continue }
-            if let index = groups.firstIndex(where: { alike($0.terms, terms) }) { groups[index].seen.append(item) } else { groups.append((terms, [item])) }
-        }
-        return groups.map(\.seen)
+        let newest = Array(all.sorted { $0.said.date > $1.said.date }.prefix(1500))
+        return grouped(newest.map(\.said.text)).map { $0.map { newest[$0] } }
     }
 
-    private static func terms(_ text: String) -> Set<String> { Set(SkillAdvisor.terms(text).map(\.term)) }
+    /// The texts by index, each with the first group whose first text is `alike`. Groups are
+    /// found by the terms they share, so a text isn't compared with those it has nothing in
+    /// common with, which is nearly all of them.
+    static func grouped(_ texts: [String]) -> [[Int]] {
+        var groups: [(size: Int, members: [Int])] = []
+        var holding: [String: [Int]] = [:]
+        // How many terms the text at hand shares with each group.
+        var shared: [Int] = []
+        for (number, text) in texts.enumerated() {
+            let terms = self.terms(text)
+            guard terms.count >= 4 else { continue }
+            var touched: [Int] = []
+            for term in terms {
+                for group in holding[term] ?? [] {
+                    if shared[group] == 0 { touched.append(group) }
+                    shared[group] += 1
+                }
+            }
+            if let group = touched.filter({ alike(shared: shared[$0], groups[$0].size, terms.count) }).min() {
+                groups[group].members.append(number)
+            } else {
+                for term in terms { holding[term, default: []].append(groups.count) }
+                groups.append((terms.count, [number]))
+                shared.append(0)
+            }
+            for group in touched { shared[group] = 0 }
+        }
+        return groups.map(\.members)
+    }
+
+    static func terms(_ text: String) -> Set<String> { Set(SkillAdvisor.terms(text).map(\.term)) }
 
     static func alike(_ a: Set<String>, _ b: Set<String>) -> Bool {
-        guard min(a.count, b.count) >= 4 else { return false }
-        return Double(a.intersection(b).count) / Double(a.union(b).count) >= 0.6
+        let (few, many) = a.count < b.count ? (a, b) : (b, a)
+        // Too different in size to be alike, whatever they share.
+        guard alike(shared: few.count, few.count, many.count) else { return false }
+        return alike(shared: few.reduce(0) { $0 + (many.contains($1) ? 1 : 0) }, few.count, many.count)
     }
+
+    private static func alike(shared: Int, _ a: Int, _ b: Int) -> Bool { min(a, b) >= 4 && Double(shared) / Double(a + b - shared) >= 0.6 }
 
     // MARK: Habits
 
-    private static func habits(_ works: [DreamWork], now: Date) -> [DreamMoment] {
+    private static func habits(_ works: [DreamWork], _ asks: [[Seen]], now: Date) -> [DreamMoment] {
         let after = now.addingTimeInterval(-lately)
         let works = works.filter { $0.last > after }
-        return [waiting(works, after), redoing(works, after), long(works), heavy(works)].compactMap { $0 } + approving(works, after) + routines(works)
+        return [waiting(works, after), redoing(works, after), long(works), heavy(works)].compactMap { $0 } + approving(works, after) + routines(works, asks)
     }
 
     private static func waiting(_ works: [DreamWork], _ after: Date) -> DreamMoment? {
@@ -247,10 +277,10 @@ enum DreamMoments {
     private static func heavy(_ works: [DreamWork]) -> DreamMoment? {
         let sizes = works.map(\.output).filter { $0 > 0 }.sorted()
         guard sizes.count >= 6 else { return nil }
-        let much = max(sizes[sizes.count / 2] * 3, 60_000)
+        let much = max(FileNumber.count(sizes[sizes.count / 2]) * 3, 60_000)
         let found = works.filter { $0.output >= much && $0.changes == 0 }
         guard found.count >= 2 else { return nil }
-        let total = found.reduce(0) { $0 + $1.output }
+        let total = found.reduce(0) { FileNumber.sum($0, $1.output) }
         let text = "\(found.count) sessions in two weeks wrote \(total.formatted(.number.notation(.compactName))) tokens together and changed no file."
         return moment(.heavy, text, found.compactMap { work in work.prompts.first.map { (work, $0) } }, key: "heavy",
                       examples: Array(found.compactMap(\.prompts.first?.text).prefix(4)))
@@ -266,9 +296,9 @@ enum DreamMoments {
     }
 
     /// Two or three requests that follow each other in several sessions.
-    private static func routines(_ works: [DreamWork]) -> [DreamMoment] {
+    private static func routines(_ works: [DreamWork], _ asks: [[Seen]]) -> [DreamMoment] {
         var labels: [String: String] = [:]
-        for group in asks(works) { for item in group { labels[item.said.text] = group[0].said.text } }
+        for group in asks { for item in group { labels[item.said.text] = group[0].said.text } }
         var chains: [[String]: [Seen]] = [:]
         for work in works {
             let steps = work.prompts.compactMap { said -> (label: String, said: DreamWork.Said)? in
@@ -375,7 +405,8 @@ struct DreamReport: Equatable {
     /// The projects with sessions in these four weeks, the busiest first.
     var projects: [String] = []
 
-    static func make(_ all: [DreamWork], root: String, now: Date = Date(), calendar: Calendar = .current) -> DreamReport {
+    /// `found` is what `DreamMoments.find` gave for the same sessions, when it was asked already.
+    static func make(_ all: [DreamWork], root: String, now: Date = Date(), calendar: Calendar = .current, found: [DreamMoment]? = nil) -> DreamReport {
         let works = DreamScope.sessions(all, in: root)
         let middle = now.addingTimeInterval(-DreamMoments.lately), start = middle.addingTimeInterval(-DreamMoments.lately)
         var report = DreamReport(sessions: DreamMoments.sessions(works, after: middle, until: now))
@@ -399,7 +430,7 @@ struct DreamReport: Equatable {
             let ago = calendar.dateComponents([.day], from: calendar.startOfDay(for: date), to: today).day ?? -1
             if report.days.indices.contains(ago) { report.days[report.days.count - 1 - ago] += 1 }
         }
-        report.habits = DreamMoments.find(works, since: now, now: now).filter { $0.kind != .correction && $0.kind != .waiting }
+        report.habits = (found ?? DreamMoments.find(works, since: now, now: now)).filter { $0.kind != .correction && $0.kind != .waiting }
         var busy: [String: Int] = [:]
         for work in DreamScope.sessions(all, in: DreamScope.everywhere) { busy[DreamScope.project(of: work.folder), default: 0] += 1 }
         report.projects = busy.sorted { $0.value != $1.value ? $0.value > $1.value : $0.key < $1.key }.map(\.key)

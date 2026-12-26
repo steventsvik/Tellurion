@@ -203,8 +203,10 @@ enum StudioStore {
         let folders = (try? FileManager.default.contentsOfDirectory(at: root, includingPropertiesForKeys: nil)) ?? []
         return folders.compactMap { folder -> StudioProject? in
             let file = folder.appendingPathComponent("project.json")
-            guard UUID(uuidString: folder.lastPathComponent) != nil, FileManager.default.fileExists(atPath: file.path),
-                  case .loaded(let project) = StoredFile.load(StudioProject.self, from: file, what: "a Studio project", log: log) else { return nil }
+            guard let id = UUID(uuidString: folder.lastPathComponent), FileManager.default.fileExists(atPath: file.path),
+                  case .loaded(var project) = StoredFile.load(StudioProject.self, from: file, what: "a Studio project", log: log), project.id == id else { return nil }
+            // Any program of yours can write that file: a name in it never leads out of the folder.
+            project.assets.removeAll { ![$0.file, $0.script, $0.model].compactMap { $0 }.allSatisfy(isPlain) }
             return project
         }.sorted { $0.date > $1.date }
     }
@@ -216,6 +218,26 @@ enum StudioStore {
             try? FileManager.default.createDirectory(at: folder.appendingPathComponent(part, isDirectory: true), withIntermediateDirectories: true)
         }
         return StoredFile.write(json: project, to: folder.appendingPathComponent("project.json"), what: "a Studio project", log: log)
+    }
+
+    /// Whether `name` is a file's name and nothing more: no folder, and not a hidden file.
+    static func isPlain(_ name: String) -> Bool { !name.isEmpty && !name.hasPrefix(".") && !name.contains("/") }
+
+    /// Takes away what a run that was cut short left half made. Only when nothing is under way.
+    static func tidy(_ id: UUID, root: URL = StudioStore.root) {
+        let files = folder(id, root: root).appendingPathComponent("files", isDirectory: true)
+        for name in (try? FileManager.default.contentsOfDirectory(atPath: files.path)) ?? [] where name.hasPrefix(".new") {
+            try? FileManager.default.removeItem(at: files.appendingPathComponent(name))
+        }
+    }
+
+    /// Makes sure `folder` is a folder itself. What a maker or a scene may write in could have
+    /// been swapped for a link to a folder of yours: the link is taken away, never followed.
+    static func own(_ folder: URL) throws {
+        let type = (try? FileManager.default.attributesOfItem(atPath: folder.path))?[.type] as? FileAttributeType
+        if type == .typeDirectory { return }
+        if type != nil { try FileManager.default.removeItem(at: folder) }
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
     }
 
     /// `url` if it's a plain file of a sensible size: what a maker or Blender left could be a
@@ -231,12 +253,16 @@ enum StudioStore {
         guard let made = regular(made) else { return nil }
         let files = folder.appendingPathComponent("files", isDirectory: true)
         try? FileManager.default.createDirectory(at: files, withIntermediateDirectories: true)
+        // Copied beside them first, so a full disk never leaves half a file under a real name.
+        let new = files.appendingPathComponent(".new-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: new) }
+        guard (try? FileManager.default.copyItem(at: made, to: new)) != nil else { return nil }
         let kind = (name as NSString).pathExtension, stem = (name as NSString).deletingPathExtension
         for number in 1..<100_000 {
             let name = String(format: "%03d-%@.%@", number, stem, kind)
             let to = files.appendingPathComponent(name)
             if FileManager.default.fileExists(atPath: to.path) { continue }
-            return (try? FileManager.default.copyItem(at: made, to: to)) == nil ? nil : name
+            return (try? FileManager.default.moveItem(at: new, to: to)) == nil ? nil : name
         }
         return nil
     }

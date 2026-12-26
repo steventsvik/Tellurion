@@ -3,10 +3,10 @@ import Testing
 @testable import Ghostty
 
 /// The agents, what they ask, and whole turns with a small program in an agent's place.
-struct ProtocolAgentTests {
-    private func ask(_ kind: String, _ paths: [String] = [], input: [String: Any] = [:], options: [[String: Any]]? = nil) throws -> ProtocolAsk {
-        try #require(ProtocolAsk(id: 1, call: ["kind": kind, "title": "t", "locations": paths.map { ["path": $0] }, "rawInput": input],
-                                 options: options ?? [["optionId": "y", "kind": "allow_once"], ["optionId": "a", "kind": "allow_always"], ["optionId": "n", "kind": "reject_once"]]))
+@Suite(.ownThreads) struct ProtocolAgentTests {
+    private func ask(_ kind: String, _ paths: [String] = [], input: [String: Any] = [:], options: [[String: Any]]? = nil) -> ProtocolAsk {
+        ProtocolAsk(id: 1, call: ["kind": kind, "title": "t", "locations": paths.map { ["path": $0] }, "rawInput": input],
+                    options: options ?? [["optionId": "y", "kind": "allow_once"], ["optionId": "a", "kind": "allow_always"], ["optionId": "n", "kind": "reject_once"]])
     }
 
     private func withFolder(_ work: (URL) throws -> Void) throws {
@@ -24,34 +24,34 @@ struct ProtocolAgentTests {
             try "x".write(toFile: home.path + "/secret", atomically: true, encoding: .utf8)
             try FileManager.default.createSymbolicLink(atPath: p + "/link", withDestinationPath: home.path)
             try FileManager.default.createSymbolicLink(atPath: p + "/dangling", withDestinationPath: home.path + "/new")
-            func covered(_ kind: String, _ paths: [String], _ access: AgentChatEngine.Access = .edits) throws -> Bool { try ask(kind, paths).isCovered(by: access, folder: p) }
-            #expect(try covered("edit", [p + "/a/new.txt"]) && covered("edit", ["b.txt"]) && covered("read", [p]))
+            func covered(_ kind: String, _ paths: [String], _ access: AgentChatEngine.Access = .edits) -> Bool { ask(kind, paths).isCovered(by: access, folder: p) }
+            #expect(covered("edit", [p + "/a/new.txt"]) && covered("edit", ["b.txt"]) && covered("read", [p]))
             for path in [home.path + "/secret", p + "/../secret", p + "/link/secret", p + "/dangling", p + "/.git/hooks/pre-commit", p + "/.GIT/config", "/etc/hosts", p + "x/a"] {
-                #expect(try !covered("edit", [path]), "\(path)")
+                #expect(!covered("edit", [path]), "\(path)")
             }
-            #expect(try !covered("edit", [p + "/a", "/etc/hosts"]) && !covered("edit", []))
-            #expect(try !covered("edit", [p + "/a"], .looks) && covered("read", [p + "/a"], .looks) && !covered("read", ["/etc/hosts"], .looks))
-            for kind in ["execute", "delete", "move", "fetch", "other", "nonsense"] { #expect(try !covered(kind, [p + "/a"])) }
-            #expect(try covered("execute", [], .full))
-            #expect(try ask("read", [home.path + "/secret"]).isCovered(by: .looks, folder: p, readable: [home.path]))
+            #expect(!covered("edit", [p + "/a", "/etc/hosts"]) && !covered("edit", []))
+            #expect(!covered("edit", [p + "/a"], .looks) && covered("read", [p + "/a"], .looks) && !covered("read", ["/etc/hosts"], .looks))
+            for kind in ["execute", "delete", "move", "fetch", "other", "nonsense"] { #expect(!covered(kind, [p + "/a"])) }
+            #expect(covered("execute", [], .full))
+            #expect(ask("read", [home.path + "/secret"]).isCovered(by: .looks, folder: p, readable: [home.path]))
             // Only an "always" to say yes with: that is yours to give, and never given for you.
-            #expect(try !ask("edit", [p + "/a"], options: [["optionId": "a", "kind": "allow_always"]]).isCovered(by: .full, folder: p))
+            #expect(!ask("edit", [p + "/a"], options: [["optionId": "a", "kind": "allow_always"]]).isCovered(by: .full, folder: p))
         }
     }
 
     @Test func aQuestionShowsWhatItIsFor() throws {
-        #expect(try ask("execute", input: ["command": "rm -rf build"]).detail == "rm -rf build")
-        #expect(try ask("execute", input: ["command": ["git", "push"]]).detail == "git push")
-        #expect(try ask("execute", input: ["command": "echo \u{202E}hi"]).detail == "echo hi", "nothing hidden in it")
-        let long = try #require(try ask("execute", input: ["command": String(repeating: "a", count: 5000) + "; rm x"]).detail)
-        #expect(long.hasSuffix("and 1006 more characters"))
-        #expect(try ask("other").detail == "t", "with nothing else to go by, its own words")
+        #expect(ask("execute", input: ["command": "rm -rf build"]).detail == "rm -rf build")
+        #expect(ask("execute", input: ["command": ["git", "push"]]).detail == "git push")
+        #expect(ask("execute", input: ["command": "echo \u{202E}hi"]).detail == "echo ‹U+202E›hi", "nothing hidden in it")
+        let long = try #require(ask("execute", input: ["command": String(repeating: "a", count: 5000) + "; rm x"]).detail)
+        #expect(long.contains("1006 more characters") && long.hasSuffix("; rm x"), "its end is always there")
+        #expect(ask("other").detail == "t", "with nothing else to go by, its own words")
         func goose(_ tool: String, from: String = "developer", _ input: [String: Any]) -> [String: Any] {
             ["kind": "other", "title": "t", "rawInput": input, "_meta": ["goose": ["toolCall": ["toolName": tool, "extensionName": from]]]]
         }
         #expect(ProtocolAsk.kind(of: goose("shell", ["command": "ls"])) == .execute && AgentChatTurn.describe(call: goose("shell", ["command": "ls"])) == "Ran ls")
         #expect(ProtocolAsk.kind(of: goose("write", ["path": "a"])) == .edit && ProtocolAsk.kind(of: goose("write", from: "other", ["path": "a"])) == .other)
-        let edit = try #require(ProtocolAsk(id: 1, call: ["kind": "edit", "content": [["type": "diff", "path": "/p/a.txt", "oldText": "one\ntwo\nthree", "newText": "one\n2\nthree"]]], options: []))
+        let edit = ProtocolAsk(id: 1, call: ["kind": "edit", "content": [["type": "diff", "path": "/p/a.txt", "oldText": "one\ntwo\nthree", "newText": "one\n2\nthree"]]], options: [])
         #expect(edit.title == "Change a.txt" && edit.detail == "/p/a.txt\n- two\n+ 2" && edit.allow == nil)
     }
 

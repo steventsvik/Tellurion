@@ -205,6 +205,17 @@ final class SidebarPages: ObservableObject {
         withAnimation(Motion.quick) { page = nil }
     }
 
+    /// `feature` is being turned off: a page that was only there for it goes too, and with it
+    /// whatever its view would still read or start.
+    func turningOff(_ feature: TellurionFeature) {
+        if let page, Self.leaves(page, without: feature) { close() }
+    }
+
+    static func leaves(_ page: SidebarPage, without feature: TellurionFeature,
+                       isOn: (TellurionFeature) -> Bool = TellurionSettings.isOn) -> Bool {
+        page.features.contains(feature) && !page.features.contains { $0 != feature && isOn($0) }
+    }
+
     /// The tabs window a shortcut or menu item would show a page in: the front window, when
     /// it's a window of tabs.
     static var frontTabs: TerminalController? {

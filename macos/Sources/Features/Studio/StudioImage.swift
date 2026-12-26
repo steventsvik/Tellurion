@@ -19,10 +19,12 @@ enum StudioImage {
 
     static let context = CIContext(options: [.cacheIntermediates: false])
     static let longest: CGFloat = 12_000
+    /// More than any camera's: a small file can claim to be a picture that fills the memory.
+    static let mostPoints: CGFloat = 250_000_000
 
     static func load(_ url: URL) throws -> CIImage {
         guard let image = CIImage(contentsOf: url, options: [.applyOrientationProperty: true]), image.extent.width >= 1, image.extent.height >= 1,
-              max(image.extent.width, image.extent.height) <= 30_000 else { throw Failure("That picture couldn't be read.") }
+              max(image.extent.width, image.extent.height) <= 30_000, image.extent.width * image.extent.height <= mostPoints else { throw Failure("That picture couldn't be read.") }
         return image
     }
 

@@ -247,8 +247,12 @@ final class TellurionSettings: ObservableObject {
         guard Self.isOn(feature) != on else { return }
         objectWillChange.send()
         // Closed while still on: a feature that's off can close but never open.
-        if !on { Self.close(feature) }
+        if !on {
+            SidebarPages.shared.turningOff(feature)
+            Self.close(feature)
+        }
         UserDefaults.standard.set(on, forKey: feature.key)
+        Self.setClock(of: feature, on: on)
         Self.writeFlags()
         NotificationCenter.default.post(name: Self.featuresDidChange, object: feature)
     }
@@ -298,6 +302,16 @@ final class TellurionSettings: ObservableObject {
         }
     }
 
+    /// What a feature does by the clock starts and stops with its switch, not at the next launch.
+    /// Called once the switch is set: that's what the clocks look at.
+    private static func setClock(of feature: TellurionFeature, on: Bool) {
+        switch feature {
+        case .scheduled: ScheduledTasks.shared.start()
+        case .dreams where on: DreamMode.shared.start()
+        default: break
+        }
+    }
+
     /// Closes whatever a feature has open when it's turned off.
     private static func close(_ feature: TellurionFeature) {
         switch feature {
@@ -342,6 +356,8 @@ final class TellurionSettings: ObservableObject {
         case .review:
             AgentToolWindows.close(id: ReviewInbox.windowID)
             ReviewPane.shared.closeAll()
+            // Its pictures belong to reviews.
+            ProofOfWork.shared.turnedOff()
         case .proof:
             ProofOfWork.shared.turnedOff()
         case .checks:

@@ -123,8 +123,9 @@ final class AgentChat: ObservableObject {
         guard asking.contains(where: { $0.id == ask.id }), let connection else { return }
         if answer == .restOfTurn {
             allowsRest = true
-            for open in asking where open.allow != nil { connection.answer(open.id, allow: true) }
-            asking.removeAll { $0.allow != nil }
+            let covered = asking.filter { $0.id == ask.id || $0.allow != nil && $0.choice == nil }.map(\.id)
+            asking.removeAll { covered.contains($0.id) }
+            for id in covered { connection.answer(id, allow: true) }
         } else {
             asking.removeAll { $0.id == ask.id }
             connection.answer(ask.id, allow: answer == .once)
@@ -133,7 +134,7 @@ final class AgentChat: ObservableObject {
 
     private func wants(_ ask: ProtocolAsk, for task: ScheduledTask) {
         guard !stopped, let connection else { return }
-        if allowsRest, ask.allow != nil { return connection.answer(ask.id, allow: true) }
+        if allowsRest, ask.allow != nil, ask.choice == nil { return connection.answer(ask.id, allow: true) }
         asking.append(ask)
         if Self.announces(unread: !AgentChats.shared.isShowing(agent), appActive: NSApp?.isActive ?? true, stopped: false,
                           testing: ProcessInfo.processInfo.environment["TELLURION_TEST_HOME"] != nil) {
@@ -333,11 +334,12 @@ final class AgentChat: ObservableObject {
         send(asked, to: task, opening: true)
     }
 
-    func stop() {
+    /// `quitting`: Tellurion is, so nothing can be waited for.
+    func stop(quitting: Bool = false) {
         stopped = true
         asking = []
         process?.terminate()
-        connection?.cancel()
+        connection?.cancel(atOnce: quitting)
     }
 
     /// Sends `text` as your message and runs the agent's turn. `opening`: the chat's first
@@ -550,7 +552,7 @@ final class AgentChat: ObservableObject {
             // One record is one line; one this long isn't a record.
             if buffer.count > HeadlessAgent.lineLimit { buffer.removeAll() }
             // A few times a second is as often as the window needs it.
-            if changed, Date().timeIntervalSince(shown) > 0.2 {
+            if changed, Date().timeIntervalSince(shown) > AgentChatTurn.pause(size: turn.size) {
                 shown = Date()
                 progress(turn)
             }

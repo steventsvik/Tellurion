@@ -258,13 +258,21 @@ struct ExperimentPlanCard: View {
                 }
                 if !plan.guards.isEmpty {
                     row("Must still work") {
-                        ForEach(plan.guards, id: \.name) { item in
+                        // By place: were two to share a name, one's command would be shown for both.
+                        ForEach(Array(plan.guards.enumerated()), id: \.offset) { _, item in
                             Text(item.name).font(Tellurion.font(.body)).foregroundColor(Tellurion.text)
                             command(item.command)
                         }
                     }
                 }
-                row("May change") { command(plan.mayChange.joined(separator: "  ")) }
+                row("May change") {
+                    ForEach(Array(plan.mayChange.enumerated()), id: \.offset) { _, path in command(path == "." ? "Anything in the folder" : path) }
+                    let exposed = plan.exposed
+                    if !exposed.isEmpty {
+                        Text("Attempts may change \(exposed.prefix(4).joined(separator: ", ")), which the commands above use. If that's what does the measuring, ask the advisor to leave it out.")
+                            .font(Tellurion.font(.caption)).foregroundColor(Tellurion.warn).fixedSize(horizontal: false, vertical: true)
+                    }
+                }
                 if let start {
                     row("Now") {
                         Text(ExperimentFormat.value(start.typical, plan.unit)).font(Tellurion.font(.large, weight: .semibold)).foregroundColor(Tellurion.text)
@@ -282,7 +290,7 @@ struct ExperimentPlanCard: View {
             }
             HStack(spacing: 10) {
                 if preparing {
-                    ProgressView().controlSize(.small)
+                    PixelSpinner()
                     Text("Measuring in a copy of your project").font(Tellurion.font(.label)).foregroundColor(Tellurion.muted)
                     Spacer()
                     Button("Stop", action: stop).buttonStyle(TellurionButtonStyle())
@@ -310,7 +318,7 @@ struct ExperimentPlanCard: View {
                 Text("\(plan.minutes) min")
             }
             Stepper(value: Binding(get: { plan.dollars ?? 0 }, set: { new in setLimits { $0.dollars = new > 0 ? new : nil } }), in: 0...1000, step: 1) {
-                Text(plan.dollars.map { String(format: "$%.0f", $0) } ?? "No spending limit")
+                Text(plan.dollars.map(ExperimentFormat.dollars) ?? "No spending limit")
             }
             .help("At API prices. On a Claude plan, attempts use your plan's limits instead.")
         }
@@ -367,8 +375,8 @@ struct ExperimentResults: View {
                 }
                 Spacer(minLength: 0)
                 figure("\(run.spend.attempts) of \(run.plan.attempts)", "attempts")
-                figure("\(Int(run.spend.seconds / 60)) of \(run.plan.minutes)", "minutes")
-                figure(String(format: "$%.2f", run.spend.dollars), run.plan.dollars.map { String(format: "of $%.0f", $0) } ?? "spent")
+                figure("\(run.spend.minutes) of \(run.plan.minutes)", "minutes")
+                figure(String(format: "$%.2f", run.spend.dollars), run.plan.dollars.map { "of " + ExperimentFormat.dollars($0) } ?? "spent")
             }
             VStack(alignment: .leading, spacing: 8) {
                 ExperimentChart(run: run, selected: $selected).frame(height: 230)
@@ -385,7 +393,7 @@ struct ExperimentResults: View {
             }
             HStack(spacing: 10) {
                 if run.state == .running {
-                    ProgressView().controlSize(.small)
+                    PixelSpinner()
                     Text(run.note).font(Tellurion.font(.label)).foregroundColor(Tellurion.text)
                     Spacer()
                     Button("Stop", action: stop).buttonStyle(TellurionButtonStyle())

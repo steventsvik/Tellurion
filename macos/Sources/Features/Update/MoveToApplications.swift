@@ -1,6 +1,7 @@
 #if os(macOS)
 import AppKit
 import Security
+import Sparkle
 import SwiftUI
 
 /// Opened from its disk image, or straight from Downloads, macOS runs an app from a read-only
@@ -30,11 +31,17 @@ enum MoveToApplications {
         FileManager.default.isWritableFile(atPath: shared.path) ? shared : own
     }
 
-    /// Copies the app into `folder`. One that's already there stays as it is, and is the answer.
+    /// Copies the app into `folder`. One that's already there stays as it is, and is the answer
+    /// unless it's older than this one.
     static func copy(_ bundle: URL, into folder: URL, isGenuine: (URL) -> Bool = isGenuine) throws -> URL {
         let files = FileManager.default, to = folder.appendingPathComponent("Tellurion.app")
-        if files.fileExists(atPath: to.path) {
-            guard isGenuine(to) else { throw Failure("There's another app called Tellurion in \(folder.path). Move it away first.") }
+        // Asked of the item itself, so a link that leads nowhere counts too.
+        if (try? files.attributesOfItem(atPath: to.path)) != nil {
+            // A link back to a place like this one would only open the same copy again.
+            guard isGenuine(to), place(to.resolvingSymlinksInPath()) == nil else { throw Failure("There's another app called Tellurion in \(folder.path). Move it away first.") }
+            if let there = version(of: to), let new = version(of: bundle), isOlder(there, than: new) {
+                throw Failure("\(folder.path) has an older Tellurion, \(there). Quit it if it's open, put this one in its place in Finder, and open that.")
+            }
             return to
         }
         try files.createDirectory(at: folder, withIntermediateDirectories: true)
@@ -49,13 +56,23 @@ enum MoveToApplications {
         return to
     }
 
+    /// Read from the file: a `Bundle` remembers what it read first.
+    static func version(of app: URL) -> String? {
+        NSDictionary(contentsOf: app.appendingPathComponent("Contents/Info.plist"))?["CFBundleVersion"] as? String
+    }
+
+    /// As the updater orders versions.
+    static func isOlder(_ one: String, than other: String) -> Bool {
+        SUStandardVersionComparator.default.compareVersion(one, toVersion: other) == .orderedAscending
+    }
+
     /// Signed by whoever signed the app that's running, and unchanged since.
     static func isGenuine(_ app: URL) -> Bool {
         var me: SecCode?, own: SecStaticCode?, asked: SecRequirement?, other: SecStaticCode?
         guard SecCodeCopySelf([], &me) == errSecSuccess, let me, SecCodeCopyStaticCode(me, [], &own) == errSecSuccess, let own,
               SecCodeCopyDesignatedRequirement(own, [], &asked) == errSecSuccess, let asked,
               SecStaticCodeCreateWithPath(app as CFURL, [], &other) == errSecSuccess, let other else { return false }
-        return SecStaticCodeCheckValidity(other, SecCSFlags(rawValue: kSecCSCheckAllArchitectures | kSecCSCheckNestedCode), asked) == errSecSuccess
+        return SecStaticCodeCheckValidity(other, SecCSFlags(rawValue: kSecCSCheckAllArchitectures | kSecCSCheckNestedCode | kSecCSStrictValidate), asked) == errSecSuccess
     }
 
     static func clearDownloadMark(_ app: URL) {
@@ -65,8 +82,31 @@ enum MoveToApplications {
         for case let file as URL in inside { removexattr(file.path, mark, XATTR_NOFOLLOW) }
     }
 
-    /// Opens `app` once this process has ended. Gives up after a minute, so a quit you
-    /// cancelled doesn't open anything later.
+    // MARK: Reopening
+
+    /// What opens once this process has ended, while it's being quit for that.
+    @MainActor private static var waiting: URL?
+
+    /// Quits, and opens `app` in this one's place. Comes back only when you called the quit off;
+    /// then nothing opens later, and nothing is resumed at some other launch.
+    @MainActor static func reopen(_ app: URL, prepare: () -> Void = ResumeAfterUpdate.prepare,
+                                  quit: () -> Void = { NSApp.terminate(nil) }, calledOff: () -> Void = ResumeAfterUpdate.forget) {
+        waiting = app
+        prepare()
+        quit()
+        waiting = nil
+        calledOff()
+    }
+
+    /// The app is closing for good. Only now is it certain, however long you took to confirm it.
+    @MainActor static func quitting(open: (URL) throws -> Void = openAfterQuit) {
+        guard let app = waiting else { return }
+        waiting = nil
+        try? open(app)
+    }
+
+    /// Opens `app` once this process has ended. Gives up after a minute, so one that hangs while
+    /// quitting doesn't open anything later.
     static func openAfterQuit(_ app: URL) throws {
         let process = Process()
         process.executableURL = URL(fileURLWithPath: "/bin/sh")
@@ -127,11 +167,18 @@ struct MoveToApplicationsNotice: View {
             Task {
                 do {
                     let app = try await Task.detached { try MoveToApplications.copy(Bundle.main.bundleURL, into: MoveToApplications.folder()) }.value
-                    try MoveToApplications.openAfterQuit(app)
-                    ResumeAfterUpdate.prepare()
-                    NSApp.terminate(nil)
-                } catch { problem = "It couldn't be moved: \(error.localizedDescription)" }
-                moving = false
+                    // Not from this task: quitting may ask you first, and until you answered, nothing
+                    // else that waits for the main queue would run.
+                    RunLoop.main.perform {
+                        MainActor.assumeIsolated {
+                            MoveToApplications.reopen(app)
+                            self.moving = false
+                        }
+                    }
+                } catch {
+                    problem = "It couldn't be moved: \(error.localizedDescription)"
+                    moving = false
+                }
             }
         }
     }

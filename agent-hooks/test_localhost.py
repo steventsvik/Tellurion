@@ -328,5 +328,37 @@ class ListeningTests(Folders):
             self.assertEqual((result.returncode, after["state"]), (1, "restarting"), status)
 
 
+
+class RunnerTests(Folders):
+    """`localhost-run`, which the app types into a session's tab."""
+
+    def run_session(self, home, **session):
+        sessions = home / ".ghostty-extreme/localhost"
+        sessions.mkdir(parents=True, exist_ok=True)
+        (sessions / "lh-1.json").write_text(json.dumps({"id": "lh-1", **session}))
+        environment = {"HOME": str(self.home), "PATH": os.environ.get("PATH", ""), "GHOSTTY_EXTREME_EVENT_TOKEN": "secret"}
+        if home != self.home:
+            environment["TELLURION_TEST_HOME"] = str(home)
+        return subprocess.run(["/bin/bash", str(HERE / "localhost-run"), "lh-1"], capture_output=True, text=True, env=environment,
+                              stdin=subprocess.DEVNULL, timeout=30, start_new_session=True)
+
+    def test_a_test_copys_session_comes_from_its_own_folder(self):
+        test_home = self.home / "a test's home"
+        result = self.run_session(test_home, cwd=str(self.home / "gone"), command="true")
+        self.assertIn("Folder not found", result.stdout)
+        self.assertFalse((self.home / ".ghostty-extreme").exists(), "the usual folder is left alone")
+
+    def test_without_one_it_is_the_home_folder(self):
+        self.assertIn("Folder not found", self.run_session(self.home, cwd=str(self.home / "gone"), command="true").stdout)
+
+    def test_names_are_never_run(self):
+        folder = self.home / "it's $(touch planted) `touch planted`"
+        folder.mkdir()
+        result = self.run_session(self.home, cwd=str(folder), command="pwd > 'where it ran'; exit 3")
+        self.assertEqual((folder / "where it ran").read_text().strip(), str(folder), result.stdout + result.stderr)
+        self.assertEqual(list(self.home.rglob("planted")), [])
+        self.assertIn('"event":"exited","id":"lh-1","code":3', result.stdout)
+
+
 if __name__ == "__main__":
     unittest.main()

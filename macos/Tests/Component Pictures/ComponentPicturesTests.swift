@@ -220,7 +220,7 @@ enum ComponentPictures {
     }()
 
     private static func ask(_ call: [String: Any]) -> ProtocolAsk {
-        ProtocolAsk(id: 1, call: call, options: [["optionId": "y", "kind": "allow_once"], ["optionId": "n", "kind": "reject_once"]])!
+        ProtocolAsk(id: 1, call: call, options: [["optionId": "y", "kind": "allow_once"], ["optionId": "n", "kind": "reject_once"]])
     }
 
     /// The view at `width`, as tall as it wants to be, on the app's background, at 2x.

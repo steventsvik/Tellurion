@@ -33,7 +33,8 @@ struct LocalhostLoadTests {
         try shell.run()
         defer { shell.terminate() }
         var family: Set<Int32> = []
-        for _ in 0..<100 where family.isEmpty {
+        // A busy Mac can take a while to start the shell and its child.
+        for _ in 0..<3000 where family.isEmpty {
             usleep(20_000)
             family = LocalhostSessions.descendants(of: shell.processIdentifier, in: LocalhostSessions.processTable())
         }

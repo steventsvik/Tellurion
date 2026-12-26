@@ -38,6 +38,7 @@ private struct DreamView: View {
         }
         .background(Tellurion.ink)
         .onAppear { dreams.start() }
+        .onDisappear { dreams.stopLooking() }
         .task {
             guard root == nil else { return }
             guard let folder, !folder.isEmpty else { return root = DreamScope.everywhere }

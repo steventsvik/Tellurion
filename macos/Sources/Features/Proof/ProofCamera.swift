@@ -6,21 +6,21 @@ import WebKit
 /// waits for it to settle, and lets go of everything. One at a time, and only this Mac's own
 /// addresses, followed or typed.
 @MainActor
-final class ProofCamera: NSObject, WKNavigationDelegate {
+final class ProofCamera: NSObject, WKNavigationDelegate, WKUIDelegate {
     static let size = CGSize(width: 1280, height: 800)
     /// How long a page may take to load, and to draw what it draws after loading.
-    private static let limit: UInt64 = 15_000_000_000
+    private let limit: UInt64
     private static let settle: UInt64 = 900_000_000
 
     private static var last: Task<Data?, Never>?
 
     /// A JPEG of the page at `url`; nil when it isn't on this Mac, didn't load or took too long.
-    static func picture(of url: URL) async -> Data? {
+    static func picture(of url: URL, limit: UInt64 = 15_000_000_000) async -> Data? {
         guard isAllowed(url) else { return nil }
         let before = last
         let task = Task { () -> Data? in
             _ = await before?.value
-            return await ProofCamera().take(url)
+            return await ProofCamera(limit: limit).take(url)
         }
         last = task
         return await task.value
@@ -32,8 +32,11 @@ final class ProofCamera: NSObject, WKNavigationDelegate {
 
     private let web: WKWebView
     private var loaded: CheckedContinuation<Bool, Never>?
+    private var drawn: CheckedContinuation<NSImage?, Never>?
+    private var isOver = false
 
-    private override init() {
+    private init(limit: UInt64) {
+        self.limit = limit
         let configuration = WKWebViewConfiguration()
         // Nothing it stores outlives the picture, and nothing plays.
         configuration.websiteDataStore = .nonPersistent()
@@ -41,28 +44,50 @@ final class ProofCamera: NSObject, WKNavigationDelegate {
         web = WKWebView(frame: CGRect(origin: .zero, size: Self.size), configuration: configuration)
         super.init()
         web.navigationDelegate = self
+        web.uiDelegate = self
     }
 
     private func take(_ url: URL) async -> Data? {
-        let timeout = Task { [weak self] in
-            try? await Task.sleep(nanoseconds: Self.limit)
-            if !Task.isCancelled { self?.finish(false) }
+        // Over the picture as well as the loading: a page whose script never stops can load and
+        // then never draw, and every later picture waits for this one.
+        let timeout = Task { [weak self, limit] in
+            try? await Task.sleep(nanoseconds: limit)
+            if !Task.isCancelled { self?.giveUp() }
         }
         defer {
             timeout.cancel()
             web.navigationDelegate = nil
+            web.uiDelegate = nil
             web.stopLoading()
         }
         let ok = await withCheckedContinuation { continuation in
             loaded = continuation
             web.load(URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData))
         }
-        guard ok else { return nil }
+        guard ok, !isOver else { return nil }
         try? await Task.sleep(nanoseconds: Self.settle)
         let configuration = WKSnapshotConfiguration()
         configuration.snapshotWidth = 960
-        guard let image = try? await web.takeSnapshot(configuration: configuration), let tiff = image.tiffRepresentation else { return nil }
-        return NSBitmapImageRep(data: tiff)?.representation(using: .jpeg, properties: [.compressionFactor: 0.8])
+        guard !isOver else { return nil }
+        let image = await withCheckedContinuation { continuation in
+            drawn = continuation
+            web.takeSnapshot(with: configuration) { [weak self] image, _ in self?.finish(drawing: image) }
+        }
+        guard let image = image?.cgImage(forProposedRect: nil, context: nil, hints: nil) else { return nil }
+        return await Task.detached(priority: .utility) {
+            NSBitmapImageRep(cgImage: image).representation(using: .jpeg, properties: [.compressionFactor: 0.8])
+        }.value
+    }
+
+    private func giveUp() {
+        isOver = true
+        finish(false)
+        finish(drawing: nil)
+    }
+
+    private func finish(drawing image: NSImage?) {
+        drawn?.resume(returning: image)
+        drawn = nil
     }
 
     private func finish(_ ok: Bool) {
@@ -74,7 +99,10 @@ final class ProofCamera: NSObject, WKNavigationDelegate {
 
     func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction) async -> WKNavigationActionPolicy {
         // A frame inside the page (a video, a map) may be from anywhere; the page itself may not.
-        guard action.targetFrame?.isMainFrame ?? true, let url = action.request.url else { return .allow }
+        guard let url = action.request.url else { return .cancel }
+        guard action.targetFrame?.isMainFrame ?? true else {
+            return ["http", "https", "about", "data", "blob"].contains(url.scheme?.lowercased() ?? "") ? .allow : .cancel
+        }
         if Self.isAllowed(url) || url.absoluteString == "about:blank" { return .allow }
         finish(false)
         return .cancel
@@ -91,7 +119,13 @@ final class ProofCamera: NSObject, WKNavigationDelegate {
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) { finish(true) }
     func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) { finish(false) }
     func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) { finish(false) }
-    func webViewWebContentProcessDidTerminate(_ webView: WKWebView) { finish(false) }
+    func webViewWebContentProcessDidTerminate(_ webView: WKWebView) { giveUp() }
+
+    // MARK: WKUIDelegate
+
+    /// Nobody sees the page, so nobody can be asked.
+    func webView(_ webView: WKWebView, decideMediaCapturePermissionsFor origin: WKSecurityOrigin, initiatedBy frame: WKFrameInfo,
+                 type: WKMediaCaptureType) async -> WKPermissionDecision { .deny }
 
     // MARK: Comparing
 

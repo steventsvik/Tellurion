@@ -49,7 +49,9 @@ enum TestHooks {
     /// `TELLURION_TEST_SIMCTL=<program>`: run in place of `xcrun` for the Simulator pane.
     static var simulatorTool: String? { value("TELLURION_TEST_SIMCTL") }
     /// `TELLURION_TEST_CHAT=<program>`: run in place of the agent's own program for a chat in the window.
-    static var chatTool: String? { value("TELLURION_TEST_CHAT") }
+    static var chatTool: String? { chatStandIn ?? value("TELLURION_TEST_CHAT") }
+    /// The same for a unit test, which can't change the environment (see `TestHooksTests`).
+    static var chatStandIn: String?
     /// `TELLURION_TEST_WELCOME=1`: shows the welcome window even if it was finished before.
     static var welcome: Bool { flag("TELLURION_TEST_WELCOME") }
     /// `TELLURION_TEST_TOOL=<title>`: chooses that tool once the Tools panel is open.
