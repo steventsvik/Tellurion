@@ -113,7 +113,7 @@ struct DreamModeTests {
     }
 
     /// A project with one saved session that holds a correction, and a stand-in for the model.
-    private func withLab(_ thought: DreamMode.Thought, session: Bool = true,
+    private func withLab(_ thought: DreamMode.Thought, session: Bool = true, think: DreamMode.Think? = nil,
                          _ work: (DreamMode, _ root: String, _ asked: () -> [String], _ again: () -> DreamMode) async throws -> Void) async throws {
         final class Asked: @unchecked Sendable { var prompts: [String] = [] }
         let home = FileManager.default.temporaryDirectory.resolvingSymlinksInPath().appendingPathComponent("dream-\(UUID().uuidString)")
@@ -128,9 +128,9 @@ struct DreamModeTests {
         }
         let asked = Asked()
         func lab() -> DreamMode {
-            DreamMode(store: home.appendingPathComponent("store"), roots: SessionSearchRoots(claude: home.appendingPathComponent("projects"), codex: nil)) { _, question, _ in
+            DreamMode(store: home.appendingPathComponent("store"), roots: SessionSearchRoots(claude: home.appendingPathComponent("projects"), codex: nil)) { thinker, question, run in
                 asked.prompts.append(question.body)
-                return thought
+                return await think?(thinker, question, run) ?? thought
             }
         }
         try await work(lab(), root.path, { asked.prompts }, lab)
@@ -245,6 +245,53 @@ struct DreamModeTests {
         }
     }
 
+    /// A stand-in that thinks until it's stopped, like a program that's asked.
+    private final class Slow: @unchecked Sendable {
+        private let lock = NSLock()
+        private var (begun, ended) = (0, 0)
+        var counts: [Int] { lock.withLock { [begun, ended] } }
+
+        func think(_ run: HeadlessAgent.Run) async -> DreamMode.Thought {
+            lock.withLock { begun += 1 }
+            while !run.isStopped { try? await Task.sleep(nanoseconds: 10_000_000) }
+            lock.withLock { ended += 1 }
+            return DreamMode.Thought(problem: "Stopped.")
+        }
+    }
+
+    @Test func quittingInTheMiddleOfADreamLeavesTheNightToBeDreamt() async throws {
+        let slow = Slow()
+        try await withLab(.init(json: good), think: { _, _, run in await slow.think(run) }) { lab, root, _, again in
+            lab.setNightly(true, hour: 0, for: root)
+            lab.dream(root)
+            try await wait { slow.counts == [1, 0] }
+            lab.quitting()
+            try await wait { slow.counts == [1, 1] }
+            try await Task.sleep(nanoseconds: 100_000_000)
+            let later = again()
+            later.load()
+            #expect(later.project(root)?.dreams.isEmpty == true && later.project(root)?.nightlySince != nil)
+        }
+    }
+
+    @Test func quittingStopsTheSearchForBetterWords() async throws {
+        let slow = Slow()
+        let answer = DreamMode.Thought(json: good)
+        try await withLab(answer, think: { _, question, run in
+            question.schema == DreamAnswer.rewritingSchema ? await slow.think(run) : answer
+        }) { lab, root, _, _ in
+            lab.dream(root)
+            try await finish(lab)
+            lab.accept(try #require(lab.project(root)?.ideas.first), text: "Use pnpm.", in: root)
+            try await wait { lab.project(root)?.ideas.first?.state == .accepted }
+            lab.askForRewrite(try #require(lab.project(root)?.ideas.first), in: root)
+            try await wait { slow.counts == [1, 0] }
+            lab.quitting()
+            try await wait { slow.counts == [1, 1] }
+            #expect(lab.project(root)?.ideas.first?.rewrite == nil)
+        }
+    }
+
     // MARK: Clicks at awkward times
 
     private let skill = Data(#"{"ideas":[{"kind":"skill","title":"Use pnpm","why":"w","name":"use-pnpm","text":"Use pnpm.","moments":["m1"]}],"again":[]}"#.utf8)
@@ -254,10 +301,10 @@ struct DreamModeTests {
             lab.dream(root)
             try await finish(lab)
             let idea = try #require(lab.project(root)?.ideas.first)
-            for _ in 0..<3 { lab.accept(idea, text: "Use pnpm.", in: root) }
+            #expect((0..<3).map { _ in lab.accept(idea, text: "Use pnpm.", in: root) } == [true, false, false], "only the first click saves")
             lab.undo(idea, in: root)
             try await wait { lab.project(root)?.ideas.first?.state == .accepted }
-            try await Task.sleep(nanoseconds: 200_000_000)
+            #expect(!lab.accept(idea, text: "Use pnpm.", in: root), "nor does one after it was saved")
             #expect(try FileManager.default.contentsOfDirectory(atPath: root + "/.claude/skills") == ["use-pnpm"] && lab.problem == nil)
             // The view may still hold the idea as it was before it was saved.
             lab.undo(idea, in: root)
