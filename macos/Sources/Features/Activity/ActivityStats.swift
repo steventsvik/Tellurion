@@ -221,7 +221,7 @@ final class ActivityStats {
 
     /// Gives `body` each line that is a record. What reading one leaves behind is let go before
     /// the next: every session is read in one go, and a year of them held gigabytes until the end.
-    private static func eachRecord(in data: Data, _ body: ([String: Any]) -> Void) {
+    static func eachRecord(in data: Data, _ body: ([String: Any]) -> Void) {
         for line in data.split(separator: UInt8(ascii: "\n")) {
             autoreleasepool {
                 if let record = try? JSONSerialization.jsonObject(with: line) as? [String: Any] { body(record) }

@@ -143,26 +143,18 @@ struct TranscriptNumbersTests {
         #expect(codex.tokensOut <= FileNumber.most && codex.tokensOut >= 0)
     }
 
-    /// Every session is read in one go when its summary is rebuilt. What each line leaves behind
+    /// Every session is read in one go when its summary is rebuilt. What each line left behind
     /// used to stay until the last one was read: more than the transcripts themselves.
-    @Test func readingALongTranscriptDoesntHoldAllOfIt() {
-        let content = (0..<400).map { #"{"type":"text","text":"line \#($0) of a long answer that says one thing and another"}"# }.joined(separator: ",")
-        let line = #"{"type":"assistant","timestamp":"2026-10-01T10:00:00.000Z","message":{"content":[\#(content)]}}"#
-        for (agent, read) in [("claude", ActivityStats.parseClaude), ("codex", ActivityStats.parseCodex)] {
-            autoreleasepool {
-                let long = data(Array(repeating: line, count: 2000)), before = Self.footprint()
-                _ = read(long, "s")
-                #expect(Self.footprint() - before < 40 * 1024 * 1024, "\(agent)")
-            }
+    @Test func whatALineLeavesBehindIsGoneBeforeTheNext() {
+        weak var left: NSObject?
+        var read = 0, held = 0
+        ActivityStats.eachRecord(in: data(Array(repeating: claude("a"), count: 20) + ["not a record"])) { _ in
+            read += 1
+            if left != nil { held += 1 }
+            let object = NSObject()
+            _ = Unmanaged.passRetained(object).autorelease()
+            left = object
         }
-    }
-
-    private static func footprint() -> Int {
-        var info = task_vm_info_data_t()
-        var count = mach_msg_type_number_t(MemoryLayout<task_vm_info_data_t>.size / MemoryLayout<natural_t>.size)
-        let result = withUnsafeMutablePointer(to: &info) {
-            $0.withMemoryRebound(to: integer_t.self, capacity: Int(count)) { task_info(mach_task_self_, task_flavor_t(TASK_VM_INFO), $0, &count) }
-        }
-        return result == KERN_SUCCESS ? Int(info.phys_footprint) : 0
+        #expect(read == 20 && held == 0)
     }
 }

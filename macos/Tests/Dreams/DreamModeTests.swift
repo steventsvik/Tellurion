@@ -261,7 +261,8 @@ struct DreamModeTests {
 
     @Test func quittingInTheMiddleOfADreamLeavesTheNightToBeDreamt() async throws {
         let slow = Slow()
-        try await withLab(.init(json: good), think: { _, _, run in await slow.think(run) }) { lab, root, _, again in
+        let think: DreamMode.Think = { _, _, run in await slow.think(run) }
+        try await withLab(.init(json: good), think: think) { lab, root, _, again in
             lab.setNightly(true, hour: 0, for: root)
             lab.dream(root)
             try await wait { slow.counts == [1, 0] }
@@ -277,9 +278,10 @@ struct DreamModeTests {
     @Test func quittingStopsTheSearchForBetterWords() async throws {
         let slow = Slow()
         let answer = DreamMode.Thought(json: good)
-        try await withLab(answer, think: { _, question, run in
+        let think: DreamMode.Think = { _, question, run in
             question.schema == DreamAnswer.rewritingSchema ? await slow.think(run) : answer
-        }) { lab, root, _, _ in
+        }
+        try await withLab(answer, think: think) { lab, root, _, _ in
             lab.dream(root)
             try await finish(lab)
             lab.accept(try #require(lab.project(root)?.ideas.first), text: "Use pnpm.", in: root)
