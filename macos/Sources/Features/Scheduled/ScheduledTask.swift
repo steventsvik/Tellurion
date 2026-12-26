@@ -308,6 +308,17 @@ struct ScheduledRun: Codable, Identifiable, Equatable {
     var branch: String?
     var folder: String
     var note = ""
+    /// What it came to is in `RunResults.file`.
+    var saved: Bool?
+    /// The agent's session, for going on with it after its tab has closed.
+    var session: String?
+    var kind: String?
+
+    /// The line that brings its session back, typed in its folder.
+    var resumeLine: String? {
+        guard let session, let kind else { return nil }
+        return AgentResume.line(VerticalTabAgentKind(id: kind), session: session)
+    }
 }
 
 /// What GitHub is asked, and what's made of its answers.

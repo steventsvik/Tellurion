@@ -293,6 +293,9 @@ enum DemoDirector {
             if let folder = target?.focusedSurface?.pwd {
                 ScheduledTasks.shared.testRun(name: rest.isEmpty ? "Scheduled" : rest, prompt: "Check the dependencies.", folder: folder)
             }
+        case "runagain":
+            // The first task's next run, as its clock would start it.
+            if let task = ScheduledTasks.shared.tasks.first { ScheduledTasks.shared.runNow(task.id) }
         case "scheduled":
             ScheduledWindow.show(folder: target?.focusedSurface?.pwd)
         case "controlallow":

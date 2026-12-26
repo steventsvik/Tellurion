@@ -681,8 +681,12 @@ private struct StandingAgentProfile: View {
                         case .suggestion: return nil
                         }
                     }()
+                    let results: URL? = {
+                        guard surface == nil, case .run(let id) = item.source else { return nil }
+                        return runs.first { $0.id == id }.flatMap { model.results(of: $0) }
+                    }()
                     Button {
-                        if let surface { TerminalWindows.show(surface) }
+                        if let surface { TerminalWindows.show(surface) } else if let results { NSWorkspace.shared.open(results) }
                     } label: {
                         HStack(alignment: .firstTextBaseline, spacing: 8) {
                             Text(item.state.title).font(Tellurion.font(.caption, weight: .semibold))
@@ -694,16 +698,16 @@ private struct StandingAgentProfile: View {
                                 Text(verbatim: item.detail).font(Tellurion.font(.caption)).foregroundColor(Tellurion.muted).lineLimit(1)
                             }
                             Spacer(minLength: 4)
-                            if surface != nil {
-                                Image(systemName: "arrow.up.forward").font(.system(size: 9, weight: .semibold)).foregroundColor(Tellurion.muted)
+                            if surface != nil || results != nil {
+                                Image(systemName: surface != nil ? "arrow.up.forward" : "doc.text").font(.system(size: 9, weight: .semibold)).foregroundColor(Tellurion.muted)
                             }
                         }
                         .padding(.vertical, 3)
                         .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
-                    .disabled(surface == nil)
-                    .help(surface != nil ? "Go to its tab" : item.detail)
+                    .disabled(surface == nil && results == nil)
+                    .help(surface != nil ? "Go to its tab" : results != nil ? "Open what it came to" : item.detail)
                     .accessibilityLabel("\(item.state.title): \(item.title)")
                 }
             }
