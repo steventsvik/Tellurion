@@ -473,6 +473,8 @@ class AppDelegate: NSObject,
         // Tellurion: nor Blender drawing for the Creation Studio, or a model asked for a dream.
         Studio.shared.turnedOff()
         DreamMode.shared.quitting()
+        // Tellurion: nor a download for Proofs, which would take hours with nobody to say so.
+        ProofsModel.shared.quitting()
         // Tellurion: nothing answers phones from here on, so Tailscale stops sending them this way.
         PhoneServer.shared.quitting()
         // Tellurion: this launch's local model servers are gone, so are the notes of where they were.

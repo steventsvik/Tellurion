@@ -62,7 +62,7 @@ What changed in each Tellurion (formerly GhosttyEXTREME) release. Work in progre
   - **Set up from its page.** It needs about 7 GB, and switching it on downloads nothing: the page shows what's there and what's missing, and **Download and Set Up** fetches Mathlib and the proof engine. Lean and ripgrep come from Homebrew, with the command to copy. **Connect** adds the tools to an agent through that agent's own command; **Disconnect** takes them away.
   - **Watch the work.** Each proof lists its lemmas as a tree, with which are proved, how many attempts each took and the axioms each proof rests on.
   - **Verify it yourself.** **Verify** has Tellurion build the finished proof and check it apart from the agent: it must prove exactly the statement that was locked when the project began, and rest on the standard axioms only. A proof edited afterwards shows as changed since verified.
-  - **Switch it off** and its page goes, a running download stops and the tools are taken back from your agents. Your proofs stay; **Delete Downloads…** in Settings gives the space back.
+  - **Switch it off** and its page goes, a running download stops and the tools are taken back from your agents. Quitting Tellurion stops a download too; **Download and Set Up** starts it again. Your proofs stay; **Delete Downloads…** in Settings gives the space back.
   - Everything runs and is stored on this Mac, in `~/.ghostty-extreme/proofs`; nothing is hosted anywhere. The tools are the Lean core of Nous Research's open-source [proof-finder](https://github.com/NousResearch/proof-finder), downloaded the first time they're used.
 
 - **The Board layout is gone.** Tellurion is tabs only now, and everything that worked only on a board went with it:
