@@ -51,6 +51,12 @@ final class EditorPanel: ObservableObject {
         visibleTabs.contains(ObjectIdentifier(controller))
     }
 
+    /// Whether its editor was opened and still has its page, shown or not: files with changes
+    /// that aren't saved stay in it.
+    func isOpened(in controller: BaseTerminalController) -> Bool {
+        isVisible(controller) || sessions[ObjectIdentifier(controller)]?.hasWebView == true
+    }
+
     func session(for controller: BaseTerminalController) -> EditorSession {
         let id = ObjectIdentifier(controller)
         if let session = sessions[id] { return session }

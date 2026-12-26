@@ -82,4 +82,12 @@ import Testing
         NotificationCenter.default.post(name: NSWindow.willCloseNotification, object: window)
         #expect(heard == 1)
     }
+
+    @Test func aTabWithAPaneOpenIsNotClosedByItself() async throws {
+        _ = try await close { controller in
+            #expect(!ScheduledTasks.hasPanes(controller))
+            ReviewPane.shared.toggle(controller)
+            #expect(ScheduledTasks.hasPanes(controller) == ReviewPane.shared.isVisible(controller))
+        }
+    }
 }
