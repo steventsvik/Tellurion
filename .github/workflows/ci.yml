@@ -52,7 +52,10 @@ jobs:
           cd macos && "$RUNNER_TEMP/swiftlint/swiftlint" lint --quiet
 
       - name: Editor scripts
-        run: node --check macos/EditorWeb/*.js
+        # One at a time: given several files, node checks only the first.
+        run: |
+          for f in macos/EditorWeb/*.js macos/EditorWebTests/*.js; do node --check "$f"; done
+          node --test macos/EditorWebTests/*.test.js
 
       - name: Glasses app
         run: |
