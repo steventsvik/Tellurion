@@ -16,13 +16,13 @@ final class AgentChats: ObservableObject {
         // A turn's program is the app's own child with no terminal to hold it: it ends with the app.
         NotificationCenter.default.addObserver(forName: NSApplication.willTerminateNotification, object: nil, queue: .main) { [weak self] _ in
             self?.keepDrafts()
-            self?.stopAll()
+            self?.stopAll(quitting: true)
         }
     }
 
     /// Stops every turn that is running.
-    func stopAll() {
-        for chat in chats.values where chat.busy { chat.stop() }
+    func stopAll(quitting: Bool = false) {
+        for chat in chats.values where chat.busy { chat.stop(quitting: quitting) }
     }
 
     /// Writes down what is unsent in every chat.

@@ -47,7 +47,7 @@ enum FeatureGroup: String, CaseIterable, Identifiable {
 extension TellurionFeature {
     var group: FeatureGroup {
         switch self {
-        case .missionControl, .orchestrator, .scheduled, .races, .nightShift, .experiments, .agentCommand, .inbox, .journal, .activity, .sessionSearch:
+        case .missionControl, .orchestrator, .scheduled, .races, .nightShift, .experiments, .proofs, .agentCommand, .inbox, .journal, .activity, .sessionSearch:
             return .agents
         case .review, .proof, .undo, .checks, .conflicts, .flightRules, .budgets:
             return .review
@@ -59,6 +59,16 @@ extension TellurionFeature {
             return .models
         case .phone, .glasses:
             return .devices
+        }
+    }
+
+    /// A feature that's set up rather than worked in has its window opened from its row in Settings.
+    var settingsWindow: (symbol: String, detail: String, open: () -> Void)? {
+        switch self {
+        case .flightRules: return ("airplane", "What every agent may do without asking", FlightRulesWindow.show)
+        case .budgets: return ("dollarsign.circle", "What a session may use before it stops", BudgetsWindow.show)
+        case .phone: return (PixelIcon.phone.symbol, "Your terminal on your phone, paired devices", PhoneSetup.show)
+        default: return nil
         }
     }
 

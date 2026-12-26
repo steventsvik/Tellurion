@@ -2,35 +2,37 @@ import Foundation
 import Testing
 @testable import Ghostty
 
-/// The tools panel lays its groups out in two even columns, fits the screen it's on, and
-/// finds a tool by what's typed.
+/// The tools panel keeps its groups in one column, fits the screen it's on, and finds a tool
+/// by what's typed.
 struct ToolsPanelTests {
-    @Test func aShortListIsAsTallAsItsTallerColumn() {
-        let height = ToolsPanelSize.height(columns: [[3, 2], [4]], screen: 1000)
-        #expect(height == 5 * ToolsPanelSize.row + 2 * ToolsPanelSize.heading + 14 + ToolsPanelSize.search)
+    @Test func theWholeListFitsALaptop() {
+        // Every tool on: 5, 5, 1 and 3.
+        let height = ToolsPanelSize.height([5, 5, 1, 3], screen: 900)
+        #expect(height == 14 * ToolsPanelSize.row + 4 * ToolsPanelSize.heading + 14 + ToolsPanelSize.search)
+        #expect(height < 900 * 0.82)
     }
 
     @Test func aLongListStopsShortOfTheScreenAndScrolls() {
-        // Every tool in one column on a laptop's screen: it would be taller than the display.
-        let height = ToolsPanelSize.height(columns: [[26, 4, 4]], screen: 900)
-        #expect(height == 738 && height < 900)
+        #expect(ToolsPanelSize.height([26, 4, 4], screen: 900) == 738)
         // A very small screen still shows a usable panel; with no screen known, a safe guess.
-        #expect(ToolsPanelSize.height(columns: [[26, 4, 4]], screen: 200) == 260)
-        #expect(ToolsPanelSize.height(columns: [[26, 4, 4]], screen: nil) == 656)
+        #expect(ToolsPanelSize.height([26, 4, 4], screen: 200) == 260)
+        #expect(ToolsPanelSize.height([26, 4, 4], screen: nil) == 656)
         // Nothing found still leaves room to say so.
-        #expect(ToolsPanelSize.height(columns: [[], []], screen: 900) == 60 + ToolsPanelSize.search)
+        #expect(ToolsPanelSize.height([], screen: 900) == 60 + ToolsPanelSize.search)
     }
 
-    @Test func theGroupsSplitIntoTwoEvenColumns() {
-        // Every tool on: 5, 6, 3, 3 on the left and 3, 4, 4, 4 on the right.
-        #expect(ToolsPanelSize.split([5, 6, 3, 3, 3, 4, 4, 4]) == 4)
-        // The first column is the taller when they can't be equal.
-        #expect(ToolsPanelSize.split([4, 4, 4]) == 2)
-        #expect(ToolsPanelSize.split([2, 9]) == 2)
-        // A short list, as a search leaves, stays in one column.
-        #expect(ToolsPanelSize.split([2, 1, 3]) == 3)
-        #expect(ToolsPanelSize.split([12]) == 1)
-        #expect(ToolsPanelSize.split([]) == 0)
+    /// Nothing that left the list is lost: each is on the rail, or opens from Settings.
+    @Test func everyFeatureTakenOffTheListHasAPlace() {
+        let onTheSidebar = Set(SidebarPage.allCases.flatMap(\.features))
+        for feature: TellurionFeature in [.missionControl, .orchestrator, .races, .nightShift, .scheduled, .inbox, .review, .journal, .activity,
+                                          .sessionSearch, .pentest, .dreams, .localModels, .modelLab, .experiments, .studio, .proofs] {
+            #expect(onTheSidebar.contains(feature))
+        }
+        for feature: TellurionFeature in [.flightRules, .budgets, .phone] { #expect(feature.settingsWindow != nil) }
+    }
+
+    @Test func whatWasAskedForByNameComesFirst() {
+        #expect(ToolsPanelSize.first({ $0.hasPrefix("a") }, of: ["localhost", "agents", "checks", "activity"]) == ["agents", "activity", "localhost", "checks"])
     }
 
     @Test func aToolIsFoundByItsNameWhatItDoesOrItsGroup() {

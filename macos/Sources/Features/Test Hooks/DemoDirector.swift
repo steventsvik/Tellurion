@@ -67,7 +67,7 @@ import IOSurface
 ///     toolspanel <n> <file>   draw tab n's Tools panel into a PNG, without opening it
 ///     lab <teach|blank> [size]  set the Model Lab up without opening it: what's on this Mac, the way to train, a blank model's size
 ///     labtext <path>          give the lab a file or folder of text to read
-///     page <name>             shows one of the rail's pages over the terminal (`inbox`, `artex`, …); `page none` closes it
+///     page <name> [part]      shows one of the rail's pages over the terminal (`inbox`, `history sessions`, …); `page none` closes it
 ///     artex <action> […]      what the ARTEX Pentest window's buttons do (see `ArtexPentestTestHooks.swift`)
 ///     labshot <page> <file>   draw one of the lab's pages (model, examples, train, result) into a PNG
 ///     snap <folder>           draw every visible window into <folder>/<title>.png
@@ -311,7 +311,7 @@ enum DemoDirector {
         case "review":
             ReviewInbox.show()
         case "activity":
-            ActivityDashboard.toggle()
+            ActivityDashboard.show()
         case "close":
             AgentToolWindows.close(id: arg)
         case "race":
@@ -335,7 +335,7 @@ enum DemoDirector {
         case "worktrees":
             AgentWorktreesWindow.show()
         case "search":
-            SessionSearch.toggle()
+            SessionSearch.show(folder: target?.focusedSurface?.pwd)
         case "orch":
             let shown = target.flatMap { ClassicOrchestrators.show(from: $0) }
             note("orch \(shown.map { "\($0.projectName) wired=\($0.team.members.count)" } ?? "no project")")
@@ -402,7 +402,7 @@ enum DemoDirector {
                  + "summary=\"\(run.map(OrchestratorTimeline.summary) ?? "no run")\" spends=\(spends) run=\(run?.id.uuidString ?? "none")")
         case "toolspanel":
             guard let target else { return }
-            note("toolspanel \(ToolsPanelSnapshot.write(owner: target, to: rest) ? "written" : "failed")")
+            note("toolspanel \(ToolsPanelSnapshot.write(owner: target, to: rest, search: TestHooks.value("TELLURION_TEST_SEARCH") ?? "") ? "written" : "failed")")
         case "toolsbuttons":
             guard let target else { return }
             note("toolsbuttons \(ToolsPanelSnapshot.writeButtons(owner: target, to: rest) ? "written" : "failed")")
@@ -425,7 +425,7 @@ enum DemoDirector {
         case "page":
             // A page over the terminal; anything that isn't a page's name goes back to it.
             if let page = SidebarPage(rawValue: arg) {
-                SidebarPages.shared.open(page, over: controller.window)
+                SidebarPages.shared.open(page, section: rest.isEmpty ? nil : rest, over: controller.window)
             } else {
                 SidebarPages.shared.close()
             }

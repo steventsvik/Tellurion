@@ -13,6 +13,15 @@ struct ExperimentRecord: Codable, Equatable, Identifiable {
     var run: ExperimentRun?
     var advisorDollars = 0.0
     var created = Date()
+    /// The copy a measurement is being made in, until there's a run to hold it. One that's
+    /// still here when the app opens was left behind when it closed.
+    var unfinished: Copy?
+
+    struct Copy: Codable, Equatable {
+        var worktree: String
+        var branch: String
+        var root: String
+    }
 
     var title: String { plan?.goal ?? messages.first { $0.role == .you }?.text ?? "New experiment" }
 
@@ -22,6 +31,7 @@ struct ExperimentRecord: Codable, Equatable, Identifiable {
         if record.run?.state == .running {
             record.run?.state = .stopped
             record.run?.note = "Tellurion was closed."
+            record.run?.cutOff = true
         }
         return record
     }
@@ -42,6 +52,8 @@ final class ExperimentLab: ObservableObject {
     @AppStorage("ExperimentLab.model") var model = ""
 
     private var advisor: Process?
+    /// The turn that's being waited for; what an earlier one still says isn't its answer.
+    private var asked: UUID?
     private var runner: ExperimentRunner?
     private var loaded = false
     private static let log = StoredFile.logger("Experiments")
@@ -60,12 +72,24 @@ final class ExperimentLab: ObservableObject {
             let files = (try? FileManager.default.contentsOfDirectory(at: store, includingPropertiesForKeys: nil)) ?? []
             let records = files.filter { $0.pathExtension == "json" }
                 .compactMap { try? JSONDecoder().decode(ExperimentRecord.self, from: Data(contentsOf: $0)).restored }
+                .map(Self.withoutLeftover)
                 .sorted { $0.created > $1.created }
             DispatchQueue.main.async {
-                self.earlier = records
+                // One may have been started while these were read.
+                self.earlier += records.filter { old in !self.earlier.contains { $0.id == old.id } }
                 if self.record == nil { self.record = records.first { $0.run?.state != .finished } }
             }
         }
+    }
+
+    /// Takes away the copy of a measurement the app was closed in the middle of.
+    private static func withoutLeftover(_ record: ExperimentRecord) -> ExperimentRecord {
+        guard let copy = record.unfinished else { return record }
+        ExperimentRunner.remove(worktree: copy.worktree, branch: copy.branch, root: copy.root)
+        var record = record
+        record.unfinished = nil
+        save(record)
+        return record
     }
 
     // MARK: Which experiment
@@ -104,10 +128,14 @@ final class ExperimentLab: ObservableObject {
         edit(&changed)
         record = changed
         if let index = earlier.firstIndex(where: { $0.id == changed.id }) { earlier[index] = changed } else { earlier.insert(changed, at: 0) }
+        Self.save(changed)
+    }
+
+    private static func save(_ record: ExperimentRecord) {
         do {
-            try StoredFile.writePrivately(StoredFile.encoder.encode(changed), to: Self.store.appendingPathComponent("\(changed.id.uuidString).json"))
+            try StoredFile.writePrivately(StoredFile.encoder.encode(record), to: store.appendingPathComponent("\(record.id.uuidString).json"))
         } catch {
-            Self.log.error("Couldn't save an experiment: \(error.localizedDescription, privacy: .public)")
+            log.error("Couldn't save an experiment: \(error.localizedDescription, privacy: .public)")
         }
     }
 
@@ -128,31 +156,41 @@ final class ExperimentLab: ObservableObject {
         draft = ""
         change { $0.messages.append(AgentChatMessage(role: .you, text: text)) }
         turn = AgentChatTurn()
+        let id = UUID()
+        asked = id
         let arguments = AgentChatEngine.claude.arguments(session: record.session, profile: nil, access: .looks,
-                                                         intro: ExperimentAdvisor.intro, model: model.isEmpty ? nil : model) + ExperimentAdvisor.lean
+                                                         intro: ExperimentAdvisor.intro, model: model.isEmpty ? nil : model)
+            + ExperimentAdvisor.lean + ExperimentAdvisor.looks
         let begun = Date()
         DispatchQueue.global(qos: .userInitiated).async {
             let result = AgentChat.run(.claude, arguments: arguments, input: Data(text.utf8), folder: record.folder, started: { process in
-                DispatchQueue.main.async { if self.turn == nil { process.terminate() } else { self.advisor = process } }
+                DispatchQueue.main.async { if self.asked == id { self.advisor = process } else { process.terminate() } }
             }, progress: { turn in
-                DispatchQueue.main.async { if self.turn != nil { self.turn = turn } }
+                DispatchQueue.main.async { if self.asked == id { self.turn = turn } }
             })
-            DispatchQueue.main.async { self.answered(result.turn, error: result.error, seconds: Date().timeIntervalSince(begun)) }
+            DispatchQueue.main.async { self.answered(id, result.turn, error: result.error, seconds: Date().timeIntervalSince(begun)) }
         }
     }
 
-    private func answered(_ done: AgentChatTurn, error: String?, seconds: Double) {
+    private func answered(_ id: UUID, _ done: AgentChatTurn, error: String?, seconds: Double) {
+        guard asked == id else { return }
         advisor = nil
-        guard turn != nil else { return }
+        asked = nil
         turn = nil
-        let (text, found) = ExperimentPlan.find(in: done.text)
+        let (text, found) = ExperimentPlan.find(in: done.text, whole: true)
         var message = AgentChatMessage(role: .agent, text: text)
         message.work = done.work
         message.seconds = seconds
         message.problem = error ?? done.failure
         var plan: ExperimentPlan?
         switch found {
-        case .success(let proposed): plan = proposed
+        case .success(let proposed):
+            // A new plan takes the place of one that hasn't been started, and of no other.
+            if let run = record?.run, run.state != .ready {
+                message.problem = "This experiment has already been run, so it keeps its plan. Start a new experiment for another one."
+            } else {
+                plan = proposed
+            }
         case .failure(let failure): message.problem = "\(failure.message) Ask the advisor to write it again."
         case nil: break
         }
@@ -160,8 +198,7 @@ final class ExperimentLab: ObservableObject {
             $0.session = done.session ?? $0.session
             $0.advisorDollars += done.dollars ?? 0
             $0.messages.append(message)
-            // A new plan takes the place of one that hasn't been started.
-            if let plan, $0.run == nil || $0.run?.state == .ready {
+            if let plan {
                 self.discardCopy(of: $0)
                 $0.run = nil
                 $0.plan = plan
@@ -180,13 +217,23 @@ final class ExperimentLab: ObservableObject {
         let runner = ExperimentRunner()
         self.runner = runner
         DispatchQueue.global(qos: .userInitiated).async {
-            let result = runner.prepare(plan, folder: record.folder)
+            let result = runner.prepare(plan, folder: record.folder, made: { copy in
+                // Before anything runs in it, so that closing the app now doesn't lose track of it.
+                DispatchQueue.main.async {
+                    if self.preparing { self.change { $0.unfinished = .init(worktree: copy.path, branch: copy.branch, root: copy.root) } }
+                }
+            })
             DispatchQueue.main.async {
                 self.preparing = false
                 self.runner = nil
                 switch result {
-                case .success(let run): self.change { $0.run = run }
-                case .failure(let failure): self.problem = failure.message
+                case .success(let run): self.change {
+                    $0.run = run
+                    $0.unfinished = nil
+                }
+                case .failure(let failure):
+                    self.change { $0.unfinished = nil }
+                    self.problem = failure.message
                 }
             }
         }
@@ -205,11 +252,16 @@ final class ExperimentLab: ObservableObject {
 
     /// Starts the attempts, or goes on with ones that were stopped.
     func start() {
-        guard !isBusy, var run = record?.run, let id = record?.id else { return }
+        guard !isBusy, let run = record?.run, let id = record?.id else { return }
+        guard run.isSound() else {
+            problem = "This experiment's file doesn't name a copy that Tellurion made, so nothing is run."
+            return
+        }
         problem = nil
-        run.state = .running
-        run.confirmed = nil
-        change { $0.run = run }
+        change {
+            $0.run?.state = .running
+            $0.run?.confirmed = nil
+        }
         let runner = ExperimentRunner()
         self.runner = runner
         let agent = ExperimentAdvisor.attempt(model: model.isEmpty ? nil : model)
@@ -224,7 +276,9 @@ final class ExperimentLab: ObservableObject {
 
     func stop() {
         advisor?.terminate()
+        advisor = nil
         runner?.stop()
+        asked = nil
         if turn != nil {
             turn = nil
             change { $0.messages.append(AgentChatMessage(role: .agent, text: "", problem: "Stopped.")) }
@@ -233,8 +287,8 @@ final class ExperimentLab: ObservableObject {
 
     /// The app is closing, or the Lab was turned off.
     func quitting() {
-        advisor?.terminate()
-        runner?.stop()
+        runner?.quit()
+        stop()
     }
 
     /// A tab in the experiment's copy, on the branch that holds what was kept.

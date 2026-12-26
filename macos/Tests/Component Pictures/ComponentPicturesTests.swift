@@ -25,6 +25,24 @@ enum ComponentPictures {
         }
     }
 
+    private static func proofs(_ setup: Proofs.Setup, projects: [Proofs.Project] = [], working: String? = nil, showsTools: Bool = false) -> some View {
+        ProofsContent(setup: setup, projects: projects, loaded: true, working: working, failure: nil, showsTools: showsTools, model: ProofsModel())
+            .padding(16)
+    }
+
+    private static let proofsReady = Proofs.Setup(engine: true, mathlib: true, tools: ["rg": true, "lake": true, "lean": true], connected: ["claude": true])
+
+    private static var primes: Proofs.Project {
+        func lemma(_ name: String, _ status: String, _ attempts: Int, _ children: [String] = [], root: Bool = false) -> Proofs.Lemma {
+            Proofs.Lemma(id: name, name: name, status: status, root: root, module: "Main", statement: "", axioms: status == "proved" ? ["propext"] : [],
+                         attempts: attempts, error: "", children: children)
+        }
+        return Proofs.Project(id: "primes", title: "There are infinitely many primes", status: "working", workspace: "/work/primes", theorems: ["infinitely_many_primes"],
+                              lemmas: [lemma("infinitely_many_primes", "open", 0, ["exists_prime_factor", "factor_exceeds_bound"], root: true),
+                                       lemma("exists_prime_factor", "proved", 2), lemma("factor_exceeds_bound", "working", 3)],
+                              verification: nil, gate: nil)
+    }
+
     static var all: [Component] {
         [
             Component("setup-card") {
@@ -34,6 +52,15 @@ enum ComponentPictures {
                 HStack(spacing: 14) {
                     ForEach(AgentCharacter.allCases, id: \.self) { AgentCharacterView(character: $0, pixel: 4) }
                 }
+            },
+            Component("proofs-setup", width: 760) { proofs(Proofs.Setup(tools: ["rg": true])) },
+            Component("proofs-download", width: 760) {
+                proofs(Proofs.Setup(tools: ["rg": true, "lake": true, "lean": true]), working: "Downloading Lean and Mathlib. This takes a while the first time…")
+            },
+            Component("proofs-page", width: 760) { proofs(proofsReady, projects: [primes]) },
+            Component("proofs-tools", width: 760) { proofs(proofsReady, projects: [primes], showsTools: true) },
+            Component("journal-today", width: 720) {
+                JournalToday(counts: [(.asked, 14), (.finished, 11), (.failed, 1), (.run, 4)])
             },
             Component("experiment-welcome", width: 720) { ExperimentWelcome { _ in } },
             Component("experiment-plan", width: 720) { planCard(measured: false) },
@@ -193,7 +220,7 @@ enum ComponentPictures {
     }()
 
     private static func ask(_ call: [String: Any]) -> ProtocolAsk {
-        ProtocolAsk(id: 1, call: call, options: [["optionId": "y", "kind": "allow_once"], ["optionId": "n", "kind": "reject_once"]])!
+        ProtocolAsk(id: 1, call: call, options: [["optionId": "y", "kind": "allow_once"], ["optionId": "n", "kind": "reject_once"]])
     }
 
     /// The view at `width`, as tall as it wants to be, on the app's background, at 2x.

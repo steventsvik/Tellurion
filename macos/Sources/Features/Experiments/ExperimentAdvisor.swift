@@ -33,37 +33,59 @@ enum ExperimentAdvisor {
     - "measure" is one line, runs from the folder you're in in a fresh git checkout, finishes in seconds rather than \
     minutes, and never needs the network, a password or a question answered. Use what the project has.
     - "guards" are commands that exit with 0 while things still work, five at most.
-    - "mayChange" lists the files and folders attempts may change, never the tests or what does the measuring.
+    - "mayChange" lists the files and folders attempts may change, from the folder you're in and never outside it, and \
+    never the tests or what does the measuring.
     - "dollars" is the most to spend on attempts; ask what they're comfortable with.
     Nothing runs until the user has seen the plan and pressed a button. Don't say something was measured: you can't measure.
     """
 
     static let attemptIntro = """
     You make one attempt in an experiment run by Tellurion's Experiment Lab. Nobody is there to answer questions. Work only \
-    in this folder, on what the message says you may change. The tests and the measuring are run for you when you're done: \
-    don't run them, and don't mention them.
+    in this folder, on what the message says you may change. You can read, edit and create files, and nothing else: there's \
+    no shell. A file can't be deleted, only emptied. The tests and the measuring are run for you when you're done, so don't mention them.
     """
 
     /// Without the MCP servers you've connected: the Lab has no use for them, and every one's
     /// tools are read, and paid for, with each message.
     static let lean = ["--strict-mcp-config"]
 
-    /// An attempt by Claude Code: it may change files, and anything that would ask is turned
-    /// down. It's cut off at what's left of the spending limit.
+    /// All the advisor has: it looks, whatever your own settings let Claude Code do unasked.
+    static let looks = ["--tools", "Read", "Grep", "Glob"]
+
+    /// All an attempt has. Nobody watches it, so it has no shell: what your settings allow
+    /// unasked while you're there (a push, a deploy) can't happen here.
+    static let edits = ["--tools", "Read", "Grep", "Glob", "Edit", "Write"]
+
+    /// An attempt by Claude Code, which may change files and nothing more. It's cut off at
+    /// what's left of the spending limit.
     static func attempt(model: String?) -> ExperimentRunner.Agent {
         { prompt, folder, dollars, runner in
             var arguments = AgentChatEngine.claude.arguments(session: nil, profile: nil, access: .edits, intro: attemptIntro, model: model)
-            arguments += lean
+            arguments += lean + edits
             if let dollars { arguments += ["--max-budget-usd", String(format: "%.2f", locale: Locale(identifier: "en_US_POSIX"), max(dollars, 0.01))] }
-            let limit = DispatchWorkItem { runner.endCurrent() }
-            DispatchQueue.global().asyncAfter(deadline: .now() + ExperimentRunner.attemptLimit, execute: limit)
+            let late = Late()
+            let limit = DispatchWorkItem {
+                late.set()
+                runner.endCurrent()
+            }
+            DispatchQueue.global().asyncAfter(deadline: .now() + runner.attemptLimit, execute: limit)
             let result = AgentChat.run(.claude, arguments: arguments, input: Data(prompt.utf8), folder: folder,
                                        started: { runner.hold($0) }, progress: { _ in })
             limit.cancel()
             runner.hold(nil)
-            let failure = result.error ?? result.turn.failure ?? (result.turn.finished ? nil : "It ran out of time.")
-            return .init(text: result.turn.text, dollars: result.turn.dollars, error: failure)
+            guard !result.turn.finished else { return .init(text: result.turn.text, dollars: result.turn.dollars, error: result.error ?? result.turn.failure) }
+            // Cut off, it never says what it spent. Counting all it was allowed keeps the limit a limit.
+            if late.isSet { return .init(text: result.turn.text, dollars: dollars, error: "It ran out of time\(dollars == nil ? "" : ", so all it was allowed to spend is counted").") }
+            return .init(text: result.turn.text, error: result.error ?? "It stopped before it was done.")
         }
+    }
+
+    /// Whether the time was up, said on one thread and read on another.
+    private final class Late {
+        private let lock = NSLock()
+        private var late = false
+        var isSet: Bool { lock.withLock { late } }
+        func set() { lock.withLock { late = true } }
     }
 }
 #endif

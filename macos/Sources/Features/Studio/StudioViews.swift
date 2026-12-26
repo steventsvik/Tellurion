@@ -84,7 +84,7 @@ struct StudioHome: View {
                 }
             }
             if !projects.isEmpty {
-                VStack(alignment: .leading, spacing: 6) {
+                LazyVStack(alignment: .leading, spacing: 6) {
                     Text("Your projects").font(Tellurion.font(.caption, weight: .semibold)).foregroundColor(Tellurion.muted)
                     ForEach(projects) { project in
                         Button { open(project.id) } label: { row(project) }
@@ -626,55 +626,6 @@ private struct StudioLibraryPanel: View {
 }
 
 // MARK: Pieces
-
-enum StudioExport {
-    @MainActor static func save(_ file: URL, named name: String) {
-        let panel = NSSavePanel()
-        panel.nameFieldStringValue = name.replacingOccurrences(of: "/", with: "-") + "." + file.pathExtension
-        panel.allowedContentTypes = [UTType(filenameExtension: file.pathExtension)].compactMap { $0 }
-        guard panel.runModal() == .OK, let to = panel.url else { return }
-        do {
-            let data = try Data(contentsOf: file)
-            try data.write(to: to, options: .atomic)
-        } catch { Studio.shared.problem = "It couldn't be saved: \(error.localizedDescription)" }
-    }
-}
-
-/// A picture from disk, read off the main thread at about the size it's shown.
-struct StudioPicture: View {
-    let url: URL?
-    let longest: CGFloat
-    var fit = false
-    var symbol = "photo"
-    @State private var image: CGImage?
-
-    var body: some View {
-        ZStack {
-            if let image {
-                Image(decorative: image, scale: 2).resizable().aspectRatio(contentMode: fit ? .fit : .fill)
-            } else if url == nil {
-                Image(systemName: symbol).font(.system(size: 13)).foregroundColor(Tellurion.dim)
-            }
-        }
-        .task(id: url) {
-            guard let url else { return image = nil }
-            let longest = longest
-            image = await Task.detached { Self.read(url, longest) }.value
-        }
-    }
-
-    static func read(_ url: URL, _ longest: CGFloat) -> CGImage? {
-        if StudioAsset.Media.of(url) == .video {
-            let taker = AVAssetImageGenerator(asset: AVURLAsset(url: url))
-            taker.appliesPreferredTrackTransform = true
-            taker.maximumSize = CGSize(width: longest, height: longest)
-            return try? taker.copyCGImage(at: CMTime(value: 1, timescale: 2), actualTime: nil)
-        }
-        guard let source = CGImageSourceCreateWithURL(url as CFURL, nil) else { return nil }
-        return CGImageSourceCreateThumbnailAtIndex(source, 0, [kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceCreateThumbnailWithTransform: true,
-                                                               kCGImageSourceThumbnailMaxPixelSize: longest] as [CFString: Any] as CFDictionary)
-    }
-}
 
 private struct StudioPlayer: NSViewRepresentable {
     let url: URL

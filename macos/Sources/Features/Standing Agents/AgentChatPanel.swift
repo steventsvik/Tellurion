@@ -8,6 +8,8 @@ struct AgentChatPanel: View {
     let task: ScheduledTask
     @ObservedObject var chat: AgentChat
     @ObservedObject private var model = ScheduledTasks.shared
+    /// Says when the programs on this Mac have been looked up (see `ProtocolAgent.installed`).
+    @ObservedObject private var everyChat = AgentChats.shared
     @ObservedObject private var care = StandingAgentCare.shared
     @AppStorage("ExtremeAgentChatPanelTab") private var tab = Tab.home.rawValue
     @State private var notes: [String] = []

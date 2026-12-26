@@ -38,6 +38,7 @@ enum TellurionFeature: String, CaseIterable, Identifiable {
     case flightRules
     case modelLab
     case experiments
+    case proofs
     case dreams
     case studio
     case pentest
@@ -77,6 +78,7 @@ enum TellurionFeature: String, CaseIterable, Identifiable {
         case .localModels: return "Local models"
         case .modelLab: return "Model lab"
         case .experiments: return "Experiment lab"
+        case .proofs: return "Proofs"
         case .dreams: return "Dream mode"
         case .studio: return "Creation studio"
         case .menuBar: return "Menu bar"
@@ -120,6 +122,7 @@ enum TellurionFeature: String, CaseIterable, Identifiable {
         case .environment: return "A folder's tool versions and variables (mise, direnv), your containers, and local models"
         case .phone: return "Use your terminal from your phone over your own private Tailscale network"
         case .experiments: return "Agree with an advisor on a goal and the one number that shows it; an agent then tries one change after another in a copy of your project, and only what improves the number is kept"
+        case .proofs: return "Your agents state theorems in Lean 4 and prove them, and a proof only counts once Lean has checked it. Needs about 7 GB on this Mac: its page downloads it when you say so, not this switch"
         case .dreams: return "Looks back over your sessions for what you correct, repeat and wait for, suggests the one thing worth changing first, and shows later whether it helped. Nothing is saved until you accept it"
         case .modelLab: return "Teach an open model your own examples, or train one from nothing, on this Mac: pick a model, see what's inside it, give it examples or text to read, watch it learn and try the result"
         case .studio: return "Make 3D scenes, pictures, films, sound and 3D scans by describing them or by hand: your Claude Code or Codex plans, and this Mac does the work"
@@ -147,7 +150,7 @@ enum TellurionFeature: String, CaseIterable, Identifiable {
         case .missionControl: return "M"
         case .orchestrator: return "O"
         case .races: return "R"
-        case .nightShift, .modelLab, .experiments, .dreams, .studio, .journal: return nil
+        case .nightShift, .modelLab, .experiments, .proofs, .dreams, .studio, .journal: return nil
         case .localhost: return "L"
         case .review: return "I"
         case .commandHistory: return "B"
@@ -231,7 +234,7 @@ final class TellurionSettings: ObservableObject {
 
     /// Off until you turn them on, whatever the preset: they change where something is done,
     /// or (ARTEX, proof of work) do something nobody should find switched on for them.
-    static let optIn: Set<TellurionFeature> = [.smallJobs, .pentest, .proof, .experiments, .dreams, .studio]
+    static let optIn: Set<TellurionFeature> = [.smallJobs, .pentest, .proof, .proofs, .experiments, .dreams, .studio]
 
     /// Whether `feature` is on. Safe from any thread.
     static func isOn(_ feature: TellurionFeature) -> Bool {
@@ -244,8 +247,12 @@ final class TellurionSettings: ObservableObject {
         guard Self.isOn(feature) != on else { return }
         objectWillChange.send()
         // Closed while still on: a feature that's off can close but never open.
-        if !on { Self.close(feature) }
+        if !on {
+            SidebarPages.shared.turningOff(feature)
+            Self.close(feature)
+        }
         UserDefaults.standard.set(on, forKey: feature.key)
+        Self.setClock(of: feature, on: on)
         Self.writeFlags()
         NotificationCenter.default.post(name: Self.featuresDidChange, object: feature)
     }
@@ -295,6 +302,16 @@ final class TellurionSettings: ObservableObject {
         }
     }
 
+    /// What a feature does by the clock starts and stops with its switch, not at the next launch.
+    /// Called once the switch is set: that's what the clocks look at.
+    private static func setClock(of feature: TellurionFeature, on: Bool) {
+        switch feature {
+        case .scheduled: ScheduledTasks.shared.start()
+        case .dreams where on: DreamMode.shared.start()
+        default: break
+        }
+    }
+
     /// Closes whatever a feature has open when it's turned off.
     private static func close(_ feature: TellurionFeature) {
         switch feature {
@@ -315,6 +332,9 @@ final class TellurionSettings: ObservableObject {
         case .experiments:
             ExperimentLab.shared.quitting()
             AgentToolWindows.close(id: ExperimentWindow.windowID)
+        case .proofs:
+            ProofsModel.shared.turnedOff()
+            AgentToolWindows.close(id: Proofs.windowID)
         case .dreams:
             DreamMode.shared.turnedOff()
             AgentToolWindows.close(id: DreamWindow.windowID)
@@ -336,6 +356,8 @@ final class TellurionSettings: ObservableObject {
         case .review:
             AgentToolWindows.close(id: ReviewInbox.windowID)
             ReviewPane.shared.closeAll()
+            // Its pictures belong to reviews.
+            ProofOfWork.shared.turnedOff()
         case .proof:
             ProofOfWork.shared.turnedOff()
         case .checks:
