@@ -11,6 +11,9 @@ import AppKit
 ///     dragloop <n> <dx> <dy> <steps>   drag tile n's title bar there and back, one step a frame
 ///     savebench <times>          a save with nothing new, and a save after a move
 ///     listbench <times>          listing the boards right after a save
+///     closeall                   Close All Windows
+///     leaveboards                what switching to Classic does to the boards, without its window
+///     sketches                   the sketches Shortcuts can see, and whether waiting ones export
 ///     agenttick <times>          say tile 1's agent changed, that many times, 50 ms apart
 @MainActor
 enum BoardBench {
@@ -70,6 +73,13 @@ enum BoardBench {
                     NotificationCenter.default.post(name: VerticalTabsAgents.didChange, object: surface)
                 }
             }
+        case "closeall":
+            (NSApp.delegate as? AppDelegate)?.closeAllWindows(nil)
+        case "leaveboards":
+            _ = Board.leave(BoardController.all)
+        case "sketches":
+            let waiting = SketchQuery.waiting().map { "\($0.board.name)/\($0.sketch.title) \(BoardController.export($0.sketch, appearance: nil)?.pathExtension ?? "failed")" }
+            DemoDirector.note("bench sketches live=\(SketchQuery.open().count) waiting=[\(waiting.joined(separator: ", "))]")
         default:
             break
         }
