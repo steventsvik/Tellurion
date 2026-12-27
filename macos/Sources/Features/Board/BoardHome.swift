@@ -88,6 +88,7 @@ struct BoardTopBar: View {
     /// Not observed: the bar would redraw on every pan and zoom. It follows agents and tiles.
     let model: BoardModel
     @State private var liveCount = 0
+    @State private var name = ""
     @State private var waiting: [UUID: Int] = [:]
     @ObservedObject private var index = BoardProjectsIndex.shared
     @ObservedObject private var usage = UsageMonitor.shared
@@ -103,6 +104,7 @@ struct BoardTopBar: View {
             row(.medium)
             row(.compact)
         }
+        .onReceive(model.$name.removeDuplicates()) { name = $0 }
         .onReceive(model.$agentTick) { _ in DispatchQueue.main.async { refreshCounts() } }
         .onReceive(model.$surfaces) { _ in DispatchQueue.main.async { refreshCounts() } }
     }
@@ -126,9 +128,13 @@ struct BoardTopBar: View {
                     }
                     Button("New Board") { BoardHome.newBoard(in: project?.folder ?? controller.workspace.folder) }
                     Divider()
+                    // What a right-click on a board's tab offers when the tabs are showing.
+                    Button("Open This Board in a New Window") { open(controller.workspace, newWindow: true) }
+                    Button("Delete This Board…") { Board.delete(controller.workspace, from: controller) }
+                    Divider()
                     projects
                 } label: {
-                    Label(model.name, systemImage: "square.grid.3x3.square").font(Tellurion.font(.label, weight: .medium))
+                    Label(name, systemImage: "square.grid.3x3.square").font(Tellurion.font(.label, weight: .medium))
                         .lineLimit(1).frame(maxWidth: 150)
                 }
                 .menuStyle(.borderlessButton).menuIndicator(.visible).fixedSize()
