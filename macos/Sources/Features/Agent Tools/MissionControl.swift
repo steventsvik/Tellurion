@@ -9,6 +9,11 @@ enum MissionControl {
     static let windowID = "mission-control"
 
     static func toggle() {
+        // A board shows its agents on its Agent Map instead.
+        if let board = TerminalWindows.controller(of: NSApp.keyWindow ?? NSApp.mainWindow) as? BoardController {
+            board.showAgentMap()
+            return
+        }
         if AgentToolWindows.isOpen(windowID) {
             AgentToolWindows.close(id: windowID)
         } else if let tabs = SidebarPages.frontTabs, TellurionSettings.isOn(.missionControl) {
@@ -189,7 +194,9 @@ private struct MissionControlView: View {
                 guard showAllPanes || agent != nil else { continue }
                 // Hermes tabs show a web app, not the terminal underneath.
                 let preview = agent?.kind == .hermes ? "" : Self.tail(surface.cachedVisibleContents.get(), lines: 9)
-                let title = TerminalWindows.title(of: surface, in: controller) ?? (surface.title.isEmpty ? window.title : surface.title)
+                let own = TerminalWindows.title(of: surface, in: controller) ?? (surface.title.isEmpty ? window.title : surface.title)
+                // A tile also says which board it's on.
+                let title = (controller as? BoardController).map { "\($0.workspace.name) · \(own)" } ?? own
                 result.append(MissionCard(
                     id: ObjectIdentifier(surface),
                     surface: Weak(surface),
