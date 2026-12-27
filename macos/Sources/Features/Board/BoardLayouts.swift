@@ -89,7 +89,7 @@ enum BoardLayout: String, CaseIterable, Identifiable {
         case .rows:
             cells = Self.grown(tiles.count, room: room, gap: gap) { Self.grid($0, in: $1, columns: 1, gap: gap) }
         case .main:
-            cells = Self.grown(tiles.count, room: room, gap: gap) { Self.mainAndStack($0, in: $1, gap: gap) }
+            cells = Self.mainAndStack(tiles.count, in: room, gap: gap)
         case .equalize:
             let width = max(tiles.map(\.frame.width).reduce(0, +) / CGFloat(tiles.count), Self.smallest.width).rounded()
             let height = max(tiles.map(\.frame.height).reduce(0, +) / CGFloat(tiles.count), Self.smallest.height).rounded()
@@ -154,13 +154,38 @@ enum BoardLayout: String, CaseIterable, Identifiable {
         }
     }
 
-    /// The first tile large on the left, the others in a stack on the right.
+    /// The main tile is never more than this many times the size it has when everything fits
+    /// the window: past that it's the stack that needs the room, not the main terminal.
+    static let mainCap: CGFloat = 1.5
+
+    /// The first tile large on the left, the others stacked on the right. With more than fit
+    /// in one column at a usable size, the stack wraps into two or more columns, whichever
+    /// needs the board zoomed out least, and the main tile stops growing at `mainCap`.
     static func mainAndStack(_ count: Int, in room: CGSize, gap: CGFloat) -> [CGRect] {
         guard count > 1 else { return count == 1 ? [CGRect(origin: .zero, size: room)] : [] }
-        let mainWidth = ((room.width - gap) * mainShare).rounded(.down)
-        let side = room.width - gap - mainWidth
-        let stack = grid(count - 1, in: CGSize(width: side, height: room.height), columns: 1, gap: gap)
-        return [CGRect(x: 0, y: 0, width: mainWidth, height: room.height.rounded(.down))] + stack.map { $0.offsetBy(dx: mainWidth + gap, dy: 0) }
+        let others = count - 1
+        /// How much larger than the room the arrangement has to be with that many stack columns.
+        func scale(_ columns: Int) -> CGFloat {
+            let rows = CGFloat(Int(ceil(Double(others) / Double(columns))))
+            let height = rows * smallest.height + (rows - 1) * gap
+            let width = CGFloat(columns) * smallest.width + CGFloat(columns) * gap + smallest.width * 1.3
+            return max(1, height / room.height, width / room.width)
+        }
+        var columns = 1
+        for candidate in 1...min(others, 4) where scale(candidate) < scale(columns) - 0.01 { columns = candidate }
+        let total = CGSize(width: room.width * scale(columns), height: room.height * scale(columns))
+        let least = CGFloat(columns) * smallest.width + CGFloat(columns - 1) * gap
+        var side = max(least, (total.width - gap) * (1 - mainShare))
+        var mainWidth = total.width - gap - side
+        let cap = CGSize(width: (room.width - gap) * mainShare * mainCap, height: room.height * mainCap)
+        if mainWidth > cap.width {
+            side += mainWidth - cap.width
+            mainWidth = cap.width
+        }
+        mainWidth = mainWidth.rounded(.down)
+        let stack = grid(others, in: CGSize(width: side, height: total.height), columns: columns, gap: gap)
+        return [CGRect(x: 0, y: 0, width: mainWidth, height: min(total.height, cap.height).rounded(.down))]
+            + stack.map { $0.offsetBy(dx: mainWidth + gap, dy: 0) }
     }
 
     /// How far to move `rect` down for it to cover none of `obstacles`.
@@ -189,9 +214,8 @@ extension BoardController {
             tiles.insert(tiles.remove(at: index), at: 0)
         }
         // Clear of the tool palettes at the sides and the toolbar on top.
-        let side: CGFloat = 96, margin: CGFloat = 60
-        let view = canvas.contentView.frame.size
-        let window = CGSize(width: view.width - side * 2, height: view.height - assistantBarHeight - margin * 2)
+        let view = canvas.contentView.frame.size, chrome = Self.chrome
+        let window = CGSize(width: view.width - chrome.side * 2, height: view.height - assistantBarHeight - chrome.top - chrome.bottom)
         var frames = layout.frames(tiles, window: window, gap: Self.gap)
         guard var all = frames.values.boundingRect else { return }
         let moving = Set(tiles.map(\.id)), nodes = Set(model.nodeIDs)
@@ -201,10 +225,61 @@ extension BoardController {
             frames = frames.mapValues { $0.offsetBy(dx: 0, dy: down) }
             all = all.offsetBy(dx: 0, dy: down)
         }
+        let before = camera
         setFrames(frames, animated: true, undoAction: layout.title)
+        // Undo puts the view back with the tiles: they'd otherwise return off screen.
+        if let before { registerCameraUndo(before, action: layout.title) }
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.36) { [weak self] in
-            self?.zoom(toFit: all.insetBy(dx: -side, dy: -margin), animated: true)
+            self?.zoom(toShow: all, animated: true)
         }
+    }
+
+    /// Where the view is: its zoom and its top left corner on the board.
+    var camera: (zoom: CGFloat, origin: CGPoint)? {
+        canvas.map { ($0.magnification, $0.contentView.bounds.origin) }
+    }
+
+    /// Part of the same undo step as the change it follows: undoing goes back to `camera`,
+    /// and redoing to where the view was when it was undone.
+    private func registerCameraUndo(_ camera: (zoom: CGFloat, origin: CGPoint), action: String) {
+        guard let undoManager else { return }
+        undoManager.registerUndo(withTarget: self) { target in
+            let now = target.camera
+            target.show(camera)
+            if let now { target.registerCameraUndo(now, action: action) }
+        }
+        undoManager.setActionName(action)
+    }
+
+    private func show(_ camera: (zoom: CGFloat, origin: CGPoint)) {
+        guard let canvas, camera.zoom > 0 else { return }
+        let size = canvas.contentView.frame.size
+        let target = CGRect(origin: camera.origin, size: CGSize(width: size.width / camera.zoom, height: size.height / camera.zoom))
+        NSAnimationContext.runAnimationGroup { context in
+            context.duration = 0.3
+            context.allowsImplicitAnimation = true
+            canvas.animator().magnify(toFit: target)
+        } completionHandler: { [weak self] in
+            self?.zoomDidSettle()
+        }
+    }
+
+    /// What the board's own controls cover, in points of the window: the tool palettes at the
+    /// sides, the top bar and toolbar above. (The agent bar below is measured as it changes.)
+    static let chrome = (side: CGFloat(64), top: CGFloat(56), bottom: CGFloat(16))
+
+    /// Zooms to show `rect` (on the board) clear of those controls, where `zoom(toFit:)` fills
+    /// the whole view with it.
+    func zoom(toShow rect: CGRect, animated: Bool) {
+        guard let canvas, rect.width > 0, rect.height > 0 else { return }
+        let size = canvas.contentView.frame.size, chrome = Self.chrome
+        let free = max(size.height - assistantBarHeight, size.height / 2)
+        let width = max(size.width - chrome.side * 2, 120), height = max(free - chrome.top - chrome.bottom, 120)
+        let scale = min(max(min(width / rect.width, height / rect.height), canvas.minMagnification), canvas.maxMagnification)
+        // The same rect with the controls' room around it, in board points at that zoom.
+        zoom(toFit: CGRect(x: rect.minX - chrome.side / scale, y: rect.minY - chrome.top / scale,
+                           width: rect.width + chrome.side * 2 / scale, height: rect.height + (chrome.top + chrome.bottom) / scale),
+             animated: animated)
     }
 
     /// How many terminals a layout would move: the open ones (a collapsed tile stays put).
