@@ -138,6 +138,8 @@ final class BoardController: BaseTerminalController {
     /// Which tiles were last told they're visible.
     private(set) var visible: [UUID: Bool] = [:]
     private var saveWork: DispatchWorkItem?
+    /// An agent changed while nobody could see the board.
+    private var owesAgentTick = false
     private var saveDelay = BoardSaveDelay()
     /// The board as it was last handed to the store, so a save with nothing new writes nothing.
     /// Nil when that save failed: the next one writes whatever it finds.
@@ -264,7 +266,8 @@ final class BoardController: BaseTerminalController {
                 self.restarting.remove(surface.id)
                 self.nameAgentIfNeeded(surface)
             }
-            self.model.agentTick &+= 1
+            // Out of sight, the list and the tiles catch up when the board is shown.
+            if self.isOnScreen { self.model.agentTick &+= 1 } else { self.owesAgentTick = true }
             self.cardsAgentChanged(surface)
             self.teamMemberChanged(surface)
             self.scheduleSave()
@@ -1166,6 +1169,10 @@ final class BoardController: BaseTerminalController {
 
     override func windowDidChangeOcclusionState(_ notification: Notification) {
         updateVisibility()
+        if owesAgentTick, isOnScreen {
+            owesAgentTick = false
+            model.agentTick &+= 1
+        }
     }
 
     // MARK: Saving
