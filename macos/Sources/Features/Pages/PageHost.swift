@@ -7,6 +7,8 @@ struct PageHost: View {
     let page: SidebarPage
     /// The window of tabs, or the board, it is shown over.
     let owner: BaseTerminalController
+    /// The key monitor that closes the page on Esc, while the page shows.
+    @State private var escape: Any?
     /// Room to leave at the bar's left for the window's own buttons, when the page reaches that corner.
     var barInset: CGFloat = 0
     @ObservedObject private var pages = SidebarPages.shared
@@ -32,8 +34,13 @@ struct PageHost: View {
         }
         .tellurionWindow()
         // Keys go to the page, not to the terminal under it; back to the terminal after.
-        .onAppear { if owner.window?.isKeyWindow == true { owner.window?.makeFirstResponder(nil) } }
+        .onAppear {
+            if owner.window?.isKeyWindow == true { owner.window?.makeFirstResponder(nil) }
+            watchEscape()
+        }
         .onDisappear {
+            if let escape { NSEvent.removeMonitor(escape) }
+            escape = nil
             // Only when nothing took the keyboard meanwhile: picking a note in a board's list
             // closes the page and puts the cursor in the note, and the typing stays there.
             // Looked at a turn later: a field of the page that had the cursor is still in the
@@ -45,6 +52,19 @@ struct PageHost: View {
             }
         }
         .onExitCommand { pages.close() }
+    }
+
+    /// Esc closes the page when none of its fields has the cursor: the window itself has the
+    /// keyboard then, and `onExitCommand` isn't asked. A field or a menu keeps its own Esc.
+    private func watchEscape() {
+        guard escape == nil else { return }
+        escape = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak owner] event in
+            guard event.keyCode == 53, event.modifierFlags.intersection(.deviceIndependentFlagsMask).isEmpty,
+                  let window = owner?.window, event.window === window, window.isKeyWindow,
+                  window.firstResponder === window, SidebarPages.shared.isShown(over: window) else { return event }
+            SidebarPages.shared.close()
+            return nil
+        }
     }
 
     /// Whether nothing in the window has the keyboard: what a page leaves behind when it

@@ -171,7 +171,6 @@ struct BoardWindowView: View {
         if pages.isShown(over: controller.window) { pages.close() }
     }
 
-    /// Which side panels are open on this board, and how wide they can be.
     private enum GaveWay { case none, review, simulator }
 
     private func close(_ pane: GaveWay) {
@@ -182,6 +181,7 @@ struct BoardWindowView: View {
         }
     }
 
+    /// Which side panels are open on this board, and how wide they can be.
     private struct Panels {
         var visualFix: Bool
         var history: Bool
