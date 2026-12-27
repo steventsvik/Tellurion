@@ -75,4 +75,19 @@ struct BoardInterfaceTests {
         #expect(BoardAddition.forCanvas == offered)
         #expect(BoardAddition.forToolbar.filter { offered.contains($0) } == BoardAddition.forToolbar)
     }
+
+    /// A page that closes gives the keyboard back to the terminal only when nothing else took
+    /// it: picking a note in the list under a page must leave the cursor in the note.
+    @MainActor @Test func aClosingPageLeavesTheKeyboardWhereItWasPut() {
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 300, height: 200), styleMask: [.titled], backing: .buffered, defer: true)
+        window.isReleasedWhenClosed = false
+        let note = NSTextView(frame: NSRect(x: 0, y: 0, width: 100, height: 40))
+        window.contentView?.addSubview(note)
+        window.makeFirstResponder(nil)
+        #expect(PageHost.keyboardIsFree(in: window))
+        window.makeFirstResponder(note)
+        #expect(!PageHost.keyboardIsFree(in: window), "the note has the keyboard, so it keeps it")
+        window.makeFirstResponder(nil)
+        #expect(PageHost.keyboardIsFree(in: window))
+    }
 }

@@ -34,9 +34,22 @@ struct PageHost: View {
         // Keys go to the page, not to the terminal under it; back to the terminal after.
         .onAppear { if owner.window?.isKeyWindow == true { owner.window?.makeFirstResponder(nil) } }
         .onDisappear {
-            if owner.window?.isKeyWindow == true, let surface = owner.focusedSurface { Ghostty.moveFocus(to: surface) }
+            // Only when nothing took the keyboard meanwhile: picking a note in a board's list
+            // closes the page and puts the cursor in the note, and the typing stays there.
+            guard let window = owner.window, window.isKeyWindow, Self.keyboardIsFree(in: window),
+                  let surface = owner.focusedSurface else { return }
+            Ghostty.moveFocus(to: surface)
         }
         .onExitCommand { pages.close() }
+    }
+
+    /// Whether nothing in the window has the keyboard: what a page leaves behind when it
+    /// closes, unless something was picked in the meantime.
+    static func keyboardIsFree(in window: NSWindow) -> Bool {
+        guard let responder = window.firstResponder else { return true }
+        if responder === window { return true }
+        // A control of the page itself, on its way out with the page.
+        return (responder as? NSView).map { $0.window !== window } ?? false
     }
 
     private func bar(section: String?) -> some View {
