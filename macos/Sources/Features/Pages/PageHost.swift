@@ -5,7 +5,8 @@ import SwiftUI
 /// where you are, which part of the page you're in and how to get back, then the tool itself.
 struct PageHost: View {
     let page: SidebarPage
-    let owner: TerminalController
+    /// The window of tabs, or the board, it is shown over.
+    let owner: BaseTerminalController
     @ObservedObject private var pages = SidebarPages.shared
     @ObservedObject private var settings = TellurionSettings.shared
 
@@ -41,14 +42,14 @@ struct PageHost: View {
             Button { pages.close() } label: {
                 HStack(spacing: 5) {
                     Image(systemName: "chevron.left").font(.system(size: 9, weight: .semibold))
-                    Text("Terminal")
+                    Text(owner is BoardController ? "Board" : "Terminal")
                 }
                 .font(Tellurion.font(.label))
                 .foregroundColor(Tellurion.muted)
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .help("Back to the terminal (Esc)")
+            .help(owner is BoardController ? "Back to the board (Esc)" : "Back to the terminal (Esc)")
             Text(page.title)
                 .font(Tellurion.font(.label, weight: .semibold))
                 .foregroundColor(Tellurion.text)
@@ -82,7 +83,12 @@ struct PageHost: View {
         let folder = owner.focusedSurface?.pwd
         switch (page, section) {
         case (.orchestrator, "all"): MissionControl.page
-        case (.orchestrator, _): OrchestratorPage(owner: owner)
+        case (.orchestrator, _):
+            if let tabs = owner as? TerminalController {
+                OrchestratorPage(owner: tabs)
+            } else if let board = owner as? BoardController {
+                BoardOrchestratorsPage(controller: board, model: board.model)
+            }
         case (.agents, "scheduled"): ScheduledWindow.page(folder: folder)
         case (.agents, "night"): NightShiftWindow.page(folder: folder)
         case (.agents, "races"): AgentRaceScoreboardView { AgentRaces.showSetup(from: owner) }
@@ -111,7 +117,8 @@ struct PageHost: View {
         DispatchQueue.main.async {
             switch (page, section) {
             case (.orchestrator, "all"): MissionControl.show()
-            case (.orchestrator, _): ClassicOrchestrators.show(from: owner)
+            case (.orchestrator, _):
+                if let board = owner as? BoardController { board.model.showOrchestratorComposer = true } else { ClassicOrchestrators.show(from: owner) }
             case (.agents, "scheduled"): ScheduledWindow.show(folder: folder)
             case (.agents, "night"): NightShiftWindow.show(folder: folder)
             case (.agents, "races"): AgentRaceScores.showScoreboard()

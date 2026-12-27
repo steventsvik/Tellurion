@@ -9,14 +9,9 @@ enum MissionControl {
     static let windowID = "mission-control"
 
     static func toggle() {
-        // A board shows its agents on its Agent Map instead.
-        if let board = TerminalWindows.controller(of: NSApp.keyWindow ?? NSApp.mainWindow) as? BoardController {
-            board.showAgentMap()
-            return
-        }
         if AgentToolWindows.isOpen(windowID) {
             AgentToolWindows.close(id: windowID)
-        } else if let tabs = SidebarPages.frontTabs, TellurionSettings.isOn(.missionControl) {
+        } else if let tabs = SidebarPages.frontHost, TellurionSettings.isOn(.missionControl) {
             // In a window of tabs it's part of the Orchestrator page.
             SidebarPages.shared.toggle(.orchestrator, section: "all", over: tabs.window)
         } else {

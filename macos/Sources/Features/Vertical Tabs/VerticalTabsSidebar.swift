@@ -92,7 +92,7 @@ struct VerticalTabsLayout<Content: View>: View {
         }
         // A page takes everything but the sidebar. Only the window on screen builds it.
         .overlay {
-            if let page = pages.page, ghostty.readiness == .ready, motion.active || TestHooks.drawsHidden {
+            if let page = pages.page, !pages.overBoard, ghostty.readiness == .ready, motion.active || TestHooks.drawsHidden {
                 GeometryReader { geometry in
                     let shown = visible && sidebarFrame.width > 0
                     let left = layout.isLeftOfTerminal(.tabs)

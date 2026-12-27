@@ -4,7 +4,8 @@ import SwiftUI
 /// The narrow column down the sidebar's outer edge: the sessions, then each big tool as a page,
 /// then History, every other tool and Settings at the foot. Still: nothing here moves or ticks.
 struct SidebarRail: View {
-    let owner: TerminalController
+    /// A window of tabs, or a board.
+    let owner: BaseTerminalController
     @Binding var condensed: Bool
     @ObservedObject private var pages = SidebarPages.shared
     @ObservedObject private var settings = TellurionSettings.shared
@@ -17,7 +18,7 @@ struct SidebarRail: View {
             // In a short window the pages scroll; the foot stays.
             ScrollView(.vertical, showsIndicators: false) {
                 VStack(spacing: 4) {
-                    RailButton(symbol: "square.stack.3d.up", help: "Sessions: your tabs and their terminals",
+                    RailButton(symbol: "square.stack.3d.up", help: owner is BoardController ? "Board: its terminals, notes and sketches" : "Sessions: your tabs and their terminals",
                                selected: pages.page == nil) { pages.close() }
                     ForEach(Array(SidebarPage.groups.enumerated()), id: \.offset) { _, group in
                         let shown = group.filter(SidebarPages.isOffered)

@@ -16,7 +16,7 @@ enum SessionSearch {
     static func toggle() {
         if AgentToolWindows.isOpen(windowID) {
             AgentToolWindows.close(id: windowID)
-        } else if let tabs = SidebarPages.frontTabs, TellurionSettings.isOn(.sessionSearch) {
+        } else if let tabs = SidebarPages.frontHost, TellurionSettings.isOn(.sessionSearch) {
             // In a window of tabs it's part of History.
             SidebarPages.shared.toggle(.history, section: "sessions", over: tabs.window)
         } else {

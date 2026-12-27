@@ -250,18 +250,25 @@ enum PaletteExtras {
             options.append(CommandOption(
                 title: "Agent Map",
                 description: "Where this project's agents are working, file by file",
-                symbols: ["⌃", "⌘", "M"],
+                symbols: ["⌥", "⌘", "M"],
                 leadingIcon: "map"
             ) { [weak board] in
                 board?.showAgentMap()
             })
-        } else if TellurionSettings.isOn(.missionControl) { options.append(CommandOption(
+            if TellurionSettings.isOn(.orchestrator) { options.append(CommandOption(
+                title: "Orchestrator",
+                description: "This board's orchestrators, and a new one",
+                symbols: ["⌃", "⌘", "O"],
+                leadingIcon: "point.3.connected.trianglepath.dotted"
+            ) { ClassicOrchestrators.toggleForFrontTab() }) }
+        }
+        if TellurionSettings.isOn(.missionControl) { options.append(CommandOption(
             title: "Mission Control",
             description: "Every agent at a glance",
             symbols: ["⌃", "⌘", "M"],
             leadingIcon: "square.grid.2x2"
         ) {
-            MissionControl.show()
+            MissionControl.toggle()
         }) }
         if TellurionSettings.isOn(.orchestrator),
            let tab = TerminalWindows.controller(of: surfaceView.window) as? TerminalController { options.append(CommandOption(

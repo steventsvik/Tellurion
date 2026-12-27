@@ -10,7 +10,7 @@ enum ActivityDashboard {
     static func toggle() {
         if AgentToolWindows.isOpen(windowID) {
             AgentToolWindows.close(id: windowID)
-        } else if let tabs = SidebarPages.frontTabs, TellurionSettings.isOn(.activity) {
+        } else if let tabs = SidebarPages.frontHost, TellurionSettings.isOn(.activity) {
             // In a window of tabs it's part of History.
             SidebarPages.shared.toggle(.history, section: "activity", over: tabs.window)
         } else {
