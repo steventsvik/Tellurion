@@ -21,7 +21,7 @@ enum BoardLayout: String, CaseIterable, Identifiable {
 
     var detail: String {
         switch self {
-        case .grid: return "Even rows of tiles that fill the window"
+        case .grid: return "Equal tiles that fill the window"
         case .columns: return "Side by side, the window's full height; many wrap into a second row of columns"
         case .rows: return "One above the other, the window's full width; many wrap into a second column of rows"
         case .main: return "The terminal you're in, large, with the others beside it"
@@ -157,7 +157,8 @@ enum BoardLayout: String, CaseIterable, Identifiable {
         return (1...count).min { off($0) < off($1) } ?? 1
     }
 
-    /// Equal rows of equal cells. A last row with fewer tiles shares the whole width.
+    /// Equal rows of equal cells. A last row with fewer tiles is short: stretched over the
+    /// whole width, one tile left over would be as wide as the window and a few lines high.
     static func grid(_ count: Int, in room: CGSize, columns: Int, gap: CGFloat) -> [CGRect] {
         guard count > 0 else { return [] }
         let columns = min(max(columns, 1), count)
@@ -165,8 +166,7 @@ enum BoardLayout: String, CaseIterable, Identifiable {
         let height = (room.height - CGFloat(rows - 1) * gap) / CGFloat(rows)
         return (0..<count).map { index in
             let row = index / columns
-            let inRow = row == rows - 1 ? count - row * columns : columns
-            let width = (room.width - CGFloat(inRow - 1) * gap) / CGFloat(inRow)
+            let width = (room.width - CGFloat(columns - 1) * gap) / CGFloat(columns)
             return CGRect(x: (CGFloat(index % columns) * (width + gap)).rounded(), y: (CGFloat(row) * (height + gap)).rounded(),
                           width: width.rounded(.down), height: height.rounded(.down))
         }
@@ -249,8 +249,8 @@ enum BoardLayout: String, CaseIterable, Identifiable {
         let rows = CGFloat(Int(ceil(Double(others) / Double(columns))))
         let mainHeight = min(total.height, cap.height).rounded(.down)
         let stackHeight = max(mainHeight, rows * smallest.height + (rows - 1) * gap)
-        // Equal cells, a short last row included: stretched over the stack's whole width (as
-        // the grid layout does) its tile would be wider than the main one.
+        // Equal cells, a short last row included: stretched over the stack's whole width its
+        // tile would be wider than the main one.
         let width = ((side - CGFloat(columns - 1) * gap) / CGFloat(columns)).rounded(.down)
         let height = ((stackHeight - (rows - 1) * gap) / rows).rounded(.down)
         let stack = (0..<others).map { index in
@@ -321,8 +321,8 @@ extension BoardController {
     /// `last`: tiles that go after the others, in the order they were put down. `gone`: tiles
     /// that just closed, whose place still counts for where the arrangement starts.
     /// `mainIsFocused` makes the terminal you're in the main one; without it the one that is stays.
-    /// `unasked`: nobody picked a layout just now, so the view only follows if it was showing
-    /// the whole arrangement (zoomed in on one terminal, you stay there).
+    /// `unasked`: nobody picked a layout just now, so the view only follows if it was still
+    /// showing the whole arrangement (zoomed in on one terminal, you stay there).
     private func arrange(_ layout: BoardLayout, last: Set<UUID> = [], gone: Set<UUID> = [], mainIsFocused: Bool, undoable: Bool, unasked: Bool = false) {
         guard let canvas else { return }
         let collapsed = collapsedTiles
@@ -351,17 +351,51 @@ extension BoardController {
             all = all.offsetBy(dx: 0, dy: down)
         }
         let before = camera
-        let follows = !unasked || was.boundingRect.map { canvas.contentView.bounds.insetBy(dx: -2, dy: -2).contains($0) } ?? true
+        let follows = !unasked || showsEverything
+        let focused = focusedSurface, focusedWas = focused.flatMap { model.frames[$0.id] }
         setFrames(frames, animated: true, undoAction: undoable ? layout.title : nil)
-        guard follows else { return }
+        guard follows else {
+            // The terminal you're in stays in view, at the zoom you had, if it moved.
+            if let focused, !last.contains(focused.id), model.frames[focused.id] != focusedWas {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.36) { [weak self] in
+                    // Unless a terminal opened since has the keyboard: the view went to that one.
+                    if let self, self.focusedSurface === focused { self.reveal(focused) }
+                }
+            }
+            return
+        }
         // Undo puts the view back with the tiles: they'd otherwise return off screen.
         if undoable, let before { registerCameraUndo(before, action: layout.title) }
         let placed = model.frames.filter { frames[$0.key] != nil }
+        model.fitsPending += 1
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.36) { [weak self] in
+            guard let self else { return }
             // Undone already (or moved since): the view has gone back with the tiles.
-            guard let self, self.model.frames.filter({ placed[$0.key] != nil }) == placed else { return }
+            guard self.model.frames.filter({ placed[$0.key] != nil }) == placed else { return self.model.fitsPending -= 1 }
             self.zoom(toShow: all, animated: true)
+            // Once it has settled, that's where the view shows everything from.
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { [weak self] in
+                guard let self else { return }
+                self.model.fitsPending -= 1
+                if self.model.fitsPending == 0 { self.model.fittedCamera = self.camera }
+            }
         }
+    }
+
+    /// Whether the view is where a fit to the arrangement left it, or one is on its way: the
+    /// user hasn't zoomed, panned or gone to a terminal since. A window that changed size
+    /// still counts (the view's corner and zoom don't move with it).
+    var showsEverything: Bool {
+        if model.fitsPending > 0 { return true }
+        guard let fitted = model.fittedCamera, let camera else { return false }
+        return abs(fitted.zoom - camera.zoom) < 0.005 && abs(fitted.origin.x - camera.origin.x) < 2 && abs(fitted.origin.y - camera.origin.y) < 2
+    }
+
+    /// Where new terminals are to be shown: `area`, the place picked for them, or where a kept
+    /// layout has put them since.
+    func placed(_ views: [Ghostty.SurfaceView], in area: CGRect) -> CGRect {
+        guard model.keptLayout != nil else { return area }
+        return views.compactMap { model.frames[$0.id] }.boundingRect ?? area
     }
 
     /// Where the view is: its zoom and its top left corner on the board.

@@ -75,6 +75,10 @@ final class BoardModel: ObservableObject {
     @Published var keptLayout: BoardLayout?
     /// The last layout picked that a board can keep: what Keep Arranged starts with.
     var lastLayout: BoardLayout?
+    /// Where the view was left by the last fit to an arrangement, and how many such fits are
+    /// on their way: while the view is still there, it shows everything (see `showsEverything`).
+    var fittedCamera: (zoom: CGFloat, origin: CGPoint)?
+    var fitsPending = 0
 
     /// The color of a tile's project, if it's in one.
     func color(of id: UUID) -> Int? { projects[id].flatMap { colors[$0] } }
@@ -674,7 +678,7 @@ final class BoardController: BaseTerminalController {
             views.append(view)
         }
         insert(views, undoAction: n == 1 ? "Launch Agent" : "Launch Agents")
-        zoom(toFit: area, animated: true)
+        zoom(toFit: placed(views, in: area), animated: true)
         return views
     }
 

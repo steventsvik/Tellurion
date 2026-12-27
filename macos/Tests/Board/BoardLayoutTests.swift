@@ -40,10 +40,11 @@ struct BoardLayoutTests {
         #expect(abs(all.width - window.width) <= 1 && abs(all.height - window.height) <= 1)
     }
 
-    @Test func aLastRowWithFewerTilesSharesTheWidth() {
-        let cells = BoardLayout.grid(5, in: window, columns: 3, gap: gap)
-        #expect(cells[3].minX == 0 && abs(cells[4].maxX - window.width) <= 1 && cells[3].width == cells[4].width)
-        #expect(cells[3].width > cells[0].width)
+    /// Seven in three columns left one terminal as wide as the window and a few lines high.
+    @Test func aLastRowWithFewerTilesKeepsThemTheSameSize() {
+        let cells = BoardLayout.grid(7, in: window, columns: 3, gap: gap)
+        #expect(Set(cells.map(\.size.width)).count == 1 && Set(cells.map(\.size.height)).count == 1)
+        #expect(cells[6].minX == 0 && cells[6].minY > cells[3].maxY)
     }
 
     @Test func columnsAndRowsUseTheWholeWindow() {

@@ -355,7 +355,9 @@ extension BoardController {
         }
         undoManager?.endUndoGrouping()
         undoManager?.setActionName("New Orchestrator")
-        zoom(toFit: area.insetBy(dx: -40, dy: -40), animated: true)
+        // The card, and its agents wherever a kept layout put them.
+        let cardArea = CGRect(x: area.midX - card.width / 2, y: area.minY, width: card.width, height: card.height)
+        zoom(toFit: (model.keptLayout == nil ? area : placed(views, in: cardArea).union(cardArea)).insetBy(dx: -40, dy: -40), animated: true)
         // The agents need a moment to start before they can take work.
         if let goal, !goal.isEmpty {
             DispatchQueue.main.asyncAfter(deadline: .now() + 4) { [weak self] in
