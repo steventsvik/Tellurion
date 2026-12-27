@@ -55,6 +55,8 @@ final class ScheduledTasks: ObservableObject {
     /// Why the last chat couldn't be started, and whose it was.
     @Published private(set) var chatProblem: (agent: UUID, message: String)?
     private var lookedAt: [UUID: Date] = [:]
+    /// GitHub items there was no room to start a run for, by task and item: each is said once.
+    private var waiting: Set<String> = []
     /// The look at GitHub each task is waiting on. An answer to any other is thrown away.
     private var looking: [UUID: UUID] = [:]
     private static let queue = DispatchQueue(label: "com.steventsvik.ghostty-extreme.scheduled", qos: .utility)
@@ -113,6 +115,12 @@ final class ScheduledTasks: ObservableObject {
         if !task.hasAutomation { task.enabled = false }
         if let index = tasks.firstIndex(where: { $0.id == task.id }) {
             let old = tasks[index]
+            // What the scheduler wrote down since the editor took its copy stays: saved over
+            // with the copy's, an issue already answered would start a second run.
+            task.anchor = old.anchor
+            task.lastRun = old.lastRun
+            task.seen = old.seen
+            task.primed = old.primed
             // A changed time counts from now, and a changed GitHub question starts over.
             if old.trigger != task.trigger || old.enabled != task.enabled {
                 task.anchor = Date()
@@ -252,7 +260,7 @@ final class ScheduledTasks: ObservableObject {
     func start(_ suggestion: StandingAgentCare.Suggestion, of id: UUID) {
         guard var task = tasks.first(where: { $0.id == id }) else { return }
         task.prompt = suggestion.text
-        begin(task, why: "Suggestion", item: nil)
+        begin(task, why: "Suggestion", item: nil, byHand: true)
         StandingAgentCare.shared.dismiss(suggestion, of: task)
     }
 
@@ -266,15 +274,20 @@ final class ScheduledTasks: ObservableObject {
         start()
     }
 
+    /// A run whose tab is still open stays on the list: the tab is its agent's until it closes.
     func clearRuns() {
-        runs.removeAll { $0.state != .started }
+        runs = Self.cleared(runs) { surface(for: $0) != nil }
         persist()
+    }
+
+    static func cleared(_ runs: [ScheduledRun], open: (ScheduledRun) -> Bool) -> [ScheduledRun] {
+        runs.filter { $0.state == .started || open($0) }
     }
 
     /// Starts it now, whatever its schedule says.
     func runNow(_ id: UUID, now: Date = Date()) {
         guard let task = tasks.first(where: { $0.id == id }), task.hasAutomation else { return }
-        begin(task, why: "Run now", item: nil, now: now)
+        begin(task, why: "Run now", item: nil, byHand: true, now: now)
     }
 
     func surface(for run: ScheduledRun) -> Ghostty.SurfaceView? {
@@ -396,7 +409,17 @@ final class ScheduledTasks: ObservableObject {
         tasks[index].primed = true
         persist()
         let task = tasks[index]
-        for item in decided.start { begin(task, why: item.title, item: item) }
+        for item in decided.start {
+            let key = "\(id.uuidString)/\(item.id)"
+            // No room for it now: it's new again at the next look, and that's said once.
+            if begin(task, why: item.title, item: item, quietly: waiting.contains(key)) == .full {
+                tasks[index].seen.removeAll { $0 == item.id }
+                waiting.insert(key)
+            } else {
+                waiting.remove(key)
+            }
+        }
+        if tasks[index].seen != decided.seen { persist() }
     }
 
     // MARK: Running
@@ -417,12 +440,19 @@ final class ScheduledTasks: ObservableObject {
                             worktree: task.worktree, dollars: task.dollars, profile: task.ownProfile, done: done)
     }
 
-    private func begin(_ task: ScheduledTask, why: String, item: ScheduledGitHub.Item?, now: Date = Date()) {
+    /// How asking for a run went: its session is being opened, something about the task is in
+    /// the way, or one of the limits is.
+    private enum Asked { case opening, refused, full }
+
+    /// `byHand` is a run you asked for yourself, which the task's own switch doesn't stop.
+    @discardableResult
+    private func begin(_ task: ScheduledTask, why: String, item: ScheduledGitHub.Item?, byHand: Bool = false,
+                       quietly: Bool = false, now: Date = Date()) -> Asked {
         sweep()
         let key = task.id.uuidString, open = runs.filter { $0.state == .started }.count + starting.count
         if let refusal = Self.refusal(task, starts: starts[key] ?? [], open: open, now: now) {
-            record(task, why: why, state: .notStarted, note: refusal, now: now)
-            return
+            if !quietly { record(task, why: why, state: .notStarted, note: refusal, now: now) }
+            return task.problem == nil ? .full : .refused
         }
         let start = UUID()
         starting[start] = now
@@ -437,6 +467,15 @@ final class ScheduledTasks: ObservableObject {
                 if let index = self.starts[key]?.firstIndex(of: now) { self.starts[key]?.remove(at: index) }
                 self.record(task, why: why, state: .notStarted, note: refusal.message, now: now)
             case .success(let started):
+                // Switched off or deleted while its worktree was being made: it doesn't run.
+                let current = self.tasks.first { $0.id == task.id }
+                guard self.isOn(), let current, byHand || current.enabled else {
+                    if let index = self.starts[key]?.firstIndex(of: now) { self.starts[key]?.remove(at: index) }
+                    TerminalWindows.close(started.surface)
+                    let note = current == nil ? "The task was deleted before its session opened." : "Scheduling was switched off before its session opened."
+                    self.record(task, why: why, state: .notStarted, branch: started.branch, folder: started.folder, note: note, now: now)
+                    return
+                }
                 if let index = self.tasks.firstIndex(where: { $0.id == task.id }) { self.tasks[index].lastRun = Date() }
                 let run = self.record(task, why: why, state: .started, branch: started.branch, folder: started.folder, now: now)
                 self.surfaces[run.id] = Weak(started.surface)
@@ -445,6 +484,7 @@ final class ScheduledTasks: ObservableObject {
                 Self.log.notice("Started a scheduled task (\(task.agent, privacy: .public))")
             }
         }
+        return .opening
     }
 
     @discardableResult
@@ -607,7 +647,7 @@ final class ScheduledTasks: ObservableObject {
         task.character = character
         task.purpose = purpose
         save(task)
-        begin(task, why: "Run now", item: nil)
+        begin(task, why: "Run now", item: nil, byHand: true)
     }
 
     /// The first agent's chat in the window. A test's agent runs on a plain terminal, so it's

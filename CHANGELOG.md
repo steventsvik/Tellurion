@@ -21,6 +21,10 @@ What changed in each Tellurion (formerly GhosttyEXTREME) release. Work in progre
 - **Scheduled Tasks:** no more than four sessions are open at once, also when several tasks start at the same moment.
 - **Scheduled Tasks:** clearing the list of recent runs, or a long list, no longer lets a task run more than eight times in a day.
 - **Scheduled Tasks:** switching them off, or changing a task, while GitHub is being asked no longer starts a run from the old question's answer.
+- **Scheduled Tasks:** saving a task from its editor while GitHub answers no longer starts a second run for an issue it already ran for.
+- **Scheduled Tasks:** an issue or failed check that arrives while four sessions are open, or after the day's eight runs, is picked up at a later look instead of being skipped for good.
+- **Scheduled Tasks:** a run whose session was still being opened when you switched scheduling off, or deleted its task, is closed instead of starting.
+- **Scheduled Tasks:** Clear leaves a finished run on the list while its tab is open, so its agent can still add to its memory.
 - **Scheduled Tasks and Agents:** when a change can't be saved, the page says so until it is, instead of a task you deleted or switched off quietly coming back at the next launch.
 - **Git panel:** Apply, Pop and Drop act on the stash you picked. If another terminal changed the stashes in the meantime, Pop and Drop do nothing and show you the new list.
 

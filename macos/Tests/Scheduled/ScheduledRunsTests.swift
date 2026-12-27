@@ -280,6 +280,95 @@ import Testing
         #expect(launches.isEmpty)
     }
 
+    @Test func savingFromTheEditorKeepsWhatWasAnswered() {
+        let (model, task) = watching()
+        looks[0]([item(1), item(2)])
+        #expect(launches.count == 1)
+        // The editor's copy is from before the answer.
+        var edited = task
+        edited.name = "Renamed"
+        model.save(edited)
+        #expect(model.tasks[0].name == "Renamed" && model.tasks[0].primed && model.tasks[0].seen == ["issue-1", "issue-2"])
+        model.step(now: day.addingTimeInterval(600))
+        looks.last?([item(1), item(2)])
+        #expect(launches.count == 1)
+    }
+
+    @Test func anItemThereIsNoRoomForWaitsForTheNextLook() async throws {
+        let others = (1...4).map { task("Task \($0)") }
+        let watcher = task("Issues") { $0.trigger.kind = .issue; $0.primed = true; $0.seen = ["issue-1"] }
+        write(others + [watcher])
+        let model = scheduler(), open = try await session()
+        for task in others { model.runNow(task.id, now: day) }
+        launches.forEach { $0(.success(open)) }
+        model.step(now: day)
+        looks.last?([item(2)])
+        #expect(launches.count == 4 && model.tasks[4].seen == ["issue-1"])
+        #expect(scheduler().tasks[4].seen == ["issue-1"])
+        let listed = model.runs.count
+        #expect(model.runs.first?.state == .notStarted)
+        // Still no room at the next look: nothing more is said about it.
+        model.step(now: day.addingTimeInterval(600))
+        looks.last?([item(2)])
+        #expect(launches.count == 4 && model.runs.count == listed)
+        // The tabs close, and it starts.
+        closeTab()
+        model.step(now: day.addingTimeInterval(1200))
+        looks.last?([item(2)])
+        #expect(launches.count == 5 && model.tasks[4].seen == ["issue-1", "issue-2"])
+    }
+
+    /// Whether the session's window was closed during `action`.
+    private func closes(_ action: () -> Void) -> Bool {
+        var closed = false
+        let watch = NotificationCenter.default.addObserver(forName: NSWindow.willCloseNotification, object: window, queue: nil) { _ in closed = true }
+        defer { NotificationCenter.default.removeObserver(watch); closeTab() }
+        action()
+        return closed
+    }
+
+    @Test func aSessionThatOpensAfterTheSwitchIsOffIsClosed() async throws {
+        let (model, _) = watching()
+        let open = try await session()
+        looks[0]([item(2)])
+        #expect(launches.count == 1)
+        isOn = false
+        model.start()
+        let closed = closes { launches[0](.success(open)) }
+        #expect(!model.runs.contains { $0.state == .started })
+        #expect(model.runs.first?.state == .notStarted)
+        #expect(closed)
+    }
+
+    @Test func aSessionThatOpensAfterItsTaskIsDeletedIsClosed() async throws {
+        let (model, task) = watching()
+        let open = try await session()
+        looks[0]([item(2)])
+        model.remove(task.id)
+        let closed = closes { launches[0](.success(open)) }
+        #expect(!model.runs.contains { $0.state == .started })
+        #expect(closed)
+    }
+
+    @Test func aRunStartedByHandOpensWhileItsTaskIsOff() async throws {
+        let task = task { $0.enabled = false }
+        write([task])
+        let model = scheduler(), open = try await session()
+        defer { closeTab() }
+        model.runNow(task.id, now: day)
+        launches[0](.success(open))
+        #expect(model.runs.first?.state == .started)
+    }
+
+    @Test func clearingKeepsARunWhoseTabIsStillOpen() {
+        let task = task()
+        let runs = [ScheduledRun.State.finished, .started, .failed, .notStarted].map {
+            ScheduledRun(task: task.id, name: task.name, date: day, why: "Run now", state: $0, branch: nil, folder: task.folder, note: "")
+        }
+        let kept = ScheduledTasks.cleared(runs) { $0.id == runs[0].id }
+        #expect(kept.map(\.id) == [runs[0].id, runs[1].id])
+    }
+
     // MARK: Saving
 
     @Test func aChangeThatCouldNotBeSavedIsSaid() throws {
