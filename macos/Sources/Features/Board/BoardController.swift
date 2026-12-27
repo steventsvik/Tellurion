@@ -867,7 +867,7 @@ final class BoardController: BaseTerminalController {
     /// Arranges `only` those tiles (a group's), or every tile, by project.
     func arrange(only: Set<UUID>?) {
         // Another arrangement than the one the board was keeping.
-        if only == nil { keepLayout(nil, undoable: true) }
+        keepLayout(nil, undoable: true)
         let views = model.surfaces.filter { only?.contains($0.id) ?? true }
         let placed = views.compactMap { view in model.frames[view.id].map { (view.id, $0) } }
         guard let origin = placed.map(\.1).boundingRect?.origin else { return }

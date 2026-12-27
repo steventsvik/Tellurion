@@ -137,12 +137,23 @@ struct BoardLayoutTests {
         // Twelve and under show at 60% or more; twenty at about half.
         let most: CGFloat = count <= 12 ? 1 / 0.6 : 2.2
         #expect(all.width <= small.width * most + 1 && all.height <= small.height * most + 1)
-        // More than one band, filled a band at a time in the order given.
-        let bands = Set(frames.map { layout == .columns ? $0.minY : $0.minX }).sorted()
-        #expect(bands.count > 1)
-        let first = frames.prefix { (layout == .columns ? $0.minY : $0.minX) == bands[0] }
-        #expect(first.count == Int(ceil(Double(count) / Double(bands.count))))
-        #expect(first.map { layout == .columns ? $0.minX : $0.minY } == first.map { layout == .columns ? $0.minX : $0.minY }.sorted())
+        // More than one band, and in the order tiles are read: left to right, then down.
+        #expect(Set(frames.map { layout == .columns ? $0.minY : $0.minX }).count > 1)
+        let placed = zip(tiles, frames).map { BoardLayout.Tile(id: $0.id, frame: $1) }
+        #expect(BoardLayout.reading(placed).map(\.id) == tiles.map(\.id))
+    }
+
+    /// A kept layout is applied each time a terminal opens or closes or the window changes
+    /// size: applied to what it made, it moves nothing. (Rows in two columns used to fill a
+    /// column at a time, and came out in another order on every pass.)
+    @Test(arguments: [BoardLayout.grid, .columns, .rows, .main], [CGSize(width: 1000, height: 700), CGSize(width: 1600, height: 900), CGSize(width: 520, height: 400), CGSize(width: 2400, height: 1200)])
+    func aKeptLayoutAppliedAgainMovesNothing(_ layout: BoardLayout, _ window: CGSize) {
+        for count in 1...20 {
+            let first = layout.frames(BoardLayout.reading(tiles(count)), window: window, gap: gap)
+            let placed = BoardLayout.reading(first.map { BoardLayout.Tile(id: $0.key, frame: $0.value) })
+            let again = layout.frames(placed, window: window, gap: gap)
+            #expect(again == first, "\(layout.title) with \(count)")
+        }
     }
 
     @Test func columnsAndRowsStayInOneBandWhileThatIsReadable() {
@@ -159,8 +170,10 @@ struct BoardLayoutTests {
         let cells = BoardLayout.banded(5, in: small, bands: 2, sideBySide: true, gap: gap)
         #expect(cells[3].size == cells[0].size && cells[3].minX == cells[0].minX && cells[4].minX == cells[1].minX)
         #expect(cells[3].minY > cells[0].maxY)
+        // Rows in two columns: across, then down, with one tile in the last row.
         let rows = BoardLayout.banded(5, in: small, bands: 2, sideBySide: false, gap: gap)
-        #expect(rows[3].size == rows[0].size && rows[3].minY == rows[0].minY && rows[3].minX > rows[0].maxX)
+        #expect(rows[1].minY == rows[0].minY && rows[1].minX > rows[0].maxX && rows[2].minX == rows[0].minX)
+        #expect(rows[4].size == rows[0].size && rows[4].minX == rows[0].minX && rows[4].minY > rows[2].maxY)
     }
 
     /// A kept layout arranged again starts where it was, wherever a new tile was put.

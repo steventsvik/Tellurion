@@ -311,7 +311,7 @@ class BoardNodeView: NSView {
             controller.movedByHand(nodeID)
         case .resize:
             controller.tileDidSettle()
-            controller.movedByHand(nodeID)
+            if dragMoved { controller.movedByHand(nodeID) }
         default:
             break
         }

@@ -46,7 +46,7 @@ enum BoardLayout: String, CaseIterable, Identifiable {
     var keeps: Bool { self != .equalize && self != .fit }
 
     static let keepTitle = "Keep Arranged"
-    static let keepDetail = "Arranges the terminals again when one opens or closes, or the window changes size. Moving or resizing a terminal by hand turns it off."
+    static let keepDetail = "Arranges the terminals again when one opens or closes, or the window changes size. Moving or resizing a terminal or a group by hand turns it off."
 
     /// No tile is made smaller than this: with more tiles than the window holds at that size,
     /// the arrangement is larger than the window and the board zooms out to show it.
@@ -195,8 +195,9 @@ enum BoardLayout: String, CaseIterable, Identifiable {
     }
 
     /// Columns (`sideBySide`) in `bands` rows, or rows in `bands` columns: equal cells, filled
-    /// a band at a time. A last band with fewer tiles keeps their size and stays short, so
-    /// the columns still line up as columns and the rows as rows.
+    /// left to right and then down, the order tiles are read in, so arranging them again
+    /// moves nothing. A last line with fewer tiles keeps their size and stays short, so the
+    /// columns still line up as columns and the rows as rows.
     static func banded(_ count: Int, in room: CGSize, bands: Int, sideBySide: Bool, gap: CGFloat) -> [CGRect] {
         guard count > 0 else { return [] }
         let each = Int(ceil(Double(count) / Double(min(max(bands, 1), count))))
@@ -205,7 +206,7 @@ enum BoardLayout: String, CaseIterable, Identifiable {
         let width = ((room.width - CGFloat(columns - 1) * gap) / CGFloat(columns)).rounded(.down)
         let height = ((room.height - CGFloat(rows - 1) * gap) / CGFloat(rows)).rounded(.down)
         return (0..<count).map { index in
-            let column = sideBySide ? index % each : index / each, row = sideBySide ? index / each : index % each
+            let column = index % columns, row = index / columns
             return CGRect(x: CGFloat(column) * (width + gap), y: CGFloat(row) * (height + gap), width: width, height: height)
         }
     }
@@ -304,20 +305,25 @@ extension BoardController {
     /// back where they were by itself.
     func keepArranged(added: Set<UUID>, removed: Set<UUID> = [], undoable: Bool = true) {
         guard let layout = model.keptLayout, !closed, undoManager?.isUndoing != true, undoManager?.isRedoing != true else { return }
-        arrange(layout, last: added, gone: removed, mainIsFocused: false, undoable: undoable)
+        arrange(layout, last: added, gone: removed, mainIsFocused: false, undoable: undoable, unasked: true)
     }
 
     /// A terminal moved or resized by hand ends the kept layout: the board is the user's to
     /// arrange again. (A note or a sketch isn't part of it.)
-    func movedByHand(_ id: UUID) {
-        guard model.keptLayout != nil, model.surfaces.contains(where: { $0.id == id }) else { return }
+    func movedByHand(_ id: UUID) { movedByHand([id]) }
+
+    /// The same for several at once: a group dragged by its header.
+    func movedByHand(_ ids: [UUID]) {
+        guard model.keptLayout != nil, model.surfaces.contains(where: { ids.contains($0.id) }) else { return }
         keepLayout(nil, undoable: false)
     }
 
     /// `last`: tiles that go after the others, in the order they were put down. `gone`: tiles
     /// that just closed, whose place still counts for where the arrangement starts.
     /// `mainIsFocused` makes the terminal you're in the main one; without it the one that is stays.
-    private func arrange(_ layout: BoardLayout, last: Set<UUID> = [], gone: Set<UUID> = [], mainIsFocused: Bool, undoable: Bool) {
+    /// `unasked`: nobody picked a layout just now, so the view only follows if it was showing
+    /// the whole arrangement (zoomed in on one terminal, you stay there).
+    private func arrange(_ layout: BoardLayout, last: Set<UUID> = [], gone: Set<UUID> = [], mainIsFocused: Bool, undoable: Bool, unasked: Bool = false) {
         guard let canvas else { return }
         let collapsed = collapsedTiles
         let open = model.surfaces.filter { !collapsed.contains($0.id) }.compactMap { view in
@@ -345,7 +351,9 @@ extension BoardController {
             all = all.offsetBy(dx: 0, dy: down)
         }
         let before = camera
+        let follows = !unasked || was.boundingRect.map { canvas.contentView.bounds.insetBy(dx: -2, dy: -2).contains($0) } ?? true
         setFrames(frames, animated: true, undoAction: undoable ? layout.title : nil)
+        guard follows else { return }
         // Undo puts the view back with the tiles: they'd otherwise return off screen.
         if undoable, let before { registerCameraUndo(before, action: layout.title) }
         let placed = model.frames.filter { frames[$0.key] != nil }
