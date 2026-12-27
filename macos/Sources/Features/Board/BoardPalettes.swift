@@ -20,14 +20,14 @@ enum BoardTool: String, CaseIterable, Identifiable {
         case .eraser: return "eraser"
         case .web: return "globe"
         case .image: return "photo"
-        case .fit: return "arrow.up.left.and.arrow.down.right"
+        case .fit: return BoardLayout.showEverythingSymbol
         }
     }
 
     var title: String {
         switch self {
         case .select: return "Select (V)"
-        case .agent: return "Agent: click to start one (A)"
+        case .agent: return "Agent: click where to start one, and pick which if you have several (A)"
         case .group: return "Group… (G)"
         case .terminal: return "Terminal: click to place (T)"
         case .text: return "Text: click to place a label (X)"
@@ -63,6 +63,10 @@ enum BoardTool: String, CaseIterable, Identifiable {
         }
     }
 
+    /// The tools in the palette: those that wait for a click on the board. Group and Show
+    /// Everything act at once, so they live in the toolbar (their keys, G and F, still work).
+    static var palette: [BoardTool] { allCases.filter { $0.available && $0 != .group && $0 != .fit } }
+
     /// Stays on after use (drawing); the others go back to Select.
     var sticky: Bool { self == .pen || self == .eraser }
 }
@@ -92,11 +96,7 @@ extension BoardController {
         switch model.tool {
         case .agent:
             model.tool = .select
-            let agent = ToolPath.find("claude") != nil ? "claude" : ToolPath.find("codex") != nil ? "codex" : nil
-            var config = Ghostty.SurfaceConfiguration()
-            config.workingDirectory = workspace.folder
-            addTile(config: config, command: agent.map { $0 + "\n" },
-                    frame: freeSpot(size: Self.tileSize, near: nil, around: point))
+            startAgent(at: point)
             return true
         case .terminal:
             model.tool = .select
@@ -137,8 +137,11 @@ extension BoardController {
             }
         }
         toolKeyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
-            guard let self, event.window === self.window,
-                  event.modifierFlags.isDisjoint(with: [.command, .control, .option]) else { return event }
+            guard let self, event.window === self.window else { return event }
+            // ⌥⌘ and a key: the layouts and the Agent Map, wherever the keyboard is.
+            if event.modifierFlags.intersection([.command, .option, .control, .shift]) == [.command, .option],
+               let key = event.charactersIgnoringModifiers?.lowercased(), self.boardShortcut(key) { return nil }
+            guard event.modifierFlags.isDisjoint(with: [.command, .control, .option]) else { return event }
             if let view = self.window?.firstResponder as? NSView {
                 if view is Ghostty.SurfaceView || view is NSTextView || view is NSTextField || view is SketchCanvasView { return event }
                 // Keys typed into a web page are the page's.
@@ -167,8 +170,8 @@ struct BoardToolPalette: View {
     var body: some View {
         HStack(alignment: .top, spacing: 8) {
             VStack(spacing: 2) {
-                ForEach(BoardTool.allCases.filter(\.available)) { tool in
-                    if tool == .text || tool == .web || tool == .fit {
+                ForEach(BoardTool.palette) { tool in
+                    if tool == .text || tool == .web {
                         Rectangle().fill(Tellurion.line).frame(width: 18, height: 1).padding(.vertical, 3)
                     }
                     Button { controller.choose(tool) } label: {
@@ -260,7 +263,6 @@ struct BoardSidePalette: View {
             if TellurionSettings.isOn(.accounts) {
                 button("person.2.circle", "Accounts") { model.showAccounts = true }
             }
-            button("house", "Home: every project and board") { BoardHome.show() }
             button("arrow.triangle.2.circlepath", "Review loop for the focused agent") { showLoops() }
         }
         .padding(5)
@@ -372,7 +374,7 @@ private struct BoardLayersList: View {
 
 // MARK: - Radial menu
 
-/// Right-click on empty board: a ring of quick actions around the pointer.
+/// ⌥-right-click on empty board: a ring of quick actions around the pointer.
 struct BoardRadialMenu: View {
     let controller: BoardController
     @ObservedObject var model: BoardModel
@@ -388,10 +390,7 @@ struct BoardRadialMenu: View {
 
     private static let allItems: [Item] = [
         Item(symbol: "square.grid.2x2", title: "Group…") { board, _ in board.choose(.group) },
-        Item(symbol: "sparkle", title: "Agent") { board, point in
-            board.model.tool = .agent
-            _ = board.place(at: point)
-        },
+        Item(symbol: "sparkle", title: "Agent") { board, point in board.startAgent(at: point) },
         Item(symbol: "globe", title: "Web") { board, point in board.addWebTile(at: point) },
         Item(symbol: "photo", title: "Image…") { board, point in board.chooseImage(at: point) },
         Item(symbol: "plus.square.on.square", title: "Duplicate") { board, _ in

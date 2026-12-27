@@ -1,0 +1,64 @@
+import AppKit
+import Testing
+@testable import Ghostty
+
+/// The board's controls: one list of what can be added, tools and layouts with keys and
+/// symbols of their own.
+struct BoardInterfaceTests {
+    @Test func everySymbolExists() {
+        let symbols = BoardLayout.allCases.map(\.symbol) + BoardAddition.allCases.map(\.symbol)
+            + BoardTool.allCases.map(\.symbol) + [BoardLayout.showEverythingSymbol]
+        for symbol in symbols {
+            #expect(NSImage(systemSymbolName: symbol, accessibilityDescription: nil) != nil, "\(symbol)")
+        }
+    }
+
+    /// Fit to Window resizes the tiles; Show Everything only zooms. They looked the same.
+    @Test func layoutsDontShareASymbolWithZoom() {
+        let symbols = BoardLayout.allCases.map(\.symbol)
+        #expect(Set(symbols).count == symbols.count)
+        #expect(!symbols.contains(BoardLayout.showEverythingSymbol))
+        #expect(BoardTool.fit.symbol == BoardLayout.showEverythingSymbol)
+    }
+
+    @Test func layoutKeysAreOneToSixInMenuOrder() {
+        #expect(BoardLayout.allCases.map(\.key) == ["1", "2", "3", "4", "5", "6"])
+        #expect(BoardLayout.grid.keys == "⌥⌘1")
+    }
+
+    @Test func toolKeysAreDistinct() {
+        let keys = BoardTool.allCases.map(\.key)
+        #expect(Set(keys).count == keys.count)
+    }
+
+    /// Group and Show Everything act at once: they're toolbar buttons, not tools to click with.
+    @Test func paletteHoldsOnlyToolsThatWaitForAClick() {
+        #expect(!BoardTool.palette.contains(.group))
+        #expect(!BoardTool.palette.contains(.fit))
+        #expect(BoardTool.palette.first == .select)
+        let available = BoardTool.palette.filter { $0.available }
+        #expect(available == BoardTool.palette)
+    }
+
+    @Test func additionsHaveDistinctNames() {
+        let titles = BoardAddition.allCases.map(\.title)
+        #expect(Set(titles).count == titles.count)
+    }
+
+    /// A terminal and agents have their own buttons beside the Add menu, and a label needs a
+    /// place; a right-click has a place, so it offers them all.
+    @Test func toolbarLeavesOutWhatHasItsOwnButton() {
+        let toolbar = BoardAddition.forToolbar
+        #expect(!toolbar.contains(.terminal) && !toolbar.contains(.agent) && !toolbar.contains(.label))
+        #expect(BoardAddition.forCanvas.contains(.terminal) && BoardAddition.forCanvas.contains(.agent))
+        let canvas = BoardAddition.forCanvas
+        #expect(toolbar.filter { canvas.contains($0) } == toolbar)
+    }
+
+    /// Both menus are the offered ones: a feature switched off is in neither.
+    @Test func menusListOnlyWhatIsOffered() {
+        let offered = BoardAddition.allCases.filter { $0.isOffered }
+        #expect(BoardAddition.forCanvas == offered)
+        #expect(BoardAddition.forToolbar.filter { offered.contains($0) } == BoardAddition.forToolbar)
+    }
+}

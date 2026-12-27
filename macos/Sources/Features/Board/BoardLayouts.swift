@@ -37,13 +37,22 @@ enum BoardLayout: String, CaseIterable, Identifiable {
         case .rows: return "rectangle.split.1x2"
         case .main: return "rectangle.leadinghalf.inset.filled"
         case .equalize: return "equal.square"
-        case .fit: return "arrow.up.left.and.arrow.down.right"
+        case .fit: return "rectangle.inset.filled"
         }
     }
 
     /// No tile is made smaller than this: with more tiles than the window holds at that size,
     /// the arrangement is larger than the window and the board zooms out to show it.
     static let smallest = CGSize(width: 420, height: 260)
+
+    /// With ⌥⌘: the layouts are 1 to 6, in the order of the menu.
+    var key: String { Self.allCases.firstIndex(of: self).map { String($0 + 1) } ?? "" }
+    var keys: String { "⌥⌘" + key }
+
+    /// Zooming out to see the whole board. Not a layout: nothing moves or changes size, which
+    /// is why it has a symbol of its own and not Fit to Window's.
+    static let showEverythingSymbol = "arrow.up.left.and.down.right.magnifyingglass"
+    static let nothingToArrange = "No open terminals to arrange"
     /// How much of the width the large tile of `main` takes.
     static let mainShare: CGFloat = 0.6
 
@@ -193,17 +202,45 @@ extension BoardController {
         }
     }
 
-    /// The layouts as a menu, for the board's own menu and the toolbar.
+    /// How many terminals a layout would move: the open ones (a collapsed tile stays put).
+    var layoutCount: Int {
+        let collapsed = collapsedTiles
+        return model.surfaces.filter { !collapsed.contains($0.id) }.count
+    }
+
+    /// The layouts as a menu, for the board's right-click menu. Greyed out, saying why, with
+    /// nothing to arrange.
     func autoLayoutMenu() -> NSMenu {
         let menu = NSMenu()
+        menu.autoenablesItems = false
+        let count = layoutCount
+        if count == 0 { menu.addItem(Self.menuHeader(BoardLayout.nothingToArrange)) }
         for layout in BoardLayout.allCases {
             let item = ClosureMenuItem(layout.title, image: NSImage(systemSymbolName: layout.symbol, accessibilityDescription: nil)) { [weak self] in
                 self?.autoLayout(layout)
             }
             item.toolTip = layout.detail
+            item.keyEquivalent = layout.key
+            item.keyEquivalentModifierMask = [.command, .option]
+            item.isEnabled = count > 0
             menu.addItem(item)
         }
         return menu
+    }
+
+    /// ⌥⌘1 to ⌥⌘6 are the layouts in the order of the menu, and ⌥⌘M the Agent Map. Returns
+    /// whether the key was one of them. Not while a page covers the board.
+    func boardShortcut(_ key: String) -> Bool {
+        guard !SidebarPages.shared.isShown(over: window) else { return false }
+        if let layout = BoardLayout.allCases.first(where: { $0.key == key }) {
+            if layoutCount == 0 { NSSound.beep() } else { autoLayout(layout) }
+            return true
+        }
+        if key == "m" {
+            showAgentMap()
+            return true
+        }
+        return false
     }
 }
 #endif
