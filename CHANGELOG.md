@@ -41,6 +41,8 @@ What changed in each Tellurion (formerly GhosttyEXTREME) release. Work in progre
   - Opening Tellurion starts only the board that was in front. The other boards you had open keep their place, and their terminals and agents start when you go to them, so they don't show in Mission Control, the menu bar or on your phone until then. After a crash, too, the board that was in front is the one that opens.
   - A web tile loads a tab when you first look at it, rather than every tab at once, and rests while it's scrolled out of view.
   - A board nobody can see no longer redraws each time an agent does something.
+  - Terminals too small to read, with the board zoomed out below 45%, refresh ten times a second. Zooming in or clicking into one brings back its full speed at once.
+- **Board: agents resume after a quick quit.** Quitting right after opening Tellurion, or a crash then, lost which agents and sessions a board's terminals had, so they came back as plain shells. What was saved is now kept until each agent has reported in.
 
 ## 2.7.1
 

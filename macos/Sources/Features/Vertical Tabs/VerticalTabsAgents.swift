@@ -217,6 +217,9 @@ final class VerticalTabsAgents {
     /// kept and looked up again as the session goes on.
     private let awaited = NSMapTable<Ghostty.SurfaceView, NSString>.weakToStrongObjects()
 
+    /// The session a pane's agent has named, while its file isn't there yet.
+    func awaitedSession(for surface: Ghostty.SurfaceView) -> String? { awaited.object(forKey: surface) as String? }
+
     /// When to look again for a session's file after it was named: it's written with the
     /// first message, which is usually seconds away.
     static let awaitedRetries: [TimeInterval] = [2, 5, 12, 30]

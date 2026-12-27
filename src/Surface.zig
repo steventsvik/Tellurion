@@ -3480,6 +3480,20 @@ pub fn occlusionCallback(self: *Surface, visible: bool) !void {
     try self.queueRender();
 }
 
+/// Render at a low rate while unfocused, for a surface shown too small to
+/// read. Turning it off, or focusing the surface, renders right away.
+pub fn throttleCallback(self: *Surface, throttled: bool) !void {
+    // Crash metadata in case we crash in here
+    crash.sentry.thread_state = self.crashThreadState();
+    defer crash.sentry.thread_state = null;
+
+    _ = self.renderer_thread.mailbox.push(global.io(), .{
+        .throttled = throttled,
+    }, .{ .forever = {} });
+
+    try self.queueRender();
+}
+
 pub fn focusCallback(self: *Surface, focused: bool) !void {
     // Crash metadata in case we crash in here
     crash.sentry.thread_state = self.crashThreadState();

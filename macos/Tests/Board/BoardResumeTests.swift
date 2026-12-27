@@ -32,4 +32,37 @@ struct BoardResumeTests {
         #expect(AgentCLI.resumeCommand(for: tile()) == nil)
         #expect(AgentCLI.resumeCommand(for: tile(session: UUID().uuidString)) == nil)
     }
+
+    /// Quitting or crashing right after a launch, before the agents have reported.
+    @Test func anAgentThatHasNotReportedKeepsItsSavedSession() {
+        let session = UUID().uuidString
+        let old = tile(agent: "claude", session: session)
+        #expect(BoardTile.resume(reported: nil, session: nil, quit: false, old: old) == ("claude", session))
+        #expect(BoardTile.resume(reported: .unknown, session: nil, quit: false, old: old) == ("claude", session))
+        // It has said who it is, but not its session yet.
+        #expect(BoardTile.resume(reported: .claude, session: nil, quit: false, old: old) == ("claude", session))
+    }
+
+    @Test func whatAnAgentReportsReplacesWhatWasSaved() {
+        let old = tile(agent: "claude", session: UUID().uuidString), new = UUID().uuidString
+        #expect(BoardTile.resume(reported: .claude, session: new, quit: false, old: old) == ("claude", new))
+        #expect(BoardTile.resume(reported: .codex, session: new, quit: false, old: old) == ("codex", new))
+        // One agent's session is never kept for another.
+        #expect(BoardTile.resume(reported: .codex, session: nil, quit: false, old: old) == ("codex", nil))
+    }
+
+    /// `/clear` starts a new session, whose file is only written with its first message.
+    @Test func aClearedSessionIsNotKept() {
+        let session = UUID().uuidString.lowercased(), next = UUID().uuidString.lowercased()
+        let old = tile(agent: "claude", session: session)
+        #expect(BoardTile.resume(reported: .claude, session: nil, awaited: next, quit: false, old: old) == ("claude", nil))
+        // The saved session itself, named before its file was found.
+        #expect(BoardTile.resume(reported: .claude, session: nil, awaited: session, quit: false, old: old) == ("claude", session))
+    }
+
+    @Test func anAgentThatQuitLeavesAPlainShell() {
+        let old = tile(agent: "claude", session: UUID().uuidString)
+        #expect(BoardTile.resume(reported: nil, session: nil, quit: true, old: old) == (nil, nil))
+        #expect(BoardTile.resume(reported: nil, session: nil, quit: false, old: nil) == (nil, nil))
+    }
 }

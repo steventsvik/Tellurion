@@ -139,6 +139,8 @@ final class BoardController: BaseTerminalController {
     var restarting: Set<UUID> = []
     /// Which tiles were last told they're visible.
     private(set) var visible: [UUID: Bool] = [:]
+    /// Terminals shown too small to read, which the core renders at a low rate.
+    private var throttled: Set<UUID> = []
     private var saveWork: DispatchWorkItem?
     /// An agent changed while nobody could see the board.
     private var owesAgentTick = false
@@ -394,6 +396,8 @@ final class BoardController: BaseTerminalController {
     override func surfaceTreeDidChange(from: SplitTree<Ghostty.SurfaceView>, to: SplitTree<Ghostty.SurfaceView>) {
         super.surfaceTreeDidChange(from: from, to: to)
         let surfaces = Array(to)
+        // A terminal that leaves (for a classic window, or closed and kept for undo) draws at full rate again.
+        for view in from where throttled.contains(view.id) && !to.contains(view) { setThrottled(false, view) }
         // Undo keeps a closed terminal alive; it isn't the board's focused tile any more.
         if let focused = model.focused?.value, !to.contains(focused) { model.focused = nil }
         // A paused tile that closes is continued, so it can quit.
@@ -468,18 +472,25 @@ final class BoardController: BaseTerminalController {
     }
 
     /// A tile as it's saved: its place, folder, agent and session, command, title and accounts.
-    /// `old` is its last saved record, for the folder when the terminal hasn't reported one.
+    /// `old` is its last saved record, for what the terminal and its agent haven't reported yet.
     private func tile(for view: Ghostty.SurfaceView, old: BoardTile?) -> BoardTile {
-        let info = VerticalTabsAgents.shared.info(for: view)
-        let kind = info?.kind
+        let info = VerticalTabsAgents.shared.info(for: view), quit = agentQuit(view)
+        let resume = BoardTile.resume(reported: info?.kind, session: info.flatMap(ResumeAfterUpdate.session(for:)),
+                                      awaited: VerticalTabsAgents.shared.awaitedSession(for: view), quit: quit, old: old)
         return BoardTile(id: view.id,
                          frame: model.frames[view.id] ?? .zero,
                          cwd: view.pwd ?? old?.cwd,
-                         agent: kind.flatMap { $0 == .unknown ? nil : $0.rawValue },
-                         session: info.flatMap(ResumeAfterUpdate.session(for:)),
-                         command: commands[view.id],
+                         agent: resume.agent,
+                         session: resume.session,
+                         command: quit ? nil : commands[view.id],
                          title: model.titles[view.id],
                          accounts: BoardTile.savedAccounts(model.tileAccounts[view.id]))
+    }
+
+    /// Whether the agent that ran in this terminal has quit, rather than not having reported yet
+    /// (right after a launch) or being started again.
+    private func agentQuit(_ view: Ghostty.SurfaceView) -> Bool {
+        VerticalTabsAgents.shared.info(for: view) == nil && agentSeen.contains(view.id) && !restarting.contains(view.id)
     }
 
     /// Once every classic terminal has come back to a board, the tiles still away were closed in
@@ -1163,6 +1174,8 @@ final class BoardController: BaseTerminalController {
             card.updateBoardVisibility(windowVisible: windowVisible, visibleRect: view, zoom: model.zoom)
         }
         let collapsed = collapsedTiles
+        // The canvas's own zoom, not the model's: that one is only set once a pinch ends.
+        let small = canvas.magnification < Self.readableZoom
         for surfaceView in surfaceTree {
             guard let surface = surfaceView.surface, let frame = model.frames[surfaceView.id] else { continue }
             let on = windowVisible && frame.intersects(view) && !collapsed.contains(surfaceView.id)
@@ -1170,7 +1183,18 @@ final class BoardController: BaseTerminalController {
                 visible[surfaceView.id] = on
                 ghostty_surface_set_occlusion(surface, on)
             }
+            if throttled.contains(surfaceView.id) != small { setThrottled(small, surfaceView) }
         }
+    }
+
+    /// Below this zoom a tile is a handle with its name on it, over text too small to read.
+    static let readableZoom: CGFloat = 0.45
+
+    /// Slows a terminal's drawing down, or gives it its full rate back. The focused terminal
+    /// keeps its full rate either way.
+    private func setThrottled(_ on: Bool, _ view: Ghostty.SurfaceView) {
+        if on { throttled.insert(view.id) } else { throttled.remove(view.id) }
+        if let surface = view.surface { ghostty_surface_set_throttled(surface, on) }
     }
 
     override func windowDidChangeOcclusionState(_ notification: Notification) {
@@ -1198,12 +1222,14 @@ final class BoardController: BaseTerminalController {
         saveDelay.saved()
         let old = Dictionary(workspace.tiles.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
         workspace.tiles = surfaceTree.map { view in
-            if VerticalTabsAgents.shared.info(for: view) == nil, agentSeen.contains(view.id), !restarting.contains(view.id) {
-                // The agent quit: start a plain shell next time.
+            let quit = agentQuit(view)
+            let saved = tile(for: view, old: old[view.id])
+            if quit {
+                // Start a plain shell next time.
                 agentSeen.remove(view.id)
                 commands[view.id] = nil
             }
-            return tile(for: view, old: old[view.id])
+            return saved
         }
         workspace.colors = model.colors.isEmpty ? nil : model.colors
         workspace.teams = model.teams.isEmpty ? nil : model.teams
