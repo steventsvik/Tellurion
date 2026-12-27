@@ -16,6 +16,7 @@ What changed in each Tellurion (formerly GhosttyEXTREME) release. Work in progre
   - With more terminals than fit at a usable size, the arrangement is made larger and the board zooms out to show all of it. Notes, sketches and labels stay where they are, and Undo puts the tiles back.
 - **Board: lighter on your Mac.**
   - Dragging a tile takes about half the processor time it did.
+  - Saving a board no longer holds up the app, and a board with nothing new isn't written again. While agents keep working, changes are saved at least every five seconds.
 
 ## 2.7.1
 

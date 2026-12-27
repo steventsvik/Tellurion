@@ -474,6 +474,8 @@ class AppDelegate: NSObject,
         // so remove them all now. In the future we may want to be
         // more selective and only remove surface-targeted notifications.
         UNUserNotificationCenter.current().removeAllDeliveredNotifications()
+        // Tellurion: a board saved a moment ago (a rename in the list) reaches its file.
+        BoardStore.finishSaving()
         // Tellurion: a model that's training isn't left going with nobody to listen to it.
         ModelLab.shared.quitting()
         ExperimentLab.shared.quitting()

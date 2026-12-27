@@ -138,6 +138,10 @@ final class BoardController: BaseTerminalController {
     /// Which tiles were last told they're visible.
     private(set) var visible: [UUID: Bool] = [:]
     private var saveWork: DispatchWorkItem?
+    private var saveDelay = BoardSaveDelay()
+    /// The board as it was last handed to the store, so a save with nothing new writes nothing.
+    /// Nil when that save failed: the next one writes whatever it finds.
+    private var lastSaved: BoardWorkspace?
     private var observers: [NSObjectProtocol] = []
     private var restoreCamera: BoardWorkspace.Camera?
     private var firstResponderObservation: NSKeyValueObservation?
@@ -279,7 +283,7 @@ final class BoardController: BaseTerminalController {
         })
         observers.append(center.addObserver(forName: NSApplication.willTerminateNotification, object: nil, queue: .main) { [weak self] _ in
             Self.terminating = true
-            self?.saveNow()
+            self?.saveNow(wait: true, inFront: self === Self.front)
         })
     }
 
@@ -1169,12 +1173,16 @@ final class BoardController: BaseTerminalController {
         saveWork?.cancel()
         let work = DispatchWorkItem { [weak self] in self?.saveNow() }
         saveWork = work
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.8, execute: work)
+        DispatchQueue.main.asyncAfter(deadline: .now() + saveDelay.delay(at: ProcessInfo.processInfo.systemUptime), execute: work)
     }
 
-    func saveNow() {
+    /// Saves what changed since the last save. `wait` returns once it's on disk (quitting, closing).
+    /// `inFront`: quitting with this board in front, the one the next launch opens.
+    func saveNow(wait: Bool = false, inFront: Bool = false) {
+        guard !(closed && deleteOnClose) else { return }
         saveWork?.cancel()
         saveWork = nil
+        saveDelay.saved()
         let old = Dictionary(workspace.tiles.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
         workspace.tiles = surfaceTree.map { view in
             if VerticalTabsAgents.shared.info(for: view) == nil, agentSeen.contains(view.id), !restarting.contains(view.id) {
@@ -1208,8 +1216,14 @@ final class BoardController: BaseTerminalController {
             workspace.camera = .init(origin: canvas.contentView.bounds.origin, zoom: canvas.magnification)
         }
         if let window, !window.styleMask.contains(.fullScreen) { workspace.windowFrame = window.frame }
-        workspace.updated = Date()
-        BoardStore.save(workspace)
+        // Agents report many times a minute, mostly with nothing the file keeps.
+        let unchanged = lastSaved == workspace && BoardStore.isSaved(workspace.id)
+        // Files keep whole seconds: a second later than any board saved along with it.
+        if inFront { workspace.updated = Date().addingTimeInterval(1) } else if !unchanged { workspace.updated = Date() }
+        // Even with nothing new, `wait` lets a save under way reach the disk.
+        guard !unchanged || wait else { return }
+        lastSaved = workspace
+        BoardStore.save(workspace, wait: wait) { [weak self] in self?.lastSaved = nil }
     }
 
     // MARK: Window
@@ -1272,7 +1286,7 @@ final class BoardController: BaseTerminalController {
             BoardStore.delete(workspace.id)
         } else {
             if !Self.terminating, !leavingForClassic { workspace.open = false }
-            saveNow()
+            saveNow(wait: true)
         }
         // The board you were on before comes back in its place.
         if !Self.terminating, let window, window.isVisible,
