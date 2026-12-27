@@ -116,6 +116,8 @@ final class BoardController: BaseTerminalController {
     private var deleteOnClose = false
     /// Closing for the switch to Classic: the board stays open in its file for the switch back.
     private var leavingForClassic = false
+    /// Last asked to close by Close All Windows, not on its own.
+    private var closingWithAll = false
 
     /// Quitting: windows closing now stay open in the saved board.
     private static var terminating = false
@@ -199,6 +201,7 @@ final class BoardController: BaseTerminalController {
         controller.makeWindow(replacing: front?.window, offset: newWindow)
         controller.saveNow()
         Board.didOpen(workspace.id)
+        Board.noteFront(workspace.id)
         NotificationCenter.default.post(name: boardsDidChange, object: nil)
         return controller
     }
@@ -287,7 +290,9 @@ final class BoardController: BaseTerminalController {
         })
         observers.append(center.addObserver(forName: NSApplication.willTerminateNotification, object: nil, queue: .main) { [weak self] _ in
             Self.terminating = true
-            self?.saveNow(wait: true, inFront: self === Self.front)
+            guard let self else { return }
+            if self === Self.front { Board.noteFront(self.workspace.id) }
+            self.saveNow(wait: true)
         })
     }
 
@@ -1185,8 +1190,7 @@ final class BoardController: BaseTerminalController {
     }
 
     /// Saves what changed since the last save. `wait` returns once it's on disk (quitting, closing).
-    /// `inFront`: quitting with this board in front, the one the next launch opens.
-    func saveNow(wait: Bool = false, inFront: Bool = false) {
+    func saveNow(wait: Bool = false) {
         guard !(closed && deleteOnClose) else { return }
         saveWork?.cancel()
         saveWork = nil
@@ -1226,8 +1230,7 @@ final class BoardController: BaseTerminalController {
         if let window, !window.styleMask.contains(.fullScreen) { workspace.windowFrame = window.frame }
         // Agents report many times a minute, mostly with nothing the file keeps.
         let unchanged = lastSaved == workspace && BoardStore.isSaved(workspace.id)
-        // Files keep whole seconds: a second later than any board saved along with it.
-        if inFront { workspace.updated = Date().addingTimeInterval(1) } else if !unchanged { workspace.updated = Date() }
+        if !unchanged { workspace.updated = Date() }
         // Even with nothing new, `wait` lets a save under way reach the disk.
         guard !unchanged || wait else { return }
         lastSaved = workspace
@@ -1253,6 +1256,7 @@ final class BoardController: BaseTerminalController {
         } else {
             window.makeKeyAndOrderFront(nil)
         }
+        Board.noteFront(workspace.id)
         // Hidden boards' lists don't reload; this one may be behind.
         NotificationCenter.default.post(name: Self.boardsDidChange, object: nil)
     }
@@ -1277,6 +1281,12 @@ final class BoardController: BaseTerminalController {
     override func windowDidBecomeKey(_ notification: Notification) {
         super.windowDidBecomeKey(notification)
         lastShown = Date()
+        Board.noteFront(workspace.id)
+    }
+
+    override func windowShouldClose(_ sender: NSWindow) -> Bool {
+        closingWithAll = Board.closingAll
+        return super.windowShouldClose(sender)
     }
 
     override func windowWillClose(_ notification: Notification) {
@@ -1304,6 +1314,8 @@ final class BoardController: BaseTerminalController {
                 .max(by: { $0.lastShown < $1.lastShown }), let nextWindow = next.window {
                 if let frame { nextWindow.setFrame(frame, display: false) }
                 nextWindow.makeKeyAndOrderFront(nil)
+            } else if closingWithAll, !deleteOnClose {
+                if Self.all.isEmpty { Board.closeWaiting() }
             } else if !leavingForClassic, let waiting = Board.nextWaiting() {
                 // One left open last time that hasn't been shown since (see Board.openAtLaunch).
                 let next = Self.open(ghostty, workspace: waiting, restoring: true, newWindow: true)

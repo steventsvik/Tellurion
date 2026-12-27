@@ -17,7 +17,7 @@ What changed in each Tellurion (formerly GhosttyEXTREME) release. Work in progre
 - **Board: lighter on your Mac.**
   - Dragging a tile takes about half the processor time it did.
   - Saving a board no longer holds up the app, and a board with nothing new isn't written again. While agents keep working, changes are saved at least every five seconds.
-  - Opening Tellurion starts only the board that was in front. The other boards you had open keep their place, and their terminals and agents start when you go to them, so they don't show in Mission Control or on your phone until then.
+  - Opening Tellurion starts only the board that was in front. The other boards you had open keep their place, and their terminals and agents start when you go to them, so they don't show in Mission Control, the menu bar or on your phone until then. After a crash, too, the board that was in front is the one that opens.
   - A web tile loads a tab when you first look at it, rather than every tab at once, and rests while it's scrolled out of view.
   - A board nobody can see no longer redraws each time an agent does something.
 

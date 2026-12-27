@@ -1137,8 +1137,7 @@ class AppDelegate: NSObject,
 
     @IBAction func closeAllWindows(_ sender: Any?) {
         TerminalController.closeAllWindows()
-        Board.closeWaiting()
-        for board in BoardController.all { board.window?.performClose(nil) }
+        Board.closeAll()
         AboutController.shared.hide()
     }
 

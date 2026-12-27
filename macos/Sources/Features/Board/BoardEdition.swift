@@ -55,11 +55,25 @@ enum Board {
     /// and agents start when the board is first shown, not all at once behind the front one.
     @discardableResult
     static func openAtLaunch(_ ghostty: Ghostty.App) -> BoardController {
-        // Most recent first.
-        let open = BoardStore.all().filter(\.open)
+        let open = launchOrder(BoardStore.all(), front: UserDefaults.standard.string(forKey: frontKey).flatMap(UUID.init))
         guard let front = open.first else { return newBoard(ghostty) }
         waiting = open.dropFirst().map(\.id)
         return BoardController.open(ghostty, workspace: front, restoring: true)
+    }
+
+    /// The boards left open, the one that was in front first, then the most recently saved.
+    static func launchOrder(_ saved: [BoardWorkspace], front: UUID?) -> [BoardWorkspace] {
+        let open = saved.filter(\.open).sorted { $0.updated > $1.updated }
+        return open.filter { $0.id == front } + open.filter { $0.id != front }
+    }
+
+    private static let frontKey = "BoardInFront"
+
+    /// Remembers the board in front as it changes, so the next launch opens that one even after a
+    /// crash (the dates in the files say which was saved last, not which was in front).
+    static func noteFront(_ id: UUID) {
+        guard UserDefaults.standard.string(forKey: frontKey) != id.uuidString else { return }
+        UserDefaults.standard.set(id.uuidString, forKey: frontKey)
     }
 
     /// Boards left open last time that haven't been shown since, most recent first.
@@ -74,7 +88,17 @@ enum Board {
         return waiting.lazy.compactMap { id in saved.first { $0.id == id } }.first
     }
 
-    /// Close All Windows: waiting boards close too, rather than coming forward one by one.
+    /// While Close All Windows asks each board to close (see `BoardController.windowShouldClose`).
+    private(set) static var closingAll = false
+
+    static func closeAll() {
+        closingAll = true
+        for board in BoardController.all { board.window?.performClose(nil) }
+        closingAll = false
+    }
+
+    /// Close All Windows closed the last board: the waiting ones close too, rather than coming
+    /// forward one by one. Not before, as a board that asks about its terminals can be kept.
     static func closeWaiting() {
         for var workspace in BoardStore.all() where waiting.contains(workspace.id) {
             workspace.open = false
@@ -223,7 +247,9 @@ enum Board {
     /// The boards close for Classic: their tiles come out first (returned) and stay with them
     /// as released tiles, and each board stays open in its file for the switch back. Hidden
     /// boards close first, so none comes forward in a closing one's place.
-    private static func leave(_ boards: [BoardController]) -> [Ghostty.SurfaceView] {
+    static func leave(_ boards: [BoardController]) -> [Ghostty.SurfaceView] {
+        // Open in their files too, for the switch back; closing a board in Classic opens none.
+        waiting = []
         let views = boards.flatMap { $0.releaseForClassic() }
         let hidden = boards.filter { $0.window?.isVisible != true }
         for board in hidden + boards.filter({ $0.window?.isVisible == true }) {

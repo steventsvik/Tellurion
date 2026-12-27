@@ -107,6 +107,21 @@ import Testing
         #expect(delay.delay(at: 150) == 0)
     }
 
+    @Test func launchOpensTheBoardThatWasInFront() {
+        var boards = (1...4).map { board("B\($0)") }
+        for index in boards.indices {
+            boards[index].updated = Date(timeIntervalSince1970: Double(index))
+            boards[index].open = index != 3
+        }
+        func names(front: UUID?) -> [String] { Board.launchOrder(boards, front: front).map(\.name) }
+        // Saved last isn't the same as in front.
+        #expect(names(front: boards[0].id) == ["B1", "B3", "B2"])
+        // Without one, one that's gone, or one that was closed: the most recently saved.
+        #expect(names(front: nil) == ["B3", "B2", "B1"])
+        #expect(names(front: UUID()) == ["B3", "B2", "B1"])
+        #expect(names(front: boards[3].id) == ["B3", "B2", "B1"])
+    }
+
     /// Dragging a tile must not redraw the window's SwiftUI chrome.
     @Test func movingATileOnlyTellsTheTiles() {
         let model = BoardModel()
