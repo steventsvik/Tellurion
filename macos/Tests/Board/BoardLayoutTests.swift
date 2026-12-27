@@ -87,6 +87,22 @@ struct BoardLayoutTests {
         #expect(stack.allSatisfy { $0.width * $0.height < main.width * main.height })
     }
 
+    /// Little room (a small window with the list open, or a side pane): the main tile was
+    /// capped by the window alone and came out narrower than the stack's.
+    @Test(arguments: [300, 420, 500, 560, 700, 852], [2, 3, 8, 14])
+    func mainAndStackKeepsTheMainTileWidestInANarrowWindow(width: Int, count: Int) throws {
+        let tiles = tiles(count)
+        let frames = BoardLayout.main.frames(tiles, window: CGSize(width: CGFloat(width), height: 520), gap: gap)
+        let main = try #require(frames[tiles[0].id])
+        #expect(main.width >= BoardLayout.smallest.width)
+        for tile in tiles.dropFirst() {
+            let frame = try #require(frames[tile.id])
+            #expect(frame.width <= main.width + 1 && frame.height <= main.height + 1)
+            #expect(frame.width >= BoardLayout.smallest.width - 1 && frame.height >= BoardLayout.smallest.height - 1)
+            #expect(frame.minX >= main.maxX + gap - 1)
+        }
+    }
+
     @Test(arguments: [2, 3, 5, 8, 13, 20, 30])
     func mainAndStackNeverOverlapsOrShrinksBelowTheSmallest(count: Int) {
         let frames = Array(BoardLayout.main.frames(tiles(count), window: CGSize(width: 1100, height: 650), gap: gap).values)

@@ -177,15 +177,29 @@ enum BoardLayout: String, CaseIterable, Identifiable {
         let least = CGFloat(columns) * smallest.width + CGFloat(columns - 1) * gap
         var side = max(least, (total.width - gap) * (1 - mainShare))
         var mainWidth = total.width - gap - side
-        let cap = CGSize(width: (room.width - gap) * mainShare * mainCap, height: room.height * mainCap)
+        // Never capped under what makes it the main one: wider than the smallest tile, as
+        // `scale` allowed for, however little room the window has.
+        let cap = CGSize(width: max((room.width - gap) * mainShare * mainCap, smallest.width * 1.3),
+                         height: max(room.height * mainCap, smallest.height))
         if mainWidth > cap.width {
             side += mainWidth - cap.width
             mainWidth = cap.width
         }
         mainWidth = mainWidth.rounded(.down)
-        let stack = grid(others, in: CGSize(width: side, height: total.height), columns: columns, gap: gap)
-        return [CGRect(x: 0, y: 0, width: mainWidth, height: min(total.height, cap.height).rounded(.down))]
-            + stack.map { $0.offsetBy(dx: mainWidth + gap, dy: 0) }
+        // And no stack tile wider than it: a stack with room to spare stays narrower.
+        side = min(side, CGFloat(columns) * mainWidth + CGFloat(columns - 1) * gap)
+        // The stack is as tall as the main tile, or as tall as its rows need at their least.
+        let rows = CGFloat(Int(ceil(Double(others) / Double(columns))))
+        let mainHeight = min(total.height, cap.height).rounded(.down)
+        let stackHeight = max(mainHeight, rows * smallest.height + (rows - 1) * gap)
+        // Equal cells, a short last row included: stretched over the stack's whole width (as
+        // the grid layout does) its tile would be wider than the main one.
+        let width = ((side - CGFloat(columns - 1) * gap) / CGFloat(columns)).rounded(.down)
+        let height = ((stackHeight - (rows - 1) * gap) / rows).rounded(.down)
+        let stack = (0..<others).map { index in
+            CGRect(x: CGFloat(index % columns) * (width + gap), y: CGFloat(index / columns) * (height + gap), width: width, height: height)
+        }
+        return [CGRect(x: 0, y: 0, width: mainWidth, height: mainHeight)] + stack.map { $0.offsetBy(dx: mainWidth + gap, dy: 0) }
     }
 
     /// How far to move `rect` down for it to cover none of `obstacles`.
@@ -229,8 +243,11 @@ extension BoardController {
         setFrames(frames, animated: true, undoAction: layout.title)
         // Undo puts the view back with the tiles: they'd otherwise return off screen.
         if let before { registerCameraUndo(before, action: layout.title) }
+        let placed = model.frames.filter { frames[$0.key] != nil }
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.36) { [weak self] in
-            self?.zoom(toShow: all, animated: true)
+            // Undone already (or moved since): the view has gone back with the tiles.
+            guard let self, self.model.frames.filter({ placed[$0.key] != nil }) == placed else { return }
+            self.zoom(toShow: all, animated: true)
         }
     }
 
