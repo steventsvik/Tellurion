@@ -129,7 +129,13 @@ struct BoardTopBar: View {
                     Button("New Board") { BoardHome.newBoard(in: project?.folder ?? controller.workspace.folder) }
                     Divider()
                     // What a right-click on a board's tab offers when the tabs are showing.
-                    Button("Open This Board in a New Window") { open(controller.workspace, newWindow: true) }
+                    // This board is in a window already, so the others are what can be opened.
+                    let others = (project?.boards ?? []).filter { $0.id != controller.workspace.id }
+                    if !others.isEmpty {
+                        Menu("Open in New Window") {
+                            ForEach(others, id: \.id) { board in Button(board.name) { open(board, newWindow: true) } }
+                        }
+                    }
                     Button("Delete This Board…") { Board.delete(controller.workspace, from: controller) }
                     Divider()
                     projects

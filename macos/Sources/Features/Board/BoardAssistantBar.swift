@@ -174,7 +174,6 @@ struct BoardAssistantBar: View {
         .accessibilityLabel(help)
     }
 
-
     private var hintView: some View {
         HStack(spacing: 6) {
             Button {

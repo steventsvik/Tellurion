@@ -19,6 +19,8 @@ struct BoardWindowView: View {
     @ObservedObject private var reviewPane = ReviewPane.shared
     @ObservedObject private var pages = SidebarPages.shared
     @ObservedObject private var simulatorPane = SimulatorPane.shared
+    /// Which of the two side panes was opened last on this board.
+    @State private var simulatorIsNewer = false
     @AppStorage(VisualFixPanel.widthKey) private var fixWidth: Double = VisualFixPanel.defaultWidth
     @AppStorage(ReviewPane.widthKey) private var reviewWidth: Double = ReviewPane.defaultWidth
     @AppStorage(SimulatorPane.widthKey) private var simulatorWidth: Double = SimulatorPane.defaultWidth
@@ -140,6 +142,12 @@ struct BoardWindowView: View {
         }
         // The keyboard moved to a tile (picked in the list, or a new terminal): a page over the
         // board would hide where the typing goes, so it closes, as it does for a tab.
+        .onReceive(reviewPane.$visibleTabs.map { [id = ObjectIdentifier(controller)] in $0.contains(id) }.removeDuplicates().dropFirst()) { shown in
+            if shown { simulatorIsNewer = false }
+        }
+        .onReceive(simulatorPane.$visibleTabs.map { [id = ObjectIdentifier(controller)] in $0.contains(id) }.removeDuplicates().dropFirst()) { shown in
+            if shown { simulatorIsNewer = true }
+        }
         .onReceive(model.$focused.dropFirst()) { focused in
             if focused?.value != nil { leavePage() }
         }
@@ -174,13 +182,18 @@ struct BoardWindowView: View {
     private func panelWidth(in total: CGFloat) -> Panels {
         let showFix = visualFix.isVisible(controller)
         let showHistory = history.isVisible(controller)
-        let showReview = settings.isOn(.review) && reviewPane.isVisible(controller)
-        let showSimulator = settings.isOn(.simulator) && simulatorPane.isVisible(controller)
+        var showReview = settings.isOn(.review) && reviewPane.isVisible(controller)
+        var showSimulator = settings.isOn(.simulator) && simulatorPane.isVisible(controller)
         // What is left for the columns once the list, the board's 420 points and the history
         // column are taken. Each column gets what it asks for while there's room, then less,
         // down to a width it can still be read at; each adds its 5-point resize handle.
         var room = max(0, total - (model.showSidebar ? Self.sidebarWidth + 1 : 0) - 420 - (showHistory ? 400 : 0))
         let maxFix = room
+        // Both panes need more than is left: the one opened last shows, and the other comes
+        // back when the window is wider. One pane always shows, at its least width if need be.
+        if showReview, showSimulator, room < (Self.leastPane + 5) * 2 {
+            if simulatorIsNewer { showReview = false } else { showSimulator = false }
+        }
         var used: CGFloat = showHistory ? 400 : 0
         func take(_ wanted: Double, least: CGFloat) -> CGFloat {
             let width = max(least, min(CGFloat(wanted), room - 5))

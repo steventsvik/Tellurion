@@ -19,8 +19,10 @@ What changed in each Tellurion (formerly GhosttyEXTREME) release. Work in progre
   in its bar to correct, and offers to try again, where it used to stay blank. Undo after an
   Auto Layout puts the view back along with the terminals. Main and Stack with many terminals
   wraps the stack into more columns and stops growing the main terminal, so the board no
-  longer zooms out until nothing is readable. Show Everything keeps tiles clear of the tool
-  palettes and the top bar.
+  longer zooms out until nothing is readable; in a small window the main terminal stays the
+  widest. Show Everything keeps tiles clear of the tool palettes and the top bar. Picking a
+  note, checklist or sketch in the list while a page is open leaves your typing in it. When
+  the Review and Simulator panes don't both fit beside the board, the one opened last shows.
 - **Board: one place for each thing.** The board had grown several controls for the same job; they're sorted out, and what the tabs layout has now works on a board too.
   - **Adding:** the toolbar has one button for a terminal (**⌘T**), one for agents (launch several, a group, a preset, an orchestrator, pause all) and one **Add** menu for everything else. A right-click on the board opens an ordinary menu with the same list under the same names, placed where you clicked (a document and an orchestrator, which open a panel first, are listed apart), with Auto Layout below it. The ring of quick actions is still there with **⌥-right-click**. The chips over the board's agent bar are gone: what they did is in the toolbar, which is there when the bar is hidden.
   - **The sidebar's rail and pages:** a board's sidebar has the same rail as a window of tabs, so the Inbox, Orchestrator, Agents and the other pages open over the board, and **Needs you** lists agents waiting in a board's tiles (a click goes to the tile). The Orchestrator page lists the board's orchestrator cards.

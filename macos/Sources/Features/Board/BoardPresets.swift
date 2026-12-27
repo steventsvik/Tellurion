@@ -88,7 +88,7 @@ extension BoardController {
         spawnGroup(name: preset.name, role: preset.role, slots: preset.slots, folder: nil, task: preset.task, skip: preset.skip)
     }
 
-    /// The Presets chip's menu, at the pointer: each preset to spawn, edit or delete.
+    /// The Presets menu, at the pointer: each preset to spawn, edit or delete.
     func showPresetsMenu() {
         guard let window, let view = window.contentView else { return }
         let menu = NSMenu()
