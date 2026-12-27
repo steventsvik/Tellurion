@@ -93,9 +93,18 @@ struct SketchQuery: EntityStringQuery, EnumerableEntityQuery {
         BoardController.all.flatMap { board in board.model.sketches.map { ($0, board) } }
     }
 
+    /// Sketches on boards left open that haven't been shown since launch, as saved.
+    @MainActor
+    static func waiting() -> [(sketch: BoardSketch, board: BoardWorkspace)] {
+        let live = Set(BoardController.all.map(\.workspace.id))
+        return BoardStore.all().filter { $0.open && !live.contains($0.id) }
+            .flatMap { board in (board.sketches ?? []).map { ($0, board) } }
+    }
+
     @MainActor
     private func all() -> [SketchEntity] {
         Self.open().map { SketchEntity($0.sketch, board: $0.board.model.name) }
+            + Self.waiting().map { SketchEntity($0.sketch, board: $0.board.name) }
     }
 
     @MainActor
@@ -271,8 +280,11 @@ struct GetSketchPictureIntent: AppIntent {
     @MainActor
     func perform() async throws -> some IntentResult & ReturnsValue<IntentFile> {
         guard await requestIntentPermission() else { throw GhosttyIntentError.permissionDenied }
-        guard let pair = SketchQuery.open().first(where: { $0.sketch.id == sketch.id }),
-              let url = pair.board.exportSketch(sketch.id) else { throw GhosttyIntentError.boardNotFound }
+        // A waiting board's sketch is drawn from its file, without starting its terminals.
+        let live = SketchQuery.open().first { $0.sketch.id == sketch.id }
+        let saved = live == nil ? SketchQuery.waiting().first { $0.sketch.id == sketch.id } : nil
+        guard let url = live.map({ $0.board.exportSketch(sketch.id) })
+                ?? saved.map({ BoardController.export($0.sketch, appearance: NSApp.effectiveAppearance) }) ?? nil else { throw GhosttyIntentError.boardNotFound }
         return .result(value: IntentFile(fileURL: url, filename: url.lastPathComponent, type: .png))
     }
 }

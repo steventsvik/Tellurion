@@ -64,6 +64,7 @@ The maintainer runs Tellurion all day with live agent sessions.
   capture a single window (`screencapture -l <window id>`), never the whole screen.
 - Test-only switches: `TELLURION_TEST_TABS=N`, `TELLURION_DEMO=<script>`
   (see `DemoDirector.swift`), `TELLURION_TEST_BOARD=<script>` (see `BoardTest.swift`),
+  `TELLURION_TEST_BENCH=<script>` (what the board costs, see `BoardBench.swift`),
   `TELLURION_TEST_LOG=<file>`, `TELLURION_TEST_VENICE=<url>` (a mock in place of Venice),
   `TELLURION_TEST_LINEAR=<url>` (a mock in place of Linear, asked without a key),
   `TELLURION_TEST_ARTEX=<url>` (a stand-in for ARTEX's API: the Pentest window asks it with a fixed session and never runs Docker),
