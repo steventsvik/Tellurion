@@ -20,6 +20,17 @@ struct BoardTile: Codable, Identifiable, Equatable {
     /// The account profiles its agents use (provider → profile id; see BoardAccounts).
     var accounts: [String: UUID]?
 
+    /// The agent and session to save for a tile, from what its agent has reported so far. Until
+    /// it has, right after a launch or while it starts again, the saved ones are kept: a save
+    /// with nothing in them would leave nothing to resume. An agent that quit leaves neither.
+    static func resume(reported kind: VerticalTabAgentKind?, session: String?, quit: Bool,
+                       old: BoardTile?) -> (agent: String?, session: String?) {
+        if quit { return (nil, nil) }
+        guard let kind, kind != .unknown else { return (old?.agent, old?.session) }
+        // The agent is known before its session is.
+        return (kind.rawValue, session ?? (old?.agent == kind.rawValue ? old?.session : nil))
+    }
+
     /// `accounts` by provider, leaving out any this build doesn't know.
     var chosenAccounts: [BoardAccount.Provider: UUID] {
         Dictionary(uniqueKeysWithValues: (accounts ?? [:]).compactMap { key, value in

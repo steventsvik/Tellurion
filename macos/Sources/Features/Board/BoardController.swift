@@ -468,18 +468,25 @@ final class BoardController: BaseTerminalController {
     }
 
     /// A tile as it's saved: its place, folder, agent and session, command, title and accounts.
-    /// `old` is its last saved record, for the folder when the terminal hasn't reported one.
+    /// `old` is its last saved record, for what the terminal and its agent haven't reported yet.
     private func tile(for view: Ghostty.SurfaceView, old: BoardTile?) -> BoardTile {
-        let info = VerticalTabsAgents.shared.info(for: view)
-        let kind = info?.kind
+        let info = VerticalTabsAgents.shared.info(for: view), quit = agentQuit(view)
+        let resume = BoardTile.resume(reported: info?.kind, session: info.flatMap(ResumeAfterUpdate.session(for:)),
+                                      quit: quit, old: old)
         return BoardTile(id: view.id,
                          frame: model.frames[view.id] ?? .zero,
                          cwd: view.pwd ?? old?.cwd,
-                         agent: kind.flatMap { $0 == .unknown ? nil : $0.rawValue },
-                         session: info.flatMap(ResumeAfterUpdate.session(for:)),
-                         command: commands[view.id],
+                         agent: resume.agent,
+                         session: resume.session,
+                         command: quit ? nil : commands[view.id],
                          title: model.titles[view.id],
                          accounts: BoardTile.savedAccounts(model.tileAccounts[view.id]))
+    }
+
+    /// Whether the agent that ran in this terminal has quit, rather than not having reported yet
+    /// (right after a launch) or being started again.
+    private func agentQuit(_ view: Ghostty.SurfaceView) -> Bool {
+        VerticalTabsAgents.shared.info(for: view) == nil && agentSeen.contains(view.id) && !restarting.contains(view.id)
     }
 
     /// Once every classic terminal has come back to a board, the tiles still away were closed in
@@ -1197,12 +1204,14 @@ final class BoardController: BaseTerminalController {
         saveDelay.saved()
         let old = Dictionary(workspace.tiles.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
         workspace.tiles = surfaceTree.map { view in
-            if VerticalTabsAgents.shared.info(for: view) == nil, agentSeen.contains(view.id), !restarting.contains(view.id) {
-                // The agent quit: start a plain shell next time.
+            let quit = agentQuit(view)
+            let saved = tile(for: view, old: old[view.id])
+            if quit {
+                // Start a plain shell next time.
                 agentSeen.remove(view.id)
                 commands[view.id] = nil
             }
-            return tile(for: view, old: old[view.id])
+            return saved
         }
         workspace.colors = model.colors.isEmpty ? nil : model.colors
         workspace.teams = model.teams.isEmpty ? nil : model.teams
