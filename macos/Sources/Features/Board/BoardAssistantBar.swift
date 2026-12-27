@@ -184,20 +184,16 @@ struct BoardAssistantBar: View {
 
     private func chipRow(full: Bool) -> some View {
         HStack(spacing: 7) {
-            chip("New terminal", 0) { controller.addTile() }
-            chip("Spawn 4", 1) { controller.spawnFour() }
-            chip("Group", 3) {
-                model.groupComposerPreset = nil
-                model.showGroupComposer = true
-            }
-            .popover(isPresented: $model.showGroupComposer, arrowEdge: .bottom) {
-                BoardGroupComposer(controller: controller, preset: model.groupComposerPreset) {
-                    model.showGroupComposer = false
+            // The agents, by the bar that talks to them. Everything else you can add is in the
+            // toolbar's Add menu and under a right-click.
+            chip("Launch agents…", 1) { model.showComposer = true }
+            if full {
+                chip("Group…", 3) {
+                    model.groupComposerPreset = nil
+                    model.showGroupComposer = true
                 }
             }
             presetsChip
-            chip("Orchestrator", 6) { model.showOrchestratorComposer = true }
-            if full { chip("Sketch", 2) { controller.addSketch() } }
             if !model.surfaces.isEmpty {
                 if model.paused.isEmpty {
                     chip("Pause all", 4) { controller.setPaused(true) }
@@ -205,7 +201,6 @@ struct BoardAssistantBar: View {
                     chip("Resume all", 4) { controller.setPaused(false) }
                 }
             }
-            if full { chip("Agent Map", 5) { controller.showAgentMap() } }
         }
         .fixedSize()
     }

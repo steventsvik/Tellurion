@@ -225,54 +225,85 @@ private struct BoardToolbar: View {
                 Spacer().frame(width: 70)
                 button("sidebar.left", "Show the list") { model.showSidebar = true }
             }
-            // Home, the project and its boards, live agents and usage, as far as there's room.
-            ViewThatFits(in: .horizontal) {
-                BoardTopBar(controller: controller, model: model)
-                Color.clear.frame(width: 0, height: 0)
-            }
-            .padding(.leading, 12)
+            // Home, the project and its boards, live agents and usage: all of it with room,
+            // less of it without, and never nothing.
+            BoardTopBar(controller: controller, model: model)
+                .padding(.leading, 12)
             Spacer(minLength: 8)
             HStack(spacing: 2) {
+                // One button for each thing you add: a terminal, agents, anything else.
                 button("plus", "New terminal (⌘T)") { controller.addTile() }
-                button("sparkles", "Launch agents…") { model.showComposer = true }
                 Menu {
-                    Button { controller.addSketch() } label: { Label("Sketch", systemImage: "scribble.variable") }
-                    Button { controller.addCard(.note) } label: { Label("Note", systemImage: "note.text") }
-                    Button { controller.addCard(.checklist) } label: { Label("Checklist", systemImage: "checklist") }
-                    Button { controller.addCard(.kanban) } label: { Label("Kanban", systemImage: "rectangle.split.3x1") }
-                    Divider()
-                    Button { controller.showAgentMap() } label: { Label("Agent Map", systemImage: "map") }
-                    if TellurionSettings.isOn(.media) {
-                        Button { controller.chooseMedia() } label: { Label("Video or Music…", systemImage: "play.rectangle") }
+                    Button { model.showComposer = true } label: { Label("Launch Agents…", systemImage: "sparkles") }
+                    Button {
+                        model.groupComposerPreset = nil
+                        model.showGroupComposer = true
+                    } label: { Label("New Group… (G)", systemImage: "square.grid.2x2") }
+                    Button { controller.showPresetsMenu() } label: { Label("Presets…", systemImage: "square.stack") }
+                    if TellurionSettings.isOn(.orchestrator) {
+                        Divider()
+                        Button { model.showOrchestratorComposer = true } label: {
+                            Label("Orchestrator…", systemImage: BoardCard.Kind.orchestrator.symbol)
+                        }
                     }
-                    Button { model.showOrchestratorComposer = true } label: {
-                        Label("Orchestrator…", systemImage: BoardCard.Kind.orchestrator.symbol)
+                    if !model.surfaces.isEmpty {
+                        Divider()
+                        if model.paused.isEmpty {
+                            Button { controller.setPaused(true) } label: { Label("Pause All", systemImage: "pause") }
+                        } else {
+                            Button { controller.setPaused(false) } label: { Label("Resume All", systemImage: "play") }
+                        }
                     }
                 } label: {
-                    Image(systemName: "rectangle.stack.badge.plus").font(.system(size: 12, weight: .medium))
-                        .foregroundColor(Tellurion.text.opacity(0.85))
+                    menuLabel("sparkles")
                 }
                 .menuStyle(.borderlessButton)
                 .menuIndicator(.hidden)
                 .fixedSize()
                 .frame(width: 26, height: 22)
-                .help("Add a sketch, note, checklist, kanban board, Agent Map or orchestrator")
+                .help("Agents: launch several, start a group or a preset, add an orchestrator")
+                .accessibilityLabel("Agents")
+                .popover(isPresented: $model.showGroupComposer, arrowEdge: .bottom) {
+                    BoardGroupComposer(controller: controller, preset: model.groupComposerPreset) {
+                        model.showGroupComposer = false
+                    }
+                }
                 Menu {
+                    ForEach(BoardAddition.forToolbar) { addition in
+                        if addition.startsGroup && addition != BoardAddition.forToolbar.first { Divider() }
+                        Button { controller.add(addition) } label: { Label(addition.title, systemImage: addition.symbol) }
+                    }
+                } label: {
+                    menuLabel("rectangle.stack.badge.plus")
+                }
+                .menuStyle(.borderlessButton)
+                .menuIndicator(.hidden)
+                .fixedSize()
+                .frame(width: 26, height: 22)
+                .help("Add a sketch, note, checklist, web page, picture, document or Agent Map")
+                .accessibilityLabel("Add to the board")
+                Menu {
+                    let none = controller.layoutCount == 0
+                    if none { Text(BoardLayout.nothingToArrange) }
                     ForEach(BoardLayout.allCases) { layout in
-                        Button { controller.autoLayout(layout) } label: { Label(layout.title, systemImage: layout.symbol) }
-                            .help(layout.detail)
+                        Button { controller.autoLayout(layout) } label: {
+                            Label("\(layout.title)  \(layout.keys)", systemImage: layout.symbol)
+                        }
+                        .help(layout.detail)
+                        .disabled(none)
                     }
                     Divider()
                     Button { controller.arrangeByProject() } label: { Label("Arrange by Project", systemImage: "rectangle.3.group") }
+                        .disabled(none)
                 } label: {
-                    Image(systemName: "square.grid.2x2").font(.system(size: 12, weight: .medium))
-                        .foregroundColor(Tellurion.text.opacity(0.85))
+                    menuLabel("square.grid.2x2")
                 }
                 .menuStyle(.borderlessButton)
                 .menuIndicator(.hidden)
                 .fixedSize()
                 .frame(width: 26, height: 22)
-                .help("Auto Layout: arrange the terminals in a grid, columns, rows or around a main one")
+                .help("Auto Layout: arrange the terminals in a grid, columns, rows or around a main one (⌥⌘1 to ⌥⌘6)")
+                .accessibilityLabel("Auto Layout")
                 divider
                 button("minus.magnifyingglass", "Zoom out (⌥⌘-)") { controller.zoom(by: 1 / 1.4) }
                     .keyboardShortcut("-", modifiers: [.command, .option])
@@ -286,7 +317,7 @@ private struct BoardToolbar: View {
                 .keyboardShortcut("0", modifiers: [.command, .option])
                 button("plus.magnifyingglass", "Zoom in (⌥⌘=)") { controller.zoom(by: 1.4) }
                     .keyboardShortcut("=", modifiers: [.command, .option])
-                button("rectangle.dashed", "Show everything (⌥⌘9)") { controller.fitAll() }
+                button(BoardLayout.showEverythingSymbol, "Show everything: zoom out to the whole board (⌥⌘9)") { controller.fitAll() }
                     .keyboardShortcut("9", modifiers: [.command, .option])
             }
             .padding(.horizontal, 6).padding(.vertical, 4)
@@ -298,6 +329,10 @@ private struct BoardToolbar: View {
 
     private var divider: some View {
         Rectangle().fill(Tellurion.line).frame(width: 1, height: 16).padding(.horizontal, 3)
+    }
+
+    private func menuLabel(_ symbol: String) -> some View {
+        Image(systemName: symbol).font(.system(size: 12, weight: .medium)).foregroundColor(Tellurion.text.opacity(0.85))
     }
 
     private func button(_ symbol: String, _ help: String, action: @escaping () -> Void) -> some View {
@@ -345,7 +380,6 @@ private struct BoardSidebar: View {
     let controller: BoardController
     @ObservedObject var model: BoardModel
     @State private var name = ""
-    @State private var boards: [BoardWorkspace] = []
     @State private var condensed = false
     @ObservedObject private var settings = TellurionSettings.shared
     @ObservedObject private var localhost = LocalhostSessions.shared
@@ -370,10 +404,7 @@ private struct BoardSidebar: View {
             list(rows)
         }
         .background(Tellurion.panel)
-        .onAppear {
-            name = model.name
-            reloadBoards()
-        }
+        .onAppear { name = model.name }
     }
 
     private func list(_ rows: [Row]) -> some View {
@@ -395,11 +426,6 @@ private struct BoardSidebar: View {
                 .padding(.horizontal, 14)
             summary(rows).padding(.horizontal, 14).padding(.top, 4).padding(.bottom, 10)
 
-            HStack(spacing: 6) {
-                Button("New terminal") { controller.addTile() }.buttonStyle(TellurionButtonStyle())
-                Button("Agents…") { model.showComposer = true }.buttonStyle(TellurionButtonStyle(prominent: true))
-            }
-            .padding(.horizontal, 14).padding(.bottom, 10)
             // The classic sidebar's tools: as many icons as fit, and all of them under Tools.
             ViewThatFits(in: .horizontal) {
                 toolRow(all: true)
@@ -467,18 +493,18 @@ private struct BoardSidebar: View {
                     }
                 }
                 .padding(8)
+                if model.cards.isEmpty && model.sketches.isEmpty && rows.isEmpty {
+                    Text("Nothing on this board yet. Terminals, notes and sketches are listed here as you add them.")
+                        .font(Tellurion.font(.caption)).foregroundColor(Tellurion.muted)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .padding(.horizontal, 14).padding(.bottom, 10)
+                }
                 // Under the tiles, in the same scroll: a long list of ports can't push the
                 // window's content taller than the window.
                 sections
             }
-            Rectangle().fill(Tellurion.line).frame(height: 1)
-            boardList.padding(10)
         }
         .onChange(of: model.name) { name = $0 }
-        .onReceive(NotificationCenter.default.publisher(for: BoardController.boardsDidChange)) { _ in
-            // Each board's list reads every saved board; boards out of sight catch up when shown.
-            if controller.window?.isVisible == true { reloadBoards() }
-        }
     }
 
     private func toolRow(all: Bool) -> some View {
@@ -585,44 +611,6 @@ private struct BoardSidebar: View {
     }
 
     // MARK: Boards
-
-    private var boardList: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            HStack {
-                TellurionSectionLabel("Boards")
-                Spacer()
-                Button { Board.newBoard(controller.ghostty) } label: {
-                    Image(systemName: "plus").font(.system(size: 10, weight: .bold)).foregroundColor(Tellurion.muted)
-                }
-                .buttonStyle(.plain).help("New board").accessibilityLabel("New board")
-            }
-            ForEach(boards.prefix(8)) { board in
-                let isOpen = BoardController.all.contains { $0.workspace.id == board.id }
-                Button { Board.reopen(controller.ghostty, board) } label: {
-                    HStack(spacing: 6) {
-                        Circle().fill(isOpen ? Tellurion.live : Tellurion.dim).frame(width: 5, height: 5)
-                        Text(board.name).font(Tellurion.font(.label, weight: board.id == controller.workspace.id ? .semibold : .regular))
-                            .foregroundColor(board.id == controller.workspace.id ? Tellurion.text : Tellurion.muted)
-                            .lineLimit(1)
-                        Spacer()
-                        Text("\(board.id == controller.workspace.id ? model.surfaces.count : board.tiles.count)")
-                            .font(Tellurion.font(.micro)).foregroundColor(Tellurion.dim)
-                    }
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .contextMenu {
-                    Button("Open in New Window") { Board.reopen(controller.ghostty, board, newWindow: true) }
-                    Divider()
-                    Button("Delete Board…") { Board.delete(board, from: controller) }
-                }
-            }
-        }
-    }
-
-    private func reloadBoards() {
-        boards = BoardStore.all()
-    }
 }
 
 /// A sketch in the list beside the board.

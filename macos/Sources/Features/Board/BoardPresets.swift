@@ -92,6 +92,8 @@ extension BoardController {
     func showPresetsMenu() {
         guard let window, let view = window.contentView else { return }
         let menu = NSMenu()
+        menu.addItem(ClosureMenuItem("Four Agents", image: nil) { [weak self] in self?.spawnFour() })
+        menu.addItem(.separator())
         for preset in BoardPresets.all() {
             let item = NSMenuItem(title: preset.name, action: nil, keyEquivalent: "")
             let sub = NSMenu()
