@@ -174,9 +174,10 @@ extension BoardController {
         if layout == .main, let focused = focusedSurface?.id, let index = tiles.firstIndex(where: { $0.id == focused }) {
             tiles.insert(tiles.remove(at: index), at: 0)
         }
-        let margin: CGFloat = 60
+        // Clear of the tool palettes at the sides and the toolbar on top.
+        let side: CGFloat = 96, margin: CGFloat = 60
         let view = canvas.contentView.frame.size
-        let window = CGSize(width: view.width - margin * 2, height: view.height - assistantBarHeight - margin * 2)
+        let window = CGSize(width: view.width - side * 2, height: view.height - assistantBarHeight - margin * 2)
         var frames = layout.frames(tiles, window: window, gap: Self.gap)
         guard var all = frames.values.boundingRect else { return }
         let moving = Set(tiles.map(\.id)), nodes = Set(model.nodeIDs)
@@ -188,7 +189,7 @@ extension BoardController {
         }
         setFrames(frames, animated: true, undoAction: layout.title)
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.36) { [weak self] in
-            self?.zoom(toFit: all.insetBy(dx: -margin, dy: -margin), animated: true)
+            self?.zoom(toFit: all.insetBy(dx: -side, dy: -margin), animated: true)
         }
     }
 

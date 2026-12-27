@@ -103,6 +103,8 @@ struct BoardWindowView: View {
                         .transition(.opacity.combined(with: .scale(scale: 0.98)))
                 }
             }
+            // Never larger than the window, whatever a layer in it would like to be.
+            .frame(width: geometry.size.width, height: geometry.size.height, alignment: .topLeading)
         }
         .ignoresSafeArea()
         .background(Tellurion.ink)
@@ -428,8 +430,10 @@ private struct BoardSidebar: View {
                     }
                 }
                 .padding(8)
+                // Under the tiles, in the same scroll: a long list of ports can't push the
+                // window's content taller than the window.
+                sections
             }
-            sections
             Rectangle().fill(Tellurion.line).frame(height: 1)
             boardList.padding(10)
         }
