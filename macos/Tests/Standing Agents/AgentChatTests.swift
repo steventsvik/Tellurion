@@ -142,13 +142,14 @@ struct AgentChatTests {
     @Test func aChatPutAwayCanBeFoundAgain() throws {
         let shelf = FileManager.default.temporaryDirectory.appendingPathComponent("agent-chats-\(UUID().uuidString)", isDirectory: true)
         defer { try? FileManager.default.removeItem(at: shelf) }
-        #expect(AgentChat.shelve(AgentChat.Stored(), in: shelf) == nil)
+        #expect(try AgentChat.shelve(AgentChat.Stored(), in: shelf) == nil)
         #expect(AgentChat.earlier(in: shelf).isEmpty)
         for day in 1...4 {
             let date = Date(timeIntervalSinceReferenceDate: Double(day) * 86400)
             let messages = [AgentChatMessage(role: .agent, text: "Hello.", date: date), AgentChatMessage(role: .you, text: "## Day \(day)\nmore", date: date)]
-            #expect(AgentChat.shelve(AgentChat.Stored(session: "s\(day)", messages: messages, dollars: 0.5), in: shelf, keep: 3) != nil)
+            #expect(try AgentChat.shelve(AgentChat.Stored(session: "s\(day)", messages: messages, dollars: 0.5), in: shelf) != nil)
         }
+        AgentChat.trim(shelf, keep: 3)
         try Data("not a chat".utf8).write(to: shelf.appendingPathComponent("broken.json"))
         let found = AgentChat.earlier(in: shelf)
         // Newest first, the oldest dropped, each called by the first thing you said.

@@ -258,6 +258,20 @@ final class EditorWebView: WKWebView {
 
 // MARK: - Alerts and confirms from the page
 
+extension EditorWebView {
+    /// The file's time now, when it is there and isn't the one the editor last saw. Nil: save.
+    static func changed(_ path: String, since seen: Double?) -> Double? {
+        guard let seen, let now = mtime(path), abs(now - seen) > 0.000_001 else { return nil }
+        return now
+    }
+
+    static func mtime(_ path: String) -> Double? {
+        guard let attributes = try? FileManager.default.attributesOfItem(atPath: path),
+              let date = attributes[.modificationDate] as? Date else { return nil }
+        return date.timeIntervalSince1970
+    }
+}
+
 extension EditorWebView: WKUIDelegate {
     func webView(_ webView: WKWebView, runJavaScriptAlertPanelWithMessage message: String,
                  initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping () -> Void) {
@@ -440,6 +454,11 @@ private final class EditorFileBridge: NSObject, WKScriptMessageHandlerWithReply 
             guard mayWrite(path) else {
                 return ["error": "\((path as NSString).lastPathComponent) isn't saved from here: it's part of git's own folder, or a link to somewhere outside the open folder."]
             }
+            // The editor says what the file's time was when it last read it, unless the user has
+            // agreed to save over what changed since.
+            if let changed = EditorWebView.changed(path, since: body["expect"] as? Double) {
+                return ["conflict": true, "mtime": changed]
+            }
             return write(path, content)
         case "stat":
             let paths = (body["paths"] as? [Any] ?? []).compactMap(allowed)
@@ -515,11 +534,7 @@ private final class EditorFileBridge: NSObject, WKScriptMessageHandlerWithReply 
         }
     }
 
-    private func mtime(_ path: String) -> Double? {
-        guard let attributes = try? FileManager.default.attributesOfItem(atPath: path),
-              let date = attributes[.modificationDate] as? Date else { return nil }
-        return date.timeIntervalSince1970
-    }
+    private func mtime(_ path: String) -> Double? { EditorWebView.mtime(path) }
 
     /// Relative paths for quick open. Uses git (respects .gitignore) when possible.
     private func allFiles() -> [String] {

@@ -84,7 +84,7 @@ struct ScheduledTaskTests {
         #expect(agent.problem == nil && !agent.hasAutomation)
         let automated = task { $0.agent = "gemini"; $0.character = "scout" }
         #expect(automated.problem?.contains("not run on its own") == true)
-        #expect(ScheduledTasks.refusal(automated, runs: [], open: 0) == automated.problem)
+        #expect(ScheduledTasks.refusal(automated, starts: [], open: 0) == automated.problem)
         #expect(task { $0.agent = "gemini" }.problem == "Choose an agent.")
         func again(_ task: ScheduledTask) throws -> String { try JSONDecoder().decode(ScheduledTask.self, from: JSONEncoder().encode(task)).agent }
         #expect(try again(agent) == "gemini")
@@ -168,18 +168,14 @@ struct ScheduledTaskTests {
 
     @Test func runsAreLimited() {
         let task = task()
-        #expect(ScheduledTasks.refusal(task, runs: [], open: 0) == nil)
-        #expect(ScheduledTasks.refusal(task, runs: [], open: ScheduledTasks.openLimit) != nil)
+        #expect(ScheduledTasks.refusal(task, starts: [], open: 0) == nil)
+        #expect(ScheduledTasks.refusal(task, starts: [], open: ScheduledTasks.openLimit) != nil)
         let now = date(11, 12)
-        let today = (0..<ScheduledTask.runsADay).map { _ in
-            ScheduledRun(task: task.id, name: task.name, date: now, why: "", state: .finished, folder: task.folder)
-        }
-        #expect(ScheduledTasks.refusal(task, runs: today, open: 0, now: now, calendar: calendar) != nil)
-        // Yesterday's runs, another task's, and ones that never started don't count.
-        let yesterday = today.map { run -> ScheduledRun in var run = run; run.date = date(10, 12); return run }
-        #expect(ScheduledTasks.refusal(task, runs: yesterday, open: 0, now: now, calendar: calendar) == nil)
-        let missed = today.map { run -> ScheduledRun in var run = run; run.state = .notStarted; return run }
-        #expect(ScheduledTasks.refusal(task, runs: missed, open: 0, now: now, calendar: calendar) == nil)
+        let today = Array(repeating: now, count: ScheduledTask.runsADay)
+        #expect(ScheduledTasks.refusal(task, starts: today, open: 0, now: now, calendar: calendar) != nil)
+        // Yesterday's runs don't count.
+        let yesterday = Array(repeating: date(10, 12), count: ScheduledTask.runsADay)
+        #expect(ScheduledTasks.refusal(task, starts: yesterday, open: 0, now: now, calendar: calendar) == nil)
     }
 
     @Test func theStoreKeepsTasksAndEndsRunsLeftGoing() throws {

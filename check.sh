@@ -63,7 +63,7 @@ for file in ${changed[@]+"${changed[@]}"}; do
   esac
   case "$file" in
     agent-hooks/*) hooks=1 ;;
-    macos/PhoneWeb/glasses/*) glasses=1 ;;
+    macos/PhoneWeb/glasses/*|macos/PhoneWeb/test/*|macos/PhoneWeb/app.js) glasses=1 ;;
   esac
   case "$file" in
     *.js|*.mjs|agent-hooks/*|*.sh|*.py) scripts+=("$file") ;;
@@ -103,8 +103,8 @@ if [ "$hooks" = 1 ]; then
   done
 fi
 if [ "$glasses" = 1 ]; then
-  step "Glasses app tests"
-  node --test macos/PhoneWeb/glasses/test/*.test.js 2>&1 | grep -E "^# (pass|fail) |^not ok " | tr '\n' ' '; ran "${PIPESTATUS[0]}" "glasses tests"; echo
+  step "Phone and glasses app tests"
+  node --test macos/PhoneWeb/test/*.test.mjs macos/PhoneWeb/glasses/test/*.test.js 2>&1 | grep -E "^# (pass|fail) |^not ok " | tr '\n' ' '; ran "${PIPESTATUS[0]}" "phone and glasses tests"; echo
 fi
 for file in ${changed[@]+"${changed[@]}"}; do
   case "$file" in ratchets.py|test_ratchets.py) step "Ratchet tests"; python3 test_ratchets.py 2>&1 | tail -1; ran "${PIPESTATUS[0]}" "test_ratchets.py"; break ;; esac

@@ -16,11 +16,30 @@ struct ExperimentRecord: Codable, Equatable, Identifiable {
     /// The copy a measurement is being made in, until there's a run to hold it. One that's
     /// still here when the app opens was left behind when it closed.
     var unfinished: Copy?
+    /// Copies the experiment is done with that couldn't be taken away yet.
+    var leftovers: [Copy]?
 
     struct Copy: Codable, Equatable {
         var worktree: String
         var branch: String
         var root: String
+
+        /// Takes it away. Whether it's gone.
+        func remove() -> Bool { ExperimentRunner.remove(worktree: worktree, branch: branch, root: root) }
+    }
+
+    /// Is done with the copy a measurement was being made in, and the run's.
+    mutating func leaveCopies() {
+        let copies = [unfinished, run.map { Copy(worktree: $0.worktree, branch: $0.branch, root: $0.root) }].compactMap { $0 }
+        if !copies.isEmpty { leftovers = (leftovers ?? []) + copies }
+        unfinished = nil
+        run = nil
+    }
+
+    /// Forgets the copies that are gone.
+    mutating func forget(_ gone: [Copy]) {
+        leftovers?.removeAll { gone.contains($0) }
+        if leftovers?.isEmpty == true { leftovers = nil }
     }
 
     var title: String { plan?.goal ?? messages.first { $0.role == .you }?.text ?? "New experiment" }
@@ -82,15 +101,22 @@ final class ExperimentLab: ObservableObject {
         }
     }
 
-    /// Takes away the copy of a measurement the app was closed in the middle of.
+    /// Takes away the copy of a measurement the app was closed in the middle of, and any that
+    /// couldn't be taken away before. One that's still there stays in the record.
     private static func withoutLeftover(_ record: ExperimentRecord) -> ExperimentRecord {
-        guard let copy = record.unfinished else { return record }
-        ExperimentRunner.remove(worktree: copy.worktree, branch: copy.branch, root: copy.root)
-        var record = record
-        record.unfinished = nil
-        save(record)
-        return record
+        let copies = (record.leftovers ?? []) + [record.unfinished].compactMap { $0 }
+        guard !copies.isEmpty else { return record }
+        var changed = record
+        changed.unfinished = nil
+        changed.leftovers = copies
+        changed.forget(cleaning.sync { copies.filter { $0.remove() } })
+        if changed != record { save(changed) }
+        return changed
     }
+
+    /// Copies are taken away one after another: two tries at the same one would each find the
+    /// other's half done.
+    private static let cleaning = DispatchQueue(label: "com.steventsvik.ghostty-extreme.experiment-copies", qos: .utility)
 
     // MARK: Which experiment
 
@@ -110,16 +136,36 @@ final class ExperimentLab: ObservableObject {
     /// Forgets the experiment and takes away its copy of the project and its branch.
     func delete() {
         guard !isBusy, let record else { return }
-        discardCopy(of: record)
         earlier.removeAll { $0.id == record.id }
-        StoredFile.remove(Self.store.appendingPathComponent("\(record.id.uuidString).json"), what: "an experiment", log: Self.log)
         new()
+        var left = record
+        left.leaveCopies()
+        // One the app didn't make isn't touched, and doesn't keep the experiment either.
+        let copies = (left.leftovers ?? []).filter {
+            ExperimentRunner.isOurs(worktree: $0.worktree, branch: $0.branch, root: $0.root, directory: AgentWorktrees.directory)
+        }
+        Self.cleaning.async {
+            // Its file goes last: until then it's what says that there is a copy.
+            guard let kept = copies.first(where: { !$0.remove() }) else {
+                StoredFile.remove(Self.store.appendingPathComponent("\(record.id.uuidString).json"), what: "an experiment", log: Self.log)
+                return
+            }
+            DispatchQueue.main.async {
+                self.earlier.append(record)
+                self.earlier.sort { $0.created > $1.created }
+                self.problem = "The experiment's copy of the project couldn't be removed, so the experiment is kept. "
+                    + "Delete the copy in the Finder, then delete the experiment again: \(kept.worktree)"
+            }
+        }
     }
 
-    private func discardCopy(of record: ExperimentRecord) {
-        guard let run = record.run else { return }
-        DispatchQueue.global(qos: .utility).async {
-            ExperimentRunner.remove(worktree: run.worktree, branch: run.branch, root: run.root)
+    /// Takes away what the open experiment is done with.
+    private func cleanUp() {
+        guard let id = record?.id, let copies = record?.leftovers else { return }
+        Self.cleaning.async {
+            let gone = copies.filter { $0.remove() }
+            // When another experiment is open by now, the next launch finds that these are gone.
+            DispatchQueue.main.async { if self.record?.id == id { self.change { $0.forget(gone) } } }
         }
     }
 
@@ -199,11 +245,11 @@ final class ExperimentLab: ObservableObject {
             $0.advisorDollars += done.dollars ?? 0
             $0.messages.append(message)
             if let plan {
-                self.discardCopy(of: $0)
-                $0.run = nil
+                $0.leaveCopies()
                 $0.plan = plan
             }
         }
+        if plan != nil { cleanUp() }
     }
 
     // MARK: Running
@@ -232,7 +278,9 @@ final class ExperimentLab: ObservableObject {
                     $0.unfinished = nil
                 }
                 case .failure(let failure):
-                    self.change { $0.unfinished = nil }
+                    // The runner took its copy away; if it couldn't, that's tried again.
+                    self.change { $0.leaveCopies() }
+                    self.cleanUp()
                     self.problem = failure.message
                 }
             }

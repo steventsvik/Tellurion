@@ -457,17 +457,22 @@ final class ExperimentRunner {
 
     /// Whether these name a copy the app made, and not a folder or a branch of the user's.
     static func isOurs(worktree: String, branch: String, root: String, directory: URL) -> Bool {
-        AgentWorktrees.isInside(worktree, directory.path) && AgentWorktrees.isValidBranch(branch) && branch.hasPrefix("tellurion")
+        AgentWorktrees.isInside(worktree, ours: directory) && AgentWorktrees.isValidBranch(branch) && branch.hasPrefix("tellurion")
             && root.hasPrefix("/")
     }
 
-    /// Takes the copy and its branch away.
-    static func remove(worktree: String, branch: String, root: String, directory: URL = AgentWorktrees.directory) {
-        guard isOurs(worktree: worktree, branch: branch, root: root, directory: directory) else { return }
-        AgentTools.git(["worktree", "remove", "--force", worktree], in: root)
+    /// Takes the copy and its branch away. Whether the copy is gone: one that isn't has to be
+    /// remembered, to try again.
+    @discardableResult
+    static func remove(worktree: String, branch: String, root: String, directory: URL = AgentWorktrees.directory) -> Bool {
+        guard isOurs(worktree: worktree, branch: branch, root: root, directory: directory) else { return false }
+        let removed = AgentTools.git(["worktree", "remove", "--force", worktree], in: root)
         AgentTools.git(["branch", "-D", branch], in: root)
         AgentTools.git(["worktree", "prune"], in: root)
         AgentWorktrees.removeEmptyFolders(above: worktree, within: directory)
+        let isGone = !FileManager.default.fileExists(atPath: worktree)
+        if !isGone { AgentWorktrees.log.error("Couldn't remove an experiment's copy: \(AgentWorktrees.clean(removed.error), privacy: .public)") }
+        return isGone
     }
 
     // MARK: What the agent is told

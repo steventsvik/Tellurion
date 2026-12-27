@@ -134,11 +134,13 @@ final class PhoneDevices: ObservableObject {
     }
 
     /// Forgets a phone and disconnects it. False when the list couldn't be saved: the phone
-    /// is gone until Tellurion quits, and would be paired again after that.
+    /// is gone until Tellurion quits, and would be paired again after that. `beforeLeaving`
+    /// hears the same while the phone is still connected.
     @discardableResult
-    func remove(_ id: String) -> Bool {
+    func remove(_ id: String, beforeLeaving: (Bool) -> Void = { _ in }) -> Bool {
         devices.removeAll { $0.id == id }
         let saved = save()
+        beforeLeaving(saved)
         PhoneServer.shared.disconnect(device: id)
         return saved
     }

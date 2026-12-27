@@ -316,7 +316,7 @@ struct AgentChatPanel: View {
                     var changed = task
                     changed.agent = chosen
                     // Another program can't pick up this one's conversation: it is put away.
-                    chat.changedProgram()
+                    guard chat.changedProgram() else { return }
                     model.save(changed)
                     // One that only chats in a terminal goes there.
                     if AgentChatEngine(rawValue: chosen) == nil {
