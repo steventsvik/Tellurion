@@ -1284,7 +1284,10 @@ class BaseTerminalController: NSWindowController,
         // If when we become key our first responder is the window itself, then we
         // want to move focus to our focused terminal surface. This works around
         // various weirdness with moving surfaces around.
-        if let window, window.firstResponder == window, let focusedSurface {
+        // Not under a page: it left the window as first responder on purpose, so keys (Esc to
+        // close it) go to the page and not to a terminal that can't be seen.
+        if let window, window.firstResponder == window, let focusedSurface,
+           !SidebarPages.shared.isShown(over: window) {
             DispatchQueue.main.async {
                 Ghostty.moveFocus(to: focusedSurface)
             }

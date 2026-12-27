@@ -34,6 +34,11 @@ struct BoardWindowView: View {
             // SwiftUI content laid out before the AppKit canvas doesn't show, content after it does.
             let panels = panelWidth(in: geometry.size.width)
             ZStack(alignment: .topLeading) {
+                // A pane that gave way is closed, so Tools shows it as it is and one press
+                // brings it back.
+                Color.clear.frame(width: 0, height: 0)
+                    .onAppear { close(panels.gaveWay) }
+                    .onChange(of: panels.gaveWay) { close($0) }
                 ZStack(alignment: .top) {
                     if aurora { AgentAurora(controller: controller) }
                     BoardCanvasRepresentable(controller: controller)
@@ -140,14 +145,14 @@ struct BoardWindowView: View {
             ProjectChecks.start()
             ArtexFixModel.start()
         }
-        // The keyboard moved to a tile (picked in the list, or a new terminal): a page over the
-        // board would hide where the typing goes, so it closes, as it does for a tab.
         .onReceive(reviewPane.$visibleTabs.map { [id = ObjectIdentifier(controller)] in $0.contains(id) }.removeDuplicates().dropFirst()) { shown in
             if shown { simulatorIsNewer = false }
         }
         .onReceive(simulatorPane.$visibleTabs.map { [id = ObjectIdentifier(controller)] in $0.contains(id) }.removeDuplicates().dropFirst()) { shown in
             if shown { simulatorIsNewer = true }
         }
+        // The keyboard moved to a tile (picked in the list, or a new terminal): a page over the
+        // board would hide where the typing goes, so it closes, as it does for a tab.
         .onReceive(model.$focused.dropFirst()) { focused in
             if focused?.value != nil { leavePage() }
         }
@@ -167,11 +172,23 @@ struct BoardWindowView: View {
     }
 
     /// Which side panels are open on this board, and how wide they can be.
+    private enum GaveWay { case none, review, simulator }
+
+    private func close(_ pane: GaveWay) {
+        switch pane {
+        case .none: break
+        case .review: if reviewPane.isVisible(controller) { reviewPane.toggle(controller) }
+        case .simulator: if simulatorPane.isVisible(controller) { simulatorPane.toggle(controller) }
+        }
+    }
+
     private struct Panels {
         var visualFix: Bool
         var history: Bool
         var review: Bool
         var simulator: Bool
+        /// The pane there was no room for beside the other.
+        var gaveWay: GaveWay = .none
         var total: CGFloat
         var maxVisualFix: CGFloat
         var maxReview: CGFloat
@@ -189,9 +206,11 @@ struct BoardWindowView: View {
         // down to a width it can still be read at; each adds its 5-point resize handle.
         var room = max(0, total - (model.showSidebar ? Self.sidebarWidth + 1 : 0) - 420 - (showHistory ? 400 : 0))
         let maxFix = room
-        // Both panes need more than is left: the one opened last shows, and the other comes
-        // back when the window is wider. One pane always shows, at its least width if need be.
+        // Both panes need more than is left: the one opened last stays and the other closes.
+        // One pane always shows, at its least width if need be.
+        var gaveWay = GaveWay.none
         if showReview, showSimulator, room < (Self.leastPane + 5) * 2 {
+            gaveWay = simulatorIsNewer ? .review : .simulator
             if simulatorIsNewer { showReview = false } else { showSimulator = false }
         }
         var used: CGFloat = showHistory ? 400 : 0
@@ -204,7 +223,7 @@ struct BoardWindowView: View {
         if showFix { _ = take(fixWidth, least: 0) }
         let review = showReview ? take(reviewWidth, least: Self.leastPane) : 0
         let simulator = showSimulator ? take(simulatorWidth, least: Self.leastPane) : 0
-        return Panels(visualFix: showFix, history: showHistory, review: showReview, simulator: showSimulator, total: used,
+        return Panels(visualFix: showFix, history: showHistory, review: showReview, simulator: showSimulator, gaveWay: gaveWay, total: used,
                       maxVisualFix: maxFix, maxReview: review, maxSimulator: simulator)
     }
 

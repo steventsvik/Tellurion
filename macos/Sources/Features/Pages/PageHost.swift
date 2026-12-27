@@ -36,9 +36,13 @@ struct PageHost: View {
         .onDisappear {
             // Only when nothing took the keyboard meanwhile: picking a note in a board's list
             // closes the page and puts the cursor in the note, and the typing stays there.
-            guard let window = owner.window, window.isKeyWindow, Self.keyboardIsFree(in: window),
-                  let surface = owner.focusedSurface else { return }
-            Ghostty.moveFocus(to: surface)
+            // Looked at a turn later: a field of the page that had the cursor is still in the
+            // window now and gone by then, and a note that was picked has the cursor by then.
+            DispatchQueue.main.async { [weak owner] in
+                guard let owner, let window = owner.window, window.isKeyWindow, Self.keyboardIsFree(in: window),
+                      !SidebarPages.shared.isShown(over: window), let surface = owner.focusedSurface else { return }
+                Ghostty.moveFocus(to: surface)
+            }
         }
         .onExitCommand { pages.close() }
     }

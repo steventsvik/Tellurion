@@ -90,4 +90,17 @@ struct BoardInterfaceTests {
         window.makeFirstResponder(nil)
         #expect(PageHost.keyboardIsFree(in: window))
     }
+
+    /// A field of the page itself had the cursor (Search sessions): once the page has gone the
+    /// keyboard is free again, so the terminal gets it back.
+    @MainActor @Test func aPageFieldThatHasGoneLeavesTheKeyboardFree() {
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 300, height: 200), styleMask: [.titled], backing: .buffered, defer: true)
+        window.isReleasedWhenClosed = false
+        let field = NSTextView(frame: NSRect(x: 0, y: 0, width: 100, height: 40))
+        window.contentView?.addSubview(field)
+        window.makeFirstResponder(field)
+        #expect(!PageHost.keyboardIsFree(in: window))
+        field.removeFromSuperview()
+        #expect(PageHost.keyboardIsFree(in: window))
+    }
 }
