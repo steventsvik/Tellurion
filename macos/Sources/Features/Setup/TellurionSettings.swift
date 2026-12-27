@@ -141,7 +141,7 @@ enum TellurionFeature: String, CaseIterable, Identifiable {
         case .modelLab: return "Teach an open model your own examples, or train one from nothing, on this Mac: pick a model, see what's inside it, give it examples or text to read, watch it learn and try the result"
         case .studio: return "Make 3D scenes, pictures, films, sound and 3D scans by describing them or by hand: your Claude Code or Codex plans, and this Mac does the work"
         case .localModels: return "Chat with a model on this Mac (Ollama), offline, or use Venice from your own account: open it from the sidebar, or drag it under a chat"
-        case .menuBar: return "Which agents need you, from the menu bar, a click from each one"
+        case .menuBar: return "Which agents need you, from the menu bar, with your boards and a new sketch a click away"
         case .webTiles: return "Any website or your dev server in a tile on a board, sandboxed, at real device sizes"
         case .ink: return "A pen and labels straight on a board, over tiles and empty space"
         case .documents: return "Project overviews, guides and references your CLI writes from the code, read-only, with PDF export"
