@@ -47,7 +47,7 @@ final class BoardAssistant: ObservableObject {
     weak var controller: BoardController?
     private var session: String?
     private var run: HeadlessAgent.Run?
-    private var agents: [BoardAgent] = []
+    private var agents: [AgentCLI] = []
 
     init(controller: BoardController) {
         self.controller = controller

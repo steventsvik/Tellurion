@@ -9,7 +9,7 @@ extension BoardController {
         let changing = paused ? targets.subtracting(model.paused) : targets.intersection(model.paused)
         guard !changing.isEmpty else { return }
         if paused { model.paused.formUnion(changing) } else { model.paused.subtract(changing) }
-        BoardPause.queue.async { BoardPause.set(paused, surfaces: changing) }
+        PanePause.queue.async { PanePause.set(paused, surfaces: changing) }
     }
 }
 #endif

@@ -1,7 +1,7 @@
 #if os(macOS)
 import Foundation
 
-extension BoardAgent {
+extension AgentCLI {
     /// The line that resumes a saved session, or starts the agent again when it can't resume.
     ///
     /// Only lines built here are typed into the restored tile. The board file is plain JSON

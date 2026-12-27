@@ -438,7 +438,7 @@ final class BoardTileView: BoardNodeView {
         set { if state.skipsPermissions != newValue { state.skipsPermissions = newValue } }
     }
 
-    /// Its processes are stopped (see BoardPause).
+    /// Its processes are stopped (see PanePause).
     var paused: Bool {
         get { state.paused }
         set { if state.paused != newValue { state.paused = newValue } }
@@ -508,7 +508,7 @@ private struct BoardTileHeader: View {
             Spacer(minLength: 4)
             AgentBudgetMeter(surface: surface)
             if state.paused {
-                BoardPausedPill()
+                PausedPill()
             } else if let info = state.info {
                 AgentStatusPill(activity: info.activity, caps: true)
             }
@@ -579,7 +579,7 @@ private struct BoardTileOverview: View {
                         .foregroundColor(state.color.map(Color.init(nsColor:)) ?? Tellurion.dim).lineLimit(1)
                 }
                 if state.paused {
-                    BoardPausedPill()
+                    PausedPill()
                 } else if let info = state.info {
                     Text(info.activity.label).font(Tellurion.font(.caption, weight: .semibold))
                         .foregroundColor(AgentStatusPill.color(info.activity))

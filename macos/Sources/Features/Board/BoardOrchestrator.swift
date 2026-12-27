@@ -73,7 +73,7 @@ struct OrchestratorSnapshot: Equatable {
     /// Agents with a message waiting to go in.
     var queued = 0
     var wiring = false
-    var color = BoardTeams.color
+    var color = OrchestratorTeams.color
     var groupChoices: [OrchestratorChoice] = []
     var tileChoices: [OrchestratorChoice] = []
     var wired: Set<UUID> = []
@@ -95,7 +95,7 @@ struct OrchestratorSnapshot: Equatable {
         let single = agents.filter { $0.group == nil }.map(row)
         if !single.isEmpty { sections.append(OrchestratorSection(id: "", title: nil, color: nil, rows: single)) }
         for project in team.groups {
-            let named = BoardTeams.groupID(project).flatMap { board.namedGroup($0) }
+            let named = OrchestratorTeams.groupID(project).flatMap { board.namedGroup($0) }
             sections.append(OrchestratorSection(id: project, title: board.groupTitle(project).uppercased(),
                                                 color: named == nil ? board.model.colors[project] : nil,
                                                 rows: agents.filter { $0.group == project }.map(row)))
@@ -108,8 +108,8 @@ struct OrchestratorSnapshot: Equatable {
             VerticalTabsAgents.shared.info(for: agent.surface)?.activity != .working && !AgentInbox.shared.waiting(for: agent.surface).isEmpty
         }.count
         guard wiring else { return }
-        let projects = board.model.groups.map { BoardTeams.groupKey($0.id) }
-            + Set(board.model.surfaces.compactMap { board.model.projects[$0.id] }).union(team.groups.filter { BoardTeams.groupID($0) == nil }).sorted()
+        let projects = board.model.groups.map { OrchestratorTeams.groupKey($0.id) }
+            + Set(board.model.surfaces.compactMap { board.model.projects[$0.id] }).union(team.groups.filter { OrchestratorTeams.groupID($0) == nil }).sorted()
         groupChoices = projects.map { project in
             let count = board.groupTiles(project).count
             return OrchestratorChoice(id: project, title: board.groupTitle(project), detail: "\(count)",
@@ -146,7 +146,7 @@ private struct OrchestratorPanel: View {
     let id: UUID
     @ObservedObject var brain: OrchestratorBrain
     @ObservedObject var state: OrchestratorState
-    @StateObject private var dictation = BoardDictation()
+    @StateObject private var dictation = OrchestratorDictation()
     @State private var text = ""
     @State private var spokenAfter: String?
     /// The whole conversation in place of the agent list (the chevron on the activity strip).
@@ -187,7 +187,7 @@ private struct OrchestratorPanel: View {
 
     private var topRow: some View {
         HStack(spacing: 8) {
-            BoardAssistantOrb(busy: brain.busy, listening: dictation.listening).frame(width: 20, height: 20)
+            OrchestratorOrb(busy: brain.busy, listening: dictation.listening).frame(width: 20, height: 20)
             Text(summary).font(Tellurion.font(.label, weight: .semibold)).foregroundColor(Tellurion.text).lineLimit(1)
             Spacer(minLength: 4)
             if snapshot.agents > 0 { OrchestratorRing(done: snapshot.done, total: snapshot.agents, color: accent) }
@@ -234,7 +234,7 @@ private struct OrchestratorPanel: View {
         .help("Start an agent wired to this orchestrator")
     }
 
-    private func spawn(_ agent: BoardAgent?) {
+    private func spawn(_ agent: AgentCLI?) {
         controller.spawnAgent(agent, role: nil, task: nil, folder: nil, for: id)
     }
 
@@ -243,7 +243,7 @@ private struct OrchestratorPanel: View {
     private var emptyState: some View {
         VStack(spacing: 10) {
             Spacer()
-            BoardAssistantOrb(busy: false, listening: false).frame(width: 34, height: 34)
+            OrchestratorOrb(busy: false, listening: false).frame(width: 34, height: 34)
             Text("No agents wired").font(Tellurion.font(.body, weight: .semibold)).foregroundColor(Tellurion.text)
             Text("Start a fresh agent, or tap Connect and pick terminals or groups on the board.")
                 .font(Tellurion.font(.label)).foregroundColor(Tellurion.muted).multilineTextAlignment(.center)
@@ -451,7 +451,7 @@ private struct OrchestratorPanel: View {
 
     private var commandRow: some View {
         HStack(spacing: 6) {
-            BoardAssistantField(text: $text, placeholder: placeholder, controller: controller, mentions: snapshot.wired,
+            OrchestratorCommandField(text: $text, placeholder: placeholder, controller: controller, mentions: snapshot.wired,
                                 onImages: { state.images += $0 },
                                 onSubmit: submit, onRecall: recall, onHold: { $0 ? startDictation() : dictation.stop() })
                 .frame(height: 20)
@@ -542,7 +542,7 @@ struct OrchestratorWiringBanner: View {
     let id: UUID
 
     var body: some View {
-        let color = BoardProjects.color(controller.orchestrator(id)?.color ?? BoardTeams.color)
+        let color = BoardProjects.color(controller.orchestrator(id)?.color ?? OrchestratorTeams.color)
         HStack(spacing: 10) {
             Image(systemName: "cable.connector").font(.system(size: 12, weight: .semibold)).foregroundColor(color)
             Text("Wiring \(controller.orchestratorName(id))").font(Tellurion.font(.body, weight: .semibold)).foregroundColor(Tellurion.text)

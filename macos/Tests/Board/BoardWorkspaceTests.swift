@@ -31,7 +31,7 @@ struct BoardWorkspaceTests {
                    BoardInkStroke(id: UUID(), points: [.zero], color: 0, width: 2, anchor: away.id),
                    BoardInkStroke(id: UUID(), points: [.zero], color: 0, width: 2, anchor: card),
                    BoardInkStroke(id: UUID(), points: [.zero], color: 0, width: 2, anchor: nil)]
-        var team = BoardTeam(id: UUID())
+        var team = OrchestratorTeam(id: UUID())
         team.members = [.init(tile: here.id), .init(tile: away.id)]
         team.groups = ["group:\(group.id.uuidString)", "group:\(onlyAway.id.uuidString)", "/tmp/project"]
         var workspace = BoardWorkspace(name: "Board", folder: nil)

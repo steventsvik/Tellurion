@@ -36,7 +36,7 @@ struct BoardOrchestratorComposer: View {
     @Binding var isPresented: Bool
     @State private var folder = ""
     @State private var goal = ""
-    @State private var installed: [BoardAgent]?
+    @State private var installed: [AgentCLI]?
     @State private var members: [Row] = []
     @StateObject private var worktrees = WorktreeChoice()
 
@@ -87,7 +87,7 @@ struct BoardOrchestratorComposer: View {
                         }
                         Button {
                             members.append(Row(agent: installed.first { $0.binary == "codex" }?.binary ?? installed[0].binary,
-                                               role: BoardTeams.roles.first { role in !members.contains { $0.role == role } } ?? "Member"))
+                                               role: OrchestratorTeams.roles.first { role in !members.contains { $0.role == role } } ?? "Member"))
                         } label: {
                             Label("Add Agent", systemImage: "plus")
                         }
@@ -127,7 +127,7 @@ struct BoardOrchestratorComposer: View {
         .onAppear {
             folder = controller.workspace.folder ?? controller.focusedSurface?.pwd ?? ""
             DispatchQueue.global(qos: .userInitiated).async {
-                let found = BoardAgent.installed()
+                let found = AgentCLI.installed()
                 DispatchQueue.main.async {
                     installed = found
                     if members.isEmpty, let first = found.first {

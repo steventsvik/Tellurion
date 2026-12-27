@@ -15,7 +15,7 @@ struct BoardGroupComposer: View {
     @State private var name = "Team"
     @State private var role: BoardRole = .general
     @State private var slots: [Slot] = []
-    @State private var installed: [BoardAgent]?
+    @State private var installed: [AgentCLI]?
     @State private var folder = ""
     @State private var task = ""
     @State private var skip = false
@@ -94,7 +94,7 @@ struct BoardGroupComposer: View {
         }
     }
 
-    private func slotGrid(_ installed: [BoardAgent]) -> some View {
+    private func slotGrid(_ installed: [AgentCLI]) -> some View {
         LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 4), spacing: 8) {
             ForEach($slots) { $slot in
                 let agent = installed.first { $0.binary == slot.agent }
@@ -133,7 +133,7 @@ struct BoardGroupComposer: View {
         .animation(Motion.quick, value: slots)
     }
 
-    private func fillAll(_ installed: [BoardAgent]) -> some View {
+    private func fillAll(_ installed: [AgentCLI]) -> some View {
         // Wraps: with many agents installed, one row would be wider than the composer.
         HStack(alignment: .top, spacing: 6) {
             Text("Fill all").font(Tellurion.font(.caption)).foregroundColor(Tellurion.dim).frame(height: 24)
@@ -144,7 +144,7 @@ struct BoardGroupComposer: View {
     }
 
     @ViewBuilder
-    private func fillButtons(_ installed: [BoardAgent]) -> some View {
+    private func fillButtons(_ installed: [AgentCLI]) -> some View {
         Group {
             ForEach(installed) { agent in
                 Button { slots = slots.map { _ in Slot(agent: agent.binary) } } label: {
@@ -244,7 +244,7 @@ struct BoardGroupComposer: View {
             slots = preset.slots.map { Slot(agent: $0) }
         }
         DispatchQueue.global(qos: .userInitiated).async {
-            let found = BoardAgent.installed()
+            let found = AgentCLI.installed()
             DispatchQueue.main.async {
                 installed = found
                 if slots.isEmpty {

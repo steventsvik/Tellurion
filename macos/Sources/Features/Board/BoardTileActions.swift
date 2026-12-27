@@ -9,7 +9,7 @@ enum BoardSkippedPrompts {
     static var tiles: Set<UUID> = []
 }
 
-extension BoardAgent {
+extension AgentCLI {
     /// The flag that starts it without permission prompts, for agents that have one.
     var skipFlag: String? {
         switch kind {
@@ -24,9 +24,9 @@ extension BoardAgent {
 extension BoardController {
     /// Names an agent tile the first time its agent shows up, unless you named it.
     func nameAgentIfNeeded(_ surface: Ghostty.SurfaceView) {
-        guard BoardAgentNames.enabled, model.titles[surface.id] == nil,
+        guard AgentNames.enabled, model.titles[surface.id] == nil,
               VerticalTabsAgents.shared.info(for: surface) != nil else { return }
-        model.titles[surface.id] = BoardAgentNames.next(taken: Set(model.titles.values))
+        model.titles[surface.id] = AgentNames.next(taken: Set(model.titles.values))
         scheduleSave()
     }
 
@@ -40,13 +40,13 @@ extension BoardController {
     /// may have come from the board's file.
     nonisolated static func skipsPermissions(command: String?, startedSkipping: Bool) -> Bool {
         guard startedSkipping, let command else { return false }
-        return BoardAgent.catalog.contains { agent in agent.skipFlag.map { command.contains($0) } ?? false }
+        return AgentCLI.catalog.contains { agent in agent.skipFlag.map { command.contains($0) } ?? false }
     }
 
     /// What's typed into a duplicate of a tile: its agent started afresh, the way a new tile
     /// of that kind is, or nothing for a plain terminal. Never the tile's stored command, which
     /// may have come from the board's file.
-    nonisolated static func duplicateLine(agent: BoardAgent?, skipsPermissions: Bool) -> String? {
+    nonisolated static func duplicateLine(agent: AgentCLI?, skipsPermissions: Bool) -> String? {
         guard let agent else { return nil }
         let line = agent.command(prompt: nil)
         guard skipsPermissions, let flag = agent.skipFlag, line.hasPrefix(agent.binary) else { return line }
@@ -65,7 +65,7 @@ extension BoardController {
         let record = BoardTile(id: view.id, frame: .zero, cwd: view.pwd,
                                agent: info?.kind.rawValue, session: info.flatMap(ResumeAfterUpdate.session(for:)),
                                command: commands[view.id], title: nil, accounts: BoardTile.savedAccounts(self.model.tileAccounts[view.id]))
-        let line = BoardAgent.resumeCommand(for: record)?.trimmingCharacters(in: .whitespacesAndNewlines)
+        let line = AgentCLI.resumeCommand(for: record)?.trimmingCharacters(in: .whitespacesAndNewlines)
         func key(_ key: Ghostty.Input.Key, _ mods: Ghostty.Input.Mods, _ codepoint: UInt32) {
             model.sendKeyEvent(.init(key: key, action: .press, mods: mods, unshiftedCodepoint: codepoint))
             model.sendKeyEvent(.init(key: key, action: .release, mods: mods, unshiftedCodepoint: codepoint))
@@ -89,7 +89,7 @@ extension BoardController {
     func duplicateTile(_ view: Ghostty.SurfaceView) {
         var config = Ghostty.SurfaceConfiguration()
         config.workingDirectory = folder(of: view) ?? workspace.folder
-        let agent = VerticalTabsAgents.shared.info(for: view).flatMap { BoardAgent.forKind($0.kind) }
+        let agent = VerticalTabsAgents.shared.info(for: view).flatMap { AgentCLI.forKind($0.kind) }
         let skips = skipsPermissions(view.id)
         let command = Self.duplicateLine(agent: agent, skipsPermissions: skips)
         let size = model.frames[view.id]?.size ?? Self.tileSize

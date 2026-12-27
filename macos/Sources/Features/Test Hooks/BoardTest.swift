@@ -38,7 +38,7 @@ import GhosttyKit
 ///                                the board's agent (see BoardAssistant)
 ///     pause|resume [n…] | procs <n>  pause tiles; log tile n's process states
 ///     orchnew [n…] | orchconnect | orchdone | orchclick <n> | orchgroup <n> | orchstate
-///     orchcanned <reply JSON> | orchcmd <text> | orchclose    orchestrators (see BoardTeams)
+///     orchcanned <reply JSON> | orchcmd <text> | orchclose    orchestrators (see OrchestratorTeams)
 ///     pasteprobe                 ⌘V in the first orchestrator's command field; logs what took it
 ///     imageprobe <file.png>      the picture, as pasted into that field; orchsend <text> sends with it
 ///     minsize                    log the window's minimum and fitting sizes
@@ -165,10 +165,10 @@ enum BoardTest {
         case "agents":
             let folder = args.count > 1 ? args[1] : nil
             let task = args.dropFirst(2).joined(separator: " ")
-            var lines: [(agent: BoardAgent?, command: String)] = []
+            var lines: [(agent: AgentCLI?, command: String)] = []
             for spec in (args.first ?? "").split(separator: ",") {
                 let pair = spec.split(separator: ":").map(String.init)
-                guard let agent = BoardAgent.catalog.first(where: { $0.binary == pair.first }) else { continue }
+                guard let agent = AgentCLI.catalog.first(where: { $0.binary == pair.first }) else { continue }
                 for _ in 0..<(Int(pair.last ?? "") ?? 1) {
                     lines.append((agent, agent.command(prompt: task.isEmpty ? nil : task)))
                 }
@@ -345,7 +345,7 @@ enum BoardTest {
             controller.assistant.send(args.joined(separator: " "))
         case "agentdo":
             // agentdo <reply JSON>: carries out a reply as if the board's agent had answered.
-            let context = controller.assistantContext(agents: BoardAgent.catalog)
+            let context = controller.assistantContext(agents: AgentCLI.catalog)
             guard let data = HeadlessAgent.object(in: args.joined(separator: " ")),
                   let reply = try? JSONDecoder().decode(BoardAssistantReply.self, from: data) else {
                 DemoDirector.note("agent bad reply")
@@ -552,7 +552,7 @@ enum BoardTest {
             let name = args[1], id = surface.id.uuidString
             DispatchQueue.global().async {
                 let found = ProcessProbe.userPIDs().compactMap { pid -> String? in
-                    guard ProcessProbe.environment(pid, BoardPause.surfaceKey) == id else { return nil }
+                    guard ProcessProbe.environment(pid, PanePause.surfaceKey) == id else { return nil }
                     return ProcessProbe.environment(pid, name).map { ($0 as NSString).abbreviatingWithTildeInPath }
                 }
                 DispatchQueue.main.async { DemoDirector.note("tileenv \(args[0]) \(name)=\(Set(found).sorted())") }
@@ -696,7 +696,7 @@ enum BoardTest {
         case "agentcancel":
             controller.assistant.cancel()
         case "agentcontext":
-            DemoDirector.note("agent context\n" + controller.assistantContext(agents: BoardAgent.catalog).text)
+            DemoDirector.note("agent context\n" + controller.assistantContext(agents: AgentCLI.catalog).text)
         case "agentlog":
             let assistant = controller.assistant
             DemoDirector.note("agent busy=\(assistant.busy) engine=\(assistant.engine?.rawValue ?? "-") engines=\(assistant.engines?.map(\.rawValue) ?? [])")
@@ -711,7 +711,7 @@ enum BoardTest {
         case "procs":
             // procs <n>: the state of tile n's processes (T = stopped).
             guard let surface = tile(args.first ?? "", of: controller) else { return }
-            let pids = ProcessProbe.userPIDs().filter { ProcessProbe.environment($0, BoardPause.surfaceKey) == surface.id.uuidString }
+            let pids = ProcessProbe.userPIDs().filter { ProcessProbe.environment($0, PanePause.surfaceKey) == surface.id.uuidString }
             guard !pids.isEmpty else {
                 DemoDirector.note("procs none paused=\(controller.model.paused.contains(surface.id))")
                 return

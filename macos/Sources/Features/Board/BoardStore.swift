@@ -13,7 +13,7 @@ struct BoardTile: Codable, Identifiable, Equatable {
     /// The agent's session id, for `claude --resume` and `codex resume`.
     var session: String?
     /// The command the tile was opened with, kept for the record. A restored tile never
-    /// types it: see `BoardAgent.resumeCommand`.
+    /// types it: see `AgentCLI.resumeCommand`.
     var command: String?
     /// The name given to the tile (by a tool, or by renaming it).
     var title: String?
@@ -54,8 +54,8 @@ struct BoardWorkspace: Codable, Identifiable, Equatable {
     var colors: [String: Int]?
     var sketches: [BoardSketch]?
     var cards: [BoardCard]?
-    /// Leads and the tiles they run (see BoardTeams).
-    var teams: [BoardTeam]?
+    /// Leads and the tiles they run (see OrchestratorTeams).
+    var teams: [OrchestratorTeam]?
     /// Groups you made (see BoardNamedGroups).
     var groups: [BoardGroupNode]?
     /// Big text on the board (see BoardLabels).
@@ -94,7 +94,7 @@ struct BoardWorkspace: Codable, Identifiable, Equatable {
             teams.map { team in
                 var team = team
                 team.members.removeAll { !present.contains($0.tile) }
-                team.groups.removeAll { key in BoardTeams.groupID(key).map { !groupIDs.contains($0) } ?? false }
+                team.groups.removeAll { key in OrchestratorTeams.groupID(key).map { !groupIDs.contains($0) } ?? false }
                 return team
             }
         }

@@ -87,7 +87,7 @@ struct MissionGraph {
         var groupIDs: [String: String] = [:]
         for group in model.groups {
             let id = "g:" + group.id.uuidString
-            groupIDs[BoardTeams.groupKey(group.id)] = id
+            groupIDs[OrchestratorTeams.groupKey(group.id)] = id
             let surfaces = board.groupSurfaces(group)
             let running = surfaces.filter { VerticalTabsAgents.shared.info(for: $0)?.activity == .working }.count
             groups.append(MissionNode(id: id, kind: .group, title: group.name, detail: "\(surfaces.count) · \(running > 0 ? "\(running) running" : "idle")",

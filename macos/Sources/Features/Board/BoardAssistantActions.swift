@@ -171,7 +171,7 @@ extension BoardController {
     // MARK: What the board's agent sees
 
     /// The board in words, with a handle for everything on it.
-    func assistantContext(agents: [BoardAgent]) -> (text: String, handles: BoardAssistantHandles) {
+    func assistantContext(agents: [AgentCLI]) -> (text: String, handles: BoardAssistantHandles) {
         var handles = BoardAssistantHandles()
         var lines = ["Board \"\(model.name)\", folder \(workspace.folder.map(Self.tilde) ?? "~")."]
         lines.append("Installed agents: " + (agents.isEmpty ? "none" : agents.map(\.binary).joined(separator: ", ")) + ".")
@@ -445,10 +445,10 @@ extension BoardController {
             let folder = folder(action.folder)
             let task = action.task?.trimmingCharacters(in: .whitespacesAndNewlines)
             if action.agent == nil || action.agent == "shell" {
-                launch(Array(repeating: (agent: nil as BoardAgent?, command: ""), count: count), folder: folder, adopt: false)
+                launch(Array(repeating: (agent: nil as AgentCLI?, command: ""), count: count), folder: folder, adopt: false)
                 return count == 1 ? "Opened a terminal" : "Opened \(count) terminals"
             }
-            guard let agent = BoardAgent.catalog.first(where: { $0.binary == action.agent || $0.kind.rawValue == action.agent }) else {
+            guard let agent = AgentCLI.catalog.first(where: { $0.binary == action.agent || $0.kind.rawValue == action.agent }) else {
                 return "\(action.agent ?? "That agent") isn't one the board can start"
             }
             let lines = (0..<count).map { _ in (agent: Optional(agent), command: agent.command(prompt: task?.isEmpty == false ? task : nil)) }
@@ -579,7 +579,7 @@ extension BoardController {
             return "Renamed the board “\(title)”"
         case "create_orchestrator":
             if let path = action.folder, folder(path) == nil { return "No folder \(path)" }
-            let find = { (name: String) in BoardAgent.catalog.first { $0.binary == name || $0.kind.rawValue == name } }
+            let find = { (name: String) in AgentCLI.catalog.first { $0.binary == name || $0.kind.rawValue == name } }
             let members = (action.members ?? []).prefix(8).map { (agent: find($0.agent), role: $0.role.isEmpty ? "Member" : $0.role) }
             let goal = (action.task ?? action.text)?.trimmingCharacters(in: .whitespacesAndNewlines)
             launchOrchestrator(members: Array(members), folder: folder(action.folder), goal: goal?.isEmpty == false ? goal : nil)

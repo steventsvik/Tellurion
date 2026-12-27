@@ -6,7 +6,7 @@ import Foundation
 enum AgentNames {
     static let pool = ["Ada", "Otto", "Cy", "Pip", "Dax", "Maya", "Rafa", "Nova", "Iris", "Kai", "Zoe", "Leo",
                        "Mila", "Ren", "Juno", "Bex", "Box", "Lux", "Tess", "Ivo"]
-    static let key = "BoardAgentNames"
+    static let key = "AgentNames"
 
     /// On unless turned off in the board's menu.
     static var enabled: Bool {

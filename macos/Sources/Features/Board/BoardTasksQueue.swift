@@ -11,7 +11,7 @@ final class BoardTaskRunner {
     struct Queue {
         /// How many of its agents may be on the board at once.
         var limit: Int
-        var agent: BoardAgent
+        var agent: AgentCLI
         /// The tiles it started.
         var workers: [UUID] = []
     }
@@ -120,7 +120,7 @@ final class BoardTaskRunner {
     func isRunning(_ card: UUID) -> Bool { queues[card] != nil }
 
     /// Starts working through a kanban's To Do column.
-    func run(_ card: UUID, limit: Int, agent: BoardAgent) {
+    func run(_ card: UUID, limit: Int, agent: AgentCLI) {
         queues[card] = Queue(limit: min(max(limit, BoardTasks.agentLimit.lowerBound), BoardTasks.agentLimit.upperBound), agent: agent)
         updateWatches()
         schedule()
@@ -287,12 +287,12 @@ extension BoardController {
     func promptRunQueue(_ cardID: UUID) {
         // Looking for the agents reads the login shell's PATH: off the main thread.
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
-            let agents = BoardAgent.installed().filter(\.takesPrompt)
+            let agents = AgentCLI.installed().filter(\.takesPrompt)
             DispatchQueue.main.async { [weak self] in self?.askRunQueue(cardID, agents: agents) }
         }
     }
 
-    private func askRunQueue(_ cardID: UUID, agents: [BoardAgent]) {
+    private func askRunQueue(_ cardID: UUID, agents: [AgentCLI]) {
         guard let window, let card = model.cards.first(where: { $0.id == cardID }), card.kind == .kanban else { return }
         let waiting = BoardTasks.todo(card.items).count
         let alert = NSAlert()

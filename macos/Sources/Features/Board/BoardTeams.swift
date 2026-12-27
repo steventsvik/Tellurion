@@ -21,7 +21,7 @@ struct BoardTeamAgent {
 extension BoardController {
     // MARK: Looking up
 
-    func orchestrator(_ id: UUID) -> BoardTeam? { model.teams.first { $0.id == id } }
+    func orchestrator(_ id: UUID) -> OrchestratorTeam? { model.teams.first { $0.id == id } }
 
     func orchestratorName(_ id: UUID) -> String {
         model.cards.first { $0.id == id }?.title ?? "Orchestrator"
@@ -29,18 +29,18 @@ extension BoardController {
 
     /// The tiles of a wired group: a named group's, or a project's on this board.
     func groupTiles(_ key: String) -> [Ghostty.SurfaceView] {
-        if let id = BoardTeams.groupID(key) { return namedGroup(id).map(groupSurfaces) ?? [] }
+        if let id = OrchestratorTeams.groupID(key) { return namedGroup(id).map(groupSurfaces) ?? [] }
         return model.surfaces.filter { model.projects[$0.id] == key }
     }
 
     /// A wired group's name: a named group's, or the project folder's.
     func groupTitle(_ key: String) -> String {
-        if let id = BoardTeams.groupID(key) { return namedGroup(id)?.name ?? "Group" }
+        if let id = OrchestratorTeams.groupID(key) { return namedGroup(id)?.name ?? "Group" }
         return BoardProjects.name(key)
     }
 
     /// Everything wired: terminals first, then each group's tiles, each once.
-    func wiredAgents(_ team: BoardTeam) -> [BoardTeamAgent] {
+    func wiredAgents(_ team: OrchestratorTeam) -> [BoardTeamAgent] {
         var seen = Set<UUID>()
         var agents: [BoardTeamAgent] = []
         for member in team.members {
@@ -56,9 +56,9 @@ extension BoardController {
     }
 
     /// The orchestrators a tile is wired to, by itself or with its group.
-    func orchestrators(of tile: UUID) -> [BoardTeam] {
+    func orchestrators(of tile: UUID) -> [OrchestratorTeam] {
         let project = model.projects[tile]
-        let named = namedGroup(containing: tile).map { BoardTeams.groupKey($0.id) }
+        let named = namedGroup(containing: tile).map { OrchestratorTeams.groupKey($0.id) }
         return model.teams.filter { team in
             team.members.contains { $0.tile == tile } || project.map(team.groups.contains) == true
                 || named.map(team.groups.contains) == true
@@ -91,7 +91,7 @@ extension BoardController {
             for project in team.groups {
                 let tiles = groupTiles(project)
                 let working = tiles.contains { isWorking($0) }
-                if let id = BoardTeams.groupID(project), let group = namedGroup(id), let frame = groupFrame(group) {
+                if let id = OrchestratorTeams.groupID(project), let group = namedGroup(id), let frame = groupFrame(group) {
                     links.append(BoardTeamLink(from: card, to: frame.insetBy(dx: -BoardGroupsView.pad, dy: -BoardGroupsView.pad),
                                                color: team.color, working: working))
                 } else if let area = areas.first(where: { $0.project == project && $0.tiles.count == tiles.count }) {
@@ -114,7 +114,7 @@ extension BoardController {
     // MARK: Changing
 
     /// Replaces the orchestrators; ⌘Z puts the old ones back.
-    func setTeams(_ teams: [BoardTeam], action: String) {
+    func setTeams(_ teams: [OrchestratorTeam], action: String) {
         let old = model.teams
         guard old != teams else { return }
         model.teams = teams
@@ -123,7 +123,7 @@ extension BoardController {
         scheduleSave()
     }
 
-    private func changeTeam(_ id: UUID, action: String, _ change: (inout BoardTeam) -> Void) {
+    private func changeTeam(_ id: UUID, action: String, _ change: (inout OrchestratorTeam) -> Void) {
         guard ensureTeam(id) != nil, let index = model.teams.firstIndex(where: { $0.id == id }) else { return }
         var teams = model.teams
         change(&teams[index])
@@ -134,10 +134,10 @@ extension BoardController {
     /// from before, or one whose team was lost): without it, wiring and commands would do
     /// nothing, silently.
     @discardableResult
-    func ensureTeam(_ id: UUID) -> BoardTeam? {
+    func ensureTeam(_ id: UUID) -> OrchestratorTeam? {
         if let team = orchestrator(id) { return team }
         guard model.cards.contains(where: { $0.id == id && $0.kind == .orchestrator }) else { return nil }
-        let team = BoardTeam(id: id)
+        let team = OrchestratorTeam(id: id)
         model.teams.append(team)
         scheduleSave()
         return team
@@ -154,8 +154,8 @@ extension BoardController {
         let id = addCard(.orchestrator, at: point ?? room.map { CGPoint(x: $0.midX, y: $0.midY) }, edit: false)
         let used = Set(model.teams.map(\.color))
         // Orange first, then colors no other orchestrator has.
-        let color = ([BoardTeams.color] + Array(0..<BoardProjects.palette.count)).first { !used.contains($0) } ?? BoardTeams.color
-        var team = BoardTeam(id: id, members: tiles.filter { surface($0) != nil }.map { BoardTeam.Member(tile: $0) },
+        let color = ([OrchestratorTeams.color] + Array(0..<BoardProjects.palette.count)).first { !used.contains($0) } ?? OrchestratorTeams.color
+        var team = OrchestratorTeam(id: id, members: tiles.filter { surface($0) != nil }.map { OrchestratorTeam.Member(tile: $0) },
                              groups: groups, goal: goal, color: color)
         team.goal = goal?.isEmpty == true ? nil : goal
         setTeams(model.teams + [team], action: "New Orchestrator")
@@ -166,14 +166,14 @@ extension BoardController {
     func wire(_ tiles: [UUID], to id: UUID, role: String? = nil) {
         changeTeam(id, action: "Wire to Orchestrator") { team in
             for tile in tiles where surface(tile) != nil && !team.members.contains(where: { $0.tile == tile }) {
-                team.members.append(BoardTeam.Member(tile: tile, role: role))
+                team.members.append(OrchestratorTeam.Member(tile: tile, role: role))
             }
         }
     }
 
     /// Unwires a terminal from one orchestrator, or from all of them.
     func unwire(_ tile: UUID, from id: UUID? = nil) {
-        let teams = model.teams.map { team -> BoardTeam in
+        let teams = model.teams.map { team -> OrchestratorTeam in
             guard id == nil || team.id == id else { return team }
             var team = team
             team.members.removeAll { $0.tile == tile }
@@ -207,7 +207,7 @@ extension BoardController {
     }
 
     func setTurns(_ turns: Int, for id: UUID) {
-        changeTeam(id, action: "Turn Limit") { $0.turns = turns == BoardTeams.turns ? nil : turns }
+        changeTeam(id, action: "Turn Limit") { $0.turns = turns == OrchestratorTeams.turns ? nil : turns }
     }
 
     /// The model its brain runs on and what it may start by itself.
@@ -272,10 +272,10 @@ extension BoardController {
     func pruneTeams() {
         let ids = model.tileIDs
         let groups = Set(model.groups.map(\.id))
-        let teams = model.teams.map { team -> BoardTeam in
+        let teams = model.teams.map { team -> OrchestratorTeam in
             var team = team
             team.members.removeAll { !ids.contains($0.tile) }
-            team.groups.removeAll { key in BoardTeams.groupID(key).map { !groups.contains($0) } ?? false }
+            team.groups.removeAll { key in OrchestratorTeams.groupID(key).map { !groups.contains($0) } ?? false }
             return team
         }
         if teams != model.teams { model.teams = teams }
@@ -286,7 +286,7 @@ extension BoardController {
     /// A new agent tile beside the orchestrator, wired to it, without taking the keyboard.
     /// No agent: a plain terminal.
     @discardableResult
-    func spawnAgent(_ agent: BoardAgent?, role: String?, task: String?, folder: String?, for id: UUID) -> Ghostty.SurfaceView? {
+    func spawnAgent(_ agent: AgentCLI?, role: String?, task: String?, folder: String?, for id: UUID) -> Ghostty.SurfaceView? {
         var config = Ghostty.SurfaceConfiguration()
         let wired = orchestrator(id).map(wiredAgents) ?? []
         config.workingDirectory = folder ?? wired.lazy.compactMap { self.folder(of: $0.surface) }.first ?? workspace.folder
@@ -314,7 +314,7 @@ extension BoardController {
 
     /// Starts an orchestrator with its agents as one block, the card above them, and gives it
     /// the goal as its first command.
-    func launchOrchestrator(members: [(agent: BoardAgent?, role: String)], folder: String?, goal: String?,
+    func launchOrchestrator(members: [(agent: AgentCLI?, role: String)], folder: String?, goal: String?,
                             folders: [String]? = nil) {
         guard let app = ghostty.app else { return }
         undoManager?.beginUndoGrouping()
@@ -338,7 +338,7 @@ extension BoardController {
             let accounts = applyAccounts(&config)
             VeniceCodex.adapt(&config)
             AgentTrust.prepare(folder: config.workingDirectory, agent: member.agent?.kind,
-                               worktreeOf: folders == nil ? nil : start, environment: config.environmentVariables)
+                               worktreeOf: folders == nil ? nil : start)
             let view = Ghostty.SurfaceView(app, baseConfig: config)
             if !accounts.isEmpty { model.tileAccounts[view.id] = accounts }
             model.frames[view.id] = CGRect(x: area.minX + CGFloat(col) * (size.width + Self.gap),
@@ -351,7 +351,7 @@ extension BoardController {
         if !views.isEmpty { insert(views, undoAction: "New Orchestrator", focus: false) }
         let id = newOrchestrator(at: CGPoint(x: area.midX, y: area.minY + card.height / 2), goal: goal)
         changeTeam(id, action: "New Orchestrator") { team in
-            team.members = wired.map { BoardTeam.Member(tile: $0.tile, role: $0.role) }
+            team.members = wired.map { OrchestratorTeam.Member(tile: $0.tile, role: $0.role) }
         }
         undoManager?.endUndoGrouping()
         undoManager?.setActionName("New Orchestrator")
@@ -454,7 +454,7 @@ extension BoardController: OrchestratorHost {
         deliver(line, to: surface)
     }
 
-    func spawnWired(_ agent: BoardAgent?, role: String?, task: String?, folder: String?, for id: UUID) -> UUID? {
+    func spawnWired(_ agent: AgentCLI?, role: String?, task: String?, folder: String?, for id: UUID) -> UUID? {
         spawnAgent(agent, role: role, task: task, folder: folder, for: id)?.id
     }
 }

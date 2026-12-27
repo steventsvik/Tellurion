@@ -286,7 +286,7 @@ final class BoardGroupsView: NSView {
             var pillRect: CGRect?
             layers.pill.isHidden = wiring == nil
             if let wiring {
-                let on = wiring.groups.contains(BoardTeams.groupKey(group.id))
+                let on = wiring.groups.contains(OrchestratorTeams.groupKey(group.id))
                 let title = on ? "✓  Wired" : "⊕  Click to wire group"
                 let font = NSFont.systemFont(ofSize: 12, weight: .semibold)
                 let size = (title as NSString).size(withAttributes: [.font: font])
@@ -316,7 +316,7 @@ final class BoardGroupsView: NSView {
         guard let controller else { return false }
         let local = convert(event.locationInWindow, from: nil)
         if let id = controller.model.wiring, let hit = namedHits.first(where: { $0.pill?.contains(local) == true || $0.header.contains(local) }) {
-            controller.toggleGroup(BoardTeams.groupKey(hit.id), in: id)
+            controller.toggleGroup(OrchestratorTeams.groupKey(hit.id), in: id)
             return true
         }
         guard let hit = namedHits.first(where: { $0.header.contains(local) || $0.strip?.contains(local) == true }) else { return false }

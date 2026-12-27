@@ -40,10 +40,10 @@ final class BoardModel: ObservableObject {
     @Published var cards: [BoardCard] = []
     /// The sketch with the keyboard, if one has it.
     @Published var focusedSketch: UUID?
-    /// Tiles whose processes are stopped (see BoardPause).
+    /// Tiles whose processes are stopped (see PanePause).
     @Published var paused: Set<UUID> = []
-    /// Orchestrators and what's wired to them (see BoardTeams).
-    @Published var teams: [BoardTeam] = []
+    /// Orchestrators and what's wired to them (see OrchestratorTeams).
+    @Published var teams: [OrchestratorTeam] = []
     /// Groups you made (see BoardNamedGroups).
     @Published var groups: [BoardGroupNode] = []
     /// Big text on the board, and ink drawn on it.
@@ -150,7 +150,7 @@ final class BoardController: BaseTerminalController {
     private(set) lazy var tasks = BoardTaskRunner(board: self)
     /// The bar's text field, for ⌘L.
     weak var assistantField: NSTextField?
-    /// What orchestrators have yet to hear from their agents (see BoardTeams).
+    /// What orchestrators have yet to hear from their agents (see OrchestratorTeams).
     let teamRelay = OrchestratorRelay()
     /// The Documents panel (see StudioDocuments).
     lazy var documents = StudioDocuments()
@@ -176,7 +176,7 @@ final class BoardController: BaseTerminalController {
     private struct ClosedTile {
         var group: BoardGroupNode?
         var ink: [BoardInkStroke]
-        var teams: [(team: UUID, member: BoardTeam.Member)]
+        var teams: [(team: UUID, member: OrchestratorTeam.Member)]
     }
 
     // MARK: Opening
@@ -201,7 +201,7 @@ final class BoardController: BaseTerminalController {
             for tile in workspace.tiles {
                 var config = Ghostty.SurfaceConfiguration()
                 config.workingDirectory = tile.cwd ?? workspace.folder
-                if restoring, let line = BoardAgent.resumeCommand(for: tile) { config.initialInput = line }
+                if restoring, let line = AgentCLI.resumeCommand(for: tile) { config.initialInput = line }
                 // The same account profiles as before.
                 let chosen = tile.chosenAccounts
                 config.environmentVariables.merge(BoardAccounts.shared.environment(chosen)) { $1 }
@@ -383,7 +383,7 @@ final class BoardController: BaseTerminalController {
         let gone = model.paused.subtracting(surfaces.map(\.id))
         if !gone.isEmpty {
             model.paused.subtract(gone)
-            BoardPause.queue.async { BoardPause.set(false, surfaces: gone) }
+            PanePause.queue.async { PanePause.set(false, surfaces: gone) }
         }
         let anchor = focusedSurface.flatMap { model.frames[$0.id] }
         for view in surfaces where model.frames[view.id] == nil && !placeIfReturning(view) {
@@ -621,7 +621,7 @@ final class BoardController: BaseTerminalController {
     /// `skip`: the agents were started without permission prompts (kept for their restarts).
     /// `adopt`: the folder becomes the board's (the composer); off, it's only these tiles'.
     @discardableResult
-    func launch(_ lines: [(agent: BoardAgent?, command: String)], folder: String?, skip: Bool = false,
+    func launch(_ lines: [(agent: AgentCLI?, command: String)], folder: String?, skip: Bool = false,
                 adopt: Bool = true, folders: [String]? = nil) -> [Ghostty.SurfaceView] {
         guard let app = ghostty.app, !lines.isEmpty else { return [] }
         if let folder, adopt { workspace.folder = folder }
@@ -639,8 +639,7 @@ final class BoardController: BaseTerminalController {
             VeniceCodex.adapt(&config)
             // A folder of its own is a worktree of the folder asked for.
             AgentTrust.prepare(folder: config.workingDirectory, agent: line.agent?.kind,
-                               worktreeOf: folders == nil ? nil : folder ?? workspace.folder,
-                               environment: config.environmentVariables)
+                               worktreeOf: folders == nil ? nil : folder ?? workspace.folder)
             let view = Ghostty.SurfaceView(app, baseConfig: config)
             if !accounts.isEmpty { model.tileAccounts[view.id] = accounts }
             model.frames[view.id] = grid.frame(index, in: area)

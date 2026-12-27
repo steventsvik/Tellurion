@@ -82,12 +82,12 @@ final class WorktreeChoice: ObservableObject {
             return
         }
         // Agent tiles are named as they'd be named anyway, so a branch says whose it is.
-        let named = request.names == nil && BoardAgentNames.enabled
+        let named = request.names == nil && AgentNames.enabled
         var taken = Set(board.model.titles.values)
         var counts: [String: Int] = [:]
         let labels: [String] = request.names ?? request.kinds.map { kind in
             if named, kind != "shell" {
-                let name = BoardAgentNames.next(taken: taken)
+                let name = AgentNames.next(taken: taken)
                 taken.insert(name)
                 return name
             }

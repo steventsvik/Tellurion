@@ -9,7 +9,7 @@ struct BoardAssistantBar: View {
     let controller: BoardController
     @ObservedObject var assistant: BoardAssistant
     @ObservedObject var model: BoardModel
-    @StateObject private var dictation = BoardDictation()
+    @StateObject private var dictation = OrchestratorDictation()
     @State private var text = ""
     @State private var expanded = false
     @State private var showReply = true
@@ -93,7 +93,7 @@ struct BoardAssistantBar: View {
     private var collapsedPill: some View {
         Button(action: focusField) {
             HStack(spacing: 8) {
-                BoardAssistantOrb(busy: assistant.busy, listening: dictation.listening).frame(width: 18, height: 18)
+                OrchestratorOrb(busy: assistant.busy, listening: dictation.listening).frame(width: 18, height: 18)
                 Text("Ask the board").font(Tellurion.font(.label, weight: .semibold)).foregroundColor(Tellurion.text)
                 Text("⌘L").font(Tellurion.font(.caption)).foregroundColor(Tellurion.dim)
             }
@@ -118,10 +118,10 @@ struct BoardAssistantBar: View {
 
     private var inputBar: some View {
         HStack(spacing: 8) {
-            BoardAssistantOrb(busy: assistant.busy, listening: dictation.listening)
+            OrchestratorOrb(busy: assistant.busy, listening: dictation.listening)
                 .frame(width: 30, height: 30)
                 .help(assistant.engine.map { "The board's agent runs \($0.title)" } ?? "")
-            BoardAssistantField(text: $text, placeholder: placeholder, controller: controller,
+            OrchestratorCommandField(text: $text, placeholder: placeholder, controller: controller,
                                 onSubmit: submit, onRecall: recall, onHold: { $0 ? startDictation() : dictation.stop() })
                 .frame(height: 22)
             if dictation.listening {

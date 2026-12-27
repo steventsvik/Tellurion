@@ -205,7 +205,7 @@ struct LaunchAgentsIntent: AppIntent {
     func perform() async throws -> some IntentResult {
         guard await requestIntentPermission() else { throw GhosttyIntentError.permissionDenied }
         let controller = try BoardIntents.board(board)
-        guard let entry = BoardAgent.catalog.first(where: { $0.binary == agent.rawValue }) else {
+        guard let entry = AgentCLI.catalog.first(where: { $0.binary == agent.rawValue }) else {
             throw GhosttyIntentError.appUnavailable
         }
         let prompt = task?.trimmingCharacters(in: .whitespacesAndNewlines)

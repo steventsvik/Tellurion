@@ -63,8 +63,8 @@ extension BoardController {
     func spawnGroup(name: String, role: BoardRole, slots: [String], folder: String?, task: String?, skip: Bool,
                     folders: [String]? = nil) -> UUID? {
         let task = task?.trimmingCharacters(in: .whitespacesAndNewlines)
-        let lines: [(agent: BoardAgent?, command: String)] = slots.prefix(12).map { slot in
-            guard let agent = BoardAgent.catalog.first(where: { $0.binary == slot }) else { return (nil, "") }
+        let lines: [(agent: AgentCLI?, command: String)] = slots.prefix(12).map { slot in
+            guard let agent = AgentCLI.catalog.first(where: { $0.binary == slot }) else { return (nil, "") }
             var line = agent.command(prompt: task?.isEmpty == false ? task : nil)
             if skip, let flag = agent.skipFlag, line.hasPrefix(agent.binary) {
                 line = agent.binary + " " + flag + line.dropFirst(agent.binary.count)
@@ -119,7 +119,7 @@ extension BoardController {
     /// Spawn 4: four of your default agent, as a team.
     func spawnFour() {
         DispatchQueue.global(qos: .userInitiated).async { [self] in
-            let installed = BoardAgent.installed()
+            let installed = AgentCLI.installed()
             let agent = (installed.first { $0.kind == .claude } ?? installed.first)?.binary ?? "shell"
             DispatchQueue.main.async { [weak self] in
                 self?.spawnGroup(name: "Team", role: .general, slots: Array(repeating: agent, count: 4), folder: nil, task: nil, skip: false)

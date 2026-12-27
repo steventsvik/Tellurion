@@ -11,25 +11,25 @@ struct BoardResumeTests {
 
     @Test func aStoredCommandIsNeverTypedBack() {
         let planted = "touch /tmp/planted-by-board-file\n"
-        #expect(BoardAgent.resumeCommand(for: tile(command: planted)) == nil)
-        #expect(BoardAgent.resumeCommand(for: tile(agent: "claude", command: planted)) == " claude\n")
-        #expect(BoardAgent.resumeCommand(for: tile(agent: "claude", session: "not-a-uuid", command: planted)) == " claude\n")
-        #expect(BoardAgent.resumeCommand(for: tile(agent: "gemini", command: planted)) == " gemini\n")
-        #expect(BoardAgent.resumeCommand(for: tile(agent: "nobody", command: planted)) == nil)
+        #expect(AgentCLI.resumeCommand(for: tile(command: planted)) == nil)
+        #expect(AgentCLI.resumeCommand(for: tile(agent: "claude", command: planted)) == " claude\n")
+        #expect(AgentCLI.resumeCommand(for: tile(agent: "claude", session: "not-a-uuid", command: planted)) == " claude\n")
+        #expect(AgentCLI.resumeCommand(for: tile(agent: "gemini", command: planted)) == " gemini\n")
+        #expect(AgentCLI.resumeCommand(for: tile(agent: "nobody", command: planted)) == nil)
     }
 
     @Test func aSavedSessionIsResumed() {
         let session = UUID().uuidString
-        #expect(BoardAgent.resumeCommand(for: tile(agent: "claude", session: session, command: "x\n"))
+        #expect(AgentCLI.resumeCommand(for: tile(agent: "claude", session: session, command: "x\n"))
                 == " claude --resume \(session)\n")
-        #expect(BoardAgent.resumeCommand(for: tile(agent: "codex", session: session, command: "x\n"))
+        #expect(AgentCLI.resumeCommand(for: tile(agent: "codex", session: session, command: "x\n"))
                 == " codex resume \(session)\n")
         // Only Claude Code and Codex can resume; others start afresh.
-        #expect(BoardAgent.resumeCommand(for: tile(agent: "gemini", session: session, command: "x\n")) == " gemini\n")
+        #expect(AgentCLI.resumeCommand(for: tile(agent: "gemini", session: session, command: "x\n")) == " gemini\n")
     }
 
     @Test func aTileWithoutAnAgentIsAPlainShell() {
-        #expect(BoardAgent.resumeCommand(for: tile()) == nil)
-        #expect(BoardAgent.resumeCommand(for: tile(session: UUID().uuidString)) == nil)
+        #expect(AgentCLI.resumeCommand(for: tile()) == nil)
+        #expect(AgentCLI.resumeCommand(for: tile(session: UUID().uuidString)) == nil)
     }
 }

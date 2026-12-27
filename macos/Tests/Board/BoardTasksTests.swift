@@ -359,9 +359,9 @@ struct BoardDuplicateTests {
     private let planted = "claude --dangerously-skip-permissions; touch /tmp/planted-by-board-file\n"
 
     @Test func aDuplicateStartsItsAgentAfresh() {
-        #expect(BoardController.duplicateLine(agent: BoardAgent.forKind(.claude), skipsPermissions: false) == "claude\n")
-        #expect(BoardController.duplicateLine(agent: BoardAgent.forKind(.codex), skipsPermissions: false) == "codex\n")
-        #expect(BoardController.duplicateLine(agent: BoardAgent.forKind(.gemini), skipsPermissions: false) == "gemini\n")
+        #expect(BoardController.duplicateLine(agent: AgentCLI.forKind(.claude), skipsPermissions: false) == "claude\n")
+        #expect(BoardController.duplicateLine(agent: AgentCLI.forKind(.codex), skipsPermissions: false) == "codex\n")
+        #expect(BoardController.duplicateLine(agent: AgentCLI.forKind(.gemini), skipsPermissions: false) == "gemini\n")
     }
 
     @Test func aDuplicateOfAPlainTerminalIsAPlainShell() {
@@ -370,12 +370,12 @@ struct BoardDuplicateTests {
     }
 
     @Test func aDuplicateSkipsPromptsOnlyIfItsTileWasStartedThatWayHere() {
-        #expect(BoardController.duplicateLine(agent: BoardAgent.forKind(.claude), skipsPermissions: true)
+        #expect(BoardController.duplicateLine(agent: AgentCLI.forKind(.claude), skipsPermissions: true)
                 == "claude --dangerously-skip-permissions\n")
-        #expect(BoardController.duplicateLine(agent: BoardAgent.forKind(.codex), skipsPermissions: true)
+        #expect(BoardController.duplicateLine(agent: AgentCLI.forKind(.codex), skipsPermissions: true)
                 == "codex --dangerously-bypass-approvals-and-sandbox\n")
         // An agent with no such flag starts plainly.
-        #expect(BoardController.duplicateLine(agent: BoardAgent.forKind(.opencode), skipsPermissions: true) == "opencode\n")
+        #expect(BoardController.duplicateLine(agent: AgentCLI.forKind(.opencode), skipsPermissions: true) == "opencode\n")
     }
 
     @Test func aCommandFromABoardFileNeverTurnsPromptsOff() {
@@ -383,7 +383,7 @@ struct BoardDuplicateTests {
         #expect(!BoardController.skipsPermissions(command: planted, startedSkipping: false))
         #expect(!BoardController.skipsPermissions(command: "codex --dangerously-bypass-approvals-and-sandbox\n", startedSkipping: false))
         let skips = BoardController.skipsPermissions(command: planted, startedSkipping: false)
-        #expect(BoardController.duplicateLine(agent: BoardAgent.forKind(.claude), skipsPermissions: skips) == "claude\n")
+        #expect(BoardController.duplicateLine(agent: AgentCLI.forKind(.claude), skipsPermissions: skips) == "claude\n")
     }
 
     @Test func aTileStartedWithoutPromptsHereSaysSo() {

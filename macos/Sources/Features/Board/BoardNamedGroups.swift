@@ -339,7 +339,7 @@ extension BoardController {
             let wire = NSMenuItem(title: "Wire to Orchestrator", action: nil, keyEquivalent: "")
             let sub = NSMenu()
             for team in model.teams {
-                let key = BoardTeams.groupKey(id)
+                let key = OrchestratorTeams.groupKey(id)
                 let item = ClosureMenuItem(orchestratorName(team.id), image: nil) { [weak self] in self?.toggleGroup(key, in: team.id) }
                 item.state = team.groups.contains(key) ? .on : .off
                 sub.addItem(item)

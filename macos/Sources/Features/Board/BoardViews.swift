@@ -704,7 +704,7 @@ private struct BoardComposer: View {
     @Binding var isPresented: Bool
     @State private var folder: String = ""
     @State private var task = ""
-    @State private var installed: [BoardAgent]?
+    @State private var installed: [AgentCLI]?
     @State private var counts: [String: Int] = [:]
     @State private var shells = 0
 
@@ -770,7 +770,7 @@ private struct BoardComposer: View {
         .onAppear {
             folder = controller.workspace.folder ?? controller.focusedSurface?.pwd ?? ""
             DispatchQueue.global(qos: .userInitiated).async {
-                let found = BoardAgent.installed()
+                let found = AgentCLI.installed()
                 DispatchQueue.main.async {
                     installed = found
                     if total == 0, let first = found.first { counts[first.binary] = 1 }
@@ -817,7 +817,7 @@ private struct BoardComposer: View {
 
     private func launch() {
         let prompt = task.trimmingCharacters(in: .whitespacesAndNewlines)
-        var lines: [(agent: BoardAgent?, command: String)] = []
+        var lines: [(agent: AgentCLI?, command: String)] = []
         for agent in installed ?? [] {
             for _ in 0..<(counts[agent.binary] ?? 0) {
                 lines.append((agent, agent.command(prompt: prompt.isEmpty ? nil : prompt)))

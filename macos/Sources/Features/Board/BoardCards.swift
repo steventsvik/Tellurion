@@ -289,7 +289,7 @@ extension BoardController {
     /// card, without taking the keyboard (a queue starts several). Nil when the agent can't be
     /// given a first task.
     @discardableResult
-    func hand(_ itemID: UUID, in cardID: UUID, starting agent: BoardAgent) -> Ghostty.SurfaceView? {
+    func hand(_ itemID: UUID, in cardID: UUID, starting agent: AgentCLI) -> Ghostty.SurfaceView? {
         guard let card = model.cards.first(where: { $0.id == cardID }),
               let item = card.items.first(where: { $0.id == itemID }), !item.text.isEmpty else { return nil }
         let line = agent.command(prompt: prompt(for: item, in: card))
