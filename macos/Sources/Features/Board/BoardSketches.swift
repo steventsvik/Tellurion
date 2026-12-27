@@ -92,11 +92,18 @@ extension BoardController {
 
     /// The sketch as a PNG file under ~/.ghostty-extreme/sketches, named after it.
     func exportSketch(_ id: UUID) -> URL? {
-        guard let sketch = model.sketches.first(where: { $0.id == id }), let image = picture(id),
-              let data = SketchRenderer.png(image) else {
+        guard let sketch = model.sketches.first(where: { $0.id == id }),
+              let file = Self.export(sketch, appearance: window?.effectiveAppearance) else {
             NSSound.beep()
             return nil
         }
+        return file
+    }
+
+    /// The same for any sketch, its board open or not.
+    static func export(_ sketch: BoardSketch, appearance: NSAppearance?) -> URL? {
+        guard let image = SketchRenderer.image(of: sketch.elements, images: BoardSketchImages.image, appearance: appearance),
+              let data = SketchRenderer.png(image) else { return nil }
         let folder = AgentTools.root.appendingPathComponent("sketches", isDirectory: true)
         let safe = sketch.title.components(separatedBy: CharacterSet.alphanumerics.inverted).filter { !$0.isEmpty }.joined(separator: "-")
         let file = folder.appendingPathComponent("\(safe.isEmpty ? "sketch" : safe)-\(AgentTools.timestamp()).png")

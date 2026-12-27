@@ -8,7 +8,10 @@ import SwiftUI
 final class BoardModel: ObservableObject {
     /// The tiles in the window's tree, in the order they were added.
     @Published var surfaces: [Ghostty.SurfaceView] = []
-    @Published var frames: [UUID: CGRect] = [:]
+    /// Not published: they change on every step of a drag, and no SwiftUI view draws them. The
+    /// tiles follow `framesDidChange` (see BoardTiles).
+    var frames: [UUID: CGRect] = [:] { didSet { framesDidChange.send() } }
+    let framesDidChange = PassthroughSubject<Void, Never>()
     /// Back to front.
     @Published var order: [UUID] = []
     /// The zoom once a pinch or zoom animation has settled (not every step of it).
@@ -113,6 +116,8 @@ final class BoardController: BaseTerminalController {
     private var deleteOnClose = false
     /// Closing for the switch to Classic: the board stays open in its file for the switch back.
     private var leavingForClassic = false
+    /// Last asked to close by Close All Windows, not on its own.
+    private var closingWithAll = false
 
     /// Quitting: windows closing now stay open in the saved board.
     private static var terminating = false
@@ -135,6 +140,12 @@ final class BoardController: BaseTerminalController {
     /// Which tiles were last told they're visible.
     private(set) var visible: [UUID: Bool] = [:]
     private var saveWork: DispatchWorkItem?
+    /// An agent changed while nobody could see the board.
+    private var owesAgentTick = false
+    private var saveDelay = BoardSaveDelay()
+    /// The board as it was last handed to the store, so a save with nothing new writes nothing.
+    /// Nil when that save failed: the next one writes whatever it finds.
+    private var lastSaved: BoardWorkspace?
     private var observers: [NSObjectProtocol] = []
     private var restoreCamera: BoardWorkspace.Camera?
     private var firstResponderObservation: NSKeyValueObservation?
@@ -189,6 +200,8 @@ final class BoardController: BaseTerminalController {
         let controller = BoardController(ghostty, workspace: workspace, restoring: restoring)
         controller.makeWindow(replacing: front?.window, offset: newWindow)
         controller.saveNow()
+        Board.didOpen(workspace.id)
+        Board.noteFront(workspace.id)
         NotificationCenter.default.post(name: boardsDidChange, object: nil)
         return controller
     }
@@ -256,7 +269,8 @@ final class BoardController: BaseTerminalController {
                 self.restarting.remove(surface.id)
                 self.nameAgentIfNeeded(surface)
             }
-            self.model.agentTick &+= 1
+            // Out of sight, the list and the tiles catch up when the board is shown.
+            if self.isOnScreen { self.model.agentTick &+= 1 } else { self.owesAgentTick = true }
             self.cardsAgentChanged(surface)
             self.teamMemberChanged(surface)
             self.scheduleSave()
@@ -276,7 +290,9 @@ final class BoardController: BaseTerminalController {
         })
         observers.append(center.addObserver(forName: NSApplication.willTerminateNotification, object: nil, queue: .main) { [weak self] _ in
             Self.terminating = true
-            self?.saveNow()
+            guard let self else { return }
+            if self === Self.front { Board.noteFront(self.workspace.id) }
+            self.saveNow(wait: true)
         })
     }
 
@@ -323,13 +339,14 @@ final class BoardController: BaseTerminalController {
         window.contentView = NSHostingView(rootView: BoardWindowView(controller: self, model: model).environmentObject(ghostty))
         window.title = workspace.name
 
-        window.makeKeyAndOrderFront(nil)
+        if TestHooks.staysBehind { window.orderBack(nil) } else { window.makeKeyAndOrderFront(nil) }
         replaced?.orderOut(nil)
         if let first = surfaceTree.root?.leftmostLeaf() {
             Ghostty.moveFocus(to: first)
         }
         installToolKeys()
         BoardTest.startIfRequested(self)
+        BoardBench.startIfRequested()
     }
 
     /// The canvas is in the window: put the camera where it was, or on the tiles.
@@ -1130,10 +1147,16 @@ final class BoardController: BaseTerminalController {
 
     // MARK: Hidden tiles do no work
 
+    /// Whether anyone can see the board: its window is on screen and not covered.
+    var isOnScreen: Bool {
+        guard let window else { return false }
+        return window.occlusionState.contains(.visible) || (TestHooks.drawsHidden && window.isVisible)
+    }
+
     /// Tiles scrolled out of view, and all of them when the window is hidden, stop drawing.
     func updateVisibility() {
         guard let canvas else { return }
-        let windowVisible = window?.occlusionState.contains(.visible) ?? false
+        let windowVisible = isOnScreen
         let view = canvas.documentVisibleRect.insetBy(dx: -80, dy: -80)
         for card in canvas.documentView?.subviews.compactMap({ $0 as? BoardCardView }) ?? [] {
             card.updateBoardVisibility(windowVisible: windowVisible, visibleRect: view, zoom: model.zoom)
@@ -1151,6 +1174,10 @@ final class BoardController: BaseTerminalController {
 
     override func windowDidChangeOcclusionState(_ notification: Notification) {
         updateVisibility()
+        if owesAgentTick, isOnScreen {
+            owesAgentTick = false
+            model.agentTick &+= 1
+        }
     }
 
     // MARK: Saving
@@ -1159,12 +1186,15 @@ final class BoardController: BaseTerminalController {
         saveWork?.cancel()
         let work = DispatchWorkItem { [weak self] in self?.saveNow() }
         saveWork = work
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.8, execute: work)
+        DispatchQueue.main.asyncAfter(deadline: .now() + saveDelay.delay(at: ProcessInfo.processInfo.systemUptime), execute: work)
     }
 
-    func saveNow() {
+    /// Saves what changed since the last save. `wait` returns once it's on disk (quitting, closing).
+    func saveNow(wait: Bool = false) {
+        guard !(closed && deleteOnClose) else { return }
         saveWork?.cancel()
         saveWork = nil
+        saveDelay.saved()
         let old = Dictionary(workspace.tiles.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
         workspace.tiles = surfaceTree.map { view in
             if VerticalTabsAgents.shared.info(for: view) == nil, agentSeen.contains(view.id), !restarting.contains(view.id) {
@@ -1198,8 +1228,13 @@ final class BoardController: BaseTerminalController {
             workspace.camera = .init(origin: canvas.contentView.bounds.origin, zoom: canvas.magnification)
         }
         if let window, !window.styleMask.contains(.fullScreen) { workspace.windowFrame = window.frame }
-        workspace.updated = Date()
-        BoardStore.save(workspace)
+        // Agents report many times a minute, mostly with nothing the file keeps.
+        let unchanged = lastSaved == workspace && BoardStore.isSaved(workspace.id)
+        if !unchanged { workspace.updated = Date() }
+        // Even with nothing new, `wait` lets a save under way reach the disk.
+        guard !unchanged || wait else { return }
+        lastSaved = workspace
+        BoardStore.save(workspace, wait: wait) { [weak self] in self?.lastSaved = nil }
     }
 
     // MARK: Window
@@ -1221,6 +1256,7 @@ final class BoardController: BaseTerminalController {
         } else {
             window.makeKeyAndOrderFront(nil)
         }
+        Board.noteFront(workspace.id)
         // Hidden boards' lists don't reload; this one may be behind.
         NotificationCenter.default.post(name: Self.boardsDidChange, object: nil)
     }
@@ -1245,6 +1281,12 @@ final class BoardController: BaseTerminalController {
     override func windowDidBecomeKey(_ notification: Notification) {
         super.windowDidBecomeKey(notification)
         lastShown = Date()
+        Board.noteFront(workspace.id)
+    }
+
+    override func windowShouldClose(_ sender: NSWindow) -> Bool {
+        closingWithAll = Board.closingAll
+        return super.windowShouldClose(sender)
     }
 
     override func windowWillClose(_ notification: Notification) {
@@ -1262,15 +1304,23 @@ final class BoardController: BaseTerminalController {
             BoardStore.delete(workspace.id)
         } else {
             if !Self.terminating, !leavingForClassic { workspace.open = false }
-            saveNow()
+            saveNow(wait: true)
         }
         // The board you were on before comes back in its place.
-        if !Self.terminating, let window, window.isVisible,
-           let next = Self.all.filter({ $0 !== self && $0.window?.isVisible == false && $0.window?.isMiniaturized == false })
-               .max(by: { $0.lastShown < $1.lastShown }), let nextWindow = next.window {
+        if !Self.terminating, let window, window.isVisible {
             // A full-screen board leaves its space; the next one comes back where it was.
-            if !window.styleMask.contains(.fullScreen) { nextWindow.setFrame(window.frame, display: false) }
-            nextWindow.makeKeyAndOrderFront(nil)
+            let frame = window.styleMask.contains(.fullScreen) ? nil : window.frame
+            if let next = Self.all.filter({ $0 !== self && $0.window?.isVisible == false && $0.window?.isMiniaturized == false })
+                .max(by: { $0.lastShown < $1.lastShown }), let nextWindow = next.window {
+                if let frame { nextWindow.setFrame(frame, display: false) }
+                nextWindow.makeKeyAndOrderFront(nil)
+            } else if closingWithAll, !deleteOnClose {
+                if Self.all.isEmpty { Board.closeWaiting() }
+            } else if !leavingForClassic, let waiting = Board.nextWaiting() {
+                // One left open last time that hasn't been shown since (see Board.openAtLaunch).
+                let next = Self.open(ghostty, workspace: waiting, restoring: true, newWindow: true)
+                if let frame { next.window?.setFrame(frame, display: false) }
+            }
         }
         super.windowWillClose(notification)
         DispatchQueue.main.async {

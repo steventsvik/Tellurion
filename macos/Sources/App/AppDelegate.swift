@@ -376,6 +376,8 @@ class AppDelegate: NSObject,
 
             // We run in the background, this forces us to the front.
             DispatchQueue.main.async {
+                // A test copy asked to stay behind the user's windows does.
+                if TestHooks.staysBehind { return }
                 NSApp.setActivationPolicy(.regular)
                 NSApp.activate(ignoringOtherApps: true)
                 NSApp.unhide(nil)
@@ -472,6 +474,8 @@ class AppDelegate: NSObject,
         // so remove them all now. In the future we may want to be
         // more selective and only remove surface-targeted notifications.
         UNUserNotificationCenter.current().removeAllDeliveredNotifications()
+        // Tellurion: a board saved a moment ago (a rename in the list) reaches its file.
+        BoardStore.finishSaving()
         // Tellurion: a model that's training isn't left going with nobody to listen to it.
         ModelLab.shared.quitting()
         ExperimentLab.shared.quitting()
@@ -1133,7 +1137,7 @@ class AppDelegate: NSObject,
 
     @IBAction func closeAllWindows(_ sender: Any?) {
         TerminalController.closeAllWindows()
-        for board in BoardController.all { board.window?.performClose(nil) }
+        Board.closeAll()
         AboutController.shared.hide()
     }
 

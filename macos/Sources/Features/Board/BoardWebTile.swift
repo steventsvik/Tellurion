@@ -163,8 +163,11 @@ extension BoardController {
 final class WebContent: CardContent, WKNavigationDelegate, WKUIDelegate {
     private let state = WebTileState()
     private var chrome: NSView?
-    /// One web view per tab; only the current one is shown.
-    private var pages: [WKWebView] = []
+    /// One per tab, nil until the tab is first shown: each page is a process of its own. Only
+    /// the current one is shown.
+    private var pages: [WKWebView?] = []
+    /// Set once the tile has been in view: until then it loads nothing.
+    private var awake = false
     /// Per page, in the same order.
     private var observations: [[NSKeyValueObservation]] = []
     private var applied: [String] = []
@@ -173,18 +176,45 @@ final class WebContent: CardContent, WKNavigationDelegate, WKUIDelegate {
         attach()
         let tabs = card.tabs ?? [""]
         // Pages follow the card's tabs (added, closed); a page navigates on its own.
-        while pages.count < tabs.count { pages.append(makePage()) }
+        while pages.count < tabs.count {
+            pages.append(nil)
+            observations.append([])
+        }
         while pages.count > tabs.count { removePage(pages.count - 1) }
         for (index, url) in tabs.enumerated() where index >= applied.count || applied[index] != url {
-            load(url, in: pages[index])
+            if let page = pages[index] { load(url, in: page) }
         }
         applied = tabs
-        state.tabs = tabs.indices.map { index in pages[index].title.flatMap { $0.isEmpty ? nil : $0 } ?? title(of: tabs[index]) }
+        state.tabs = tabs.indices.map(tabTitle)
         state.tab = min(card.tab ?? 0, max(tabs.count - 1, 0))
         state.viewport = card.viewport
-        for (index, page) in pages.enumerated() { page.superview?.isHidden = index != state.tab }
-        sync()
+        showCurrent()
         needsLayout = true
+    }
+
+    /// The tile came into view for the first time.
+    func wake() {
+        guard !awake else { return }
+        awake = true
+        showCurrent()
+    }
+
+    /// The current tab's page in front, made and loaded the first time it's shown.
+    private func showCurrent() {
+        let tab = state.tab
+        if awake, pages.indices.contains(tab), pages[tab] == nil {
+            let page = makePage(tab)
+            pages[tab] = page
+            load(applied[tab], in: page)
+            needsLayout = true
+        }
+        for (index, page) in pages.enumerated() { page?.superview?.isHidden = index != tab }
+        sync()
+    }
+
+    /// The page's own title, or its site's name until it has one.
+    private func tabTitle(_ index: Int) -> String {
+        pages[index]?.title.flatMap { $0.isEmpty ? nil : $0 } ?? title(of: applied.indices.contains(index) ? applied[index] : "")
     }
 
     override func layout() {
@@ -192,7 +222,7 @@ final class WebContent: CardContent, WKNavigationDelegate, WKUIDelegate {
         chrome?.frame = CGRect(x: 0, y: 0, width: bounds.width, height: BoardWeb.chrome - BoardNodeView.header)
         let top = BoardWeb.chrome - BoardNodeView.header
         // Each page sits in its own unflipped box, where WebKit docks the inspector under it.
-        for page in pages { page.superview?.frame = CGRect(x: 0, y: top, width: bounds.width, height: max(0, bounds.height - top)) }
+        for page in pages { page?.superview?.frame = CGRect(x: 0, y: top, width: bounds.width, height: max(0, bounds.height - top)) }
     }
 
     /// WebKit's docked inspector, when it's open.
@@ -234,7 +264,7 @@ final class WebContent: CardContent, WKNavigationDelegate, WKUIDelegate {
         chrome = host
     }
 
-    private func makePage() -> WKWebView {
+    private func makePage(_ index: Int) -> WKWebView {
         let configuration = WKWebViewConfiguration()
         configuration.websiteDataStore = BoardWeb.store
         // No script message handlers: the page can't reach the app.
@@ -251,7 +281,7 @@ final class WebContent: CardContent, WKNavigationDelegate, WKUIDelegate {
         page.autoresizingMask = [.width, .height]
         box.addSubview(page)
         addSubview(box, positioned: .below, relativeTo: chrome)
-        observations.append([
+        observations[index] = [
             page.observe(\.estimatedProgress, options: [.new]) { [weak self] _, _ in
                 DispatchQueue.main.async { self?.sync() }
             },
@@ -261,7 +291,7 @@ final class WebContent: CardContent, WKNavigationDelegate, WKUIDelegate {
             page.observe(\.url, options: [.new]) { [weak self, weak page] _, _ in
                 DispatchQueue.main.async { if let page { self?.urlChanged(page) } }
             },
-        ])
+        ]
         return page
     }
 
@@ -281,8 +311,9 @@ final class WebContent: CardContent, WKNavigationDelegate, WKUIDelegate {
     }
 
     private func removePage(_ index: Int) {
-        let page = pages.remove(at: index)
+        let removed = pages.remove(at: index)
         if observations.indices.contains(index) { observations.remove(at: index).forEach { $0.invalidate() } }
+        guard let page = removed else { return }
         page.stopLoading()
         page.navigationDelegate = nil
         page.uiDelegate = nil
@@ -322,7 +353,7 @@ final class WebContent: CardContent, WKNavigationDelegate, WKUIDelegate {
 
     /// The page's own address changed (a link, a redirect): the tab remembers it.
     private func urlChanged(_ page: WKWebView) {
-        guard let board, let index = pages.firstIndex(of: page), let url = page.url?.absoluteString, url.hasPrefix("http") else { return }
+        guard let board, let index = pages.firstIndex(where: { $0 === page }), let url = page.url?.absoluteString, url.hasPrefix("http") else { return }
         sync()
         if applied.indices.contains(index) { applied[index] = url }
         board.updateCard(cardID) { card in
@@ -334,9 +365,7 @@ final class WebContent: CardContent, WKNavigationDelegate, WKUIDelegate {
     }
 
     private func titleChanged() {
-        state.tabs = pages.indices.map { index in
-            pages[index].title.flatMap { $0.isEmpty ? nil : $0 } ?? title(of: applied.indices.contains(index) ? applied[index] : "")
-        }
+        state.tabs = pages.indices.map(tabTitle)
         if let title = current?.title, !title.isEmpty {
             board?.updateCard(cardID) { $0.title = title }
         }

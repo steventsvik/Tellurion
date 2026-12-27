@@ -173,13 +173,17 @@ enum BoardStore {
     /// with sketches is a large file, so a file is only read again when its size or date changed.
     static func all() -> [BoardWorkspace] {
         let keys: [URLResourceKey] = [.contentModificationDateKey, .fileSizeKey]
+        // Before the folder is read: a save that lands in between is then found in its file.
+        lock.lock()
+        let unwritten = pending.mapValues(\.board)
+        lock.unlock()
         let files = ((try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: keys)) ?? [])
             .filter { $0.pathExtension == "json" }
-        var boards: [BoardWorkspace] = []
+        var boards = Array(unwritten.values)
         var kept: [String: Loaded] = [:]
-        for file in files {
+        for file in files where unwritten[file.lastPathComponent] == nil {
             let values = try? file.resourceValues(forKeys: Set(keys))
-            let stamp = "\(values?.contentModificationDate?.timeIntervalSince1970 ?? 0):\(values?.fileSize ?? -1)"
+            let stamp = stamp(values)
             lock.lock()
             let before = loaded[file.lastPathComponent]
             lock.unlock()
@@ -193,7 +197,7 @@ enum BoardStore {
         }
         lock.lock()
         // Only what's on disk now is remembered, so deleted boards don't stay in memory.
-        loaded = kept
+        loaded = kept.merging(loaded.filter { unwritten[$0.key] != nil }) { a, _ in a }
         lock.unlock()
         return boards.sorted { $0.updated > $1.updated }
     }
@@ -203,6 +207,10 @@ enum BoardStore {
         let board: BoardWorkspace
     }
     private static var loaded: [String: Loaded] = [:]
+
+    private static func stamp(_ values: URLResourceValues?) -> String {
+        "\(values?.contentModificationDate?.timeIntervalSince1970 ?? 0):\(values?.fileSize ?? -1)"
+    }
 
     private static func load(_ file: URL) -> BoardWorkspace? {
         do {
@@ -233,17 +241,62 @@ enum BoardStore {
         }
     }
 
-    static func save(_ workspace: BoardWorkspace) {
+    /// Boards handed to `save` that aren't in their files yet, by file name. `all` lists these
+    /// rather than the older files. The number tells a save from a later one of the same board.
+    private static var pending: [String: (number: Int, board: BoardWorkspace)] = [:]
+    private static var saves = 0
+    /// Encodes and writes, one save after another, so an older one never lands on a newer one.
+    private static let writer = DispatchQueue(label: "com.steventsvik.ghostty-extreme.boards", qos: .utility)
+
+    /// Saves a board, encoding and writing it off the main thread. `wait` returns only once it's
+    /// on disk: for quitting and closing, after which there may be no app left to write it.
+    /// `failed` is called on the main thread when it couldn't be written.
+    static func save(_ workspace: BoardWorkspace, wait: Bool = false, failed: (() -> Void)? = nil) {
         // A board from a newer build keeps its file as that build wrote it.
         guard !isReadOnly(workspace.id) else { return }
-        let encoder = StoredFile.encoder
-        encoder.dateEncodingStrategy = .iso8601
-        // If this fails the board stays open with its last saved state on disk; the next change tries again.
-        StoredFile.write(json: workspace, to: file(workspace.id), what: "board \(workspace.id.uuidString)", log: log, encoder: encoder)
+        let name = file(workspace.id).lastPathComponent
+        lock.lock()
+        saves += 1
+        let number = saves
+        pending[name] = (number, workspace)
+        lock.unlock()
+        let work = { write(number, name) { if let failed { DispatchQueue.main.async(execute: failed) } } }
+        if wait { writer.sync(execute: work) } else { writer.async(execute: work) }
     }
 
+    /// On `writer`. A save that a later one replaced, or whose board was deleted, is skipped.
+    private static func write(_ number: Int, _ name: String, failed: () -> Void) {
+        lock.lock()
+        let save = pending[name]
+        lock.unlock()
+        guard let save, save.number == number else { return }
+        let encoder = StoredFile.encoder
+        encoder.dateEncodingStrategy = .iso8601
+        let url = folder.appendingPathComponent(name)
+        // If this fails the board stays open with its last saved state on disk; the next save tries again.
+        let written = StoredFile.write(json: save.board, to: url, what: "board \(save.board.id.uuidString)", log: log, encoder: encoder)
+        let values = written ? try? url.resourceValues(forKeys: [.contentModificationDateKey, .fileSizeKey]) : nil
+        lock.lock()
+        // What was written is what the file holds: listing the boards needn't decode it again.
+        if let values { loaded[name] = Loaded(stamp: stamp(values), board: save.board) }
+        if pending[name]?.number == number { pending[name] = nil }
+        lock.unlock()
+        if !written { failed() }
+    }
+
+    /// Returns once everything handed to `save` so far has been written.
+    static func finishSaving() { writer.sync {} }
+
+    /// Whether the board has a file (one deleted behind the app's back is written again).
+    static func isSaved(_ id: UUID) -> Bool { FileManager.default.fileExists(atPath: file(id).path) }
+
     static func delete(_ id: UUID) {
-        try? FileManager.default.removeItem(at: file(id))
+        let file = file(id)
+        lock.lock()
+        pending[file.lastPathComponent] = nil
+        lock.unlock()
+        // After a save under way, which would bring the file back.
+        writer.sync { try? FileManager.default.removeItem(at: file) }
     }
 
     /// "Board", or "Board 2" when that's taken.
@@ -258,5 +311,24 @@ enum BoardStore {
         while taken.contains("\(base) \(n)") { n += 1 }
         return "\(base) \(n)"
     }
+}
+
+/// When a change is saved: once things have been quiet for a moment, but never later than
+/// `longest` after the first change waiting, however steadily more keep coming.
+struct BoardSaveDelay {
+    static let quiet: TimeInterval = 0.8
+    static let longest: TimeInterval = 5
+
+    /// When the oldest change waiting to be saved was made.
+    private var since: TimeInterval?
+
+    /// How long to wait after a change at `now` (any clock that only goes forward).
+    mutating func delay(at now: TimeInterval) -> TimeInterval {
+        let first = since ?? now
+        since = first
+        return min(Self.quiet, max(0, first + Self.longest - now))
+    }
+
+    mutating func saved() { since = nil }
 }
 #endif
