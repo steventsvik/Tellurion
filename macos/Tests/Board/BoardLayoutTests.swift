@@ -122,6 +122,72 @@ struct BoardLayoutTests {
         #expect(abs(all.width / all.height - window.width / window.height) < 0.05)
     }
 
+    /// What the board has in a 1440 by 900 window with the list open.
+    private let small = CGSize(width: 1000, height: 700)
+
+    /// Six columns in one row needed the board at about a third, and twelve at an eighth.
+    @Test(arguments: [BoardLayout.columns, .rows], [4, 6, 9, 12, 20])
+    func manyColumnsOrRowsWrapAndStayReadable(_ layout: BoardLayout, _ count: Int) {
+        let tiles = tiles(count)
+        let frames = tiles.compactMap { layout.frames(tiles, window: small, gap: gap)[$0.id] }
+        #expect(frames.count == count && !overlaps(frames))
+        #expect(Set(frames.map(\.size.width)).count == 1 && Set(frames.map(\.size.height)).count == 1, "equal tiles, a short last band included")
+        #expect(frames.allSatisfy { $0.width >= BoardLayout.smallest.width - 1 && $0.height >= BoardLayout.smallest.height - 1 })
+        let all = frames.reduce(CGRect.null) { $0.union($1) }
+        // Twelve and under show at 60% or more; twenty at about half.
+        let most: CGFloat = count <= 12 ? 1 / 0.6 : 2.2
+        #expect(all.width <= small.width * most + 1 && all.height <= small.height * most + 1)
+        // More than one band, filled a band at a time in the order given.
+        let bands = Set(frames.map { layout == .columns ? $0.minY : $0.minX }).sorted()
+        #expect(bands.count > 1)
+        let first = frames.prefix { (layout == .columns ? $0.minY : $0.minX) == bands[0] }
+        #expect(first.count == Int(ceil(Double(count) / Double(bands.count))))
+        #expect(first.map { layout == .columns ? $0.minX : $0.minY } == first.map { layout == .columns ? $0.minX : $0.minY }.sorted())
+    }
+
+    @Test func columnsAndRowsStayInOneBandWhileThatIsReadable() {
+        // Three columns need the board at about three quarters: still one row of columns.
+        #expect(BoardLayout.bands(for: 3, in: small, gap: gap, sideBySide: true) == 1)
+        #expect(BoardLayout.bands(for: 4, in: small, gap: gap, sideBySide: true) == 2)
+        #expect(BoardLayout.bands(for: 3, in: small, gap: gap, sideBySide: false) == 1)
+        #expect(BoardLayout.bands(for: 1, in: small, gap: gap, sideBySide: true) == 1)
+        // A wide window holds more side by side before it wraps.
+        #expect(BoardLayout.bands(for: 6, in: CGSize(width: 2400, height: 1200), gap: gap, sideBySide: true) == 1)
+    }
+
+    @Test func aShortLastBandKeepsItsTilesTheSameSize() {
+        let cells = BoardLayout.banded(5, in: small, bands: 2, sideBySide: true, gap: gap)
+        #expect(cells[3].size == cells[0].size && cells[3].minX == cells[0].minX && cells[4].minX == cells[1].minX)
+        #expect(cells[3].minY > cells[0].maxY)
+        let rows = BoardLayout.banded(5, in: small, bands: 2, sideBySide: false, gap: gap)
+        #expect(rows[3].size == rows[0].size && rows[3].minY == rows[0].minY && rows[3].minX > rows[0].maxX)
+    }
+
+    /// A kept layout arranged again starts where it was, wherever a new tile was put.
+    @Test func anArrangementCanStartWhereItWasTold() {
+        let tiles = tiles(5)
+        let frames = BoardLayout.grid.frames(tiles, window: window, gap: gap, from: CGPoint(x: 40, y: 60))
+        let all = frames.values.reduce(CGRect.null) { $0.union($1) }
+        #expect(all.origin == CGPoint(x: 40, y: 60))
+    }
+
+    @Test func onlyLayoutsThatDoNotStartFromTheTilesCanBeKept() {
+        #expect(BoardLayout.allCases.filter(\.keeps) == [.grid, .columns, .rows, .main])
+    }
+
+    /// A board saved before layouts could be kept opens, and the kept one is saved.
+    @Test func theKeptLayoutIsSavedWithTheBoard() throws {
+        var board = BoardWorkspace(name: "Board", folder: nil)
+        #expect(board.layout == nil)
+        board.layout = BoardLayout.columns.rawValue
+        let data = try JSONEncoder().encode(board)
+        #expect(try JSONDecoder().decode(BoardWorkspace.self, from: data).layout == "columns")
+        var json = try #require(try JSONSerialization.jsonObject(with: data) as? [String: Any])
+        json["layout"] = nil
+        let old = try JSONDecoder().decode(BoardWorkspace.self, from: JSONSerialization.data(withJSONObject: json))
+        #expect(old.layout == nil && old.id == board.id)
+    }
+
     @Test func equalizeGivesEveryTileTheAverageSizeInReadingOrder() {
         let tiles = BoardLayout.reading(tiles(5))
         let frames = BoardLayout.equalize.frames(tiles, window: window, gap: gap)

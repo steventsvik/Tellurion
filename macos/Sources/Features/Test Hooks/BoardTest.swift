@@ -29,6 +29,8 @@ import GhosttyKit
 ///     composer | sidebar | rename <name> | newboard | closeboard | undo
 ///     edition classic|board | newwindow | settings | welcome
 ///     snapwindow <title prefix> <file.png>   draw any window into a PNG
+///     layout <name>              an Auto Layout (grid, columns, rows, main, equalize, fit)
+///     keeplayout [hand <n>]      Keep Arranged on or off; hand: as if tile n was moved by hand
 ///     state                      log the boards, tiles and windows to TELLURION_TEST_LOG
 ///     tool <name> [n]            open a tool for tile n (editor, visualfix, history, palette,
 ///                                mission, race, handoff, loop, localhost, review, activity, memory)
@@ -348,6 +350,13 @@ enum BoardTest {
             // layout <grid|columns|rows|main|equalize|fit>
             guard let layout = BoardLayout(rawValue: args.first ?? "") else { return }
             controller.autoLayout(layout)
+        case "keeplayout":
+            // keeplayout: Keep Arranged, on or off. keeplayout hand <tile number>: as if that tile was dragged.
+            if args.first == "hand", args.count > 1, let surface = tile(args[1], of: controller) {
+                controller.movedByHand(surface.id)
+            } else {
+                controller.toggleKeptLayout()
+            }
         case "card":
             guard let kind = BoardCard.Kind(rawValue: args.first ?? "") else { return }
             controller.addCard(kind)
@@ -1028,7 +1037,7 @@ enum BoardTest {
             lines.append("board \"\(controller.workspace.name)\" zoom=\(String(format: "%.3f", zoom(controller))) "
                          + "origin=\(controller.cameraOrigin) tiles=\(controller.model.surfaces.count) "
                          + "focused=\(controller.focusedSurface.flatMap { f in controller.model.surfaces.firstIndex { $0 === f }.map { $0 + 1 } } ?? 0) "
-                         + "sidebar=\(controller.model.showSidebar)")
+                         + "sidebar=\(controller.model.showSidebar) kept=\(controller.model.keptLayout?.rawValue ?? "-")")
             for (index, surface) in controller.model.surfaces.enumerated() {
                 let info = VerticalTabsAgents.shared.info(for: surface)
                 let frame = controller.model.frames[surface.id] ?? .zero

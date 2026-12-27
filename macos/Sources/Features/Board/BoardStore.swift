@@ -65,6 +65,8 @@ struct BoardWorkspace: Codable, Identifiable, Equatable {
     /// Tiles that left for classic windows with the switch to Classic, and where they were. Their
     /// ink, groups and wires stay with the board until they come back (see BoardController.releaseForClassic).
     var released: [BoardTile]?
+    /// The layout the board keeps its terminals in (a `BoardLayout`), when it keeps one.
+    var layout: String?
     /// Open when Tellurion last quit; reopened at launch.
     var open = true
     var updated = Date()
