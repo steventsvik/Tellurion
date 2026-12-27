@@ -67,6 +67,30 @@ enum BoardWeb {
     }
 
     /// The start page: "Open a page", live localhost ports, quick links. Plain HTML, no script.
+    /// What a tile shows when an address didn't load. Plain HTML with a link to the same
+    /// address: no script, and nothing of the app's reachable from it.
+    static func errorPage(address: String, reason: String) -> String {
+        func escaped(_ text: String) -> String {
+            text.replacingOccurrences(of: "&", with: "&amp;").replacingOccurrences(of: "<", with: "&lt;")
+                .replacingOccurrences(of: ">", with: "&gt;").replacingOccurrences(of: "\"", with: "&quot;")
+        }
+        return """
+        <!doctype html><html><head><meta charset="utf-8"><style>
+        body { font: 14px -apple-system, sans-serif; background: #0f0f10; color: #e8e6e1; display: flex;
+               align-items: center; justify-content: center; height: 100vh; margin: 0; }
+        main { max-width: 420px; text-align: center; padding: 24px; }
+        h1 { font-size: 17px; margin: 0 0 8px; } p { color: #9a968d; margin: 0 0 6px; word-break: break-all; }
+        a { display: inline-block; margin-top: 14px; padding: 7px 16px; border-radius: 8px; background: #d9b36c;
+            color: #141414; text-decoration: none; font-weight: 600; }
+        </style></head><body><main>
+        <h1>This page didn’t load</h1>
+        <p>\(escaped(address))</p>
+        <p>\(escaped(reason))</p>
+        <a href="\(escaped(address))">Try again</a>
+        </main></body></html>
+        """
+    }
+
     static func startPage(ports: [Int]) -> String {
         func escape(_ text: String) -> String {
             text.replacingOccurrences(of: "&", with: "&amp;").replacingOccurrences(of: "<", with: "&lt;")
@@ -320,6 +344,9 @@ final class WebContent: CardContent, WKNavigationDelegate, WKUIDelegate {
         page.superview?.removeFromSuperview()
     }
 
+    /// The address each page was asked for and couldn't load, by page.
+    private var failed: [ObjectIdentifier: String] = [:]
+
     private func load(_ url: String, in page: WKWebView) {
         if let target = URL(string: url), url.hasPrefix("http") {
             if page.url != target { page.load(URLRequest(url: target)) }
@@ -373,8 +400,10 @@ final class WebContent: CardContent, WKNavigationDelegate, WKUIDelegate {
 
     private func sync() {
         guard let page = current else { return }
-        let address = page.url?.absoluteString ?? ""
-        if state.address != address, !state.editing { state.address = address.hasPrefix("http") ? address : "" }
+        // A page that didn't load keeps the address that was asked for, to see and correct.
+        let shown = page.url?.absoluteString ?? ""
+        let address = shown.hasPrefix("http") ? shown : failed[ObjectIdentifier(page)] ?? ""
+        if state.address != address, !state.editing { state.address = address }
         state.progress = page.isLoading ? page.estimatedProgress : 0
         state.loading = page.isLoading
         state.canGoBack = page.canGoBack
@@ -445,7 +474,27 @@ final class WebContent: CardContent, WKNavigationDelegate, WKUIDelegate {
         decisionHandler(.deny)
     }
 
-    func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) { sync() }
+    func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+        if webView.url?.absoluteString.hasPrefix("http") == true { failed[ObjectIdentifier(webView)] = nil }
+        sync()
+    }
+
+    /// The first load of an address failed (nothing answers there, no network, a bad name):
+    /// the tile says so, with the address still in the bar and a way to try again, where it
+    /// used to stay blank with an empty bar.
+    func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
+        let problem = error as NSError
+        // Stopped on purpose (another address typed, the tab closed), not a failure.
+        if problem.domain == NSURLErrorDomain && problem.code == NSURLErrorCancelled { return sync() }
+        if problem.domain == "WebKitErrorDomain" && problem.code == 102 { return sync() }
+        // WebKit names the address one way, the URL loader another.
+        let asked = (problem.userInfo[NSURLErrorFailingURLErrorKey] as? URL)?.absoluteString
+            ?? problem.userInfo[NSURLErrorFailingURLStringErrorKey] as? String ?? webView.url?.absoluteString
+        guard let address = asked, address.hasPrefix("http") else { return sync() }
+        failed[ObjectIdentifier(webView)] = address
+        webView.loadHTMLString(BoardWeb.errorPage(address: address, reason: problem.localizedDescription), baseURL: nil)
+        sync()
+    }
     func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) { sync() }
 }
 
@@ -523,6 +572,7 @@ private struct WebTileChrome: View {
                 .padding(.horizontal, 10).frame(height: 24)
                 .background(RoundedRectangle(cornerRadius: Tellurion.Radius.control).fill(Tellurion.ink))
                 .onChange(of: state.address) { address in if !state.editing { typed = address } }
+                .onAppear { if !state.editing { typed = state.address } }
                 if let viewport = state.viewport {
                     Text(viewport).font(Tellurion.font(.caption, weight: .semibold)).foregroundColor(Tellurion.core)
                         .padding(.horizontal, 7).padding(.vertical, 2)
