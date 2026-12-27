@@ -26,6 +26,20 @@ struct BoardInterfaceTests {
         #expect(BoardLayout.grid.keys == "⌥⌘1")
     }
 
+    /// By where the key is, so the layouts work on keyboards that need Shift for a digit.
+    @Test func layoutDigitsComeFromTheKeyNotTheCharacter() {
+        #expect(BoardLayout.digit(keyCode: 18) == "1")
+        #expect(BoardLayout.digit(keyCode: 22) == "6")
+        #expect(BoardLayout.digit(keyCode: 23) == "5")
+        #expect(BoardLayout.digit(keyCode: 46) == nil)
+    }
+
+    /// A right-click lists what it places apart from what opens a panel first.
+    @Test func documentAndOrchestratorAreNotPlaced() {
+        let unplaced = BoardAddition.allCases.filter { !$0.isPlaced }
+        #expect(unplaced == [.document, .orchestrator])
+    }
+
     @Test func toolKeysAreDistinct() {
         let keys = BoardTool.allCases.map(\.key)
         #expect(Set(keys).count == keys.count)

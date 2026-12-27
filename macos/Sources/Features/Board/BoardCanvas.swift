@@ -174,8 +174,9 @@ final class BoardDocumentView: NSView {
         let menu = NSMenu()
         menu.autoenablesItems = false
         menu.addItem(BoardController.menuHeader("New Here"))
-        for addition in BoardAddition.forCanvas {
-            if addition.startsGroup { menu.addItem(.separator()) }
+        let all = BoardAddition.forCanvas
+        for addition in all.filter(\.isPlaced) + all.filter({ !$0.isPlaced }) {
+            if addition.startsGroup || addition == all.first(where: { !$0.isPlaced }) { menu.addItem(.separator()) }
             menu.addItem(ClosureMenuItem(addition.title, image: NSImage(systemSymbolName: addition.symbol, accessibilityDescription: nil)) { [weak controller] in
                 controller?.add(addition, at: point)
             })

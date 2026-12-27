@@ -138,9 +138,13 @@ extension BoardController {
         }
         toolKeyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
             guard let self, event.window === self.window else { return event }
-            // ⌥⌘ and a key: the layouts and the Agent Map, wherever the keyboard is.
+            // Under a page the board is out of sight: its keys are the page's.
+            if SidebarPages.shared.isShown(over: self.window) { return event }
+            // ⌥⌘ and a key: the layouts and the Agent Map, wherever the keyboard is. The digits
+            // by where the key is, so they work on keyboards that need Shift for a digit.
             if event.modifierFlags.intersection([.command, .option, .control, .shift]) == [.command, .option],
-               let key = event.charactersIgnoringModifiers?.lowercased(), self.boardShortcut(key) { return nil }
+               let key = BoardLayout.digit(keyCode: event.keyCode) ?? event.charactersIgnoringModifiers?.lowercased(),
+               self.boardShortcut(key) { return nil }
             guard event.modifierFlags.isDisjoint(with: [.command, .control, .option]) else { return event }
             if let view = self.window?.firstResponder as? NSView {
                 if view is Ghostty.SurfaceView || view is NSTextView || view is NSTextField || view is SketchCanvasView { return event }

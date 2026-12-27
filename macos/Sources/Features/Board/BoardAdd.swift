@@ -61,6 +61,10 @@ enum BoardAddition: CaseIterable, Identifiable {
     /// Where a new group starts in a menu.
     var startsGroup: Bool { self == .sketch || self == .web || self == .map }
 
+    /// Goes where you clicked. A document and an orchestrator open a panel first, wherever
+    /// that was, so a right-click lists them apart from what it places.
+    var isPlaced: Bool { self != .document && self != .orchestrator }
+
     /// What the toolbar's Add menu lists: a terminal and agents have buttons of their own
     /// beside it, and a label needs a place to go.
     static var forToolbar: [BoardAddition] {
@@ -93,7 +97,15 @@ extension BoardController {
         case .image: chooseImage(at: point)
         case .media: chooseMedia(at: point)
         case .document: showDocuments()
-        case .map: showAgentMap()
+        case .map:
+            // At the place clicked when the board has no map yet; else to the one it has.
+            if let point, !model.cards.contains(where: { $0.kind == .map }) {
+                let folder = mapFolder(near: nil)
+                let id = addCard(.map, at: point)
+                if let folder { updateCard(id) { $0.folder = folder; $0.title = BoardProjects.name(folder) } }
+            } else {
+                showAgentMap()
+            }
         case .orchestrator: model.showOrchestratorComposer = true
         }
     }

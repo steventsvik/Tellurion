@@ -49,6 +49,11 @@ enum BoardLayout: String, CaseIterable, Identifiable {
     var key: String { Self.allCases.firstIndex(of: self).map { String($0 + 1) } ?? "" }
     var keys: String { "⌥⌘" + key }
 
+    /// The digit on a key of the top row, 1 to 6, whatever the keyboard layout types with it.
+    static func digit(keyCode: UInt16) -> String? {
+        [18: "1", 19: "2", 20: "3", 21: "4", 23: "5", 22: "6"][keyCode]
+    }
+
     /// Zooming out to see the whole board. Not a layout: nothing moves or changes size, which
     /// is why it has a symbol of its own and not Fit to Window's.
     static let showEverythingSymbol = "arrow.up.left.and.down.right.magnifyingglass"
