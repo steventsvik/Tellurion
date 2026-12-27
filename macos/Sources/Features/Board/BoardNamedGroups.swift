@@ -281,6 +281,8 @@ extension BoardController {
             x += tile.1.width + Self.gap
             lineHeight = max(lineHeight, tile.1.height)
         }
+        // Another arrangement than the one the board was keeping.
+        keepLayout(nil, undoable: true)
         setFrames(frames, animated: true, undoAction: "Tidy Group")
     }
 

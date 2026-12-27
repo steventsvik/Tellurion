@@ -588,6 +588,7 @@ final class BoardGroupsView: NSView {
         guard dragMoved else { return }
         NSCursor.pop()
         controller?.tileDidSettle()
+        if let moved = dragStart?.frames.keys { controller?.movedByHand(Array(moved)) }
     }
 
     override func menu(for event: NSEvent) -> NSMenu? {

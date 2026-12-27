@@ -40,10 +40,11 @@ struct BoardLayoutTests {
         #expect(abs(all.width - window.width) <= 1 && abs(all.height - window.height) <= 1)
     }
 
-    @Test func aLastRowWithFewerTilesSharesTheWidth() {
-        let cells = BoardLayout.grid(5, in: window, columns: 3, gap: gap)
-        #expect(cells[3].minX == 0 && abs(cells[4].maxX - window.width) <= 1 && cells[3].width == cells[4].width)
-        #expect(cells[3].width > cells[0].width)
+    /// Seven in three columns left one terminal as wide as the window and a few lines high.
+    @Test func aLastRowWithFewerTilesKeepsThemTheSameSize() {
+        let cells = BoardLayout.grid(7, in: window, columns: 3, gap: gap)
+        #expect(Set(cells.map(\.size.width)).count == 1 && Set(cells.map(\.size.height)).count == 1)
+        #expect(cells[6].minX == 0 && cells[6].minY > cells[3].maxY)
     }
 
     @Test func columnsAndRowsUseTheWholeWindow() {
@@ -120,6 +121,101 @@ struct BoardLayoutTests {
         #expect(frames.values.allSatisfy { $0.width >= BoardLayout.smallest.width - 1 })
         // In the window's proportions, so zooming out shows it whole.
         #expect(abs(all.width / all.height - window.width / window.height) < 0.05)
+    }
+
+    /// What the board has in a 1440 by 900 window with the list open.
+    private let small = CGSize(width: 1000, height: 700)
+
+    /// Six columns in one row needed the board at about a third, and twelve at an eighth.
+    @Test(arguments: [BoardLayout.columns, .rows], [4, 6, 9, 12, 20])
+    func manyColumnsOrRowsWrapAndStayReadable(_ layout: BoardLayout, _ count: Int) {
+        let tiles = tiles(count)
+        let frames = tiles.compactMap { layout.frames(tiles, window: small, gap: gap)[$0.id] }
+        #expect(frames.count == count && !overlaps(frames))
+        #expect(Set(frames.map(\.size.width)).count == 1 && Set(frames.map(\.size.height)).count == 1, "equal tiles, a short last band included")
+        #expect(frames.allSatisfy { $0.width >= BoardLayout.smallest.width - 1 && $0.height >= BoardLayout.smallest.height - 1 })
+        let all = frames.reduce(CGRect.null) { $0.union($1) }
+        // Twelve and under show at 60% or more; twenty at about half.
+        let most: CGFloat = count <= 12 ? 1 / 0.6 : 2.2
+        #expect(all.width <= small.width * most + 1 && all.height <= small.height * most + 1)
+        // More than one band, and in the order tiles are read: left to right, then down.
+        #expect(Set(frames.map { layout == .columns ? $0.minY : $0.minX }).count > 1)
+        let placed = zip(tiles, frames).map { BoardLayout.Tile(id: $0.id, frame: $1) }
+        #expect(BoardLayout.reading(placed).map(\.id) == tiles.map(\.id))
+    }
+
+    /// A kept layout is applied each time a terminal opens or closes or the window changes
+    /// size: applied to what it made, it moves nothing. (Rows in two columns used to fill a
+    /// column at a time, and came out in another order on every pass.)
+    @Test(arguments: [BoardLayout.grid, .columns, .rows, .main], [CGSize(width: 1000, height: 700), CGSize(width: 1600, height: 900), CGSize(width: 520, height: 400), CGSize(width: 2400, height: 1200)])
+    func aKeptLayoutAppliedAgainMovesNothing(_ layout: BoardLayout, _ window: CGSize) {
+        for count in 1...20 {
+            let first = layout.frames(BoardLayout.reading(tiles(count)), window: window, gap: gap)
+            let placed = BoardLayout.reading(first.map { BoardLayout.Tile(id: $0.key, frame: $0.value) })
+            let again = layout.frames(placed, window: window, gap: gap)
+            #expect(again == first, "\(layout.title) with \(count)")
+        }
+    }
+
+    @Test func columnsAndRowsStayInOneBandWhileThatIsReadable() {
+        // Three columns need the board at about three quarters: still one row of columns.
+        #expect(BoardLayout.bands(for: 3, in: small, gap: gap, sideBySide: true) == 1)
+        #expect(BoardLayout.bands(for: 4, in: small, gap: gap, sideBySide: true) == 2)
+        #expect(BoardLayout.bands(for: 3, in: small, gap: gap, sideBySide: false) == 1)
+        #expect(BoardLayout.bands(for: 1, in: small, gap: gap, sideBySide: true) == 1)
+        // A wide window holds more side by side before it wraps.
+        #expect(BoardLayout.bands(for: 6, in: CGSize(width: 2400, height: 1200), gap: gap, sideBySide: true) == 1)
+    }
+
+    @Test func aShortLastBandKeepsItsTilesTheSameSize() {
+        let cells = BoardLayout.banded(5, in: small, bands: 2, sideBySide: true, gap: gap)
+        #expect(cells[3].size == cells[0].size && cells[3].minX == cells[0].minX && cells[4].minX == cells[1].minX)
+        #expect(cells[3].minY > cells[0].maxY)
+        // Rows in two columns: across, then down, with one tile in the last row.
+        let rows = BoardLayout.banded(5, in: small, bands: 2, sideBySide: false, gap: gap)
+        #expect(rows[1].minY == rows[0].minY && rows[1].minX > rows[0].maxX && rows[2].minX == rows[0].minX)
+        #expect(rows[4].size == rows[0].size && rows[4].minX == rows[0].minX && rows[4].minY > rows[2].maxY)
+    }
+
+    /// A kept layout arranged again starts where it was, wherever a new tile was put.
+    @Test func anArrangementCanStartWhereItWasTold() {
+        let tiles = tiles(5)
+        let frames = BoardLayout.grid.frames(tiles, window: window, gap: gap, from: CGPoint(x: 40, y: 60))
+        let all = frames.values.reduce(CGRect.null) { $0.union($1) }
+        #expect(all.origin == CGPoint(x: 40, y: 60))
+    }
+
+    /// When a kept layout arranges again by itself, the view follows only while it still
+    /// shows everything.
+    @Test func theViewStillShowsEverythingUntilTheUserMovesIt() {
+        let fitted = (zoom: CGFloat(0.77), origin: CGPoint(x: 11300, y: 8100))
+        #expect(BoardLayout.stillFitted(fitted, fitted: fitted, pending: 0))
+        // A smaller window leaves the corner and the zoom where they were.
+        #expect(BoardLayout.stillFitted((zoom: 0.7701, origin: CGPoint(x: 11301, y: 8100)), fitted: fitted, pending: 0))
+        // Zoomed in on a terminal, or panned away.
+        #expect(!BoardLayout.stillFitted((zoom: 1, origin: fitted.origin), fitted: fitted, pending: 0))
+        #expect(!BoardLayout.stillFitted((zoom: 0.77, origin: CGPoint(x: 11900, y: 8100)), fitted: fitted, pending: 0))
+        // Never fitted: a board just opened.
+        #expect(!BoardLayout.stillFitted(fitted, fitted: nil, pending: 0))
+        // Several launches in a row: the first one's fit hasn't happened yet, wherever the view is.
+        #expect(BoardLayout.stillFitted((zoom: 1, origin: .zero), fitted: nil, pending: 1))
+    }
+
+    @Test func onlyLayoutsThatDoNotStartFromTheTilesCanBeKept() {
+        #expect(BoardLayout.allCases.filter(\.keeps) == [.grid, .columns, .rows, .main])
+    }
+
+    /// A board saved before layouts could be kept opens, and the kept one is saved.
+    @Test func theKeptLayoutIsSavedWithTheBoard() throws {
+        var board = BoardWorkspace(name: "Board", folder: nil)
+        #expect(board.layout == nil)
+        board.layout = BoardLayout.columns.rawValue
+        let data = try JSONEncoder().encode(board)
+        #expect(try JSONDecoder().decode(BoardWorkspace.self, from: data).layout == "columns")
+        var json = try #require(try JSONSerialization.jsonObject(with: data) as? [String: Any])
+        json["layout"] = nil
+        let old = try JSONDecoder().decode(BoardWorkspace.self, from: JSONSerialization.data(withJSONObject: json))
+        #expect(old.layout == nil && old.id == board.id)
     }
 
     @Test func equalizeGivesEveryTileTheAverageSizeInReadingOrder() {

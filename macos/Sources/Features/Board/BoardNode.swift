@@ -308,8 +308,10 @@ class BoardNodeView: NSView {
             if isHandle { nodeFocus() } else { nodeClick() }
         case .move:
             controller.settleDrop(id: nodeID, from: dragStart?.frame)
+            controller.movedByHand(nodeID)
         case .resize:
             controller.tileDidSettle()
+            if dragMoved { controller.movedByHand(nodeID) }
         default:
             break
         }

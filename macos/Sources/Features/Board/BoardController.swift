@@ -71,6 +71,14 @@ final class BoardModel: ObservableObject {
     @Published var wiring: UUID?
     /// The next change to `frames` slides the tiles there instead of jumping.
     var animateNextLayout = false
+    /// The layout the board keeps its terminals in as they open and close, if it keeps one.
+    @Published var keptLayout: BoardLayout?
+    /// The last layout picked that a board can keep: what Keep Arranged starts with.
+    var lastLayout: BoardLayout?
+    /// Where the view was left by the last fit to an arrangement, and how many such fits are
+    /// on their way: while the view is still there, it shows everything (see `showsEverything`).
+    var fittedCamera: (zoom: CGFloat, origin: CGPoint)?
+    var fitsPending = 0
 
     /// The color of a tile's project, if it's in one.
     func color(of id: UUID) -> Int? { projects[id].flatMap { colors[$0] } }
@@ -256,6 +264,7 @@ final class BoardController: BaseTerminalController {
         model.teams = (workspace.teams ?? []).filter { team in model.cards.contains { $0.id == team.id } }
         model.name = workspace.name
         model.colors = workspace.colors ?? [:]
+        model.keptLayout = workspace.layout.flatMap(BoardLayout.init(rawValue:)).flatMap { $0.keeps ? $0 : nil }
         self.model = model
         self.commands = commands
         self.workspace = workspace
@@ -430,6 +439,7 @@ final class BoardController: BaseTerminalController {
         if !model.ink.isEmpty { pruneInk() }
         watchProjects()
         updateVisibility()
+        if before != after { keepArranged(added: after.subtracting(before), removed: before.subtracting(after)) }
         scheduleSave()
     }
 
@@ -679,7 +689,7 @@ final class BoardController: BaseTerminalController {
             views.append(view)
         }
         insert(views, undoAction: n == 1 ? "Launch Agent" : "Launch Agents")
-        zoom(toFit: area, animated: true)
+        zoom(toFit: placed(views, in: area), animated: true)
         return views
     }
 
@@ -713,6 +723,14 @@ final class BoardController: BaseTerminalController {
 
     /// The folder new tiles start in, from now on.
     func setFolder(_ folder: String) { workspace.folder = folder }
+
+    /// The layout the board keeps from now on, or none (see `keepArranged`).
+    func setKeptLayout(_ layout: BoardLayout?) {
+        guard model.keptLayout != layout else { return }
+        model.keptLayout = layout
+        workspace.layout = layout?.rawValue
+        scheduleSave()
+    }
 
     /// The line a tile is started with again after a relaunch.
     func setCommand(_ line: String, for id: UUID) { commands[id] = line }
@@ -863,6 +881,8 @@ final class BoardController: BaseTerminalController {
 
     /// Arranges `only` those tiles (a group's), or every tile, by project.
     func arrange(only: Set<UUID>?) {
+        // Another arrangement than the one the board was keeping.
+        keepLayout(nil, undoable: true)
         let views = model.surfaces.filter { only?.contains($0.id) ?? true }
         let placed = views.compactMap { view in model.frames[view.id].map { (view.id, $0) } }
         guard let origin = placed.map(\.1).boundingRect?.origin else { return }
@@ -1359,6 +1379,11 @@ final class BoardController: BaseTerminalController {
         super.windowDidResize(notification)
         updateVisibility()
         scheduleSave()
+    }
+
+    /// Once, when the user lets go: a kept layout fills the window's new size.
+    @objc(windowDidEndLiveResize:) func windowDidEndLiveResize(_ notification: Notification) {
+        keepArranged(added: [], undoable: false)
     }
 
     override func windowDidMove(_ notification: Notification) {

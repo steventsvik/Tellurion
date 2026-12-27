@@ -356,22 +356,29 @@ private struct BoardToolbar: View {
                     if none { Text(BoardLayout.nothingToArrange) }
                     ForEach(BoardLayout.allCases) { layout in
                         Button { controller.autoLayout(layout) } label: {
-                            Label("\(layout.title)  \(layout.keys)", systemImage: layout.symbol)
+                            Label("\(layout.title)  \(layout.keys)" + (model.keptLayout == layout ? "  ✓" : ""), systemImage: layout.symbol)
                         }
                         .help(layout.detail)
                         .disabled(none)
                     }
                     Divider()
+                    Toggle(isOn: Binding(get: { model.keptLayout != nil }, set: { _ in controller.toggleKeptLayout() })) {
+                        Label(BoardLayout.keepTitle, systemImage: "pin")
+                    }
+                    .help(BoardLayout.keepDetail)
+                    .disabled(none && model.keptLayout == nil)
+                    Divider()
                     Button { controller.arrangeByProject() } label: { Label("Arrange by Project", systemImage: "rectangle.3.group") }
                         .disabled(none)
                 } label: {
-                    menuLabel("square.grid.2x2")
+                    menuLabel(model.keptLayout?.symbol ?? "square.grid.2x2", on: model.keptLayout != nil)
                 }
                 .menuStyle(.borderlessButton)
                 .menuIndicator(.hidden)
                 .fixedSize()
                 .frame(width: 26, height: 22)
-                .help("Auto Layout: arrange the terminals in a grid, columns, rows or around a main one (⌥⌘1 to ⌥⌘6)")
+                .help(model.keptLayout.map { "Auto Layout: this board keeps its terminals in \($0.title). Pick another, or turn Keep Arranged off" }
+                      ?? "Auto Layout: arrange the terminals in a grid, columns, rows or around a main one (⌥⌘1 to ⌥⌘6)")
                 .accessibilityLabel("Auto Layout")
                 divider
                 button("minus.magnifyingglass", "Zoom out (⌥⌘-)") { controller.zoom(by: 1 / 1.4) }
@@ -405,8 +412,8 @@ private struct BoardToolbar: View {
         Rectangle().fill(Tellurion.line).frame(width: 1, height: 16).padding(.horizontal, 3)
     }
 
-    private func menuLabel(_ symbol: String) -> some View {
-        Image(systemName: symbol).font(.system(size: 12, weight: .medium)).foregroundColor(Tellurion.text.opacity(0.85))
+    private func menuLabel(_ symbol: String, on: Bool = false) -> some View {
+        Image(systemName: symbol).font(.system(size: 12, weight: .medium)).foregroundColor(on ? .accentColor : Tellurion.text.opacity(0.85))
     }
 
     private func button(_ symbol: String, _ help: String, action: @escaping () -> Void) -> some View {
