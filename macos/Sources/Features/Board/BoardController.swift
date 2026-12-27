@@ -329,6 +329,7 @@ final class BoardController: BaseTerminalController {
             Ghostty.moveFocus(to: first)
         }
         installToolKeys()
+        BoardTest.startIfRequested(self)
     }
 
     /// The canvas is in the window: put the camera where it was, or on the tiles.
