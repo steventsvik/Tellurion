@@ -142,9 +142,10 @@ final class OrchestratorBrain: ObservableObject {
 
     var limit: Int { host?.orchestrator(id)?.turns ?? OrchestratorTeams.turns }
 
-    /// Whether a command starts with a plan for you to approve.
+    /// Whether a command starts with a plan for you to approve. Only where there's somewhere
+    /// to show one: a board's card has no place for it.
     private var reviewsPlan: Bool {
-        host?.orchestrator(id)?.controls?.reviewsPlan == true
+        host?.orchestratorPlace == .tabs && host?.orchestrator(id)?.controls?.reviewsPlan == true
     }
 
     func lookUp() {
@@ -369,7 +370,7 @@ final class OrchestratorBrain: ObservableObject {
     private func think(command: String?, updates: [Update]) {
         guard let host else { return }
         guard host.ensureTeam(id) != nil else {
-            add(.error, "This orchestrator was closed.")
+            add(.error, host.orchestratorPlace == .board ? "This orchestrator card is gone from the board." : "This orchestrator was closed.")
             halt()
             return
         }
@@ -404,7 +405,7 @@ final class OrchestratorBrain: ObservableObject {
         meterAgents(for: max(turn - 1, 0))
         let engine = self.engine, tool = engine.flatMap { ToolPath.find($0.rawValue) }
         let context = host.orchestratorContext(id, agents: installed, detected: detected)
-        let instructions = OrchestratorPrompt.instructions
+        let instructions = OrchestratorPrompt.instructions(for: host.orchestratorPlace)
         var body = "Turn \(turn) of at most \(limit).\n\nThe agents now:\n\(context.text)"
         if let goal { body += "\n\nThe user's command: \(goal)" }
         if let command, command != goal { body += "\n\nNew from the user: \(command)" }
