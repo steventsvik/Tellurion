@@ -51,6 +51,15 @@ struct BoardResumeTests {
         #expect(BoardTile.resume(reported: .codex, session: nil, quit: false, old: old) == ("codex", nil))
     }
 
+    /// `/clear` starts a new session, whose file is only written with its first message.
+    @Test func aClearedSessionIsNotKept() {
+        let session = UUID().uuidString.lowercased(), next = UUID().uuidString.lowercased()
+        let old = tile(agent: "claude", session: session)
+        #expect(BoardTile.resume(reported: .claude, session: nil, awaited: next, quit: false, old: old) == ("claude", nil))
+        // The saved session itself, named before its file was found.
+        #expect(BoardTile.resume(reported: .claude, session: nil, awaited: session, quit: false, old: old) == ("claude", session))
+    }
+
     @Test func anAgentThatQuitLeavesAPlainShell() {
         let old = tile(agent: "claude", session: UUID().uuidString)
         #expect(BoardTile.resume(reported: nil, session: nil, quit: true, old: old) == (nil, nil))

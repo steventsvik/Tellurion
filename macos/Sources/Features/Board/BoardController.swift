@@ -476,7 +476,7 @@ final class BoardController: BaseTerminalController {
     private func tile(for view: Ghostty.SurfaceView, old: BoardTile?) -> BoardTile {
         let info = VerticalTabsAgents.shared.info(for: view), quit = agentQuit(view)
         let resume = BoardTile.resume(reported: info?.kind, session: info.flatMap(ResumeAfterUpdate.session(for:)),
-                                      quit: quit, old: old)
+                                      awaited: VerticalTabsAgents.shared.awaitedSession(for: view), quit: quit, old: old)
         return BoardTile(id: view.id,
                          frame: model.frames[view.id] ?? .zero,
                          cwd: view.pwd ?? old?.cwd,
