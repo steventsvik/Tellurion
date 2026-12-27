@@ -210,7 +210,7 @@ final class ScheduledTasks: ObservableObject {
         if let task = tasks.first(where: { $0.id == id }), AgentChats.inPane(task) {
             // One that can't be started in a terminal has nowhere else to chat.
             let only = StartableAgent.named(task.agent) == nil
-            if only || !inTab, let window = SidebarPages.frontTabs?.window ?? (only ? TerminalWindows.front?.window ?? TerminalWindows.all.first?.window : nil) {
+            if only || !inTab, let window = SidebarPages.frontHost?.window ?? (only ? TerminalWindows.front?.window ?? TerminalWindows.all.first?.window : nil) {
                 if chatProblem != nil { chatProblem = nil }
                 AgentChats.shared.open(task, over: window)
                 return
@@ -661,7 +661,7 @@ final class ScheduledTasks: ObservableObject {
             save(task)
         }
         if text == "hermes" { return }
-        AgentChats.shared.open(task, over: SidebarPages.frontTabs?.window ?? TerminalWindows.front?.window)
+        AgentChats.shared.open(task, over: SidebarPages.frontHost?.window ?? TerminalWindows.front?.window)
         // "new" alone starts a new chat, as the menu does.
         if text == "new" { return AgentChats.shared.chat(for: task).clear() }
         if text == "stop" { return AgentChats.shared.stopAll() }

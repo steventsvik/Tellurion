@@ -16,9 +16,17 @@ struct BoardWindowView: View {
     @ObservedObject private var visualFix = VisualFixPanel.shared
     @ObservedObject private var history = CommandBlocksPanel.shared
     @AppStorage(AgentAurora.enabledKey) private var aurora = false
+    @ObservedObject private var reviewPane = ReviewPane.shared
+    @ObservedObject private var pages = SidebarPages.shared
+    @ObservedObject private var simulatorPane = SimulatorPane.shared
+    /// Which of the two side panes was opened last on this board.
+    @State private var simulatorIsNewer = false
     @AppStorage(VisualFixPanel.widthKey) private var fixWidth: Double = VisualFixPanel.defaultWidth
+    @AppStorage(ReviewPane.widthKey) private var reviewWidth: Double = ReviewPane.defaultWidth
+    @AppStorage(SimulatorPane.widthKey) private var simulatorWidth: Double = SimulatorPane.defaultWidth
 
-    static let sidebarWidth: CGFloat = 252
+    /// The rail, its line, and the list.
+    static let sidebarWidth: CGFloat = 252 + SidebarRail.width + 1
 
     var body: some View {
         GeometryReader { geometry in
@@ -26,11 +34,18 @@ struct BoardWindowView: View {
             // SwiftUI content laid out before the AppKit canvas doesn't show, content after it does.
             let panels = panelWidth(in: geometry.size.width)
             ZStack(alignment: .topLeading) {
+                // A pane that gave way is closed, so Tools shows it as it is and one press
+                // brings it back.
+                Color.clear.frame(width: 0, height: 0)
+                    .onAppear { close(panels.gaveWay) }
+                    .onChange(of: panels.gaveWay) { close($0) }
                 ZStack(alignment: .top) {
                     if aurora { AgentAurora(controller: controller) }
                     BoardCanvasRepresentable(controller: controller)
                     BoardToolbar(controller: controller, model: model)
                         .padding(.top, 8)
+                        // Under a page its buttons and their shortcuts (the zoom keys) rest.
+                        .disabled(pages.isShown(over: controller.window))
                     VStack {
                         StudioDrawingPill(diagrams: controller.diagrams)
                         Spacer()
@@ -88,8 +103,19 @@ struct BoardWindowView: View {
                         Spacer(minLength: 0)
                         if panels.history { CommandBlocksColumn(controller: controller) }
                         if panels.visualFix { VisualFixColumn(controller: controller, maxWidth: panels.maxVisualFix) }
+                        // For the tile with the cursor, as in a tab.
+                        if panels.review { ReviewPaneColumn(controller: controller, maxWidth: panels.maxReview) }
+                        if panels.simulator { SimulatorPaneColumn(controller: controller, maxWidth: panels.maxSimulator) }
                     }
                     .padding(.top, 28)
+                }
+                // A page from the rail takes the board's side of the window, as it takes a terminal's.
+                if let page = pages.page, pages.isShown(over: controller.window) {
+                    // With the list hidden the page reaches the corner the window's buttons are in.
+                    let buttons = !model.showSidebar && controller.window?.styleMask.contains(.fullScreen) != true
+                    PageHost(page: page, owner: controller, barInset: buttons ? 70 : 0)
+                        .padding(.leading, model.showSidebar ? Self.sidebarWidth + 1 : 0)
+                        .transition(.opacity)
                 }
                 // ⌘P / ⌘⇧P over the whole window, for the tile with the cursor.
                 BoardPaletteLayer(controller: controller, model: model)
@@ -117,6 +143,18 @@ struct BoardWindowView: View {
             ReviewInbox.start()
             TurnCheckpoints.start()
             ProjectChecks.start()
+            ArtexFixModel.start()
+        }
+        .onReceive(reviewPane.$visibleTabs.map { [id = ObjectIdentifier(controller)] in $0.contains(id) }.removeDuplicates().dropFirst()) { shown in
+            if shown { simulatorIsNewer = false }
+        }
+        .onReceive(simulatorPane.$visibleTabs.map { [id = ObjectIdentifier(controller)] in $0.contains(id) }.removeDuplicates().dropFirst()) { shown in
+            if shown { simulatorIsNewer = true }
+        }
+        // The keyboard moved to a tile (picked in the list, or a new terminal): a page over the
+        // board would hide where the typing goes, so it closes, as it does for a tab.
+        .onReceive(model.$focused.dropFirst()) { focused in
+            if focused?.value != nil { leavePage() }
         }
         .sheet(isPresented: $model.showComposer) {
             BoardComposer(controller: controller, isPresented: $model.showComposer)
@@ -129,23 +167,68 @@ struct BoardWindowView: View {
         }
     }
 
+    private func leavePage() {
+        if pages.isShown(over: controller.window) { pages.close() }
+    }
+
+    private enum GaveWay { case none, review, simulator }
+
+    private func close(_ pane: GaveWay) {
+        switch pane {
+        case .none: break
+        case .review: if reviewPane.isVisible(controller) { reviewPane.toggle(controller) }
+        case .simulator: if simulatorPane.isVisible(controller) { simulatorPane.toggle(controller) }
+        }
+    }
+
     /// Which side panels are open on this board, and how wide they can be.
     private struct Panels {
         var visualFix: Bool
         var history: Bool
+        var review: Bool
+        var simulator: Bool
+        /// The pane there was no room for beside the other.
+        var gaveWay: GaveWay = .none
         var total: CGFloat
         var maxVisualFix: CGFloat
+        var maxReview: CGFloat
+        var maxSimulator: CGFloat
     }
 
     /// The board keeps at least 420 points.
     private func panelWidth(in total: CGFloat) -> Panels {
         let showFix = visualFix.isVisible(controller)
         let showHistory = history.isVisible(controller)
-        let room = max(0, total - (model.showSidebar ? Self.sidebarWidth + 1 : 0) - 420 - (showHistory ? 400 : 0))
-        // The Visual Fix column adds its 5-point resize handle.
-        let used = (showHistory ? 400 : 0) + (showFix ? min(CGFloat(fixWidth), room) + 5 : 0)
-        return Panels(visualFix: showFix, history: showHistory, total: used, maxVisualFix: room)
+        var showReview = settings.isOn(.review) && reviewPane.isVisible(controller)
+        var showSimulator = settings.isOn(.simulator) && simulatorPane.isVisible(controller)
+        // What is left for the columns once the list, the board's 420 points and the history
+        // column are taken. Each column gets what it asks for while there's room, then less,
+        // down to a width it can still be read at; each adds its 5-point resize handle.
+        var room = max(0, total - (model.showSidebar ? Self.sidebarWidth + 1 : 0) - 420 - (showHistory ? 400 : 0))
+        let maxFix = room
+        // Both panes need more than is left: the one opened last stays and the other closes.
+        // One pane always shows, at its least width if need be.
+        var gaveWay = GaveWay.none
+        if showReview, showSimulator, room < (Self.leastPane + 5) * 2 {
+            gaveWay = simulatorIsNewer ? .review : .simulator
+            if simulatorIsNewer { showReview = false } else { showSimulator = false }
+        }
+        var used: CGFloat = showHistory ? 400 : 0
+        func take(_ wanted: Double, least: CGFloat) -> CGFloat {
+            let width = max(least, min(CGFloat(wanted), room - 5))
+            room = max(0, room - width - 5)
+            used += width + 5
+            return width
+        }
+        if showFix { _ = take(fixWidth, least: 0) }
+        let review = showReview ? take(reviewWidth, least: Self.leastPane) : 0
+        let simulator = showSimulator ? take(simulatorWidth, least: Self.leastPane) : 0
+        return Panels(visualFix: showFix, history: showHistory, review: showReview, simulator: showSimulator, gaveWay: gaveWay, total: used,
+                      maxVisualFix: maxFix, maxReview: review, maxSimulator: simulator)
     }
+
+    /// The narrowest a review or simulator column is drawn.
+    private static let leastPane: CGFloat = 220
 }
 
 /// The command palette over the board, for the tile with the cursor.
@@ -195,68 +278,106 @@ private struct BoardCornerOverlay: View {
 
 private struct BoardToolbar: View {
     let controller: BoardController
-    @ObservedObject var model: BoardModel
+    /// Not observed: the model publishes on every agent event, pan and tile move, and the
+    /// toolbar would be laid out again for each. It follows the few things it shows.
+    let model: BoardModel
+    @State private var showSidebar = true
+    @State private var hasTiles = false
+    @State private var anyPaused = false
+    @State private var showGroup = false
+    @State private var zoom = 100
 
     var body: some View {
         HStack(spacing: 6) {
-            if !model.showSidebar {
+            if !showSidebar {
                 // Room for the window's buttons.
                 Spacer().frame(width: 70)
                 button("sidebar.left", "Show the list") { model.showSidebar = true }
             }
-            // Home, the project and its boards, live agents and usage, as far as there's room.
-            ViewThatFits(in: .horizontal) {
-                BoardTopBar(controller: controller, model: model)
-                Color.clear.frame(width: 0, height: 0)
-            }
-            .padding(.leading, 12)
+            // Home, the project and its boards, live agents and usage: all of it with room,
+            // less of it without, and never nothing.
+            BoardTopBar(controller: controller, model: model)
+                .padding(.leading, 12)
             Spacer(minLength: 8)
             HStack(spacing: 2) {
+                // One button for each thing you add: a terminal, agents, anything else.
                 button("plus", "New terminal (⌘T)") { controller.addTile() }
-                button("sparkles", "Launch agents…") { model.showComposer = true }
                 Menu {
-                    Button { controller.addSketch() } label: { Label("Sketch", systemImage: "scribble.variable") }
-                    Button { controller.addCard(.note) } label: { Label("Note", systemImage: "note.text") }
-                    Button { controller.addCard(.checklist) } label: { Label("Checklist", systemImage: "checklist") }
-                    Button { controller.addCard(.kanban) } label: { Label("Kanban", systemImage: "rectangle.split.3x1") }
-                    Divider()
-                    Button { controller.showAgentMap() } label: { Label("Agent Map", systemImage: "map") }
-                    if TellurionSettings.isOn(.media) {
-                        Button { controller.chooseMedia() } label: { Label("Video or Music…", systemImage: "play.rectangle") }
+                    Button { model.showComposer = true } label: { Label("Launch Agents…", systemImage: "sparkles") }
+                    Button {
+                        model.groupComposerPreset = nil
+                        model.showGroupComposer = true
+                    } label: { Label("New Group… (G)", systemImage: "square.grid.2x2") }
+                    Button { controller.showPresetsMenu() } label: { Label("Presets…", systemImage: "square.stack") }
+                    if TellurionSettings.isOn(.orchestrator) {
+                        Divider()
+                        Button { model.showOrchestratorComposer = true } label: {
+                            Label("Orchestrator…", systemImage: BoardCard.Kind.orchestrator.symbol)
+                        }
                     }
-                    Button { model.showOrchestratorComposer = true } label: {
-                        Label("Orchestrator…", systemImage: BoardCard.Kind.orchestrator.symbol)
+                    if hasTiles {
+                        Divider()
+                        if !anyPaused {
+                            Button { controller.setPaused(true) } label: { Label("Pause All", systemImage: "pause") }
+                        } else {
+                            Button { controller.setPaused(false) } label: { Label("Resume All", systemImage: "play") }
+                        }
                     }
                 } label: {
-                    Image(systemName: "rectangle.stack.badge.plus").font(.system(size: 12, weight: .medium))
-                        .foregroundColor(Tellurion.text.opacity(0.85))
+                    menuLabel("sparkles")
                 }
                 .menuStyle(.borderlessButton)
                 .menuIndicator(.hidden)
                 .fixedSize()
                 .frame(width: 26, height: 22)
-                .help("Add a sketch, note, checklist, kanban board, Agent Map or orchestrator")
+                .help("Agents: launch several, start a group or a preset, add an orchestrator")
+                .accessibilityLabel("Agents")
+                .popover(isPresented: Binding(get: { showGroup }, set: { model.showGroupComposer = $0 }), arrowEdge: .bottom) {
+                    BoardGroupComposer(controller: controller, preset: model.groupComposerPreset) {
+                        model.showGroupComposer = false
+                    }
+                }
                 Menu {
+                    ForEach(BoardAddition.forToolbar) { addition in
+                        if addition.startsGroup && addition != BoardAddition.forToolbar.first { Divider() }
+                        Button { controller.add(addition) } label: { Label(addition.title, systemImage: addition.symbol) }
+                    }
+                } label: {
+                    menuLabel("rectangle.stack.badge.plus")
+                }
+                .menuStyle(.borderlessButton)
+                .menuIndicator(.hidden)
+                .fixedSize()
+                .frame(width: 26, height: 22)
+                .help("Add a sketch, note, checklist, web page, picture, document or Agent Map")
+                .accessibilityLabel("Add to the board")
+                Menu {
+                    let none = !hasTiles
+                    if none { Text(BoardLayout.nothingToArrange) }
                     ForEach(BoardLayout.allCases) { layout in
-                        Button { controller.autoLayout(layout) } label: { Label(layout.title, systemImage: layout.symbol) }
-                            .help(layout.detail)
+                        Button { controller.autoLayout(layout) } label: {
+                            Label("\(layout.title)  \(layout.keys)", systemImage: layout.symbol)
+                        }
+                        .help(layout.detail)
+                        .disabled(none)
                     }
                     Divider()
                     Button { controller.arrangeByProject() } label: { Label("Arrange by Project", systemImage: "rectangle.3.group") }
+                        .disabled(none)
                 } label: {
-                    Image(systemName: "square.grid.2x2").font(.system(size: 12, weight: .medium))
-                        .foregroundColor(Tellurion.text.opacity(0.85))
+                    menuLabel("square.grid.2x2")
                 }
                 .menuStyle(.borderlessButton)
                 .menuIndicator(.hidden)
                 .fixedSize()
                 .frame(width: 26, height: 22)
-                .help("Auto Layout: arrange the terminals in a grid, columns, rows or around a main one")
+                .help("Auto Layout: arrange the terminals in a grid, columns, rows or around a main one (⌥⌘1 to ⌥⌘6)")
+                .accessibilityLabel("Auto Layout")
                 divider
                 button("minus.magnifyingglass", "Zoom out (⌥⌘-)") { controller.zoom(by: 1 / 1.4) }
                     .keyboardShortcut("-", modifiers: [.command, .option])
                 Button { controller.zoomToActualSize() } label: {
-                    Text("\(Int((model.zoom * 100).rounded()))%")
+                    Text("\(zoom)%")
                         .font(Tellurion.font(.caption, weight: .semibold)).monospacedDigit()
                         .foregroundColor(Tellurion.muted).frame(width: 42)
                 }
@@ -265,7 +386,7 @@ private struct BoardToolbar: View {
                 .keyboardShortcut("0", modifiers: [.command, .option])
                 button("plus.magnifyingglass", "Zoom in (⌥⌘=)") { controller.zoom(by: 1.4) }
                     .keyboardShortcut("=", modifiers: [.command, .option])
-                button("rectangle.dashed", "Show everything (⌥⌘9)") { controller.fitAll() }
+                button(BoardLayout.showEverythingSymbol, "Show everything: zoom out to the whole board (⌥⌘9)") { controller.fitAll() }
                     .keyboardShortcut("9", modifiers: [.command, .option])
             }
             .padding(.horizontal, 6).padding(.vertical, 4)
@@ -273,10 +394,19 @@ private struct BoardToolbar: View {
             .overlay(RoundedRectangle(cornerRadius: Tellurion.Radius.card, style: .continuous).strokeBorder(Tellurion.line))
             .padding(.trailing, 10)
         }
+        .onReceive(model.$showSidebar.removeDuplicates()) { showSidebar = $0 }
+        .onReceive(model.$surfaces.map { !$0.isEmpty }.removeDuplicates()) { hasTiles = $0 }
+        .onReceive(model.$paused.map { !$0.isEmpty }.removeDuplicates()) { anyPaused = $0 }
+        .onReceive(model.$showGroupComposer.removeDuplicates()) { showGroup = $0 }
+        .onReceive(model.$zoom.map { Int(($0 * 100).rounded()) }.removeDuplicates()) { zoom = $0 }
     }
 
     private var divider: some View {
         Rectangle().fill(Tellurion.line).frame(width: 1, height: 16).padding(.horizontal, 3)
+    }
+
+    private func menuLabel(_ symbol: String) -> some View {
+        Image(systemName: symbol).font(.system(size: 12, weight: .medium)).foregroundColor(Tellurion.text.opacity(0.85))
     }
 
     private func button(_ symbol: String, _ help: String, action: @escaping () -> Void) -> some View {
@@ -324,7 +454,6 @@ private struct BoardSidebar: View {
     let controller: BoardController
     @ObservedObject var model: BoardModel
     @State private var name = ""
-    @State private var boards: [BoardWorkspace] = []
     @State private var condensed = false
     @ObservedObject private var settings = TellurionSettings.shared
     @ObservedObject private var localhost = LocalhostSessions.shared
@@ -342,6 +471,22 @@ private struct BoardSidebar: View {
 
     var body: some View {
         let rows = self.rows
+        HStack(spacing: 0) {
+            // The same rail as a window of tabs: the big tools as pages, History, Tools, Settings.
+            SidebarRail(owner: controller, condensed: $condensed)
+            Rectangle().fill(Tellurion.line).frame(width: 1)
+            list(rows)
+        }
+        .background(Tellurion.panel)
+        .onAppear { name = model.name }
+    }
+
+    /// Picking something in the list goes to it on the board: a page over the board closes.
+    private func leavePage() {
+        if SidebarPages.shared.isShown(over: controller.window) { SidebarPages.shared.close() }
+    }
+
+    private func list(_ rows: [Row]) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack {
                 Spacer()
@@ -360,11 +505,6 @@ private struct BoardSidebar: View {
                 .padding(.horizontal, 14)
             summary(rows).padding(.horizontal, 14).padding(.top, 4).padding(.bottom, 10)
 
-            HStack(spacing: 6) {
-                Button("New terminal") { controller.addTile() }.buttonStyle(TellurionButtonStyle())
-                Button("Agents…") { model.showComposer = true }.buttonStyle(TellurionButtonStyle(prominent: true))
-            }
-            .padding(.horizontal, 14).padding(.bottom, 10)
             // The classic sidebar's tools: as many icons as fit, and all of them under Tools.
             ViewThatFits(in: .horizontal) {
                 toolRow(all: true)
@@ -377,6 +517,8 @@ private struct BoardSidebar: View {
                 UpdateCard(model: updates)
             }
             ScrollView {
+                // Agents waiting on you, on this board or anywhere else.
+                NeedsYouSection(owner: controller)
                 LazyVStack(alignment: .leading, spacing: 2) {
                     ForEach(model.cards) { card in
                         BoardSketchRow(title: card.title,
@@ -386,6 +528,7 @@ private struct BoardSidebar: View {
                                        empty: card.kind == .orchestrator ? "Nothing wired"
                                            : card.kind == .checklist || card.kind == .kanban ? "Empty" : card.kind.title)
                             .onTapGesture {
+                                leavePage()
                                 controller.raise(id: card.id)
                                 controller.zoom(toNode: card.id)
                                 controller.cardView(card.id)?.beginTyping()
@@ -399,7 +542,10 @@ private struct BoardSidebar: View {
                     ForEach(model.sketches) { sketch in
                         BoardSketchRow(title: sketch.title, count: sketch.elements.count,
                                        focused: model.focusedSketch == sketch.id)
-                            .onTapGesture { controller.focusSketch(sketch.id) }
+                            .onTapGesture {
+                                leavePage()
+                                controller.focusSketch(sketch.id)
+                            }
                             .contextMenu {
                                 Button("Send to Agent…") { controller.sendSketch(sketch.id) }
                                 Button("Copy as Picture") { controller.copySketch(sketch.id) }
@@ -425,28 +571,26 @@ private struct BoardSidebar: View {
                                     Rectangle().fill(wire.opacity(0.7)).frame(width: 2).padding(.leading, 6)
                                 }
                             }
-                            .onTapGesture { controller.focusTile(row.surface) }
+                            .onTapGesture {
+                                leavePage()
+                                controller.focusTile(row.surface)
+                            }
                             .contextMenu { BoardTileContextMenu(surface: row.surface, board: controller) }
                     }
                 }
                 .padding(8)
+                if model.cards.isEmpty && model.sketches.isEmpty && rows.isEmpty {
+                    Text("Nothing on this board yet. Terminals, notes and sketches are listed here as you add them.")
+                        .font(Tellurion.font(.caption)).foregroundColor(Tellurion.muted)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .padding(.horizontal, 14).padding(.bottom, 10)
+                }
                 // Under the tiles, in the same scroll: a long list of ports can't push the
                 // window's content taller than the window.
                 sections
             }
-            Rectangle().fill(Tellurion.line).frame(height: 1)
-            boardList.padding(10)
-        }
-        .background(Tellurion.panel)
-        .onAppear {
-            name = model.name
-            reloadBoards()
         }
         .onChange(of: model.name) { name = $0 }
-        .onReceive(NotificationCenter.default.publisher(for: BoardController.boardsDidChange)) { _ in
-            // Each board's list reads every saved board; boards out of sight catch up when shown.
-            if controller.window?.isVisible == true { reloadBoards() }
-        }
     }
 
     private func toolRow(all: Bool) -> some View {
@@ -553,44 +697,6 @@ private struct BoardSidebar: View {
     }
 
     // MARK: Boards
-
-    private var boardList: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            HStack {
-                TellurionSectionLabel("Boards")
-                Spacer()
-                Button { Board.newBoard(controller.ghostty) } label: {
-                    Image(systemName: "plus").font(.system(size: 10, weight: .bold)).foregroundColor(Tellurion.muted)
-                }
-                .buttonStyle(.plain).help("New board").accessibilityLabel("New board")
-            }
-            ForEach(boards.prefix(8)) { board in
-                let isOpen = BoardController.all.contains { $0.workspace.id == board.id }
-                Button { Board.reopen(controller.ghostty, board) } label: {
-                    HStack(spacing: 6) {
-                        Circle().fill(isOpen ? Tellurion.live : Tellurion.dim).frame(width: 5, height: 5)
-                        Text(board.name).font(Tellurion.font(.label, weight: board.id == controller.workspace.id ? .semibold : .regular))
-                            .foregroundColor(board.id == controller.workspace.id ? Tellurion.text : Tellurion.muted)
-                            .lineLimit(1)
-                        Spacer()
-                        Text("\(board.id == controller.workspace.id ? model.surfaces.count : board.tiles.count)")
-                            .font(Tellurion.font(.micro)).foregroundColor(Tellurion.dim)
-                    }
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .contextMenu {
-                    Button("Open in New Window") { Board.reopen(controller.ghostty, board, newWindow: true) }
-                    Divider()
-                    Button("Delete Board…") { Board.delete(board, from: controller) }
-                }
-            }
-        }
-    }
-
-    private func reloadBoards() {
-        boards = BoardStore.all()
-    }
 }
 
 /// A sketch in the list beside the board.

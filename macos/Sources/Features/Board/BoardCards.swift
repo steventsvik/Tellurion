@@ -155,7 +155,7 @@ extension BoardController {
 
     /// The project an Agent Map shows: the nearest tile's to `point`, else the focused tile's,
     /// else the board's folder.
-    private func mapFolder(near point: CGPoint?) -> String? {
+    func mapFolder(near point: CGPoint?) -> String? {
         if let point {
             let nearest = model.surfaces.compactMap { surface in
                 model.frames[surface.id].map { (surface, hypot($0.midX - point.x, $0.midY - point.y)) }

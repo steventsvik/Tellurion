@@ -792,6 +792,15 @@ final class ClassicOrchestrators: ObservableObject {
 
     /// The View menu's item and ⌃⌘O: the front classic window's project.
     static func toggleForFrontTab() {
+        // A board's orchestrators are cards on it: its page lists them and makes a new one.
+        // With a tool's window in front, the board behind it is still the one meant.
+        // The frontmost board or window of tabs, in the order they're stacked: with Settings in
+        // front of a board, the board is the one meant even when a window of tabs is open too.
+        let stacked = NSApp.orderedWindows.lazy.compactMap { TerminalWindows.controller(of: $0) }.first
+        if let board = (stacked ?? SidebarPages.frontHost ?? TerminalWindows.front) as? BoardController {
+            if TellurionSettings.isOn(.orchestrator) { SidebarPages.shared.toggle(.orchestrator, section: "map", over: board.window) }
+            return
+        }
         // Read before anything opens: the front tab is the one behind the window.
         guard let tab = TerminalWindows.front as? TerminalController ?? TerminalController.preferredParent else { return }
         if let existing = shared.orchestrator(root: shared.root(for: tab)), AgentToolWindows.isOpen(windowID(existing)) {

@@ -8,7 +8,8 @@ import SwiftUI
 struct BoardAssistantBar: View {
     let controller: BoardController
     @ObservedObject var assistant: BoardAssistant
-    @ObservedObject var model: BoardModel
+    /// Not observed: the bar shows nothing of the board, and the model publishes on every agent event.
+    let model: BoardModel
     @StateObject private var dictation = OrchestratorDictation()
     @State private var text = ""
     @State private var expanded = false
@@ -42,12 +43,11 @@ struct BoardAssistantBar: View {
                 }
                 if let pending = assistant.pending { confirmation(pending) }
                 if !hintsOff, assistant.messages.isEmpty, !assistant.busy, assistant.pending == nil { hintView }
-                chips
                 inputBar
                 handle
             }
         }
-        // Never wider than the board: it shrinks (chips drop out) rather than widen the window.
+        // Never wider than the board: it shrinks rather than widen the window.
         .frame(minWidth: 0, maxWidth: 680)
         .padding(.horizontal, 24)
         .padding(.bottom, collapsed ? 14 : 6)
@@ -172,58 +172,6 @@ struct BoardAssistantBar: View {
         .buttonStyle(.plain)
         .help(help)
         .accessibilityLabel(help)
-    }
-
-    private var chips: some View {
-        ViewThatFits(in: .horizontal) {
-            chipRow(full: true)
-            chipRow(full: false)
-            EmptyView()
-        }
-    }
-
-    private func chipRow(full: Bool) -> some View {
-        HStack(spacing: 7) {
-            chip("New terminal", 0) { controller.addTile() }
-            chip("Spawn 4", 1) { controller.spawnFour() }
-            chip("Group", 3) {
-                model.groupComposerPreset = nil
-                model.showGroupComposer = true
-            }
-            .popover(isPresented: $model.showGroupComposer, arrowEdge: .bottom) {
-                BoardGroupComposer(controller: controller, preset: model.groupComposerPreset) {
-                    model.showGroupComposer = false
-                }
-            }
-            presetsChip
-            chip("Orchestrator", 6) { model.showOrchestratorComposer = true }
-            if full { chip("Sketch", 2) { controller.addSketch() } }
-            if !model.surfaces.isEmpty {
-                if model.paused.isEmpty {
-                    chip("Pause all", 4) { controller.setPaused(true) }
-                } else {
-                    chip("Resume all", 4) { controller.setPaused(false) }
-                }
-            }
-            if full { chip("Agent Map", 5) { controller.showAgentMap() } }
-        }
-        .fixedSize()
-    }
-
-    /// Saved groups to start again: spawn one, edit it in the composer, or delete it.
-    private var presetsChip: some View {
-        chip("Presets", 8) { controller.showPresetsMenu() }
-    }
-
-    private func chip(_ title: String, _ color: Int, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Text(title).font(Tellurion.font(.label, weight: .semibold)).foregroundColor(Tellurion.text)
-                .padding(.horizontal, 12).padding(.vertical, 6)
-                .background(Capsule().fill(Tellurion.panel.opacity(0.95)))
-                .overlay(Capsule().strokeBorder(BoardProjects.color(color).opacity(0.75), lineWidth: 1.5))
-                .contentShape(Capsule())
-        }
-        .buttonStyle(.plain)
     }
 
     private var hintView: some View {

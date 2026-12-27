@@ -155,10 +155,12 @@ final class BoardDocumentView: NSView {
         return controller.drop(urls, images: images, at: convert(sender.draggingLocation, from: nil))
     }
 
-    /// Right-click on empty board: the radial menu around the pointer.
+    /// Right-click on empty board: everything you can add there and the ways to arrange it, as
+    /// an ordinary menu. With ⌥ held, the ring of quick actions around the pointer.
     override func menu(for event: NSEvent) -> NSMenu? {
         guard let controller, let content = window?.contentView else { return nil }
         let point = convert(event.locationInWindow, from: nil)
+        guard event.modifierFlags.contains(.option) else { return Self.canvasMenu(controller, at: point) }
         let inWindow = content.convert(event.locationInWindow, from: nil)
         withAnimation(Motion.quick) {
             controller.model.radial = (CGPoint(x: inWindow.x, y: content.bounds.height - inWindow.y), point)
@@ -166,27 +168,36 @@ final class BoardDocumentView: NSView {
         return nil
     }
 
-    /// Everything you can add here, as a menu ("More" in the radial menu).
+    /// Everything you can add at a place on the board, and the ways to arrange what's there.
+    /// The same list, under the same names, as the toolbar's Add menu (`BoardAddition`).
     static func canvasMenu(_ controller: BoardController, at point: CGPoint) -> NSMenu {
         let menu = NSMenu()
-        menu.addItem(ClosureMenuItem("New Terminal Here", image: nil) { [weak controller] in
-            guard let controller else { return }
-            controller.addTile(frame: controller.freeSpot(size: BoardController.tileSize, near: nil, around: point))
-        })
-        menu.addItem(ClosureMenuItem("New Sketch Here", image: nil) { [weak controller] in
-            controller?.addSketch(at: point)
-        })
-        for kind in BoardCard.Kind.allCases {
-            menu.addItem(ClosureMenuItem("New \(kind.title) Here", image: nil) { [weak controller] in
-                controller?.addCard(kind, at: point)
+        menu.autoenablesItems = false
+        menu.addItem(BoardController.menuHeader("New Here"))
+        let all = BoardAddition.forCanvas
+        for addition in all.filter(\.isPlaced) + all.filter({ !$0.isPlaced }) {
+            if addition.startsGroup || addition == all.first(where: { !$0.isPlaced }) { menu.addItem(.separator()) }
+            menu.addItem(ClosureMenuItem(addition.title, image: NSImage(systemSymbolName: addition.symbol, accessibilityDescription: nil)) { [weak controller] in
+                controller?.add(addition, at: point)
             })
         }
         menu.addItem(.separator())
         let layouts = NSMenuItem(title: "Auto Layout", action: nil, keyEquivalent: "")
+        layouts.image = NSImage(systemSymbolName: "square.grid.2x2", accessibilityDescription: nil)
         layouts.submenu = controller.autoLayoutMenu()
         menu.addItem(layouts)
-        menu.addItem(ClosureMenuItem("Arrange by Project", image: nil) { [weak controller] in controller?.arrangeByProject() })
-        menu.addItem(ClosureMenuItem("Show Everything", image: nil) { [weak controller] in controller?.fitAll() })
+        let arrange = ClosureMenuItem("Arrange by Project", image: NSImage(systemSymbolName: "rectangle.3.group", accessibilityDescription: nil)) { [weak controller] in
+            controller?.arrangeByProject()
+        }
+        arrange.isEnabled = controller.layoutCount > 0
+        menu.addItem(arrange)
+        let everything = ClosureMenuItem("Show Everything", image: NSImage(systemSymbolName: BoardLayout.showEverythingSymbol, accessibilityDescription: nil)) { [weak controller] in
+            controller?.fitAll()
+        }
+        everything.keyEquivalent = "9"
+        everything.keyEquivalentModifierMask = [.command, .option]
+        everything.isEnabled = !controller.model.nodeIDs.isEmpty
+        menu.addItem(everything)
         return menu
     }
 

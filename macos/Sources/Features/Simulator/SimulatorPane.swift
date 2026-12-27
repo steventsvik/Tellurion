@@ -109,6 +109,8 @@ final class SimulatorPane: ObservableObject {
 /// The pane as placed in the window: a resize handle and the pane.
 struct SimulatorPaneColumn: View {
     let controller: BaseTerminalController
+    /// The most room there is for it: a board keeps some of the window for itself.
+    var maxWidth: CGFloat = .infinity
     @AppStorage(SimulatorPane.widthKey) private var width: Double = SimulatorPane.defaultWidth
     @ObservedObject private var layout = WindowLayout.shared
 
@@ -117,7 +119,7 @@ struct SimulatorPaneColumn: View {
         let handle = ColumnResizeHandle(color: Tellurion.line, width: $width, range: 240...560, onTrailingEdge: left)
         HStack(spacing: 0) {
             if !left { handle }
-            SimulatorPaneView(controller: controller).frame(width: CGFloat(width))
+            SimulatorPaneView(controller: controller).frame(width: min(CGFloat(width), maxWidth))
             if left { handle }
         }
         .transition(.move(edge: left ? .leading : .trailing).combined(with: .opacity))

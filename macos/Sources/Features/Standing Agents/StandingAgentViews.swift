@@ -16,7 +16,7 @@ enum StandingAgentsWindow {
         guard TellurionSettings.isOn(.scheduled) else { return }
         opening = agent
         // In a window of tabs the agents are a page.
-        if let tabs = SidebarPages.frontTabs, !AgentToolWindows.isOpen(windowID) {
+        if let tabs = SidebarPages.frontHost, !AgentToolWindows.isOpen(windowID) {
             SidebarPages.shared.open(.agents, section: "standing", over: tabs.window)
             NotificationCenter.default.post(name: select, object: agent)
             return
