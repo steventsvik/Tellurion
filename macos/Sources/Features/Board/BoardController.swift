@@ -196,6 +196,7 @@ final class BoardController: BaseTerminalController {
         let controller = BoardController(ghostty, workspace: workspace, restoring: restoring)
         controller.makeWindow(replacing: front?.window, offset: newWindow)
         controller.saveNow()
+        Board.didOpen(workspace.id)
         NotificationCenter.default.post(name: boardsDidChange, object: nil)
         return controller
     }
@@ -1289,12 +1290,18 @@ final class BoardController: BaseTerminalController {
             saveNow(wait: true)
         }
         // The board you were on before comes back in its place.
-        if !Self.terminating, let window, window.isVisible,
-           let next = Self.all.filter({ $0 !== self && $0.window?.isVisible == false && $0.window?.isMiniaturized == false })
-               .max(by: { $0.lastShown < $1.lastShown }), let nextWindow = next.window {
+        if !Self.terminating, let window, window.isVisible {
             // A full-screen board leaves its space; the next one comes back where it was.
-            if !window.styleMask.contains(.fullScreen) { nextWindow.setFrame(window.frame, display: false) }
-            nextWindow.makeKeyAndOrderFront(nil)
+            let frame = window.styleMask.contains(.fullScreen) ? nil : window.frame
+            if let next = Self.all.filter({ $0 !== self && $0.window?.isVisible == false && $0.window?.isMiniaturized == false })
+                .max(by: { $0.lastShown < $1.lastShown }), let nextWindow = next.window {
+                if let frame { nextWindow.setFrame(frame, display: false) }
+                nextWindow.makeKeyAndOrderFront(nil)
+            } else if !leavingForClassic, let waiting = Board.nextWaiting() {
+                // One left open last time that hasn't been shown since (see Board.openAtLaunch).
+                let next = Self.open(ghostty, workspace: waiting, restoring: true, newWindow: true)
+                if let frame { next.window?.setFrame(frame, display: false) }
+            }
         }
         super.windowWillClose(notification)
         DispatchQueue.main.async {

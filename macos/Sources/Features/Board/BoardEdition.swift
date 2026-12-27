@@ -50,18 +50,37 @@ enum TellurionEdition: String, CaseIterable, Identifiable {
 
 /// Opening boards.
 enum Board {
-    /// At launch (and from the Dock with no windows): the boards that were open last time,
-    /// or a new one. Returns the one in front.
+    /// At launch (and from the Dock with no windows): the board that was in front last time, or
+    /// a new one. The others that were open stay open in their files and wait: their terminals
+    /// and agents start when the board is first shown, not all at once behind the front one.
     @discardableResult
     static func openAtLaunch(_ ghostty: Ghostty.App) -> BoardController {
+        // Most recent first.
         let open = BoardStore.all().filter(\.open)
-        guard !open.isEmpty else { return newBoard(ghostty) }
-        // Oldest first, so the most recent ends up in front.
-        var front: BoardController?
-        for workspace in open.reversed() {
-            front = BoardController.open(ghostty, workspace: workspace, restoring: true)
+        guard let front = open.first else { return newBoard(ghostty) }
+        waiting = open.dropFirst().map(\.id)
+        return BoardController.open(ghostty, workspace: front, restoring: true)
+    }
+
+    /// Boards left open last time that haven't been shown since, most recent first.
+    private static var waiting: [UUID] = []
+
+    static func didOpen(_ id: UUID) { waiting.removeAll { $0 == id } }
+
+    /// The waiting board to show when the last one here closes.
+    static func nextWaiting() -> BoardWorkspace? {
+        guard !waiting.isEmpty else { return nil }
+        let saved = BoardStore.all().filter(\.open)
+        return waiting.lazy.compactMap { id in saved.first { $0.id == id } }.first
+    }
+
+    /// Close All Windows: waiting boards close too, rather than coming forward one by one.
+    static func closeWaiting() {
+        for var workspace in BoardStore.all() where waiting.contains(workspace.id) {
+            workspace.open = false
+            BoardStore.save(workspace)
         }
-        return front ?? newBoard(ghostty)
+        waiting = []
     }
 
     /// Brings a board to the front: the one you were on, else the saved ones, else a new one.
