@@ -154,7 +154,8 @@ private struct ToolsPanel: View {
             tool(.background, "gauge.with.dots.needle.67percent", "Background processes", "Servers and agents left running", HousekeepingWindow.show),
         ]
         let window: [Tool?] = [
-            Tool(feature: nil, symbol: PixelIcon.layout.symbol, title: "Layout",
+            // Layout arranges a window of tabs; a board is arranged on the board (Auto Layout).
+            board != nil ? nil : Tool(feature: nil, symbol: PixelIcon.layout.symbol, title: "Layout",
                  detail: "Move the tabs, terminal and panels around", action: LayoutWindow.show),
             Tool(feature: nil, symbol: PixelIcon.design.symbol, title: "Design",
                  detail: "Templates, your own colors and logo", action: DesignWindow.show),

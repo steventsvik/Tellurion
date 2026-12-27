@@ -287,13 +287,14 @@ enum PaletteExtras {
         ) {
             VerticalTabsMenu.shared.toggle(nil)
         })
-        options.append(CommandOption(
+        // Layout arranges a window of tabs; a board has Auto Layout on the board itself.
+        if !(TerminalWindows.controller(of: surfaceView.window) is BoardController) { options.append(CommandOption(
             title: "Layout…",
             description: "Arrange the window: drag the tabs, terminal, editor and panels into place",
             leadingIcon: PixelIcon.layout.symbol
         ) {
             LayoutWindow.show()
-        })
+        }) }
         options.append(CommandOption(
             title: "Design…",
             description: "Terminal colors, chrome, font, window and logo: twenty templates or your own",
