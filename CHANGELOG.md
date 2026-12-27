@@ -6,6 +6,28 @@ What changed in each Tellurion (formerly GhosttyEXTREME) release. Work in progre
 
 ## Unreleased
 
+- **The editor no longer loses what you typed.** Four ways it could:
+  - Closing a file and choosing to save it closed the file even when the save failed, for instance on a full disk. The file now stays open with your edits, and says what went wrong.
+  - Typing while a save was under way marked the new typing as saved, so closing the file dropped it without asking. Only what was written counts as saved now.
+  - When a file changed on disk, typing in the moment the editor read it again was replaced by the disk's version. Your typing stays, and the tab is marked as differing from the disk.
+  - Saving a file that an agent or another program changed since you opened it wrote over their work without a word. The editor now asks first.
+- **A file opened twice at once has one tab.** Two tabs could share one file, and closing either left the other unusable.
+- **Phone:** the screens of closed tabs no longer pile up on the phone, and unpairing clears everything it had from your Mac.
+- **Phone:** Unpair This Phone says "unpaired" only once your Mac has removed the phone and saved that. When the Mac can't be reached, it says that the Mac still lists the phone, and how to remove it there.
+- **Agent chats:** when a chat can't be saved or put away, such as on a full disk, it stays open and says so. New Chat and going back to an earlier chat no longer risk losing either one.
+- **Agent chats:** a message you wrote while an agent was working, and its files, goes back in the message box when you stop the turn or it fails. It is never sent by itself into another chat or to another program.
+- **Local Models:** going from one Hugging Face search to another no longer shows the wrong list or a spinner that never ends.
+- **Experiment Lab:** a copy of your project that couldn't be removed is remembered and tried again the next time you open the Lab, and deleting an experiment says when its copy is still there.
+- **Scheduled Tasks:** no more than four sessions are open at once, also when several tasks start at the same moment.
+- **Scheduled Tasks:** clearing the list of recent runs, or a long list, no longer lets a task run more than eight times in a day.
+- **Scheduled Tasks:** switching them off, or changing a task, while GitHub is being asked no longer starts a run from the old question's answer.
+- **Scheduled Tasks:** saving a task from its editor while GitHub answers no longer starts a second run for an issue it already ran for.
+- **Scheduled Tasks:** an issue or failed check that arrives while four sessions are open, or after the day's eight runs, is picked up at a later look instead of being skipped for good.
+- **Scheduled Tasks:** a run whose session was still being opened when you switched scheduling off, or deleted its task, is closed instead of starting.
+- **Scheduled Tasks:** Clear leaves a finished run on the list while its tab is open, so its agent can still add to its memory.
+- **Scheduled Tasks and Agents:** when a change can't be saved, the page says so until it is, instead of a task you deleted or switched off quietly coming back at the next launch.
+- **Git panel:** Apply, Pop and Drop act on the stash you picked. If another terminal changed the stashes in the meantime, Pop and Drop do nothing and show you the new list.
+
 ## 2.7.0
 
 - **Dream Mode: find out what would make you and your agents work better together.** Turn it on in Settings, then open **Dream Mode** from the sidebar, the tools or the command palette. It looks back over your Claude Code and Codex sessions, in one project or in all of them, and puts the one thing worth changing first.

@@ -170,6 +170,8 @@ private struct StandingAgentsView: View {
 
     var body: some View {
         Group { if page { wide } else { window } }
+            // Agents are kept in the same file as the scheduled tasks.
+            .safeAreaInset(edge: .bottom, spacing: 0) { ScheduledUnsavedNote() }
             .onAppear(perform: look)
             .onReceive(NotificationCenter.default.publisher(for: StandingAgentsWindow.creating)) { _ in
                 planning = nil

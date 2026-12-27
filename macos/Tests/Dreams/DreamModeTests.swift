@@ -322,6 +322,8 @@ struct DreamModeTests {
             lab.accept(try #require(before.ideas.first), text: "Use pnpm.", in: root)
             lab.turnedOff()
             try await Task.sleep(nanoseconds: 500_000_000)
+            // On a busy Mac the save may still be taking its file back.
+            try await wait { !FileManager.default.fileExists(atPath: root + "/.claude/skills/use-pnpm") }
             #expect(!FileManager.default.fileExists(atPath: root + "/.claude/skills/use-pnpm"))
             let later = again()
             later.load()

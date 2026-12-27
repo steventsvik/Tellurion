@@ -355,6 +355,32 @@ import Testing
 
     // MARK: Commands that don't behave
 
+    /// The app's own folder can be written in more ways than one: with a way back up in it, or
+    /// through a link. What a record says below it can't.
+    @Test func aCopyIsTakenAwayHoweverItsFolderIsWritten() async throws {
+        let project = try Project()
+        let files = FileManager.default, home = project.copies.deletingLastPathComponent().path
+        try files.createDirectory(atPath: home + "/real", withIntermediateDirectories: true)
+        try files.createDirectory(atPath: home + "/side", withIntermediateDirectories: true)
+        try files.createSymbolicLink(atPath: home + "/link", withDestinationPath: home + "/real")
+        for written in ["/side/../real", "/link"] {
+            let directory = URL(fileURLWithPath: home + written)
+            let ready = try await offMain { try ExperimentRunner().prepare(self.plan(attempts: 1), folder: project.root.path, directory: directory).get() }
+            #expect(files.fileExists(atPath: ready.worktree))
+            #expect(ready.isSound(within: directory))
+            var other = ready
+            for outside in [directory.path + "/../shop", home + "/shop", home + "/realm/shop", directory.path] {
+                other.worktree = outside
+                other.folder = outside
+                #expect(!other.isSound(within: directory), "\(outside)")
+            }
+            await offMainValue { _ = ExperimentRunner.remove(worktree: ready.worktree, branch: ready.branch, root: ready.root, directory: directory) }
+            #expect(!files.fileExists(atPath: ready.worktree), "\(written)")
+            #expect(try files.contentsOfDirectory(atPath: home + "/real").isEmpty)
+        }
+        #expect(files.fileExists(atPath: project.root.path))
+    }
+
     private func measured(_ command: String, _ runner: ExperimentRunner, in project: Project) -> (String, TimeInterval) {
         let begun = Date()
         switch runner.measure(plan(attempts: 1, measure: command), in: project.root.path) {

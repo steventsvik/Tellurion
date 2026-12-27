@@ -94,14 +94,20 @@ enum AgentWorktrees {
     /// the folder that's opened or removed.
     static func isSound(_ record: Record, within directory: URL = AgentWorktrees.directory) -> Bool {
         isCommit(record.base) && isValidBranch(record.branch) && record.root.hasPrefix("/")
-            && isInside(record.path, directory.path)
+            && isInside(record.path, ours: directory)
     }
 
-    /// Whether `path` is written as a place inside `folder`: under it, with no way back up.
-    /// By the text alone, since the place may be gone by now.
+    /// Whether `path` is written as a place inside `folder`: under it, with no way back up
+    /// from there. By the text alone, since the place may be gone by now.
     static func isInside(_ path: String, _ folder: String) -> Bool {
-        let base = folder.hasSuffix("/") ? String(folder.dropLast()) : folder
-        return path.hasPrefix(base + "/") && !path.components(separatedBy: "/").contains("..")
+        let base = folder.hasSuffix("/") ? folder : folder + "/"
+        return path.hasPrefix(base) && !path.dropFirst(base.count).components(separatedBy: "/").contains("..")
+    }
+
+    /// The same for a folder of the app's own, however it's written: as it is, with any way
+    /// back up in it worked out, or with its links followed.
+    static func isInside(_ path: String, ours folder: URL) -> Bool {
+        [folder.path, folder.standardizedFileURL.path, ConflictPaths.real(folder.path)].contains { $0.map { isInside(path, $0) } ?? false }
     }
 
     static func isValidBranch(_ name: String) -> Bool {
@@ -289,8 +295,7 @@ enum AgentWorktrees {
         let files = FileManager.default
         var folder = (path as NSString).deletingLastPathComponent
         for _ in 0..<2 {
-            let limit = directory.path
-            guard folder.hasPrefix(limit + "/"), folder != limit,
+            guard isInside(folder, ours: directory),
                   let contents = try? files.contentsOfDirectory(atPath: folder),
                   contents.filter({ $0 != ".DS_Store" }).isEmpty else { return }
             try? files.removeItem(atPath: folder)

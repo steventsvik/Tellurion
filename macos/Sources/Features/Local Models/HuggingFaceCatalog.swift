@@ -50,7 +50,21 @@ final class HuggingFaceCatalog: ObservableObject {
     @Published private(set) var error: String?
     @Published var filter: Filter = .popular
     private var lastQuery: String?
+    /// Counts the lists asked for: an answer to an earlier one is dropped.
+    private var request = 0
     private var cache: [String: [Model]] = [:]
+
+    /// Asks an address: what it said and its status, or nil when there was no answer.
+    typealias Fetch = @Sendable (URL) async -> (Data, Int)?
+    private let fetch: Fetch
+
+    /// `fetch`: tests pass a stand-in for Hugging Face.
+    init(fetch: @escaping Fetch = HuggingFaceCatalog.ask) { self.fetch = fetch }
+
+    nonisolated static let ask: Fetch = { url in
+        guard let (data, response) = try? await URLSession.shared.data(from: url) else { return nil }
+        return (data, (response as? HTTPURLResponse)?.statusCode ?? 0)
+    }
 
     nonisolated private static let api = URL(string: "https://huggingface.co/api/models")!
 
@@ -60,21 +74,26 @@ final class HuggingFaceCatalog: ObservableObject {
         let key = search ?? ""
         if !refresh, key == lastQuery, !models.isEmpty { return }
         lastQuery = key
+        request += 1
+        let request = request
+        error = nil
         if !refresh, let cached = cache[key] {
             models = cached
+            loading = false
+            // Left before all its files were looked up.
+            if cached.contains(where: { !$0.checked }) { Task { [weak self] in await self?.fillSizes(for: key, request) } }
             return
         }
         loading = true
-        error = nil
-        Task { [weak self] in
-            let result = await Self.search(search)
-            guard let self, self.lastQuery == key else { return }
+        Task { [weak self, fetch] in
+            let result = await Self.search(search, fetch)
+            guard let self, self.request == request else { return }
             self.loading = false
             switch result {
             case .success(let found):
                 self.models = found
                 self.cache[key] = found
-                await self.fillSizes(for: key)
+                await self.fillSizes(for: key, request)
             case .failure(let message):
                 self.models = []
                 self.error = message
@@ -83,33 +102,33 @@ final class HuggingFaceCatalog: ObservableObject {
     }
 
     /// Looks up each model's files (one request each) to pick a quantization and its size.
-    private func fillSizes(for key: String) async {
-        let repos = models.map(\.repo)
+    private func fillSizes(for key: String, _ request: Int) async {
+        guard request == self.request else { return }
+        let repos = models.filter { !$0.checked }.map(\.repo)
         await withTaskGroup(of: (String, String?, Int64?).self) { group in
-            for repo in repos { group.addTask { await Self.pickFile(repo) } }
+            for repo in repos { group.addTask { [fetch] in await Self.pickFile(repo, fetch) } }
             for await (repo, quantization, bytes) in group {
-                guard lastQuery == key, let index = models.firstIndex(where: { $0.repo == repo }) else { continue }
+                guard request == self.request, let index = models.firstIndex(where: { $0.repo == repo }) else { continue }
                 models[index].quantization = quantization
                 models[index].bytes = bytes
                 models[index].checked = true
+                cache[key] = models
             }
         }
-        cache[key] = models
     }
 
     // MARK: API
 
     private enum Result { case success([Model]), failure(String) }
 
-    nonisolated private static func search(_ text: String?) async -> Result {
+    nonisolated private static func search(_ text: String?, _ fetch: Fetch) async -> Result {
         var components = URLComponents(url: api, resolvingAgainstBaseURL: false)!
         var query = [URLQueryItem(name: "filter", value: "gguf"), URLQueryItem(name: "sort", value: "downloads"),
                      URLQueryItem(name: "direction", value: "-1"), URLQueryItem(name: "limit", value: "40")]
         if let text { query.append(URLQueryItem(name: "search", value: text)) }
         components.queryItems = query
         guard let url = components.url,
-              let (data, response) = try? await URLSession.shared.data(from: url),
-              (response as? HTTPURLResponse)?.statusCode == 200,
+              let (data, status) = await fetch(url), status == 200,
               let list = try? JSONSerialization.jsonObject(with: data) as? [[String: Any]] else {
             return .failure("Couldn't reach Hugging Face. Check your connection, then refresh.")
         }
@@ -128,9 +147,9 @@ final class HuggingFaceCatalog: ObservableObject {
     /// Preferred quantizations, best balance first; files split into parts are skipped.
     nonisolated private static let preferred = ["Q4_K_M", "UD-Q4_K_XL", "Q4_K_S", "IQ4_XS", "Q4_0", "Q5_K_M", "Q8_0"]
 
-    nonisolated private static func pickFile(_ repo: String) async -> (String, String?, Int64?) {
+    nonisolated private static func pickFile(_ repo: String, _ fetch: Fetch) async -> (String, String?, Int64?) {
         guard let url = URL(string: "https://huggingface.co/api/models/\(repo)?blobs=true"),
-              let (data, _) = try? await URLSession.shared.data(from: url),
+              let (data, _) = await fetch(url),
               let info = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return (repo, nil, nil) }
         let files = (info["siblings"] as? [[String: Any]] ?? []).compactMap { file -> (String, Int64)? in
             guard let name = file["rfilename"] as? String, name.hasSuffix(".gguf"), !name.contains("-of-"),

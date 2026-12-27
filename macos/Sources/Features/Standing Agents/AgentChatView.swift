@@ -66,6 +66,10 @@ private struct AgentChatPane: View {
             }
         }
         .onChange(of: draft) { chat.draft = $0 }
+        .onChange(of: chat.returned) { _ in
+            draft = chat.draft
+            attached = chat.draftFiles
+        }
         .onDisappear { chat.keepDraft() }
         .onChange(of: attached) { chat.draftFiles = $0 }
         .onChange(of: chat.messages.isEmpty) { _ in loadStarters() }
@@ -99,13 +103,7 @@ private struct AgentChatPane: View {
                                         .overlay(RoundedRectangle(cornerRadius: Tellurion.Radius.card, style: .continuous)
                                             .strokeBorder(Tellurion.line, style: StrokeStyle(lineWidth: 1, dash: [4, 3])))
                                     HStack(spacing: 8) {
-                                        Text(chat.busy ? "Goes when \(task.name) has answered" : "Not sent").foregroundColor(Tellurion.dim)
-                                        if !chat.busy {
-                                            Button("Send Now") {
-                                                chat.sendQueued(to: task)
-                                            }
-                                            .buttonStyle(.plain).foregroundColor(Tellurion.gold)
-                                        }
+                                        Text("Goes when \(task.name) has answered").foregroundColor(Tellurion.dim)
                                         Button("Drop") { chat.unqueue() }.buttonStyle(.plain).foregroundColor(Tellurion.muted)
                                     }
                                     .font(Tellurion.font(.caption))
@@ -306,7 +304,7 @@ private struct AgentChatPane: View {
         guard !text.isEmpty || !attached.isEmpty else { return }
         if chat.busy {
             // It is working: what you wrote goes when it has answered.
-            chat.queue(AgentChatTurn.message(text, files: attached), files: attached)
+            chat.queue(text, files: attached)
             clearDraft()
             return
         }

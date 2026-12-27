@@ -391,14 +391,18 @@ final class PhoneServer: ObservableObject {
         case "ping":
             client.socket.send(Self.json(["t": "pong"]))
         case "unpair":
-            // The phone asked to be forgotten.
-            if !PhoneDevices.shared.remove(device.id) {
+            // The phone asked to be forgotten. It's told whether it was, before it's cut off.
+            if !PhoneDevices.shared.remove(device.id, beforeLeaving: { client.socket.send(Self.unpaired(saved: $0)) }) {
                 Self.log.error("A phone asked to be forgotten, and the list couldn't be saved")
             }
         default:
             break
         }
     }
+
+    /// The answer to a phone that asked to be forgotten: it's off the list, and whether that
+    /// was saved.
+    static func unpaired(saved: Bool) -> String { json(["t": "unpaired", "saved": saved]) }
 
     // MARK: Tabs
 

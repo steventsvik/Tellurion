@@ -124,6 +124,7 @@ async function refreshExplorer() {
 const isDirty = (tab) => tab.model.getAlternativeVersionId() !== tab.savedVersion;
 
 let reloading = false;      // true while we apply disk content (not the user typing)
+const saving = new WeakMap(); // tab → its save under way, so one file's saves don't overlap
 let lastUserEdit = 0;
 
 /**
@@ -134,10 +135,18 @@ let lastUserEdit = 0;
 async function openFile(path, { line, focus = true, preview = false, quiet = false, activate: show = true } = {}) {
   let tab = state.tabs.find(t => samePath(t.path, path));
   if (tab) path = tab.path;
+  let opened;
   if (!tab) {
     let result;
     try { result = await fs('read', { path }); } catch (e) { return quiet ? null : showError(e); }
+    opened = result;
     if (result.error) return quiet ? null : showError(result.error);
+    // It may have been opened by someone else while the disk was read.
+    tab = state.tabs.find(t => samePath(t.path, path));
+    if (tab) path = tab.path;
+  }
+  if (!tab) {
+    const result = opened;
     const uri = monacoRef.Uri.file(path);
     const model = monacoRef.editor.getModel(uri) || monacoRef.editor.createModel(result.content, undefined, uri);
     tab = { path, model, viewState: null, savedVersion: model.getAlternativeVersionId(), mtime: result.mtime,
@@ -197,12 +206,19 @@ async function closeTab(path) {
   if (isDirty(tab) && !confirm(`Do you want to save the changes you made to ${basename(path)}?\n\nOK saves, Cancel discards.`)) {
     // Discard.
   } else if (isDirty(tab)) {
-    await save(tab);
+    // What couldn't be saved, or was typed while it was, stays open.
+    if (!await save(tab) || isDirty(tab)) {
+      if (state.tabs.includes(tab)) activate(tab.path);
+      return;
+    }
   }
-  state.tabs.splice(index, 1);
+  // The tabs may have changed while the file was saved.
+  const at = state.tabs.indexOf(tab);
+  if (at < 0) return;
+  state.tabs.splice(at, 1);
   tab.model.dispose();
   if (state.active === path) {
-    const next = state.tabs[Math.min(index, state.tabs.length - 1)];
+    const next = state.tabs[Math.min(at, state.tabs.length - 1)];
     state.active = null;
     activate(next ? next.path : null);
   } else {
@@ -260,37 +276,73 @@ function renderBreadcrumbs() {
 
 // ---------- Saving & disk sync ----------------------------------------------
 
-async function save(tab = state.tabs.find(t => t.path === state.active)) {
-  if (!tab) return;
-  const result = await fs('write', { path: tab.path, content: tab.model.getValue() });
-  if (result.error) return showError(result.error);
-  tab.savedVersion = tab.model.getAlternativeVersionId();
+/** Saves a tab. True when what it held is on disk. A file's saves happen one after the other. */
+function save(tab = state.tabs.find(t => t.path === state.active)) {
+  if (!tab) return Promise.resolve(false);
+  const turn = (saving.get(tab) || Promise.resolve()).then(() => writeToDisk(tab));
+  saving.set(tab, turn.catch(() => {}));
+  return turn;
+}
+
+async function writeToDisk(tab) {
+  const over = () => confirm(`${basename(tab.path)} was changed on disk since you opened it.\n\nOK saves your version over it, Cancel leaves both as they are.`);
+  if (tab.conflict && !over()) return false;
+  // What is written is this text at this version: anything typed from here on is still unsaved.
+  const version = tab.model.getAlternativeVersionId(), content = tab.model.getValue();
+  const send = async (expect) => {
+    try { return await fs('write', { path: tab.path, content, expect }); } catch (e) { return { error: String(e.message || e) }; }
+  };
+  let result = await send(tab.conflict ? null : tab.mtime);
+  if (result.conflict) {
+    tab.conflict = true;
+    renderTabs();
+    if (!over()) return false;
+    result = await send(null);
+  }
+  if (result.error || result.conflict) {
+    showError(result.error || `${basename(tab.path)} keeps changing on disk. Try again.`);
+    return false;
+  }
+  tab.savedVersion = version;
   tab.mtime = result.mtime;
   tab.conflict = false;
   renderTabs();
   renderTree();
+  return true;
+}
+
+/**
+ * Puts what was read from disk into a tab that was clean when the read began. If something was
+ * typed while the disk was read, the typing stays and the tab is marked as differing from disk.
+ */
+function takeFromDisk(tab, result) {
+  if (!state.tabs.includes(tab)) return;
+  if (isDirty(tab)) {
+    if (result.content !== tab.model.getValue()) tab.conflict = true;
+    return;
+  }
+  tab.mtime = result.mtime;
+  if (result.content === tab.model.getValue()) return;
+  const isActive = tab.path === state.active;
+  const view = isActive ? editor.saveViewState() : null;
+  reloading = true;
+  tab.model.pushEditOperations([], [{ range: tab.model.getFullModelRange(), text: result.content }], () => null);
+  reloading = false;
+  tab.savedVersion = tab.model.getAlternativeVersionId();
+  if (isActive && view) editor.restoreViewState(view);
 }
 
 // Agents edit files constantly; keep open files in sync with the disk.
 async function syncWithDisk() {
   if (!state.tabs.length || document.hidden || !panelVisible) return;
   const mtimes = await fs('stat', { paths: state.tabs.map(t => t.path) });
-  for (const tab of state.tabs) {
+  // A copy of the list: tabs can open and close while the disk is read.
+  for (const tab of [...state.tabs]) {
     const mtime = mtimes[tab.path];
-    if (mtime == null || mtime === tab.mtime) continue;
+    if (mtime == null || mtime === tab.mtime || !state.tabs.includes(tab)) continue;
     if (isDirty(tab)) { tab.conflict = true; continue; }
     const result = await fs('read', { path: tab.path });
-    if (result.error) continue;
-    tab.mtime = result.mtime;
-    if (result.content !== tab.model.getValue()) {
-      const isActive = tab.path === state.active;
-      const view = isActive ? editor.saveViewState() : null;
-      reloading = true;
-      tab.model.pushEditOperations([], [{ range: tab.model.getFullModelRange(), text: result.content }], () => null);
-      reloading = false;
-      tab.savedVersion = tab.model.getAlternativeVersionId();
-      if (isActive && view) editor.restoreViewState(view);
-    }
+    if (!result.error) takeFromDisk(tab, result);
   }
   renderTabs();
 }
@@ -1625,12 +1677,7 @@ async function agentCatchUp(changes) {
 async function reloadFromDisk(tab) {
   if (isDirty(tab)) return;
   const result = await fs('read', { path: tab.path });
-  if (result.error || result.content === tab.model.getValue()) return;
-  tab.mtime = result.mtime;
-  reloading = true;
-  tab.model.pushEditOperations([], [{ range: tab.model.getFullModelRange(), text: result.content }], () => null);
-  reloading = false;
-  tab.savedVersion = tab.model.getAlternativeVersionId();
+  if (!result.error) takeFromDisk(tab, result);
 }
 
 // ---------- Opening the panel -----------------------------------------------
