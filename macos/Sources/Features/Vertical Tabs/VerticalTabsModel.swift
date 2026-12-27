@@ -373,8 +373,6 @@ extension VerticalTabsMenu: NSMenuItemValidation {
             return true
         }
         if menuItem.action == #selector(raceAgents(_:)) { return !TerminalWindows.all.isEmpty }
-        // A board has its orchestrator cards.
-        if menuItem.action == #selector(showOrchestrator(_:)) { return !(TerminalWindows.front is BoardController) }
         if menuItem.action == #selector(showLocalhost(_:)) || menuItem.action == #selector(showReview(_:))
             || menuItem.action == #selector(showActivity(_:)) { return true }
         if menuItem.action == #selector(toggleVisualFix(_:)) {

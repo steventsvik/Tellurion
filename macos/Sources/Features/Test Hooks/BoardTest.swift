@@ -20,6 +20,9 @@ import GhosttyKit
 ///     resizetile <n> <dx> <dy>   drag tile n's corner
 ///     pan <dx> <dy>              drag empty board
 ///     clicktile <n> header|body [clicks]
+///     page <name>|close          open a sidebar page over the board (inbox, orchestrator…), or close it
+///     clickat <x> <y>            a real click at a window point (from the top-left corner)
+///     canvasmenu <x> <y> [opt]   log the menu a right-click there would open
 ///     scrollzoom <dy>            ⌘-scroll over empty board
 ///     keys <combo>               e.g. cmd+opt+9, cmd+t, cmd+z
 ///     camera <x> <y>             put the view's top-left corner at a board point
@@ -220,6 +223,40 @@ enum BoardTest {
             guard args.count == 2, let dx = Double(args[0]), let dy = Double(args[1]),
                   let start = emptyPoint(in: controller) else { return }
             drag(from: start, by: CGSize(width: dx, height: dy), in: controller)
+        case "page":
+            // page <name>|close: a sidebar page over this board, as its rail button opens it.
+            if let page = SidebarPage.allCases.first(where: { "\($0)" == args.first }) {
+                SidebarPages.shared.open(page, over: controller.window)
+            } else {
+                SidebarPages.shared.close()
+            }
+            DemoDirector.note("page \(SidebarPages.shared.page.map { "\($0)" } ?? "none") overBoard=\(SidebarPages.shared.isShown(over: controller.window))")
+        case "clickat":
+            // clickat <x> <y>: a real click at a point of the window, from its top-left corner.
+            guard args.count >= 2, let x = Double(args[0]), let y = Double(args[1]), let window = controller.window else { return }
+            mouse(.leftMouseDown, CGPoint(x: x, y: y), in: window)
+            mouse(.leftMouseUp, CGPoint(x: x, y: y), in: window)
+        case "canvasmenu":
+            // canvasmenu <x> <y> [opt]: logs the menu a right-click there would open, without
+            // opening it (a menu on screen would come to the front). With opt, ⌥ is held.
+            guard args.count >= 2, let x = Double(args[0]), let y = Double(args[1]), let window = controller.window,
+                  let content = window.contentView else { return }
+            let location = NSPoint(x: x, y: content.bounds.height - y)
+            guard let event = NSEvent.mouseEvent(with: .rightMouseDown, location: location,
+                                                 modifierFlags: args.contains("opt") ? [.option] : [],
+                                                 timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
+                                                 context: nil, eventNumber: 0, clickCount: 1, pressure: 1),
+                  let hit = content.hitTest(location) else { return }
+            func titles(_ menu: NSMenu) -> String {
+                menu.items.map { item in
+                    if item.isSeparatorItem { return "—" }
+                    let name = item.isEnabled ? item.title : "(\(item.title))"
+                    return item.submenu.map { "\(name) [\(titles($0))]" } ?? name
+                }.joined(separator: " | ")
+            }
+            let menu = hit.menu(for: event)
+            DemoDirector.note("canvasmenu on \(Swift.type(of: hit)): \(menu.map(titles) ?? "no menu") radial=\(controller.model.radial != nil)")
+            controller.model.radial = nil
         case "clicktile":
             guard args.count >= 2, let surface = tile(args[0], of: controller),
                   let rect = windowRect(of: surface, in: controller), let window = controller.window else { return }

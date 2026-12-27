@@ -1077,7 +1077,8 @@ final class BoardController: BaseTerminalController {
     func fitAll(animated: Bool = true) {
         let ids = Set(model.nodeIDs)
         guard let all = model.frames.filter({ ids.contains($0.key) }).values.boundingRect else { return }
-        zoom(toFit: all.insetBy(dx: -60, dy: -60), animated: animated)
+        // Clear of the palettes and the top bar, as Auto Layout leaves it.
+        zoom(toShow: all, animated: animated)
     }
 
     func zoom(by factor: CGFloat) {

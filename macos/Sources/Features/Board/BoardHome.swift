@@ -88,50 +88,115 @@ struct BoardTopBar: View {
     /// Not observed: the bar would redraw on every pan and zoom. It follows agents and tiles.
     let model: BoardModel
     @State private var liveCount = 0
+    @State private var name = ""
     @State private var waiting: [UUID: Int] = [:]
     @ObservedObject private var index = BoardProjectsIndex.shared
     @ObservedObject private var usage = UsageMonitor.shared
     @ObservedObject private var settings = TellurionSettings.shared
 
+    /// How much of the bar is drawn. It gets shorter as the window does, and never goes away:
+    /// Home and the way to another board are always there.
+    private enum Level { case full, medium, compact }
+
     var body: some View {
+        ViewThatFits(in: .horizontal) {
+            row(.full)
+            row(.medium)
+            row(.compact)
+        }
+        .onReceive(model.$name.removeDuplicates()) { name = $0 }
+        .onReceive(model.$agentTick) { _ in DispatchQueue.main.async { refreshCounts() } }
+        .onReceive(model.$surfaces) { _ in DispatchQueue.main.async { refreshCounts() } }
+    }
+
+    private func row(_ level: Level) -> some View {
         let key = BoardProjectsIndex.key(of: controller.workspace)
         let project = index.project(key)
-        HStack(spacing: 6) {
-            pill { BoardHome.show() } label: { Label("Home", systemImage: "chevron.left") }
-            Menu {
-                ForEach(index.projects) { other in
-                    Button(other.name) {
-                        if let first = other.boards.first, let ghostty = BoardHome.ghostty { Board.reopen(ghostty, first) }
-                    }
-                }
-                Divider()
-                Button("New Project…") { BoardHome.chooseProject() }
-            } label: {
-                Label(project?.name ?? "No project", systemImage: "folder").font(Tellurion.font(.label, weight: .medium))
+        return HStack(spacing: 6) {
+            pill { BoardHome.show() } label: {
+                if level == .compact { Image(systemName: "house") } else { Label("Home", systemImage: "chevron.left") }
             }
-            .menuStyle(.borderlessButton).menuIndicator(.visible).fixedSize()
-            .boardPill()
-            ForEach(project?.boards ?? [], id: \.id) { board in tab(board) }
-            pill { BoardHome.newBoard(in: project?.folder ?? controller.workspace.folder) } label: { Image(systemName: "plus") }
-                .help("New board in this project")
-            pill { controller.window?.performClose(nil) } label: { Label("Close", systemImage: "xmark") }
-            Rectangle().fill(Tellurion.line).frame(width: 1, height: 18).padding(.horizontal, 2)
-            live
-            if let reset = soonestReset {
+            .help("Home: every project and board")
+            .accessibilityLabel("Home")
+            if level == .compact {
+                // This project's boards, the other projects, and a new board, in one menu.
+                Menu {
+                    ForEach(project?.boards ?? [], id: \.id) { board in
+                        Button { open(board) } label: {
+                            if board.id == controller.workspace.id { Label(board.name, systemImage: "checkmark") } else { Text(board.name) }
+                        }
+                    }
+                    Button("New Board") { BoardHome.newBoard(in: project?.folder ?? controller.workspace.folder) }
+                    Divider()
+                    // What a right-click on a board's tab offers when the tabs are showing.
+                    // This board is in a window already, so the others are what can be opened.
+                    let others = (project?.boards ?? []).filter { $0.id != controller.workspace.id }
+                    if !others.isEmpty {
+                        Menu("Open in New Window") {
+                            ForEach(others, id: \.id) { board in Button(board.name) { open(board, newWindow: true) } }
+                        }
+                    }
+                    Button("Delete This Board…") { Board.delete(controller.workspace, from: controller) }
+                    Divider()
+                    projects
+                } label: {
+                    Label(name, systemImage: "square.grid.3x3.square").font(Tellurion.font(.label, weight: .medium))
+                        .lineLimit(1).frame(maxWidth: 150)
+                }
+                .menuStyle(.borderlessButton).menuIndicator(.visible).fixedSize()
+                .boardPill()
+                .help("This project's boards, and your other projects")
+            } else {
+                Menu { projects } label: {
+                    Label(project?.name ?? "No project", systemImage: "folder").font(Tellurion.font(.label, weight: .medium))
+                }
+                .menuStyle(.borderlessButton).menuIndicator(.visible).fixedSize()
+                .boardPill()
+                ForEach(project?.boards ?? [], id: \.id) { board in tab(board) }
+                pill { BoardHome.newBoard(in: project?.folder ?? controller.workspace.folder) } label: { Image(systemName: "plus") }
+                    .help("New board in this project")
+                    .accessibilityLabel("New board in this project")
+            }
+            if level == .full {
+                pill { controller.window?.performClose(nil) } label: { Label("Close", systemImage: "xmark") }
+                Rectangle().fill(Tellurion.line).frame(width: 1, height: 18).padding(.horizontal, 2)
+            }
+            if level != .compact { live }
+            if level == .full, let reset = soonestReset {
                 pill { if TellurionSettings.isOn(.accounts) { model.showAccounts = true } } label: {
                     Label("resets \(Self.time(reset))", systemImage: "clock").font(Tellurion.font(.label))
                 }
                 .help("When your usage limit resets next. Click for accounts.")
             }
             if BoardStore.isReadOnly(controller.workspace.id) {
-                Label("Saved by a newer Tellurion: changes here aren't kept.", systemImage: "lock")
-                    .font(Tellurion.font(.label)).foregroundColor(Tellurion.muted)
-                    .boardPill()
+                let why = "Saved by a newer Tellurion: changes here aren't kept."
+                Group {
+                    if level == .full { Label(why, systemImage: "lock") } else { Image(systemName: "lock") }
+                }
+                .font(Tellurion.font(.label)).foregroundColor(Tellurion.muted)
+                .boardPill()
+                .help(why)
+                .accessibilityLabel(why)
             }
         }
         .fixedSize()
-        .onReceive(model.$agentTick) { _ in DispatchQueue.main.async { refreshCounts() } }
-        .onReceive(model.$surfaces) { _ in DispatchQueue.main.async { refreshCounts() } }
+    }
+
+    /// Your other projects, and a new one.
+    @ViewBuilder
+    private var projects: some View {
+        ForEach(index.projects) { other in
+            Button(other.name) {
+                if let first = other.boards.first { open(first) }
+            }
+        }
+        Divider()
+        Button("New Project…") { BoardHome.chooseProject() }
+    }
+
+    private func open(_ board: BoardWorkspace, newWindow: Bool = false) {
+        guard newWindow || board.id != controller.workspace.id, let ghostty = BoardHome.ghostty else { return }
+        Board.reopen(ghostty, board, newWindow: newWindow)
     }
 
     private func refreshCounts() {
@@ -145,9 +210,7 @@ struct BoardTopBar: View {
     private func tab(_ board: BoardWorkspace) -> some View {
         let current = board.id == controller.workspace.id
         let waiting = self.waiting[board.id] ?? 0
-        return Button {
-            if !current, let ghostty = BoardHome.ghostty { Board.reopen(ghostty, board) }
-        } label: {
+        return Button { open(board) } label: {
             HStack(spacing: 5) {
                 Text(board.name).font(Tellurion.font(.label, weight: current ? .semibold : .regular)).lineLimit(1)
                 if waiting > 0 {
@@ -161,6 +224,12 @@ struct BoardTopBar: View {
             .overlay(Capsule().strokeBorder(current ? Tellurion.core.opacity(0.7) : Tellurion.lineStrong))
         }
         .buttonStyle(.plain)
+        // What the sidebar's list of boards offered, on the board itself.
+        .contextMenu {
+            Button("Open in New Window") { open(board, newWindow: true) }
+            Divider()
+            Button("Delete Board…") { Board.delete(board, from: controller) }
+        }
     }
 
     private var live: some View {

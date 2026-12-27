@@ -143,6 +143,8 @@ final class SidebarPages: ObservableObject {
     @Published private var chosen: [SidebarPage: String] = [:]
     /// The terminal window the page was opened over.
     private var home: ObjectIdentifier?
+    /// That window is a board. Its page is its own: a window of tabs beside it doesn't show it.
+    @Published private(set) var overBoard = false
     private var observer: NSObjectProtocol?
     private var presenting: NSObjectProtocol?
     private var switched: NSObjectProtocol?
@@ -166,6 +168,8 @@ final class SidebarPages: ObservableObject {
                   TerminalWindows.controller(of: window) != nil else { return }
             if let home = self.home, home != ObjectIdentifier(window) { self.close() }
             self.home = ObjectIdentifier(window)
+            let board = TerminalWindows.controller(of: window) is BoardController
+            if self.overBoard != board { self.overBoard = board }
         }
     }
 
@@ -189,6 +193,7 @@ final class SidebarPages: ObservableObject {
     func open(_ page: SidebarPage, section: String? = nil, over window: NSWindow?) {
         guard Self.isOffered(page) else { return }
         home = window.map(ObjectIdentifier.init)
+        overBoard = TerminalWindows.controller(of: window) is BoardController
         if let section { chosen[page] = section }
         withAnimation(Motion.quick) { self.page = page }
     }
@@ -231,11 +236,22 @@ final class SidebarPages: ObservableObject {
         TerminalWindows.controller(of: NSApp.keyWindow ?? NSApp.mainWindow) as? TerminalController
     }
 
-    /// Shows `page` in the window of tabs in front; `window` opens the tool on its own when
-    /// there is none, as from a tool's window or the phone.
+    /// The window a shortcut or menu item would show a page in: the front window, when it's a
+    /// window of tabs or a board.
+    static var frontHost: BaseTerminalController? {
+        TerminalWindows.controller(of: NSApp.keyWindow ?? NSApp.mainWindow)
+    }
+
+    /// Whether `window` is where the page is showing.
+    func isShown(over window: NSWindow?) -> Bool {
+        page != nil && window.map(ObjectIdentifier.init) == home
+    }
+
+    /// Shows `page` in the window of tabs or the board in front; `window` opens the tool on its
+    /// own when there is none, as from a tool's window or the phone.
     static func show(_ page: SidebarPage, section: String? = nil, or window: () -> Void) {
-        if let tabs = frontTabs, isOffered(page) {
-            shared.open(page, section: section, over: tabs.window)
+        if let host = frontHost, isOffered(page) {
+            shared.open(page, section: section, over: host.window)
         } else {
             window()
         }
