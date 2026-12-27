@@ -71,6 +71,9 @@ enum TestHooks {
     /// so a test copy behind other work (or on another desktop) can have its frames checked
     /// with the demo script's `shot`.
     static let drawsHidden = flag("TELLURION_TEST_DRAW_HIDDEN")
+    /// `TELLURION_DEMO_BACKGROUND=1`: a script leaves the app where it is, and a test copy started
+    /// from its binary opens its boards behind every other window.
+    static let staysBehind = flag("TELLURION_DEMO_BACKGROUND")
 
     /// `TELLURION_PHONE_DEV=1`: the phone server serves on this Mac only, without Tailscale,
     /// and lets in local requests that carry no login. Its paired phones are a separate list.
@@ -112,6 +115,7 @@ enum TestHooks {
     static var showsBackgroundSample: Bool { false }
     static var health: String? { nil }
     static let drawsHidden = false
+    static let staysBehind = false
     static let motionOff: Set<String> = []
     static var phoneDev: Bool { false }
     static var phonePort: UInt16? { nil }

@@ -323,13 +323,14 @@ final class BoardController: BaseTerminalController {
         window.contentView = NSHostingView(rootView: BoardWindowView(controller: self, model: model).environmentObject(ghostty))
         window.title = workspace.name
 
-        window.makeKeyAndOrderFront(nil)
+        if TestHooks.staysBehind { window.orderBack(nil) } else { window.makeKeyAndOrderFront(nil) }
         replaced?.orderOut(nil)
         if let first = surfaceTree.root?.leftmostLeaf() {
             Ghostty.moveFocus(to: first)
         }
         installToolKeys()
         BoardTest.startIfRequested(self)
+        BoardBench.startIfRequested()
     }
 
     /// The canvas is in the window: put the camera where it was, or on the tiles.
@@ -1130,10 +1131,16 @@ final class BoardController: BaseTerminalController {
 
     // MARK: Hidden tiles do no work
 
+    /// Whether anyone can see the board: its window is on screen and not covered.
+    var isOnScreen: Bool {
+        guard let window else { return false }
+        return window.occlusionState.contains(.visible) || (TestHooks.drawsHidden && window.isVisible)
+    }
+
     /// Tiles scrolled out of view, and all of them when the window is hidden, stop drawing.
     func updateVisibility() {
         guard let canvas else { return }
-        let windowVisible = window?.occlusionState.contains(.visible) ?? false
+        let windowVisible = isOnScreen
         let view = canvas.documentVisibleRect.insetBy(dx: -80, dy: -80)
         for card in canvas.documentView?.subviews.compactMap({ $0 as? BoardCardView }) ?? [] {
             card.updateBoardVisibility(windowVisible: windowVisible, visibleRect: view, zoom: model.zoom)

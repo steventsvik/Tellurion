@@ -80,7 +80,7 @@ final class BoardTiles {
             view.removeFromSuperview()
             cardViews[id] = nil
         }
-        let motion = TellurionSettings.motion == .full && (controller.window?.occlusionState.contains(.visible) ?? false)
+        let motion = TellurionSettings.motion == .full && controller.isOnScreen
         // Arranging slides the tiles; everything else (dragging, restoring) puts them straight there.
         let animate = model.animateNextLayout && motion
         model.animateNextLayout = false

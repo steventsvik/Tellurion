@@ -376,6 +376,8 @@ class AppDelegate: NSObject,
 
             // We run in the background, this forces us to the front.
             DispatchQueue.main.async {
+                // A test copy asked to stay behind the user's windows does.
+                if TestHooks.staysBehind { return }
                 NSApp.setActivationPolicy(.regular)
                 NSApp.activate(ignoringOtherApps: true)
                 NSApp.unhide(nil)
