@@ -8,7 +8,10 @@ import SwiftUI
 final class BoardModel: ObservableObject {
     /// The tiles in the window's tree, in the order they were added.
     @Published var surfaces: [Ghostty.SurfaceView] = []
-    @Published var frames: [UUID: CGRect] = [:]
+    /// Not published: they change on every step of a drag, and no SwiftUI view draws them. The
+    /// tiles follow `framesDidChange` (see BoardTiles).
+    var frames: [UUID: CGRect] = [:] { didSet { framesDidChange.send() } }
+    let framesDidChange = PassthroughSubject<Void, Never>()
     /// Back to front.
     @Published var order: [UUID] = []
     /// The zoom once a pinch or zoom animation has settled (not every step of it).

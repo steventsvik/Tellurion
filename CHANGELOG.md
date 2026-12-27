@@ -14,6 +14,8 @@ What changed in each Tellurion (formerly GhosttyEXTREME) release. Work in progre
   - **Equalize Sizes:** every terminal the same size, in the order they're in.
   - **Fit to Window:** the arrangement you have, scaled to fill the window.
   - With more terminals than fit at a usable size, the arrangement is made larger and the board zooms out to show all of it. Notes, sketches and labels stay where they are, and Undo puts the tiles back.
+- **Board: lighter on your Mac.**
+  - Dragging a tile takes about half the processor time it did.
 
 ## 2.7.1
 

@@ -33,7 +33,7 @@ final class BoardTiles {
         document.addSubview(ink)
         let model = controller.model
         // Batched to the next turn of the run loop: several of these change together.
-        Publishers.Merge6(model.$surfaces.map { _ in () }, model.$frames.map { _ in () }, model.$order.map { _ in () },
+        Publishers.Merge5(model.$surfaces.map { _ in () }, model.$order.map { _ in () },
                           model.$zoom.map { _ in () }, model.$agentTick.map { _ in () }, model.$focused.map { _ in () })
             .merge(with: model.$titles.map { _ in () }, model.$projects.map { _ in () }, model.$colors.map { _ in () })
             .merge(with: model.$sketches.map { _ in () }, model.$focusedSketch.map { _ in () }, model.$cards.map { _ in () })
@@ -42,6 +42,7 @@ final class BoardTiles {
                    model.$tool.map { _ in () })
             .sink { [weak self] in self?.needsSync() }
             .store(in: &cancellables)
+        model.framesDidChange.sink { [weak self] in self?.queueUpdate() }.store(in: &cancellables)
         NotificationCenter.default.publisher(for: TellurionSettings.featuresDidChange)
             .merge(with: NotificationCenter.default.publisher(for: NSWindow.didChangeOcclusionStateNotification)
                 .filter { [weak controller] note in (note.object as? NSWindow) === controller?.window })
@@ -50,20 +51,61 @@ final class BoardTiles {
         sync()
     }
 
+    private var updateQueued = false
+    /// More than places changed: the queued update looks at everything.
     private var syncQueued = false
 
-    /// One sync for everything that changed this turn of the run loop.
     private func needsSync() {
-        guard !syncQueued else { return }
         syncQueued = true
+        queueUpdate()
+    }
+
+    /// One update for everything that changed this turn of the run loop.
+    private func queueUpdate() {
+        guard !updateQueued else { return }
+        updateQueued = true
         DispatchQueue.main.async { [weak self] in
-            self?.syncQueued = false
-            self?.sync()
+            guard let self else { return }
+            self.updateQueued = false
+            if self.syncQueued { self.sync() } else { self.place() }
         }
+    }
+
+    /// Only places changed (every step of a drag): moves what moved, and what follows it.
+    private func place() {
+        guard let controller else { return }
+        let model = controller.model
+        // Sliding there is `sync`'s.
+        guard !model.animateNextLayout else { return sync() }
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        func move(_ view: NSView, _ id: UUID) {
+            if let frame = model.frames[id], view.frame != frame { view.frame = frame }
+        }
+        for (id, view) in views { move(view, id) }
+        for (id, view) in sketchViews { move(view, id) }
+        for (id, view) in cardViews { move(view, id) }
+        for (id, view) in labelViews where !view.isEditing { move(view, id) }
+        if model.ink.contains(where: { $0.anchor != nil }) { ink.update(model.ink) }
+        CATransaction.commit()
+        controller.updateVisibility()
+        updateGroups()
+    }
+
+    /// Behind the tiles: the groups' areas and the orchestrators' wires. Each is redrawn only
+    /// when it changed.
+    private func updateGroups(motion: Bool? = nil) {
+        guard let controller else { return }
+        let model = controller.model
+        let wiring = model.wiring.flatMap { controller.orchestrator($0) }.map { (BoardProjects.nsColor($0.color), Set($0.groups)) }
+        groups.update(groups: Self.groups(model), zoom: model.zoom, wiring: wiring)
+        groups.update(links: controller.teamLinks(), zoom: model.zoom, motion: motion)
+        groups.update(named: controller.namedGroupDisplays(), zoom: model.zoom, wiring: wiring)
     }
 
     func sync() {
         guard let controller, let document else { return }
+        syncQueued = false
         let model = controller.model
         let ids = Set(model.surfaces.map(\.id))
         for (id, view) in views where !ids.contains(id) {
@@ -163,11 +205,7 @@ final class BoardTiles {
                 for (view, frame) in moves { view.animator().frame = frame }
             }
         }
-        groups.update(groups: Self.groups(model), zoom: model.zoom,
-                      wiring: wiringTeam.map { (BoardProjects.nsColor($0.color), Set($0.groups)) })
-        groups.update(links: controller.teamLinks(), zoom: model.zoom, motion: motion)
-        groups.update(named: controller.namedGroupDisplays(), zoom: model.zoom,
-                      wiring: wiringTeam.map { (BoardProjects.nsColor($0.color), Set($0.groups)) })
+        updateGroups(motion: motion)
         // Back to front, without removing anything (that would take a terminal's focus).
         let order = Dictionary(model.order.enumerated().map { ($1, $0) }, uniquingKeysWith: { a, _ in a })
         let nodes: [(UUID, NSView)] = views.map { ($0, $1) } + sketchViews.map { ($0, $1) } + cardViews.map { ($0, $1) }
