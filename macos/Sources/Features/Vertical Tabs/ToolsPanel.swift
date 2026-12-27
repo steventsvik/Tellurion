@@ -125,8 +125,9 @@ private struct ToolsPanel: View {
         let owner = owner
         let pwd = owner.focusedSurface?.pwd
         let hermes = HermesSessions.shared.isHermes(owner)
+        let board = owner as? BoardController
         let tab = [
-            hermes ? nil : tool(.editor, PixelIcon.code.symbol, "Code editor", "Watch the agent edit, live") {
+            hermes || board != nil ? nil : tool(.editor, PixelIcon.code.symbol, "Code editor", "Watch the agent edit, live") {
                 SidebarPages.besideTerminal(isOpen: EditorPanel.shared.isVisible(owner)) { EditorPanel.shared.toggle(from: owner) }
             },
             hermes ? nil : tool(.visualFix, PixelIcon.target.symbol, "Visual Fix", "Point at your app, have it changed") {
@@ -161,7 +162,7 @@ private struct ToolsPanel: View {
                  title: condensed ? "Expand view" : "Condense view",
                  detail: condensed ? "Show agent details on each tab" : "One line per tab") { condensed.toggle() },
         ]
-        return [Section(title: "This tab", tools: tab.compactMap { $0 }, tint: ToolsTint.tab),
+        return [Section(title: board == nil ? "This tab" : "This tile", tools: tab.compactMap { $0 }, tint: ToolsTint.tab),
                 Section(title: "This project", tools: project.compactMap { $0 }, tint: ToolsTint.project),
                 Section(title: "This Mac", tools: mac.compactMap { $0 }, tint: ToolsTint.mac),
                 Section(title: "This window", tools: window.compactMap { $0 }, tint: ToolsTint.window)].filter { !$0.tools.isEmpty }

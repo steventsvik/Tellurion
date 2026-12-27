@@ -6,6 +6,15 @@ What changed in each Tellurion (formerly GhosttyEXTREME) release. Work in progre
 
 ## Unreleased
 
+- **The Board is back.** 2.7.0 took the Board layout out; it returns as it was: terminals as tiles on a zoomable canvas, groups and presets, notes, checklists, kanban and sketches, web and media tiles, the Agent Map and Mission Map, the board's agent bar and orchestrator cards. Pick it in **Settings → Edition**. Boards you had before 2.7.0 were never deleted and open again as you left them.
+- **Board: Auto Layout.** A new button in the board's toolbar, and **Auto Layout** in the board's right-click menu, arranges the terminals in one click, without closing or restarting any of them:
+  - **Grid:** equal tiles that fill the window.
+  - **Columns** and **Rows:** side by side at full height, or one above the other at full width.
+  - **Main and Stack:** the terminal you're in, large, with the others stacked beside it.
+  - **Equalize Sizes:** every terminal the same size, in the order they're in.
+  - **Fit to Window:** the arrangement you have, scaled to fill the window.
+  - With more terminals than fit at a usable size, the arrangement is made larger and the board zooms out to show all of it. Notes, sketches and labels stay where they are, and Undo puts the tiles back.
+
 ## 2.7.1
 
 - **The editor no longer loses what you typed.** Four ways it could:

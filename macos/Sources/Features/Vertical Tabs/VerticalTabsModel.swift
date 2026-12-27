@@ -340,6 +340,11 @@ final class VerticalTabsMenu: NSObject {
     }
 
     @objc func toggle(_ sender: Any?) {
+        // On a board, ⌃⌘S shows or hides the board's list.
+        if let board = NSApp.keyWindow?.windowController as? BoardController {
+            board.model.showSidebar.toggle()
+            return
+        }
         let defaults = UserDefaults.standard
         let show = !defaults.verticalTabsVisible
         let delta = show ? VerticalTabs.occupiedWidth : -VerticalTabs.occupiedWidth
@@ -368,7 +373,8 @@ extension VerticalTabsMenu: NSMenuItemValidation {
             return true
         }
         if menuItem.action == #selector(raceAgents(_:)) { return !TerminalWindows.all.isEmpty }
-        if menuItem.action == #selector(showOrchestrator(_:)) { return true }
+        // A board has its orchestrator cards.
+        if menuItem.action == #selector(showOrchestrator(_:)) { return !(TerminalWindows.front is BoardController) }
         if menuItem.action == #selector(showLocalhost(_:)) || menuItem.action == #selector(showReview(_:))
             || menuItem.action == #selector(showActivity(_:)) { return true }
         if menuItem.action == #selector(toggleVisualFix(_:)) {
@@ -378,6 +384,10 @@ extension VerticalTabsMenu: NSMenuItemValidation {
         if menuItem.action == #selector(toggleCommandBlocks(_:)) {
             menuItem.state = EditorPanel.frontController.map { CommandBlocksPanel.shared.isVisible($0) } == true ? .on : .off
             return EditorPanel.frontController != nil
+        }
+        if let board = NSApp.keyWindow?.windowController as? BoardController {
+            menuItem.state = board.model.showSidebar ? .on : .off
+            return true
         }
         menuItem.state = UserDefaults.standard.verticalTabsVisible ? .on : .off
         return true

@@ -88,11 +88,14 @@ struct DreamCoreTests {
     }
 
     @Test func anOrchestratorsMessagesArentYours() throws {
-        let opening = OrchestratorPrompt.memberIntro(role: "reviewer", orchestrator: "Vega") + " Your task: look at it."
+        let opening = OrchestratorPrompt.memberIntro(role: "reviewer", orchestrator: "Vega", place: .tabs) + " Your task: look at it."
         let work = try #require(read([you(opening), agent("Done", 1), you("From Vega, to you as the reviewer: don't stop yet", 20), agent("Done", 21),
                                       you("No, always ask me first", 40), agent("Sure", 41), you("From now on, use tabs", 60)]))
         #expect(work.prompts.map(\.text) == ["No, always ask me first", "From now on, use tabs"] && work.waits.isEmpty)
         #expect(read([you(opening), you("From Vega: go on", 1)]) == nil)
+        // On a board the opening says so, and is the orchestrator's all the same.
+        let onBoard = OrchestratorPrompt.memberIntro(role: nil, orchestrator: "Vega", place: .board) + " Your task: look at it."
+        #expect(read([you(onBoard), you("From Vega: go on", 1)]) == nil)
         #expect(try #require(read([you("Go"), agent("Done", 1), you("From Orchestrator, to you as the A: no, stop", 20)])).prompts.map(\.text) == ["Go"])
     }
 
