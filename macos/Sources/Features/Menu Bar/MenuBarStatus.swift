@@ -105,16 +105,24 @@ final class MenuBarStatus: NSObject, NSMenuDelegate {
         }
 
         menu.addItem(.separator())
-        let boards = BoardStore.all()
-        if !boards.isEmpty {
-            menu.addItem(Self.header("Boards"))
+        // The same boards under the same projects as Home and a board's top bar, most recent first.
+        let projects = BoardProjectsIndex.shared.projects
+        if !projects.isEmpty {
             let open = Set(BoardController.all.map(\.workspace.id))
-            for board in boards.prefix(8) {
-                let item = ClosureMenuItem(board.name, image: NSImage(systemSymbolName: "square.grid.3x3.square", accessibilityDescription: nil)) {
-                    Self.withApp { Board.reopen($0, board) }
+            var left = 10
+            for project in projects where left > 0 {
+                menu.addItem(Self.header(projects.count == 1 ? "Boards" : project.name))
+                for board in project.boards.prefix(left) {
+                    let item = ClosureMenuItem(board.name, image: NSImage(systemSymbolName: "square.grid.3x3.square", accessibilityDescription: nil)) {
+                        Self.withApp { Board.reopen($0, board) }
+                    }
+                    item.state = open.contains(board.id) ? .on : .off
+                    menu.addItem(item)
+                    left -= 1
                 }
-                item.state = open.contains(board.id) ? .on : .off
-                menu.addItem(item)
+            }
+            if projects.reduce(0, { $0 + $1.boards.count }) > 10 {
+                menu.addItem(ClosureMenuItem("All Boards…", image: nil) { Self.withApp { _ in BoardHome.show() } })
             }
             menu.addItem(.separator())
         }
