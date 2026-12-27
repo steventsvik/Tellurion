@@ -139,6 +139,8 @@ final class BoardController: BaseTerminalController {
     var restarting: Set<UUID> = []
     /// Which tiles were last told they're visible.
     private(set) var visible: [UUID: Bool] = [:]
+    /// Terminals shown too small to read, which the core renders at a low rate.
+    private var throttled: Set<UUID> = []
     private var saveWork: DispatchWorkItem?
     /// An agent changed while nobody could see the board.
     private var owesAgentTick = false
@@ -394,6 +396,8 @@ final class BoardController: BaseTerminalController {
     override func surfaceTreeDidChange(from: SplitTree<Ghostty.SurfaceView>, to: SplitTree<Ghostty.SurfaceView>) {
         super.surfaceTreeDidChange(from: from, to: to)
         let surfaces = Array(to)
+        // A terminal that leaves (for a classic window, or closed and kept for undo) draws at full rate again.
+        for view in from where throttled.contains(view.id) && !to.contains(view) { setThrottled(false, view) }
         // Undo keeps a closed terminal alive; it isn't the board's focused tile any more.
         if let focused = model.focused?.value, !to.contains(focused) { model.focused = nil }
         // A paused tile that closes is continued, so it can quit.
@@ -1169,6 +1173,8 @@ final class BoardController: BaseTerminalController {
             card.updateBoardVisibility(windowVisible: windowVisible, visibleRect: view, zoom: model.zoom)
         }
         let collapsed = collapsedTiles
+        // The canvas's own zoom, not the model's: that one is only set once a pinch ends.
+        let small = canvas.magnification < Self.readableZoom
         for surfaceView in surfaceTree {
             guard let surface = surfaceView.surface, let frame = model.frames[surfaceView.id] else { continue }
             let on = windowVisible && frame.intersects(view) && !collapsed.contains(surfaceView.id)
@@ -1176,7 +1182,18 @@ final class BoardController: BaseTerminalController {
                 visible[surfaceView.id] = on
                 ghostty_surface_set_occlusion(surface, on)
             }
+            if throttled.contains(surfaceView.id) != small { setThrottled(small, surfaceView) }
         }
+    }
+
+    /// Below this zoom a tile is a handle with its name on it, over text too small to read.
+    static let readableZoom: CGFloat = 0.45
+
+    /// Slows a terminal's drawing down, or gives it its full rate back. The focused terminal
+    /// keeps its full rate either way.
+    private func setThrottled(_ on: Bool, _ view: Ghostty.SurfaceView) {
+        if on { throttled.insert(view.id) } else { throttled.remove(view.id) }
+        if let surface = view.surface { ghostty_surface_set_throttled(surface, on) }
     }
 
     override func windowDidChangeOcclusionState(_ notification: Notification) {

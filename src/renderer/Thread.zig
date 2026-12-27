@@ -19,6 +19,9 @@ const log = std.log.scoped(.renderer_thread);
 
 const CURSOR_BLINK_INTERVAL = 600;
 
+/// The least time between two frames of a throttled surface, in milliseconds.
+const THROTTLED_FRAME_INTERVAL = 100;
+
 /// Whether calls to `drawFrame` must be done from the app thread.
 ///
 /// The type used for sending messages to the IO thread. For now this is
@@ -57,6 +60,13 @@ animation_wake: rendererpkg.Renderer.AnimationWake.Kind = .draw,
 /// coalesce like the wakeup does.
 draw_now: xev.Async,
 draw_now_c: xev.Completion = .{},
+
+/// Renders the frame a throttled surface owes, see `throttleDelay`.
+throttle_h: xev.Timer,
+throttle_c: xev.Completion = .{},
+
+/// When the last frame was rendered while throttled.
+throttle_last: ?std.Io.Timestamp = null,
 
 /// The timer used for cursor blinking
 cursor_h: xev.Timer,
@@ -98,6 +108,10 @@ flags: packed struct {
     /// This is true when the view is focused. This defaults to true
     /// and it is up to the apprt to set the correct value.
     focused: bool = true,
+
+    /// This is true when the apprt shows the surface too small to read.
+    /// It then renders at a low rate, unless it is focused.
+    throttled: bool = false,
 } = .{},
 
 pub const DerivedConfig = struct {
@@ -140,6 +154,10 @@ pub fn init(
     var draw_now = try xev.Async.init();
     errdefer draw_now.deinit();
 
+    // The timer for frames held back while throttled.
+    var throttle_h = try xev.Timer.init();
+    errdefer throttle_h.deinit();
+
     // Setup a timer for blinking the cursor
     var cursor_timer = try xev.Timer.init();
     errdefer cursor_timer.deinit();
@@ -156,6 +174,7 @@ pub fn init(
         .stop = stop_h,
         .render_h = render_h,
         .draw_now = draw_now,
+        .throttle_h = throttle_h,
         .cursor_h = cursor_timer,
         .surface = surface,
         .renderer = renderer_impl,
@@ -179,6 +198,7 @@ pub fn deinit(self: *Thread) void {
     self.wakeup.deinit();
     self.render_h.deinit();
     self.draw_now.deinit();
+    self.throttle_h.deinit();
     self.cursor_h.deinit();
     if (comptime terminalpkg.compression_enabled)
         self.compression.deinit();
@@ -343,6 +363,7 @@ fn drainMailbox(self: *Thread) !void {
 
                 // Set it on the renderer
                 try self.renderer.setFocus(v);
+                self.renderer.setThrottled(self.holdsFrames());
 
                 // Focus gates custom shader animation, so re-arm
                 // the animation timer for the new state.
@@ -377,6 +398,13 @@ fn drainMailbox(self: *Thread) !void {
                         );
                     }
                 }
+            },
+
+            // The wake that delivers this renders right away when it turns
+            // throttling off, so there is no need to here.
+            .throttled => |v| {
+                self.flags.throttled = v;
+                self.renderer.setThrottled(self.holdsFrames());
             },
 
             .reset_cursor_blink => {
@@ -489,8 +517,21 @@ fn wakeupCallback(
     t.drainMailbox() catch |err|
         log.err("error draining mailbox err={}", .{err});
 
-    // Render immediately
-    _ = renderCallback(t, undefined, undefined, {});
+    // Render immediately, unless we're throttled and rendered just now.
+    // The timer then renders whatever is on screen when it fires, so the
+    // last output is never left out. An active timer is left alone.
+    if (t.throttleDelay()) |delay_ms| {
+        if (t.throttle_c.state() != .active) t.throttle_h.run(
+            &t.loop,
+            &t.throttle_c,
+            delay_ms,
+            Thread,
+            t,
+            throttleTimerCallback,
+        );
+    } else {
+        _ = renderCallback(t, undefined, undefined, {});
+    }
 
     // PageList mutations maintain their own compression dirty state. Checking
     // it here covers output, resize, and viewport scrolling uniformly.
@@ -514,6 +555,45 @@ fn wakeupCallback(
     // );
 
     return .rearm;
+}
+
+/// Whether frames are held to the low rate now: the focused surface never is.
+fn holdsFrames(self: *const Thread) bool {
+    return self.flags.throttled and !self.flags.focused;
+}
+
+/// How long the next frame must wait, or null to render it now. When this
+/// returns null for a throttled surface, the frame counts as rendered.
+fn throttleDelay(self: *Thread) ?u64 {
+    if (!self.holdsFrames()) return null;
+
+    const now: std.Io.Timestamp = .now(global.io(), .awake);
+    if (self.throttle_last) |last| {
+        const elapsed_ms = @divTrunc(
+            last.durationTo(now).nanoseconds,
+            std.time.ns_per_ms,
+        );
+        if (throttleRemaining(@intCast(@max(elapsed_ms, 0)))) |ms| return ms;
+    }
+
+    self.throttle_last = now;
+    return null;
+}
+
+/// What is left of the throttled frame interval, or null once it has passed.
+fn throttleRemaining(elapsed_ms: u64) ?u64 {
+    if (elapsed_ms >= THROTTLED_FRAME_INTERVAL) return null;
+    return THROTTLED_FRAME_INTERVAL - elapsed_ms;
+}
+
+fn throttleTimerCallback(
+    self_: ?*Thread,
+    l: *xev.Loop,
+    c: *xev.Completion,
+    r: xev.Timer.RunError!void,
+) xev.CallbackAction {
+    if (self_) |t| t.throttle_last = .now(global.io(), .awake);
+    return renderCallback(self_, l, c, r);
 }
 
 fn drawNowCallback(
@@ -600,7 +680,10 @@ fn armAnimationTimer(self: *Thread) void {
         &self.loop,
         &self.render_c,
         &self.render_c_cancel,
-        wake.delay_ms,
+        if (self.holdsFrames())
+            @max(wake.delay_ms, THROTTLED_FRAME_INTERVAL)
+        else
+            wake.delay_ms,
         Thread,
         self,
         animationTimerCallback,
@@ -855,3 +938,35 @@ const Compression = struct {
         };
     }
 };
+
+test "throttled frames wait out the interval" {
+    const testing = std.testing;
+    try testing.expectEqual(THROTTLED_FRAME_INTERVAL, throttleRemaining(0).?);
+    try testing.expectEqual(1, throttleRemaining(THROTTLED_FRAME_INTERVAL - 1).?);
+    try testing.expectEqual(null, throttleRemaining(THROTTLED_FRAME_INTERVAL));
+    try testing.expectEqual(null, throttleRemaining(THROTTLED_FRAME_INTERVAL * 50));
+}
+
+test "only an unfocused throttled surface holds frames back" {
+    const testing = std.testing;
+
+    // throttleDelay reads nothing but these fields.
+    var t: Thread = undefined;
+    t.flags = .{ .focused = false };
+    t.throttle_last = null;
+
+    // Not throttled: every frame renders now.
+    try testing.expectEqual(null, t.throttleDelay());
+    try testing.expectEqual(null, t.throttleDelay());
+
+    // Throttled: the first renders now, the next one waits.
+    t.flags.throttled = true;
+    try testing.expectEqual(null, t.throttleDelay());
+    try testing.expect(t.throttleDelay().? <= THROTTLED_FRAME_INTERVAL);
+
+    // Focused, or no longer throttled: full rate at once.
+    t.flags.focused = true;
+    try testing.expectEqual(null, t.throttleDelay());
+    t.flags = .{ .focused = false };
+    try testing.expectEqual(null, t.throttleDelay());
+}

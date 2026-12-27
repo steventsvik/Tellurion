@@ -249,6 +249,10 @@ pub fn Renderer(comptime GraphicsAPI: type) type {
         display_link: if (DisplayLink != void) ?*DisplayLink else void =
             if (DisplayLink != void) null else {},
 
+        /// True while the render thread holds this surface to a low frame
+        /// rate. It then draws without the display link, see `setThrottled`.
+        throttled: bool = false,
+
         /// Health of the most recently completed frame.
         health: std.atomic.Value(Health) = .{ .raw = .healthy },
 
@@ -1247,6 +1251,17 @@ pub fn Renderer(comptime GraphicsAPI: type) type {
             }
         }
 
+        /// Callback when the render thread starts or stops holding the
+        /// surface to a low frame rate. A few frames a second have nothing
+        /// to gain from vsync, and starting and stopping the display link
+        /// for each one costs more than drawing it.
+        ///
+        /// Must be called on the render thread.
+        pub fn setThrottled(self: *Self, throttled: bool) void {
+            self.throttled = throttled;
+            self.syncDisplayLink(null, null);
+        }
+
         /// Release the GPU resources we hold while the surface is not
         /// visible. Today this is the swap chain (render targets, font
         /// atlas texture copies, cell buffers, custom shader textures),
@@ -1321,6 +1336,8 @@ pub fn Renderer(comptime GraphicsAPI: type) type {
             const should_run =
                 // Non-visible windows never vsync
                 self.visible and
+                // Throttled surfaces draw directly
+                !self.throttled and
                 // Only vsync if we have cell or image changes or animation
                 (self.cells_rebuilt or
                     self.images_rebuilt or
