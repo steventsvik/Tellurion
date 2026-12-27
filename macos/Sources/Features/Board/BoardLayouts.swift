@@ -1,0 +1,208 @@
+#if os(macOS)
+import AppKit
+
+/// One-click arrangements of a board's terminals, as a tiling window manager has them. Tiles
+/// only move and change size: nothing is closed, restarted or typed into.
+enum BoardLayout: String, CaseIterable, Identifiable {
+    case grid, columns, rows, main, equalize, fit
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .grid: return "Grid"
+        case .columns: return "Columns"
+        case .rows: return "Rows"
+        case .main: return "Main and Stack"
+        case .equalize: return "Equalize Sizes"
+        case .fit: return "Fit to Window"
+        }
+    }
+
+    var detail: String {
+        switch self {
+        case .grid: return "Equal tiles that fill the window"
+        case .columns: return "Side by side, the window's full height"
+        case .rows: return "One above the other, the window's full width"
+        case .main: return "The terminal you're in, large, with the others beside it"
+        case .equalize: return "Every terminal the same size, in the order they're in"
+        case .fit: return "As they're arranged now, scaled to fill the window"
+        }
+    }
+
+    var symbol: String {
+        switch self {
+        case .grid: return "square.grid.2x2"
+        case .columns: return "rectangle.split.3x1"
+        case .rows: return "rectangle.split.1x2"
+        case .main: return "rectangle.leadinghalf.inset.filled"
+        case .equalize: return "equal.square"
+        case .fit: return "arrow.up.left.and.arrow.down.right"
+        }
+    }
+
+    /// No tile is made smaller than this: with more tiles than the window holds at that size,
+    /// the arrangement is larger than the window and the board zooms out to show it.
+    static let smallest = CGSize(width: 420, height: 260)
+    /// How much of the width the large tile of `main` takes.
+    static let mainShare: CGFloat = 0.6
+
+    struct Tile: Equatable {
+        let id: UUID
+        var frame: CGRect
+    }
+
+    /// Tiles in the order they're read: by row, then left to right.
+    static func reading(_ tiles: [Tile]) -> [Tile] {
+        tiles.sorted { a, b in
+            abs(a.frame.minY - b.frame.minY) > 60 ? a.frame.minY < b.frame.minY : a.frame.minX < b.frame.minX
+        }
+    }
+
+    /// Where each tile goes. `tiles` come in the order they're laid out, the main one first;
+    /// `window` is the room the board's view has, in points. The arrangement starts where the
+    /// tiles' own top left corner was.
+    func frames(_ tiles: [Tile], window: CGSize, gap: CGFloat) -> [UUID: CGRect] {
+        guard let first = tiles.first else { return [:] }
+        let bounds = tiles.dropFirst().reduce(first.frame) { $0.union($1.frame) }
+        let room = CGSize(width: max(window.width, Self.smallest.width), height: max(window.height, Self.smallest.height))
+        let cells: [CGRect]
+        switch self {
+        case .grid:
+            cells = Self.grown(tiles.count, room: room, gap: gap) { Self.grid($0, in: $1, columns: Self.columns(for: $0, in: $1, gap: gap), gap: gap) }
+        case .columns:
+            cells = Self.grown(tiles.count, room: room, gap: gap) { Self.grid($0, in: $1, columns: $0, gap: gap) }
+        case .rows:
+            cells = Self.grown(tiles.count, room: room, gap: gap) { Self.grid($0, in: $1, columns: 1, gap: gap) }
+        case .main:
+            cells = Self.grown(tiles.count, room: room, gap: gap) { Self.mainAndStack($0, in: $1, gap: gap) }
+        case .equalize:
+            let width = max(tiles.map(\.frame.width).reduce(0, +) / CGFloat(tiles.count), Self.smallest.width).rounded()
+            let height = max(tiles.map(\.frame.height).reduce(0, +) / CGFloat(tiles.count), Self.smallest.height).rounded()
+            let columns = tiles.count <= 3 ? tiles.count : Int(ceil(Double(tiles.count).squareRoot()))
+            cells = tiles.indices.map { index in
+                CGRect(x: CGFloat(index % columns) * (width + gap), y: CGFloat(index / columns) * (height + gap), width: width, height: height)
+            }
+        case .fit:
+            guard bounds.width > 0, bounds.height > 0 else { return [:] }
+            // As large as the window allows, and no tile under the smallest.
+            let least = max(Self.smallest.width / (tiles.map(\.frame.width).min() ?? 1), Self.smallest.height / (tiles.map(\.frame.height).min() ?? 1))
+            let scale = max(min(room.width / bounds.width, room.height / bounds.height), least)
+            cells = tiles.map { tile in
+                CGRect(x: ((tile.frame.minX - bounds.minX) * scale).rounded(), y: ((tile.frame.minY - bounds.minY) * scale).rounded(),
+                       width: (tile.frame.width * scale).rounded(), height: (tile.frame.height * scale).rounded())
+            }
+        }
+        var frames: [UUID: CGRect] = [:]
+        for (tile, cell) in zip(tiles, cells) { frames[tile.id] = cell.offsetBy(dx: bounds.minX, dy: bounds.minY) }
+        return frames
+    }
+
+    /// `layout` in `room`, or in as much more as it takes, in the same proportions, for every
+    /// cell to be the smallest size at least.
+    private static func grown(_ count: Int, room: CGSize, gap: CGFloat, _ layout: (Int, CGSize) -> [CGRect]) -> [CGRect] {
+        let cells = layout(count, room)
+        let width = cells.map(\.width).min() ?? smallest.width, height = cells.map(\.height).min() ?? smallest.height
+        let scale = max(1, smallest.width / max(width, 1), smallest.height / max(height, 1))
+        guard scale > 1 else { return cells }
+        // The gaps don't grow, so a little more than the scale is needed: once more settles it.
+        let larger = layout(count, CGSize(width: room.width * scale, height: room.height * scale))
+        let again = max(1, smallest.width / max(larger.map(\.width).min() ?? 1, 1), smallest.height / max(larger.map(\.height).min() ?? 1, 1))
+        return again > 1.001 ? layout(count, CGSize(width: room.width * scale * again, height: room.height * scale * again)) : larger
+    }
+
+    /// The number of columns whose cells are nearest a terminal's usual shape.
+    static func columns(for count: Int, in room: CGSize, gap: CGFloat) -> Int {
+        guard count > 1 else { return 1 }
+        let wanted: CGFloat = 1.6
+        func off(_ columns: Int) -> CGFloat {
+            let rows = Int(ceil(Double(count) / Double(columns)))
+            let width = (room.width - CGFloat(columns - 1) * gap) / CGFloat(columns)
+            let height = (room.height - CGFloat(rows - 1) * gap) / CGFloat(rows)
+            guard width > 0, height > 0 else { return .greatestFiniteMagnitude }
+            return abs(log(width / height / wanted))
+        }
+        return (1...count).min { off($0) < off($1) } ?? 1
+    }
+
+    /// Equal rows of equal cells. A last row with fewer tiles shares the whole width.
+    static func grid(_ count: Int, in room: CGSize, columns: Int, gap: CGFloat) -> [CGRect] {
+        guard count > 0 else { return [] }
+        let columns = min(max(columns, 1), count)
+        let rows = Int(ceil(Double(count) / Double(columns)))
+        let height = (room.height - CGFloat(rows - 1) * gap) / CGFloat(rows)
+        return (0..<count).map { index in
+            let row = index / columns
+            let inRow = row == rows - 1 ? count - row * columns : columns
+            let width = (room.width - CGFloat(inRow - 1) * gap) / CGFloat(inRow)
+            return CGRect(x: (CGFloat(index % columns) * (width + gap)).rounded(), y: (CGFloat(row) * (height + gap)).rounded(),
+                          width: width.rounded(.down), height: height.rounded(.down))
+        }
+    }
+
+    /// The first tile large on the left, the others in a stack on the right.
+    static func mainAndStack(_ count: Int, in room: CGSize, gap: CGFloat) -> [CGRect] {
+        guard count > 1 else { return count == 1 ? [CGRect(origin: .zero, size: room)] : [] }
+        let mainWidth = ((room.width - gap) * mainShare).rounded(.down)
+        let side = room.width - gap - mainWidth
+        let stack = grid(count - 1, in: CGSize(width: side, height: room.height), columns: 1, gap: gap)
+        return [CGRect(x: 0, y: 0, width: mainWidth, height: room.height.rounded(.down))] + stack.map { $0.offsetBy(dx: mainWidth + gap, dy: 0) }
+    }
+
+    /// How far to move `rect` down for it to cover none of `obstacles`.
+    static func clearance(of rect: CGRect, from obstacles: [CGRect], gap: CGFloat) -> CGFloat {
+        var moved = rect
+        for _ in 0..<obstacles.count {
+            guard let hit = obstacles.filter({ $0.intersects(moved) }).map(\.maxY).max() else { break }
+            moved.origin.y = hit + gap
+        }
+        return moved.minY - rect.minY
+    }
+}
+
+extension BoardController {
+    /// Arranges the board's terminals and shows them. Sketches, notes and labels stay where
+    /// they are, and the arrangement goes below any it would cover. Undo puts the tiles back.
+    func autoLayout(_ layout: BoardLayout) {
+        guard let canvas else { return }
+        let collapsed = collapsedTiles
+        var tiles = BoardLayout.reading(model.surfaces.filter { !collapsed.contains($0.id) }.compactMap { view in
+            model.frames[view.id].map { BoardLayout.Tile(id: view.id, frame: $0) }
+        })
+        guard !tiles.isEmpty else { return }
+        // The terminal you're in is the main one.
+        if layout == .main, let focused = focusedSurface?.id, let index = tiles.firstIndex(where: { $0.id == focused }) {
+            tiles.insert(tiles.remove(at: index), at: 0)
+        }
+        let margin: CGFloat = 60
+        let view = canvas.contentView.frame.size
+        let window = CGSize(width: view.width - margin * 2, height: view.height - assistantBarHeight - margin * 2)
+        var frames = layout.frames(tiles, window: window, gap: Self.gap)
+        guard var all = frames.values.boundingRect else { return }
+        let moving = Set(tiles.map(\.id)), nodes = Set(model.nodeIDs)
+        let others = model.frames.filter { nodes.contains($0.key) && !moving.contains($0.key) }.values.map { $0.insetBy(dx: -Self.gap / 2, dy: -Self.gap / 2) }
+        let down = BoardLayout.clearance(of: all, from: Array(others), gap: Self.gap)
+        if down > 0 {
+            frames = frames.mapValues { $0.offsetBy(dx: 0, dy: down) }
+            all = all.offsetBy(dx: 0, dy: down)
+        }
+        setFrames(frames, animated: true, undoAction: layout.title)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.36) { [weak self] in
+            self?.zoom(toFit: all.insetBy(dx: -margin, dy: -margin), animated: true)
+        }
+    }
+
+    /// The layouts as a menu, for the board's own menu and the toolbar.
+    func autoLayoutMenu() -> NSMenu {
+        let menu = NSMenu()
+        for layout in BoardLayout.allCases {
+            let item = ClosureMenuItem(layout.title, image: NSImage(systemSymbolName: layout.symbol, accessibilityDescription: nil)) { [weak self] in
+                self?.autoLayout(layout)
+            }
+            item.toolTip = layout.detail
+            menu.addItem(item)
+        }
+        return menu
+    }
+}
+#endif

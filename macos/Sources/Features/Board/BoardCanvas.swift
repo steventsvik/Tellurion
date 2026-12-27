@@ -182,6 +182,9 @@ final class BoardDocumentView: NSView {
             })
         }
         menu.addItem(.separator())
+        let layouts = NSMenuItem(title: "Auto Layout", action: nil, keyEquivalent: "")
+        layouts.submenu = controller.autoLayoutMenu()
+        menu.addItem(layouts)
         menu.addItem(ClosureMenuItem("Arrange by Project", image: nil) { [weak controller] in controller?.arrangeByProject() })
         menu.addItem(ClosureMenuItem("Show Everything", image: nil) { [weak controller] in controller?.fitAll() })
         return menu

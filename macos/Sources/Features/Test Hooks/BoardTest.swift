@@ -307,6 +307,10 @@ enum BoardTest {
             tools(controller)
         case "arrange":
             controller.arrangeByProject()
+        case "layout":
+            // layout <grid|columns|rows|main|equalize|fit>
+            guard let layout = BoardLayout(rawValue: args.first ?? "") else { return }
+            controller.autoLayout(layout)
         case "card":
             guard let kind = BoardCard.Kind(rawValue: args.first ?? "") else { return }
             controller.addCard(kind)

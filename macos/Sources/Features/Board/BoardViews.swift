@@ -234,7 +234,22 @@ private struct BoardToolbar: View {
                 .fixedSize()
                 .frame(width: 26, height: 22)
                 .help("Add a sketch, note, checklist, kanban board, Agent Map or orchestrator")
-                button("rectangle.3.group", "Arrange by project") { controller.arrangeByProject() }
+                Menu {
+                    ForEach(BoardLayout.allCases) { layout in
+                        Button { controller.autoLayout(layout) } label: { Label(layout.title, systemImage: layout.symbol) }
+                            .help(layout.detail)
+                    }
+                    Divider()
+                    Button { controller.arrangeByProject() } label: { Label("Arrange by Project", systemImage: "rectangle.3.group") }
+                } label: {
+                    Image(systemName: "square.grid.2x2").font(.system(size: 12, weight: .medium))
+                        .foregroundColor(Tellurion.text.opacity(0.85))
+                }
+                .menuStyle(.borderlessButton)
+                .menuIndicator(.hidden)
+                .fixedSize()
+                .frame(width: 26, height: 22)
+                .help("Auto Layout: arrange the terminals in a grid, columns, rows or around a main one")
                 divider
                 button("minus.magnifyingglass", "Zoom out (⌥⌘-)") { controller.zoom(by: 1 / 1.4) }
                     .keyboardShortcut("-", modifiers: [.command, .option])
