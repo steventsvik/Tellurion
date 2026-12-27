@@ -16,9 +16,15 @@ struct BoardWindowView: View {
     @ObservedObject private var visualFix = VisualFixPanel.shared
     @ObservedObject private var history = CommandBlocksPanel.shared
     @AppStorage(AgentAurora.enabledKey) private var aurora = false
+    @ObservedObject private var reviewPane = ReviewPane.shared
+    @ObservedObject private var pages = SidebarPages.shared
+    @ObservedObject private var simulatorPane = SimulatorPane.shared
     @AppStorage(VisualFixPanel.widthKey) private var fixWidth: Double = VisualFixPanel.defaultWidth
+    @AppStorage(ReviewPane.widthKey) private var reviewWidth: Double = ReviewPane.defaultWidth
+    @AppStorage(SimulatorPane.widthKey) private var simulatorWidth: Double = SimulatorPane.defaultWidth
 
-    static let sidebarWidth: CGFloat = 252
+    /// The rail, its line, and the list.
+    static let sidebarWidth: CGFloat = 252 + SidebarRail.width + 1
 
     var body: some View {
         GeometryReader { geometry in
@@ -88,8 +94,17 @@ struct BoardWindowView: View {
                         Spacer(minLength: 0)
                         if panels.history { CommandBlocksColumn(controller: controller) }
                         if panels.visualFix { VisualFixColumn(controller: controller, maxWidth: panels.maxVisualFix) }
+                        // For the tile with the cursor, as in a tab.
+                        if panels.review { ReviewPaneColumn(controller: controller) }
+                        if panels.simulator { SimulatorPaneColumn(controller: controller) }
                     }
                     .padding(.top, 28)
+                }
+                // A page from the rail takes the board's side of the window, as it takes a terminal's.
+                if let page = pages.page, pages.isShown(over: controller.window) {
+                    PageHost(page: page, owner: controller)
+                        .padding(.leading, model.showSidebar ? Self.sidebarWidth + 1 : 0)
+                        .transition(.opacity)
                 }
                 // ⌘P / ⌘⇧P over the whole window, for the tile with the cursor.
                 BoardPaletteLayer(controller: controller, model: model)
@@ -133,6 +148,8 @@ struct BoardWindowView: View {
     private struct Panels {
         var visualFix: Bool
         var history: Bool
+        var review: Bool
+        var simulator: Bool
         var total: CGFloat
         var maxVisualFix: CGFloat
     }
@@ -143,8 +160,12 @@ struct BoardWindowView: View {
         let showHistory = history.isVisible(controller)
         let room = max(0, total - (model.showSidebar ? Self.sidebarWidth + 1 : 0) - 420 - (showHistory ? 400 : 0))
         // The Visual Fix column adds its 5-point resize handle.
+        let showReview = settings.isOn(.review) && reviewPane.isVisible(controller)
+        let showSimulator = settings.isOn(.simulator) && simulatorPane.isVisible(controller)
+        // The Visual Fix, review and simulator columns each add a 5-point resize handle.
         let used = (showHistory ? 400 : 0) + (showFix ? min(CGFloat(fixWidth), room) + 5 : 0)
-        return Panels(visualFix: showFix, history: showHistory, total: used, maxVisualFix: room)
+            + (showReview ? CGFloat(reviewWidth) + 5 : 0) + (showSimulator ? CGFloat(simulatorWidth) + 5 : 0)
+        return Panels(visualFix: showFix, history: showHistory, review: showReview, simulator: showSimulator, total: used, maxVisualFix: room)
     }
 }
 
@@ -342,6 +363,20 @@ private struct BoardSidebar: View {
 
     var body: some View {
         let rows = self.rows
+        HStack(spacing: 0) {
+            // The same rail as a window of tabs: the big tools as pages, History, Tools, Settings.
+            SidebarRail(owner: controller, condensed: $condensed)
+            Rectangle().fill(Tellurion.line).frame(width: 1)
+            list(rows)
+        }
+        .background(Tellurion.panel)
+        .onAppear {
+            name = model.name
+            reloadBoards()
+        }
+    }
+
+    private func list(_ rows: [Row]) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack {
                 Spacer()
@@ -377,6 +412,8 @@ private struct BoardSidebar: View {
                 UpdateCard(model: updates)
             }
             ScrollView {
+                // Agents waiting on you, on this board or anywhere else.
+                NeedsYouSection(owner: controller)
                 LazyVStack(alignment: .leading, spacing: 2) {
                     ForEach(model.cards) { card in
                         BoardSketchRow(title: card.title,
@@ -436,11 +473,6 @@ private struct BoardSidebar: View {
             }
             Rectangle().fill(Tellurion.line).frame(height: 1)
             boardList.padding(10)
-        }
-        .background(Tellurion.panel)
-        .onAppear {
-            name = model.name
-            reloadBoards()
         }
         .onChange(of: model.name) { name = $0 }
         .onReceive(NotificationCenter.default.publisher(for: BoardController.boardsDidChange)) { _ in
