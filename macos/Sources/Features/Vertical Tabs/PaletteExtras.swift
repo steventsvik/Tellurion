@@ -101,7 +101,7 @@ enum PaletteExtras {
             for kind in NewSessionKind.allCases {
                 options.append(CommandOption(
                     title: "New Session: \(kind.title)",
-                    description: "Open a new tab running \(kind.title)",
+                    description: owner is BoardController ? "Open a new tile running \(kind.title)" : "Open a new tab running \(kind.title)",
                     leadingIcon: kind == .terminal ? "terminal" : "plus.bubble",
                     leadingColor: kind.agent?.brandColor
                 ) {
@@ -112,7 +112,7 @@ enum PaletteExtras {
                 options.append(CommandOption(
                     title: "New Isolated Session: \(kind.title)",
                     subtitle: "Docker · \(kind.detail)",
-                    description: "Open a new tab in a throwaway Docker container",
+                    description: owner is BoardController ? "Open a new tile in a throwaway Docker container" : "Open a new tab in a throwaway Docker container",
                     leadingIcon: "shippingbox",
                     leadingColor: kind.agent?.brandColor
                 ) {
@@ -205,7 +205,7 @@ enum PaletteExtras {
                     EnvironmentWindow.show(folder: surfaceView.pwd)
                 })
             }
-            if !HermesSessions.shared.isHermes(owner), TellurionSettings.isOn(.editor) {
+            if !HermesSessions.shared.isHermes(owner), !(owner is BoardController), TellurionSettings.isOn(.editor) {
                 options.append(CommandOption(
                     title: "Toggle Code Editor",
                     description: "Show or hide this tab's code editor",
@@ -246,7 +246,16 @@ enum PaletteExtras {
             HousekeepingWindow.show()
         }) }
         if let worktrees = AgentWorktreesWindow.paletteOption() { options.append(worktrees) }
-        if TellurionSettings.isOn(.missionControl) { options.append(CommandOption(
+        if let board = TerminalWindows.controller(of: surfaceView.window) as? BoardController {
+            options.append(CommandOption(
+                title: "Agent Map",
+                description: "Where this project's agents are working, file by file",
+                symbols: ["⌃", "⌘", "M"],
+                leadingIcon: "map"
+            ) { [weak board] in
+                board?.showAgentMap()
+            })
+        } else if TellurionSettings.isOn(.missionControl) { options.append(CommandOption(
             title: "Mission Control",
             description: "Every agent at a glance",
             symbols: ["⌃", "⌘", "M"],
