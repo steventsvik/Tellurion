@@ -656,8 +656,9 @@ fn renderCallback(
     ) catch |err|
         log.warn("error rendering err={}", .{err});
 
-    // Draw
-    t.drawFrame(false);
+    // Draw. While frames are held, never leave one to the display link: it
+    // stops a moment after throttling starts, and may not draw it.
+    t.drawFrame(t.holdsFrames());
 
     // Schedule the next animation wake, if the renderer needs one.
     t.armAnimationTimer();
@@ -727,7 +728,7 @@ fn animationTimerCallback(
         // Draw calls don't update from the terminal state so they
         // are much cheaper than a frame update.
         .draw => {
-            t.drawFrame(false);
+            t.drawFrame(t.holdsFrames());
             t.armAnimationTimer();
             return .disarm;
         },
