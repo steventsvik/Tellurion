@@ -66,7 +66,6 @@ enum BoardWeb {
         return wanted.filter(open.contains) + open.filter { !wanted.contains($0) && $0 >= 1024 && $0 < 10000 }.sorted().prefix(6)
     }
 
-    /// The start page: "Open a page", live localhost ports, quick links. Plain HTML, no script.
     /// What a tile shows when an address didn't load. Plain HTML with a link to the same
     /// address: no script, and nothing of the app's reachable from it.
     static func errorPage(address: String, reason: String) -> String {
@@ -91,6 +90,7 @@ enum BoardWeb {
         """
     }
 
+    /// The start page: "Open a page", live localhost ports, quick links. Plain HTML, no script.
     static func startPage(ports: [Int]) -> String {
         func escape(_ text: String) -> String {
             text.replacingOccurrences(of: "&", with: "&amp;").replacingOccurrences(of: "<", with: "&lt;")
@@ -267,7 +267,7 @@ final class WebContent: CardContent, WKNavigationDelegate, WKUIDelegate {
             forward: { [weak self] in self?.current?.goForward() },
             reload: { [weak self] in
                 guard let page = self?.current else { return }
-                if page.isLoading { page.stopLoading() } else if page.url == nil { self?.showStart(in: page) } else { page.reload() }
+                if page.isLoading { page.stopLoading() } else { self?.reload(page) }
             },
             go: { [weak self] text in self?.go(text) },
             select: { [weak self] index in
@@ -334,10 +334,23 @@ final class WebContent: CardContent, WKNavigationDelegate, WKUIDelegate {
         }
     }
 
+    /// Reload, which for a page that didn't load means asking for its address again: the
+    /// error page itself has none.
+    private func reload(_ page: WKWebView) {
+        if let address = failed[ObjectIdentifier(page)], let url = URL(string: address) {
+            page.load(URLRequest(url: url))
+        } else if page.url == nil {
+            showStart(in: page)
+        } else {
+            page.reload()
+        }
+    }
+
     private func removePage(_ index: Int) {
         let removed = pages.remove(at: index)
         if observations.indices.contains(index) { observations.remove(at: index).forEach { $0.invalidate() } }
         guard let page = removed else { return }
+        failed[ObjectIdentifier(page)] = nil
         page.stopLoading()
         page.navigationDelegate = nil
         page.uiDelegate = nil
