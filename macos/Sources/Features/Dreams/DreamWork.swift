@@ -300,7 +300,8 @@ enum DreamWords {
         if let label = start.range(of: #"^From [^\n:]{1,60}?(?=, to you as the )|^From Orchestrator(?=:)"#, options: .regularExpression) {
             return String(start[label].dropFirst("From ".count))
         }
-        guard start.contains("agents in the user's Tellurion terminal"), let from = start.range(of: " working for "),
+        guard start.contains("agents in the user's Tellurion terminal") || start.contains("agents on the user's Tellurion board"),
+              let from = start.range(of: " working for "),
               let to = start.range(of: ", which coordinates", range: from.upperBound..<start.endIndex) else { return nil }
         return String(start[from.upperBound..<to.lowerBound])
     }
