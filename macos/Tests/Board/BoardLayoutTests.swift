@@ -185,6 +185,22 @@ struct BoardLayoutTests {
         #expect(all.origin == CGPoint(x: 40, y: 60))
     }
 
+    /// When a kept layout arranges again by itself, the view follows only while it still
+    /// shows everything.
+    @Test func theViewStillShowsEverythingUntilTheUserMovesIt() {
+        let fitted = (zoom: CGFloat(0.77), origin: CGPoint(x: 11300, y: 8100))
+        #expect(BoardLayout.stillFitted(fitted, fitted: fitted, pending: 0))
+        // A smaller window leaves the corner and the zoom where they were.
+        #expect(BoardLayout.stillFitted((zoom: 0.7701, origin: CGPoint(x: 11301, y: 8100)), fitted: fitted, pending: 0))
+        // Zoomed in on a terminal, or panned away.
+        #expect(!BoardLayout.stillFitted((zoom: 1, origin: fitted.origin), fitted: fitted, pending: 0))
+        #expect(!BoardLayout.stillFitted((zoom: 0.77, origin: CGPoint(x: 11900, y: 8100)), fitted: fitted, pending: 0))
+        // Never fitted: a board just opened.
+        #expect(!BoardLayout.stillFitted(fitted, fitted: nil, pending: 0))
+        // Several launches in a row: the first one's fit hasn't happened yet, wherever the view is.
+        #expect(BoardLayout.stillFitted((zoom: 1, origin: .zero), fitted: nil, pending: 1))
+    }
+
     @Test func onlyLayoutsThatDoNotStartFromTheTilesCanBeKept() {
         #expect(BoardLayout.allCases.filter(\.keeps) == [.grid, .columns, .rows, .main])
     }

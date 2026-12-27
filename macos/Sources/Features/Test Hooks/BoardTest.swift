@@ -30,6 +30,7 @@ import GhosttyKit
 ///     edition classic|board | newwindow | settings | welcome
 ///     snapwindow <title prefix> <file.png>   draw any window into a PNG
 ///     layout <name>              an Auto Layout (grid, columns, rows, main, equalize, fit)
+///     windowsize <w> <h>         resize the window, as at the end of a resize by hand
 ///     keeplayout [hand <n>]      Keep Arranged on or off; hand: as if tile n was moved by hand
 ///     state                      log the boards, tiles and windows to TELLURION_TEST_LOG
 ///     tool <name> [n]            open a tool for tile n (editor, visualfix, history, palette,
@@ -350,6 +351,14 @@ enum BoardTest {
             // layout <grid|columns|rows|main|equalize|fit>
             guard let layout = BoardLayout(rawValue: args.first ?? "") else { return }
             controller.autoLayout(layout)
+        case "windowsize":
+            // windowsize <width> <height>: the window that size, as at the end of a resize by hand.
+            guard args.count == 2, let width = Double(args[0]), let height = Double(args[1]), let window = controller.window else { return }
+            var frame = window.frame
+            frame.origin.y += frame.height - height
+            frame.size = CGSize(width: width, height: height)
+            window.setFrame(frame, display: true)
+            controller.windowDidEndLiveResize(Notification(name: NSWindow.didEndLiveResizeNotification, object: window))
         case "keeplayout":
             // keeplayout: Keep Arranged, on or off. keeplayout hand <tile number>: as if that tile was dragged.
             if args.first == "hand", args.count > 1, let surface = tile(args[1], of: controller) {

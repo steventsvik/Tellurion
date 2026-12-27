@@ -259,6 +259,14 @@ enum BoardLayout: String, CaseIterable, Identifiable {
         return [CGRect(x: 0, y: 0, width: mainWidth, height: mainHeight)] + stack.map { $0.offsetBy(dx: mainWidth + gap, dy: 0) }
     }
 
+    /// Whether a view at `camera` still shows the whole arrangement: a fit is on its way, or
+    /// the view hasn't left where the last one put it (`fitted`).
+    static func stillFitted(_ camera: (zoom: CGFloat, origin: CGPoint)?, fitted: (zoom: CGFloat, origin: CGPoint)?, pending: Int) -> Bool {
+        if pending > 0 { return true }
+        guard let fitted, let camera else { return false }
+        return abs(fitted.zoom - camera.zoom) < 0.005 && abs(fitted.origin.x - camera.origin.x) < 2 && abs(fitted.origin.y - camera.origin.y) < 2
+    }
+
     /// How far to move `rect` down for it to cover none of `obstacles`.
     static func clearance(of rect: CGRect, from obstacles: [CGRect], gap: CGFloat) -> CGFloat {
         var moved = rect
@@ -386,9 +394,7 @@ extension BoardController {
     /// user hasn't zoomed, panned or gone to a terminal since. A window that changed size
     /// still counts (the view's corner and zoom don't move with it).
     var showsEverything: Bool {
-        if model.fitsPending > 0 { return true }
-        guard let fitted = model.fittedCamera, let camera else { return false }
-        return abs(fitted.zoom - camera.zoom) < 0.005 && abs(fitted.origin.x - camera.origin.x) < 2 && abs(fitted.origin.y - camera.origin.y) < 2
+        BoardLayout.stillFitted(camera, fitted: model.fittedCamera, pending: model.fitsPending)
     }
 
     /// Where new terminals are to be shown: `area`, the place picked for them, or where a kept
