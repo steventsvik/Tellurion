@@ -31,6 +31,10 @@ struct AgentCLI: Identifiable, Hashable {
         AgentCLI(kind: .crush, binary: "crush", promptFlag: nil, takesPrompt: false),
     ]
 
+    static func forKind(_ kind: VerticalTabAgentKind) -> AgentCLI? {
+        catalog.first { $0.kind == kind }
+    }
+
     /// The agents installed on this Mac. Looks on the login shell's PATH, so call it off the
     /// main thread.
     static func installed() -> [AgentCLI] {
