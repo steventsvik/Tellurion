@@ -84,9 +84,14 @@ extension DreamTool {
         case .budgets: BudgetsWindow.show()
         case .menuBar: TellurionSettingsWindow.show()
         case .races:
-            if let owner = SidebarPages.frontTabs { AgentRaces.showSetup(from: owner) }
+            if let owner = SidebarPages.frontHost { AgentRaces.showSetup(from: owner) }
         case .orchestrator:
-            if let owner = SidebarPages.frontTabs { ClassicOrchestrators.show(from: owner) }
+            // A board's orchestrators are on its own page.
+            if let board = SidebarPages.frontHost as? BoardController {
+                SidebarPages.shared.open(.orchestrator, section: "map", over: board.window)
+            } else if let owner = SidebarPages.frontTabs {
+                ClassicOrchestrators.show(from: owner)
+            }
         }
     }
 }

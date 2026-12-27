@@ -7,6 +7,8 @@ struct PageHost: View {
     let page: SidebarPage
     /// The window of tabs, or the board, it is shown over.
     let owner: BaseTerminalController
+    /// Room to leave at the bar's left for the window's own buttons, when the page reaches that corner.
+    var barInset: CGFloat = 0
     @ObservedObject private var pages = SidebarPages.shared
     @ObservedObject private var settings = TellurionSettings.shared
 
@@ -57,7 +59,9 @@ struct PageHost: View {
             if sections.count > 1 {
                 HStack(spacing: 2) {
                     ForEach(sections) { item in
-                        PageSectionButton(title: item.title, selected: item.id == section) {
+                        // On a board the Orchestrator page's first part is that board's orchestrators.
+                        let onBoard = owner is BoardController && page == .orchestrator && item.id == "map"
+                        PageSectionButton(title: onBoard ? "This board" : item.title, selected: item.id == section) {
                             pages.choose(item.id, of: page)
                         }
                     }
@@ -65,16 +69,19 @@ struct PageHost: View {
                 .padding(.leading, 10)
             }
             Spacer(minLength: 8)
-            Button { openInWindow(section) } label: {
-                Image(systemName: "macwindow.on.rectangle").font(.system(size: 11))
-                    .foregroundColor(Tellurion.muted)
-                    .frame(width: 24, height: 22)
-                    .contentShape(Rectangle())
+            // A board's orchestrators are cards on it: there is no window of them to open.
+            if !(owner is BoardController && page == .orchestrator && section != "all") {
+                Button { openInWindow(section) } label: {
+                    Image(systemName: "macwindow.on.rectangle").font(.system(size: 11))
+                        .foregroundColor(Tellurion.muted)
+                        .frame(width: 24, height: 22)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .help("Open this in a window of its own")
             }
-            .buttonStyle(.plain)
-            .help("Open this in a window of its own")
         }
-        .padding(.horizontal, 14)
+        .padding(.leading, 14 + barInset).padding(.trailing, 14)
         .frame(height: 34)
     }
 
@@ -118,7 +125,7 @@ struct PageHost: View {
             switch (page, section) {
             case (.orchestrator, "all"): MissionControl.show()
             case (.orchestrator, _):
-                if let board = owner as? BoardController { board.model.showOrchestratorComposer = true } else { ClassicOrchestrators.show(from: owner) }
+                ClassicOrchestrators.show(from: owner)
             case (.agents, "scheduled"): ScheduledWindow.show(folder: folder)
             case (.agents, "night"): NightShiftWindow.show(folder: folder)
             case (.agents, "races"): AgentRaceScores.showScoreboard()
