@@ -6,6 +6,8 @@ What changed in each Tellurion (formerly GhosttyEXTREME) release. Work in progre
 
 ## Unreleased
 
+## 2.7.1
+
 - **The editor no longer loses what you typed.** Four ways it could:
   - Closing a file and choosing to save it closed the file even when the save failed, for instance on a full disk. The file now stays open with your edits, and says what went wrong.
   - Typing while a save was under way marked the new typing as saved, so closing the file dropped it without asking. Only what was written counts as saved now.
