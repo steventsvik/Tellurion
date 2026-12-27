@@ -86,8 +86,7 @@ final class BoardCardView: BoardNodeView {
         if abs(state.zoom - zoom) > 0.001 { state.zoom = zoom }
         setZoom(zoom)
         overview.isHidden = zoom >= 0.45
-        // Zoomed out, the overview stands in: the content underneath (a page, a video) rests.
-        if content.isHidden == overview.isHidden { content.isHidden = !overview.isHidden }
+        restContent()
         // Statuses of linked agents change without the card changing (nothing to show zoomed out).
         if !content.isHidden { content.refreshAgents() }
         // A note's color, or an Agent Map's project color.
@@ -103,8 +102,24 @@ final class BoardCardView: BoardNodeView {
         }
     }
 
+    /// Whether the card is in the part of the board that shows (or just beside it).
+    private var inView = false
+
+    /// Zoomed out, the overview stands in: the content underneath (a page, a video) rests. A web
+    /// page also rests while it's scrolled out of view, unless you're typing in it.
+    private func restContent() {
+        var rests = !overview.isHidden
+        if let web = content as? WebContent {
+            if !rests, !inView { rests = !((window?.firstResponder as? NSView)?.isDescendant(of: content) ?? false) }
+            if !rests { web.wake() }
+        }
+        if content.isHidden != rests { content.isHidden = rests }
+    }
+
     /// Called only from the board's visibility pass, after layout, scroll and occlusion changes.
     func updateBoardVisibility(windowVisible: Bool, visibleRect: CGRect, zoom: CGFloat) {
+        inView = frame.intersects(visibleRect)
+        if content is WebContent { restContent() }
         (content as? AgentMapContent)?.setBoardVisible(Self.mapIsVisible(
             windowVisible: windowVisible, frame: frame, visibleRect: visibleRect, zoom: zoom))
     }
