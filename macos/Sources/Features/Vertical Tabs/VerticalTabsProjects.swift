@@ -9,8 +9,8 @@ import SwiftUI
 /// A tab belongs to the project of its agent's folder (the repository root, or the folder
 /// itself outside git), or else of its focused pane. A tab whose agent an orchestrator manages
 /// belongs with that orchestrator's project, wherever the agent works, so a team is in one place.
-/// The home folder and the folders above it aren't projects: one tab there is listed on its
-/// own, and two or more are gathered under the folder's name.
+/// The home folder and the folders above it aren't projects: tabs there are listed on their
+/// own, but two or more with agents are gathered under the folder's name.
 final class VerticalTabsProjects: ObservableObject {
     static let shared = VerticalTabsProjects()
     static let ungroupedKey = "VerticalTabsUngroupedProjects"
@@ -43,6 +43,8 @@ final class VerticalTabsProjects: ObservableObject {
         let place: Place
         /// How many of its agents belong in `place`.
         let agents: Int
+        /// An orchestrator manages one of its panes.
+        var managed = false
     }
 
     @Published private(set) var groups: [String: Group] = [:]
@@ -101,7 +103,7 @@ final class VerticalTabsProjects: ObservableObject {
         let place = place(of: folder)
         let agents = managed != nil ? agentSurfaces.count
             : agentSurfaces.filter { $0.pwd.map { Self.place(of: $0).id } == place.id }.count
-        return Tab(id: ObjectIdentifier(controller), place: place, agents: agents)
+        return Tab(id: ObjectIdentifier(controller), place: place, agents: agents, managed: managed != nil)
     }
 
     /// Recent answers by root, for as long as the root itself stands: asked for every pane on
@@ -128,9 +130,11 @@ final class VerticalTabsProjects: ObservableObject {
     }
 
     /// The groups the tabs make. A project has one from its first tab; a folder that isn't a
-    /// project (the home folder) only when there's more than one tab to gather.
+    /// project (the home folder) only gathers its agents, when there's more than one: a plain
+    /// shell often starts there on its way elsewhere, and would join and leave with each `cd`.
     static func gather(_ tabs: [Tab], ungrouped: Set<String>) -> [String: Group] {
-        Dictionary(grouping: tabs, by: \.place.id).compactMapValues { tabs in
+        let gathered = tabs.filter { $0.place.isProject || $0.agents > 0 || $0.managed }
+        return Dictionary(grouping: gathered, by: \.place.id).compactMapValues { tabs in
             guard let first = tabs.first, !ungrouped.contains(first.place.id), first.place.isProject || tabs.count > 1 else { return nil }
             let root = (tabs.last { $0.agents > 0 } ?? first).place.root
             return Group(id: first.place.id, root: root, name: ProjectPath.title(root), members: Set(tabs.map(\.id)),
