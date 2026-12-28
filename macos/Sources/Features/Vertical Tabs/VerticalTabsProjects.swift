@@ -7,8 +7,10 @@ import SwiftUI
 /// under its name.
 ///
 /// A tab belongs to the project of its agent's folder (the repository root, or the folder
-/// itself outside git), or else of its focused pane. A tab in a home folder or at the top of
-/// the disk belongs to none and is listed on its own.
+/// itself outside git), or else of its focused pane. A tab whose agent an orchestrator manages
+/// belongs with that orchestrator's project, wherever the agent works, so a team is in one place.
+/// The home folder and the folders above it aren't projects: tabs there are listed on their
+/// own, but two or more with agents are gathered under the folder's name.
 final class VerticalTabsProjects: ObservableObject {
     static let shared = VerticalTabsProjects()
     static let ungroupedKey = "VerticalTabsUngroupedProjects"
@@ -23,6 +25,26 @@ final class VerticalTabsProjects: ObservableObject {
         let members: Set<ObjectIdentifier>
         /// Agent sessions working in the project (a tab can hold several, in splits).
         let agents: Int
+        /// False for the home folder and the folders above it.
+        var isProject = true
+    }
+
+    /// Where a folder belongs in the list.
+    struct Place: Equatable {
+        /// Compared ignoring case and symlinks.
+        let id: String
+        let root: String
+        let isProject: Bool
+    }
+
+    /// A tab as grouping sees it.
+    struct Tab {
+        let id: ObjectIdentifier
+        let place: Place
+        /// How many of its agents belong in `place`.
+        let agents: Int
+        /// An orchestrator manages one of its panes.
+        var managed = false
     }
 
     @Published private(set) var groups: [String: Group] = [:]
@@ -31,8 +53,10 @@ final class VerticalTabsProjects: ObservableObject {
 
     private init() {
         let center = NotificationCenter.default
-        Publishers.Merge4(
+        Publishers.Merge5(
             center.publisher(for: VerticalTabsAgents.didChange).map { _ in () },
+            // An agent taken on by an orchestrator, or let go, moves right away.
+            ClassicOrchestrators.shared.$wired.map { _ in () },
             center.publisher(for: .verticalTabsNeedRefresh).map { _ in () },
             // A closed tab should leave its group right away, not on the next tick.
             center.publisher(for: NSWindow.willCloseNotification).map { _ in () },
@@ -62,9 +86,10 @@ final class VerticalTabsProjects: ObservableObject {
         UserDefaults.standard.verticalTabsUngroupedProjects.removeAll { $0 == id }
     }
 
-    /// The project a tab works in, if any: where its agent is, or else its focused pane.
-    /// `agents` counts its agent sessions in that project.
-    static func project(of controller: TerminalController) -> (id: String, root: String, agents: Int)? {
+    /// Where a tab belongs: with its orchestrator's project when its agent is managed, else
+    /// where its agent is, or else its focused pane. nil for a tab with no folder yet, and for
+    /// the ones listed elsewhere.
+    static func tab(_ controller: TerminalController) -> Tab? {
         guard !HermesSessions.shared.isHermes(controller),
               LocalhostSessions.shared.session(for: controller) == nil else { return nil }
         let surfaces = Array(controller.surfaceTree)
@@ -72,22 +97,21 @@ final class VerticalTabsProjects: ObservableObject {
             guard let kind = VerticalTabsAgents.shared.info(for: surface)?.kind else { return false }
             return kind != .hermes
         }
-        guard let pwd = (agentSurfaces.first ?? controller.focusedSurface ?? surfaces.first)?.pwd,
-              let id = projectID(of: pwd) else { return nil }
-        let agents = agentSurfaces.filter { $0.pwd.flatMap(projectID(of:)) == id }.count
-        return (id, LocalhostProject(folder: pwd).root, agents)
+        let managed = TellurionSettings.isOn(.orchestrator)
+            ? surfaces.lazy.compactMap { ClassicOrchestrators.shared.orchestrator(wiring: $0.id)?.root }.first : nil
+        guard let folder = managed ?? (agentSurfaces.first ?? controller.focusedSurface ?? surfaces.first)?.pwd else { return nil }
+        let place = place(of: folder)
+        let agents = managed != nil ? agentSurfaces.count
+            : agentSurfaces.filter { $0.pwd.map { Self.place(of: $0).id } == place.id }.count
+        return Tab(id: ObjectIdentifier(controller), place: place, agents: agents, managed: managed != nil)
     }
-
-    /// The home folder as project folders are compared. Asked for every pane on every tick.
-    private static let home = ProjectPath.canonical(NSHomeDirectory())
 
     /// Recent answers by root, for as long as the root itself stands: asked for every pane on
     /// every tick, and each answer is a look at the disk. Main thread.
     private static var canonicalRoots = BoundedCache<String, (id: String, found: Date)>(limit: 256)
 
-    /// The project a folder belongs to, compared ignoring case; nil for a home folder or
-    /// the disk, which aren't projects.
-    private static func projectID(of folder: String) -> String? {
+    /// Where a folder belongs: its repository, or the folder itself outside git.
+    static func place(of folder: String) -> Place {
         let root = LocalhostProject(folder: folder).root
         let now = Date()
         let id: String
@@ -97,8 +121,25 @@ final class VerticalTabsProjects: ObservableObject {
             id = ProjectPath.canonical(root)
             canonicalRoots[root] = (id, now)
         }
-        guard id != home, id != "/", !home.hasPrefix(id + "/") else { return nil }
-        return id
+        return Place(id: id, root: root, isProject: isProject(id, home: ProjectPath.home))
+    }
+
+    /// Whether a folder, as they're compared, can be a project: not the home folder, nor one above it.
+    static func isProject(_ id: String, home: String) -> Bool {
+        id != home && id != "/" && !home.hasPrefix(id + "/")
+    }
+
+    /// The groups the tabs make. A project has one from its first tab; a folder that isn't a
+    /// project (the home folder) only gathers its agents, when there's more than one: a plain
+    /// shell often starts there on its way elsewhere, and would join and leave with each `cd`.
+    static func gather(_ tabs: [Tab], ungrouped: Set<String>) -> [String: Group] {
+        let gathered = tabs.filter { $0.place.isProject || $0.agents > 0 || $0.managed }
+        return Dictionary(grouping: gathered, by: \.place.id).compactMapValues { tabs in
+            guard let first = tabs.first, !ungrouped.contains(first.place.id), first.place.isProject || tabs.count > 1 else { return nil }
+            let root = (tabs.last { $0.agents > 0 } ?? first).place.root
+            return Group(id: first.place.id, root: root, name: ProjectPath.title(root), members: Set(tabs.map(\.id)),
+                         agents: tabs.reduce(0) { $0 + $1.agents }, isProject: first.place.isProject)
+        }
     }
 
     /// Tabs that are open. A closed tab's window can linger in the app's window list for a
@@ -125,22 +166,9 @@ final class VerticalTabsProjects: ObservableObject {
     }
 
     private func recompute() {
-        var members: [String: Set<ObjectIdentifier>] = [:]
-        var agents: [String: Int] = [:]
-        var roots: [String: String] = [:]
-        for controller in Self.openControllers {
-            guard let project = Self.project(of: controller) else { continue }
-            members[project.id, default: []].insert(ObjectIdentifier(controller))
-            agents[project.id, default: 0] += project.agents
-            if roots[project.id] == nil || project.agents > 0 { roots[project.id] = project.root }
-        }
-        let ungrouped = Set(UserDefaults.standard.verticalTabsUngroupedProjects)
-        var next: [String: Group] = [:]
         // Grouping is across tabs (a tab's splits are already together).
-        for (id, tabs) in members where !ungrouped.contains(id) {
-            let root = roots[id] ?? id
-            next[id] = Group(id: id, root: root, name: ProjectPath.displayName(root), members: tabs, agents: agents[id] ?? 0)
-        }
+        let next = Self.gather(Self.openControllers.compactMap(Self.tab),
+                               ungrouped: Set(UserDefaults.standard.verticalTabsUngroupedProjects))
         guard next != groups else { return }
         tabGroup = [:]
         for group in next.values { for tab in group.members { tabGroup[tab] = group.id } }
@@ -171,6 +199,14 @@ enum ProjectPath {
         let url = URL(fileURLWithPath: path)
         return (try? url.resourceValues(forKeys: [.nameKey]).name) ?? url.lastPathComponent
     }
+
+    /// What a list calls the folder: its name, and "Home" for the home folder, as a tab there is called.
+    static func title(_ path: String) -> String {
+        canonical(path) == home ? "Home" : displayName(path)
+    }
+
+    /// The home folder as project folders are compared. Asked for every pane on every tick.
+    static let home = canonical(NSHomeDirectory())
 }
 
 // MARK: - Sidebar
@@ -228,7 +264,9 @@ struct VerticalTabsProjectGroupView<Content: View>: View {
         .onHover { inside in withAnimation(Motion.quick) { hovering = inside } }
         .onTapGesture(count: 2, perform: toggleCollapse)
         .contextMenu {
-            Button("Open \(group.name) in Code Editor") { EditorPanel.shared.show(from: owner, folder: group.root) }
+            if group.isProject {
+                Button("Open \(group.name) in Code Editor") { EditorPanel.shared.show(from: owner, folder: group.root) }
+            }
             Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: group.root)]) }
             Divider()
             ProjectLookMenu(id: group.id)
@@ -272,7 +310,7 @@ struct VerticalTabsProjectGroupView<Content: View>: View {
                 .help("\(group.name) is live at \(LocalhostAddress.display(url)). Click to fix it visually")
                 .fixedSize()
             }
-            if hovering {
+            if hovering, group.isProject {
                 headerButton(.code, help: "Open \(group.name) in the code editor") {
                     EditorPanel.shared.show(from: owner, folder: group.root)
                 }
