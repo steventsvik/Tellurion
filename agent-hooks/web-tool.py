@@ -68,6 +68,9 @@ AGENTS = ("claude", "codex")
 REACH_MINIMUM = (1, 6)
 REACH_INSTALL = ("uv tool install https://github.com/Panniantong/Agent-Reach/releases/latest/download/agent-reach.zip "
                  "&& agent-reach setup")
+# From 1.5 or earlier, which pipx or pip installed: its own guide's way up.
+REACH_UPGRADE = ("uv tool install --force https://github.com/Panniantong/Agent-Reach/releases/latest/download/agent-reach.zip "
+                 "&& agent-reach setup")
 REACH_PAGE = "https://github.com/Panniantong/Agent-Reach"
 REACH_READ_TIMEOUT = 40
 REACH_SEARCH_TIMEOUT = 40
@@ -364,7 +367,7 @@ class AgentReach:
             old = re.search(r"\d+(?:\.\d+){1,3}", said[:200])
             report["version"] = old.group(0) if old else None
             report["problem"] = ("Agent Reach " + (old.group(0) if old else "here") +
-                                 " is too old: version 1.6 or later is needed (agent-reach update)")
+                                 " is too old: version 1.6 or later is needed")
             return report
         result = answer.get("result")
         version = (result.get("version") if isinstance(result, dict) else None) or answer.get("version")
@@ -374,7 +377,7 @@ class AgentReach:
             return report
         report["version"] = version.lstrip("v")
         if (int(numbers.group(1)), int(numbers.group(2))) < REACH_MINIMUM:
-            report["problem"] = f"Agent Reach {report['version']} is too old: version 1.6 or later is needed (agent-reach update)"
+            report["problem"] = f"Agent Reach {report['version']} is too old: version 1.6 or later is needed"
             return report
         report["usable"] = True
         return report
@@ -430,6 +433,14 @@ class AgentReach:
         found = self.run(["read", "--timeout", str(REACH_READ_TIMEOUT), "--", address], REACH_READ_TIMEOUT)
         if not found:
             raise Unavailable("Agent Reach found nothing at that address")
+        if platform_of(address) == "youtube":
+            # Its `read` of a video is the title and description; what was said is its captions.
+            # Never `transcribe`, which sends the sound to a service that charges for it.
+            try:
+                said = self.run(["youtube", "subtitle", "--timeout", str(REACH_READ_TIMEOUT), "--", address], REACH_READ_TIMEOUT)
+            except Unavailable:
+                said = ""
+            found += "\n\nCaptions:\n" + said if said else "\n\n(No captions could be read for this video.)"
         return found
 
     def search(self, channel, query, count):
@@ -642,7 +653,7 @@ def set_connected(agent, connect):
 def doctor():
     """Nothing here uses the network."""
     reach = AgentReach.look()
-    reach.update(minimum=".".join(str(part) for part in REACH_MINIMUM), install=REACH_INSTALL, page=REACH_PAGE)
+    reach.update(minimum=".".join(str(part) for part in REACH_MINIMUM), install=REACH_INSTALL, upgrade=REACH_UPGRADE, page=REACH_PAGE)
     return {"server": SERVER, "command": server_command(), "agent_reach": reach,
             "platforms": sorted(set(PLATFORMS.values())), "search_platforms": sorted(SEARCH_PLATFORMS),
             "searxng": searxng_address(home() / ".ghostty-extreme" / "venice", SEARXNG_URL),
