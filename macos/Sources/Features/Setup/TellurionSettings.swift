@@ -54,6 +54,7 @@ enum TellurionFeature: String, CaseIterable, Identifiable {
     case inbox
     case simulator
     case journal
+    case webTool
 
     var id: String { rawValue }
 
@@ -107,6 +108,7 @@ enum TellurionFeature: String, CaseIterable, Identifiable {
         case .inbox: return "Inbox"
         case .journal: return "Journal"
         case .simulator: return "iOS Simulator"
+        case .webTool: return "Web tool for agents"
         }
     }
 
@@ -160,6 +162,7 @@ enum TellurionFeature: String, CaseIterable, Identifiable {
         case .journal: return "One record of what happens across every project (what agents were asked and finished, orchestrator commands, standing agents' runs, notes and answers), written on this Mac by no model, and a briefing from it for any agent"
         case .inbox: return "GitHub issues assigned to you and reviews asked of you, for the projects you have open, read through your own gh. One click starts an agent on an issue in a branch named for it"
         case .pentest: return "Autonomous penetration tests of targets you're authorized to test, run by ARTEX in Docker on this Mac with a Venice model, from a window with its tasks, findings and recorded traffic"
+        case .webTool: return "One web search and page reader for Claude Code and Codex: Exa without a key, then a SearXNG on this Mac, then the agent's own search. Links to YouTube, GitHub, Reddit and the like go through Agent Reach if you've installed it. Its window connects the agents"
         }
     }
 
@@ -182,7 +185,7 @@ enum TellurionFeature: String, CaseIterable, Identifiable {
         case .skills: return "U"
         case .environment: return "N"
         case .proof, .undo, .checks, .usage, .ports, .git, .sharedMemory, .phone, .localModels, .menuBar,
-             .webTiles, .ink, .documents, .diagrams, .accounts, .missionMap, .conflicts, .media, .budgets, .smallJobs, .glasses, .flightRules, .pentest, .agentCommand, .scheduled, .inbox, .simulator: return nil
+             .webTiles, .ink, .documents, .diagrams, .accounts, .missionMap, .conflicts, .media, .budgets, .smallJobs, .glasses, .flightRules, .pentest, .agentCommand, .scheduled, .inbox, .simulator, .webTool: return nil
         }
     }
 
@@ -254,8 +257,9 @@ final class TellurionSettings: ObservableObject {
     private init() {}
 
     /// Off until you turn them on, whatever the preset: they change where something is done,
-    /// or (ARTEX, proof of work) do something nobody should find switched on for them.
-    static let optIn: Set<TellurionFeature> = [.smallJobs, .pentest, .proof, .proofs, .experiments, .dreams, .studio]
+    /// or (ARTEX, proof of work) do something nobody should find switched on for them. The web
+    /// tool is added to agents' own settings, which is theirs to ask for.
+    static let optIn: Set<TellurionFeature> = [.smallJobs, .pentest, .proof, .proofs, .experiments, .dreams, .studio, .webTool]
 
     /// Whether `feature` is on. Safe from any thread.
     static func isOn(_ feature: TellurionFeature) -> Bool {
@@ -428,6 +432,9 @@ final class TellurionSettings: ObservableObject {
             Task { @MainActor in ArtexPentestModel.shared.turnedOff() }
         case .journal:
             AgentToolWindows.close(id: JournalWindow.windowID)
+        case .webTool:
+            WebToolModel.shared.turnedOff()
+            AgentToolWindows.close(id: WebTool.windowID)
         case .races, .undo, .usage, .git, .sharedMemory, .menuBar, .diagrams, .conflicts, .media, .smallJobs, .agentCommand:
             break
         }

@@ -279,7 +279,7 @@ class TellurionVeniceTests(unittest.TestCase):
         self.run_cli(TELLURION_VENICE_MODEL="chosen-model")
         argv = self.argv()
         setting = next(a for a in argv if a.startswith("mcp_servers.tellurion_search="))
-        self.assertIn('venice-search.py', setting)
+        self.assertIn('web-tool.py', setting)
         self.assertIn(f'"--folder","{self.root}/venice"', setting)
 
     def search_cli(self, *args):
