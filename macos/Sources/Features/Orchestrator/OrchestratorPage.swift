@@ -1,5 +1,6 @@
 #if os(macOS)
 import AppKit
+import Combine
 import SwiftUI
 
 /// The Teams page: every manager with its agents, then the agents in no team and the teams you
@@ -48,6 +49,7 @@ struct OrchestratorPage: View {
             state.refresh()
         }
         .onReceive(state.all.pulses) { state.refresh() }
+        .onReceive(SavedTeams.source?.changes ?? Empty().eraseToAnyPublisher()) { state.refresh() }
         .onReceive(NotificationCenter.default.publisher(for: VerticalTabsAgents.didChange)) { _ in state.refresh() }
         .sheet(item: $draft) { draft in NewTeamSheet(state: state, draft: draft) { self.draft = nil } }
     }
@@ -255,7 +257,7 @@ struct TeamsColumn: View {
         if let source = SavedTeams.source, !state.saved.isEmpty, state.search.isEmpty {
             VStack(alignment: .leading, spacing: 6) {
                 heading("Saved teams")
-                SavedTeamsSection(rows: state.saved, source: source, tab: state.tab) { problem in
+                SavedTeamsSection(rows: state.saved, ready: state.canOpenSaved, source: source, tab: state.tab) { problem in
                     state.notice = problem
                     state.refresh()
                 }

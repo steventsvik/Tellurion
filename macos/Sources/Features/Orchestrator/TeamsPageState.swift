@@ -13,6 +13,8 @@ final class TeamsPageState: ObservableObject {
     @Published private(set) var teams: [Team] = []
     @Published private(set) var folders: [LooseFolder] = []
     @Published private(set) var saved: [SavedTeamRow] = []
+    /// Whether a saved team can be opened yet.
+    @Published private(set) var canOpenSaved = false
     @Published var search = "" { didSet { selection.keep(order) } }
     @Published var selection = TeamSelection()
     /// Where the arrow keys are.
@@ -66,7 +68,8 @@ final class TeamsPageState: ObservableObject {
         all.prune()
         let now = all.teams()
         let nextTeams = TeamsList.arranged(now.teams, order: ownOrder, held: pointerInside ? teams.map(\.root) : nil)
-        let nextSaved = SavedTeams.source?.rows() ?? []
+        let nextSaved = SavedTeams.source?.rows() ?? [], ready = SavedTeams.source?.isReady == true
+        if canOpenSaved != ready { canOpenSaved = ready }
         let moved = nextTeams.map(\.root) != teams.map(\.root) || nextTeams.map { $0.members.map(\.id) } != teams.map { $0.members.map(\.id) }
             || now.loose.map { $0.agents.map(\.id) } != folders.map { $0.agents.map(\.id) } || nextSaved.map(\.id) != saved.map(\.id)
         let apply = { [self] in

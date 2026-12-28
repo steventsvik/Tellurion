@@ -4,6 +4,8 @@ import SwiftUI
 /// The teams you saved: open one, close it, rename, copy or delete it.
 struct SavedTeamsSection: View {
     let rows: [SavedTeamRow]
+    /// Whether the agents on this Mac are known yet: there's no opening one before that.
+    let ready: Bool
     let source: SavedTeamsSource
     weak var tab: TerminalController?
     /// Told what went wrong or was left out, or nil once all went right.
@@ -20,10 +22,10 @@ struct SavedTeamsSection: View {
                     }
                     Spacer(minLength: 8)
                     if row.isOpen {
-                        Button("Close…") { close(row) }.buttonStyle(TellurionButtonStyle()).help("Close this team's terminals")
+                        Button("Close…") { close(row) }.buttonStyle(TellurionButtonStyle()).help("Close this team's tabs, after asking")
                     } else {
-                        Button("Open") { open(row) }.buttonStyle(TellurionButtonStyle())
-                            .help("Start this team's agents in new tabs")
+                        Button("Open") { open(row) }.buttonStyle(TellurionButtonStyle()).disabled(!ready)
+                            .help(ready ? "Start this team's agents in new tabs" : "Finding the agents on this Mac…")
                     }
                     Menu {
                         Button("Rename…") {
@@ -52,12 +54,30 @@ struct SavedTeamsSection: View {
     }
 
     private func close(_ row: SavedTeamRow) {
-        guard let question = source.closing(row.id) else { return report(nil) }
-        TeamQuestion.ask(question.title, question.message, button: question.button) { attempt(question.close) }
+        Self.close(row, in: source, report: report) { TeamQuestion.ask($0, $1, button: $2, then: $3) }
     }
 
-    private func open(_ row: SavedTeamRow) {
-        do { report(Self.notice(try source.open(row.id, from: tab))) } catch { report(error.localizedDescription) }
+    private func open(_ row: SavedTeamRow) { report(Self.open(row, in: source, from: tab)) }
+
+    /// Asks, naming every tab, and closes only once you've said yes.
+    static func close(_ row: SavedTeamRow, in source: SavedTeamsSource, report: @escaping (String?) -> Void,
+                      ask: (String, String, String, @escaping () -> Void) -> Void) {
+        guard let question = source.closing(row.id) else { return report("\(row.name) isn't open any more.") }
+        ask(question.title, question.detail, question.button) {
+            do {
+                try question.close()
+                report(nil)
+            } catch {
+                report(error.localizedDescription)
+            }
+        }
+    }
+
+    /// Opens one that isn't open by now, whatever its row said. Returns what there is to say.
+    static func open(_ row: SavedTeamRow, in source: SavedTeamsSource, from tab: TerminalController?) -> String? {
+        guard source.isReady else { return "Still finding the agents on this Mac." }
+        guard source.rows().first(where: { $0.id == row.id })?.isOpen != true else { return "\(row.name) is open already." }
+        do { return notice(try source.open(row.id, from: tab)) } catch { return error.localizedDescription }
     }
 
     /// The lines an action answered with, as one notice; nil when it had nothing to say.

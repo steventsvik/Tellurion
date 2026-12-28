@@ -1,3 +1,4 @@
+import Combine
 import Foundation
 import Testing
 
@@ -341,5 +342,67 @@ struct TeamsPageStateTests {
         #expect(!state.key(.escape))
         #expect(state.key(.down) && state.cursor == .team("/tmp/web"))
         #expect(state.key(.left) && state.folded == ["/tmp/web"] && state.key(.open) && state.showing == "/tmp/web")
+    }
+}
+
+/// What the page does with saved teams, against a stand-in for them.
+@MainActor struct SavedTeamsSectionTests {
+    final class Fake: SavedTeamsSource {
+        var changes: AnyPublisher<Void, Never> { Empty().eraseToAnyPublisher() }
+        var isReady = true
+        var row = SavedTeamRow(id: UUID(), name: "Shop", folder: "/w/shop", members: 5, isOpen: true)
+        var question: SavedTeamQuestion?
+        var opened = 0
+        func rows() -> [SavedTeamRow] { [row] }
+        func capture(root: String, name: String) throws -> [String] { [] }
+        func open(_ id: UUID, from tab: TerminalController?) throws -> [String] {
+            opened += 1
+            return ["Otto wasn't started."]
+        }
+        func closing(_ id: UUID) -> SavedTeamQuestion? { question }
+        func rename(_ id: UUID, to name: String) throws {}
+        func duplicate(_ id: UUID) throws {}
+        func delete(_ id: UUID) throws {}
+    }
+
+    @Test func closingNamesEveryTabAndWaitsForAYes() {
+        let fake = Fake()
+        var closed = 0, asked: String?, yes: (() -> Void)?
+        // Two tabs open of the five saved, one of them missing from the message.
+        fake.question = SavedTeamQuestion(title: "Close Shop?", tabs: ["Ada", "Bo"], message: "This closes:\n• Ada", button: "Close 2 Tabs") { closed += 1 }
+        SavedTeamsSection.close(fake.row, in: fake, report: { _ in }, ask: { _, detail, _, act in (asked, yes) = (detail, act) })
+        #expect(closed == 0)
+        #expect(asked == "This closes:\n• Ada\n• Bo")
+        yes?()
+        #expect(closed == 1)
+    }
+
+    @Test func aTabIsNamedOnlyByALineOfItsOwn() {
+        func detail(_ tabs: [String], _ message: String) -> String {
+            SavedTeamQuestion(title: "", tabs: tabs, message: message, button: "", close: {}).detail
+        }
+        let full = "Closes:\n• Ada (Codex), working now\n• Terminal"
+        #expect(detail(["Ada", "Terminal"], full) == full)
+        #expect(detail(["Claude Code", "Claude Code 2"], "• Claude Code 2") == "• Claude Code 2\n• Claude Code")
+        #expect(detail(["Terminal", "Terminal"], "• Terminal") == "• Terminal\n• Terminal")
+    }
+
+    @Test func oneThatIsNotOpenAsksNothing() {
+        let fake = Fake()
+        var asked = false, said: String?
+        SavedTeamsSection.close(fake.row, in: fake, report: { said = $0 }, ask: { _, _, _, _ in asked = true })
+        #expect(!asked && said == "Shop isn't open any more.")
+    }
+
+    @Test func openingWaitsForTheAgentsAndGoesByWhatIsOpenNow() {
+        let fake = Fake()
+        var stale = fake.row
+        stale.isOpen = false
+        #expect(SavedTeamsSection.open(stale, in: fake, from: nil) == "Shop is open already." && fake.opened == 0)
+        fake.row.isOpen = false
+        fake.isReady = false
+        #expect(SavedTeamsSection.open(stale, in: fake, from: nil) != nil && fake.opened == 0)
+        fake.isReady = true
+        #expect(SavedTeamsSection.open(stale, in: fake, from: nil) == "Otto wasn't started." && fake.opened == 1)
     }
 }
