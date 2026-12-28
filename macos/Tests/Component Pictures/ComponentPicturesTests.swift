@@ -117,6 +117,11 @@ enum ComponentPictures {
             Component("teams-picked", width: 620) {
                 TeamSelectionBar(count: 3, anyInTeam: true, actions: TeamMemberActions(), clear: {})
             },
+            Component("teams-page-many", width: 900) { teamsPage(teams: 9, idleTeams: 6, sessions: 3, idleSessions: 17).frame(height: 1100) },
+            Component("teams-page-idle-open", width: 900) { teamsPage(teams: 2, idleTeams: 3, sessions: 2, idleSessions: 17, open: true).frame(height: 1500) },
+            Component("teams-page-folded", width: 900) { teamsPage(teams: 9, idleTeams: 6, sessions: 0, idleSessions: 4, folded: true).frame(height: 560) },
+            Component("teams-page-narrow", width: 430) { teamsPage(teams: 4, idleTeams: 2, sessions: 2, idleSessions: 5, width: 430).frame(height: 900) },
+            Component("teams-page-empty", width: 900) { teamsPage(teams: 0, idleTeams: 0, sessions: 0, idleSessions: 0).frame(height: 360) },
         ]
     }
 
@@ -145,6 +150,64 @@ enum ComponentPictures {
             writing: .written(.init(text: "- Renames the pricing heading and restyles its main button.\n- Look at package.json: a new icon library was added.",
                                     model: "Apple's model")),
             agent: "Claude Code", path: .constant("/pricing"), autoWrite: .constant(false))
+    }
+
+    /// The whole Teams page over made-up teams: `teams` with something going on, `idleTeams` quiet
+    /// for days, and in no team `sessions` from today and `idleSessions` older than a day.
+    private static func teamsPage(teams: Int, idleTeams: Int, sessions: Int, idleSessions: Int, open: Bool = false, folded: Bool = false, width: CGFloat = 900) -> some View {
+        let now = Date(), hour: TimeInterval = 3600
+        let names = ["Vega", "Nova", "Orion", "Lyra", "Atlas", "Juno", "Iris", "Hale", "Rhea", "Cleo", "Otis", "Wren", "Sol", "Faye", "Pax"]
+        let folders = ["shop", "api", "docs", "mobile", "billing", "search", "infra", "design", "data", "auth", "mail", "admin", "site", "cli", "sdk"]
+        let goals = ["Ship the new checkout by Friday", "Move the API to the new auth", "Bring the docs up to date with 3.0", "Fix the crash on older phones", "Cut the invoice run to under a minute"]
+        func agent(_ name: String, _ activity: VerticalTabAgentActivity, _ doing: String, role: String? = nil, quiet: Double? = nil) -> TeamMember {
+            TeamMember(id: UUID(), name: name, kind: name.count % 2 == 0 ? .claude : .codex, role: role, activity: activity, now: doing,
+                       since: activity == .working ? now.addingTimeInterval(-340) : nil, quietSince: quiet.map { now.addingTimeInterval(-$0 * hour) })
+        }
+        var all: [Team] = (0..<teams).map { index in
+            var team = Team(root: "/work/" + folders[index], name: names[index], folder: folders[index], goal: index % 4 == 3 ? nil : goals[index % goals.count], lastActive: now)
+            switch index % 3 {
+            case 0:
+                team.members = [agent("Ada", .working, "Editing Checkout.tsx", role: "Coder"), agent("Otto", .needsPermission, "Wants to run npm test", role: "Reviewer"),
+                                agent("Max", .done, "Finished", role: "Tester", quiet: 3)]
+                team.status = OrchestratorStatus(running: true, turn: 3, working: 1, needPermission: ["Otto"], wired: 3)
+                team.says = "Ada has the form working. I've asked Otto to review it before the payment step."
+            case 1:
+                team.members = [agent("Bea", .working, "Running the tests", role: "Coder"), agent("Finn", .working, "Reading the schema"), agent("Gus", .ready, "Waiting for a prompt", quiet: 30)]
+                team.status = OrchestratorStatus(running: true, busy: true, turn: 5, working: 2, wired: 3)
+            default:
+                team.members = [agent("Kit", .ready, "Waiting for a prompt", quiet: 2), TeamMember(id: UUID(), name: "Iris", role: "Tester", isMissing: true, missingSince: now.addingTimeInterval(-70 * hour))]
+                team.status.ending = .done
+            }
+            return team
+        }
+        all += (0..<idleTeams).map { index in
+            let place = teams + index
+            return Team(root: "/work/" + folders[place], name: names[place], folder: folders[place], goal: goals[place % goals.count], isOpen: index % 2 == 0,
+                        lastActive: now.addingTimeInterval(-Double(30 + index * 40) * hour),
+                        members: index % 2 == 0 ? [agent("Pip", .done, "Finished", quiet: Double(30 + index * 40))] : [TeamMember(id: UUID(), name: "Sam", isMissing: true, missingSince: now.addingTimeInterval(-100 * hour))])
+        }
+        func loose(_ count: Int, quiet: (Int) -> Double) -> [LooseFolder] {
+            let agents = (0..<count).map { index -> (String, TeamMember) in
+                var member = agent(["Claude Code", "Codex"][index % 2] + (index < 2 ? "" : " \(index / 2 + 1)"), index % 5 == 4 ? .failed : index % 2 == 0 ? .done : .ready,
+                                   index % 5 == 4 ? "Stopped on an error" : index % 2 == 0 ? "Finished" : "Waiting for a prompt", quiet: quiet(index))
+                member.loose = TeamMember.Loose()
+                member.task = ["Fix the flaky login test", "Why is the build slow?", "Write the release notes", "Try the new parser"][index % 4]
+                return (folders[(index * 2) % 5], member)
+            }
+            return Dictionary(grouping: agents, by: \.0).map { LooseFolder(root: "/work/" + $0, name: $0, agents: $1.map(\.1)) }.sorted { $0.name < $1.name }
+        }
+        let fresh = loose(sessions) { Double($0) * 2 + 1 }, old = loose(idleSessions) { Double($0) * 19 + 26 }
+        let folders2 = Dictionary(grouping: fresh + old, by: \.root).map { LooseFolder(root: $0, name: $1[0].name, agents: $1.flatMap(\.agents)) }.sorted { $0.name < $1.name }
+        let suite = UserDefaults(suiteName: "pictures-" + UUID().uuidString) ?? .standard
+        let state = TeamsPageState(all: ClassicOrchestrators(store: ClassicOrchestratorStore(file: URL(fileURLWithPath: "/nowhere/orchestrators.json"))),
+                                   defaults: suite, clock: { now }, read: { (all, folders2) })
+        state.refresh()
+        if open {
+            state.open(.idleTeams, true)
+            state.open(.idleSessions, true)
+        }
+        if folded { for team in all { state.fold(team.root, true) } }
+        return TeamsColumn(state: state, width: TeamsWidth(width - 24), newTeam: { _ in })
     }
 
     private static func teams(_ width: TeamsWidth) -> some View {
