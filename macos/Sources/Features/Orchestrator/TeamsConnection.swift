@@ -35,6 +35,7 @@ final class TeamsConnection: SavedTeamsSource {
         library.rows().map { SavedTeamRow(id: $0.id, name: $0.name, folder: $0.folder, members: $0.members, isOpen: $0.isOpen, lastOpened: $0.lastOpened) }
     }
 
+    func leftOut(root: String, name: String) -> [String] { library.leftOut(root: root, name: name) }
     func capture(root: String, name: String) throws -> [String] { try library.capture(root: root, name: name) }
 
     func open(_ id: UUID, from tab: TerminalController?) throws -> [String] {
