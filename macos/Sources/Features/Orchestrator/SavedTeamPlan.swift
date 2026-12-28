@@ -88,8 +88,8 @@ struct SavedTeamOpening: Equatable {
         var busy = false
         /// The manager's settings now, when it has any.
         var settings: SavedTeam.Settings?
-        /// The terminals that can be the team's: the ones its manager has, and agents in its
-        /// folder that no manager has.
+        /// The terminals that can stand in for a member: the ones its manager already has.
+        /// Agents you started by hand in the folder aren't among them.
         var panes: [SavedTeamPane] = []
         /// The agent programs found on this Mac.
         var installed: Set<String> = []
@@ -161,6 +161,13 @@ struct SavedTeamOpening: Equatable {
         for member in members { take(member) { $0.folder == (member.folder ?? team) } }
         for member in members { take(member) { _ in true } }
         return result
+    }
+
+    /// The terminals a manager took on by itself as it was made: neither the plan's nor any
+    /// manager's before (`had`). They're let go again, since nobody asked for them.
+    func uninvited(among members: [UUID], had: Set<UUID>) -> [UUID] {
+        let planned = Set(wires.map(\.pane))
+        return members.filter { !had.contains($0) && !planned.contains($0) }
     }
 
     /// The settings a manager has now that the team's would replace, by name.

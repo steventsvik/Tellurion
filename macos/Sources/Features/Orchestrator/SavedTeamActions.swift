@@ -69,14 +69,9 @@ enum SavedTeamActions {
         facts.settings = existing.map(settings(of:)) ?? all.record(root: setup.folder).map {
             SavedTeam.Settings(goal: $0.goal, turns: $0.turns, engine: $0.engine, controls: $0.controls)
         }
-        // Its own tabs first, then the agents in its folder that no manager has.
-        var panes = existing.map(panes(of:)) ?? []
-        for (controller, surface) in ClassicPanes.all where !all.wired.contains(surface.id) {
-            guard !HermesSessions.shared.isHermes(controller), LocalhostSessions.shared.session(for: controller) == nil,
-                  VerticalTabsAgents.shared.info(for: surface) != nil,
-                  let folder = surface.pwd, all.root(of: folder) == setup.folder else { continue }
-            panes.append(pane(surface, in: controller, role: nil, wired: false))
-        }
+        // Only the tabs its manager already has can stand in for a member. An agent you started
+        // by hand in the folder isn't taken on: the team's own member is started beside it.
+        let panes = existing.map(panes(of:)) ?? []
         facts.panes = panes
         facts.installed = installed
         facts.folderExists = { path in
@@ -122,7 +117,14 @@ enum SavedTeamActions {
                                  in all: ClassicOrchestrators, setups: SavedTeamList) -> SavedTeamReport {
         if let refusal = plan.refusal { return SavedTeamReport(refusal: refusal) }
         var report = SavedTeamReport(skipped: plan.skips)
+        let had = all.wired
+        let isNew = all.orchestrator(root: setup.folder) == nil
         let orchestrator = all.open(root: setup.folder, from: tab)
+        if isNew {
+            // A manager made here brings its own members: whatever it took on by itself as it
+            // was made (agents already in the folder) is let go again, and stays out.
+            for pane in plan.uninvited(among: orchestrator.team.members.map(\.tile), had: had) { orchestrator.unwire(pane) }
+        }
         apply(setup, to: orchestrator)
         for wire in plan.wires where ClassicPanes.find(wire.pane) != nil {
             orchestrator.wire([wire.pane])

@@ -372,6 +372,15 @@ struct SavedTeamOpeningTests {
         #expect(plan.skips.isEmpty)
     }
 
+    @Test func agentsANewManagerTookOnByItselfAreLetGoAgain() {
+        let asked = UUID(), before = UUID(), byHand = UUID()
+        let setup = team([Member(program: "claude", name: "Otto")])
+        let plan = Opening.plan(setup, facts: facts([SavedTeamPane(id: asked, program: "claude", name: "Otto", folder: "/work/app", wired: true)]))
+        #expect(plan.uninvited(among: [asked, before, byHand], had: [before]) == [byHand])
+        #expect(Opening.plan(setup, facts: facts()).uninvited(among: [byHand], had: []) == [byHand])
+        #expect(plan.uninvited(among: [], had: []).isEmpty)
+    }
+
     @Test func itSaysWhichOfTheManagersSettingsWouldBeReplaced() {
         var setup = team()
         setup.turns = 20
@@ -461,7 +470,7 @@ struct SavedTeamLibraryTests {
         var setup = team(folder: fixture.folder)
         setup.turns = 20
         let saved = try #require(fixture.setups.save(setup))
-        let report = try fixture.source.open(saved.id, from: nil)
+        let report = try fixture.source.openReporting(saved.id, from: nil)
         #expect(report.started == 0 && report.joined == 0 && report.skipped.isEmpty)
         let manager = try #require(fixture.all.orchestrator(root: fixture.folder))
         #expect(manager.team.goal == "Ship it")
@@ -493,14 +502,14 @@ struct SavedTeamLibraryTests {
         #expect(throws: SavedTeamError.self) { try fixture.source.capture(root: fixture.folder, name: "Review") }
         let manager = fixture.all.open(root: fixture.folder)
         manager.setGoal("Ship it", for: manager.id)
-        let first = try fixture.source.capture(root: fixture.folder, name: "Review")
+        let first = try fixture.source.captured(root: fixture.folder, name: "Review")
         #expect(fixture.setups.list.map(\.goal) == ["Ship it"])
         #expect(fixture.source.rows().first?.isOpen == true)
         manager.setGoal("Ship it twice", for: manager.id)
-        #expect(try fixture.source.capture(root: fixture.folder, name: "review") == first)
+        #expect(try fixture.source.captured(root: fixture.folder, name: "review") == first)
         #expect(fixture.setups.list.map(\.goal) == ["Ship it twice"])
         // Another name is another team, and the folder runs as that one now.
-        let second = try fixture.source.capture(root: fixture.folder, name: "Night shift")
+        let second = try fixture.source.captured(root: fixture.folder, name: "Night shift")
         #expect(second != first)
         #expect(fixture.source.rows().map(\.isOpen) == [false, true])
     }
@@ -536,10 +545,27 @@ struct SavedTeamLibraryTests {
         try fixture.source.rename(saved.id, to: "Night shift")
         #expect(throws: SavedTeamError.self) { try fixture.source.rename(saved.id, to: "  ") }
         try fixture.source.renameManager(saved.id, to: "Grace")
-        let copy = try fixture.source.duplicate(saved.id)
+        let copy = try fixture.source.duplicated(saved.id)
         #expect(fixture.source.rows().map(\.name) == ["Night shift", "Night shift 2"])
         #expect(fixture.source.rows().map(\.manager) == ["Grace", "Grace"])
         try fixture.source.delete(saved.id)
         #expect(fixture.source.rows().map(\.id) == [copy])
+    }
+
+    @Test func openingWithSomeoneLeftOutStillOpensAndSaysWhoInTheError() throws {
+        let fixture = try fixture()
+        let gone = Member(program: "claude", name: "Otto", folder: fixture.folder + "-gone")
+        let saved = try #require(fixture.setups.save(team([gone], folder: fixture.folder)))
+        do {
+            try fixture.source.open(saved.id, from: nil)
+            Issue.record("A member was left out, and nothing said so")
+        } catch let error as SavedTeamError {
+            #expect(error.opened)
+            #expect(error.localizedDescription.contains("Otto wasn't started"))
+        }
+        #expect(fixture.source.rows().first?.isOpen == true)
+        // With nobody left out there's nothing to throw.
+        let clean = try #require(fixture.setups.save(SavedTeam(name: "Clean", folder: fixture.folder)))
+        try fixture.source.open(clean.id, from: nil)
     }
 }

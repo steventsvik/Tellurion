@@ -5,6 +5,8 @@ import Foundation
 /// Why something asked of the saved teams wasn't done, in words for the person who asked.
 struct SavedTeamError: LocalizedError, Equatable {
     let message: String
+    /// The team did open; the message says who was left out of it.
+    var opened = false
     var errorDescription: String? { message }
 
     static let gone = SavedTeamError(message: "That saved team isn't there any more.")
@@ -81,8 +83,12 @@ final class SavedTeamLibrary {
 
     /// Saves the team open in a folder under a name: over the saved one it's running as when
     /// the name is the same, as a new one otherwise.
-    @discardableResult
-    func capture(root: String, name: String) throws -> UUID {
+    func capture(root: String, name: String) throws {
+        _ = try captured(root: root, name: name)
+    }
+
+    /// The same, answering with the saved team's id.
+    func captured(root: String, name: String) throws -> UUID {
         guard let orchestrator = all.orchestrator(root: root) else {
             throw SavedTeamError(message: "There's no team open in that folder to save.")
         }
@@ -107,10 +113,16 @@ final class SavedTeamLibrary {
         return SavedTeamActions.plan(setup, installed: installed, in: all)
     }
 
-    /// Opens it. Thrown when nothing could be done; otherwise what happened, with anyone
-    /// who was left out and why (`lines` says it).
-    @discardableResult
-    func open(_ id: UUID, from tab: TerminalController?) throws -> SavedTeamReport {
+    /// Opens it. Thrown when nothing could be done, and also when it opened with someone left
+    /// out: the error then says who started, who didn't and why (`opened` is true), so showing
+    /// it as it is tells the whole of it.
+    func open(_ id: UUID, from tab: TerminalController?) throws {
+        let report = try openReporting(id, from: tab)
+        if !report.isClean { throw SavedTeamError(message: report.lines.joined(separator: "\n"), opened: true) }
+    }
+
+    /// The same, answering with what happened: thrown only when nothing could be done.
+    func openReporting(_ id: UUID, from tab: TerminalController?) throws -> SavedTeamReport {
         let setup = try saved(id)
         guard let installed else {
             lookUp()
@@ -151,8 +163,12 @@ final class SavedTeamLibrary {
         guard setups.renameManager(id, to: name) else { throw SavedTeamError.notSaved }
     }
 
-    @discardableResult
-    func duplicate(_ id: UUID) throws -> UUID {
+    func duplicate(_ id: UUID) throws {
+        _ = try duplicated(id)
+    }
+
+    /// The same, answering with the copy's id.
+    func duplicated(_ id: UUID) throws -> UUID {
         _ = try saved(id)
         guard let copy = setups.duplicate(id) else { throw SavedTeamError.notSaved }
         return copy.id
