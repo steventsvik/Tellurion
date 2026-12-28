@@ -52,7 +52,7 @@ struct SavedTeamRecordTests {
         #expect(checked.members.count == 1)
         let member = try #require(checked.members.first)
         #expect(member.role == "Reviewer rm -rf")
-        #expect((member.name?.count ?? 0) <= 41)
+        #expect(member.name?.count == 40)
         #expect(member.folder == nil)
         #expect(member.account == nil)
         #expect(member.model == nil)
@@ -63,6 +63,32 @@ struct SavedTeamRecordTests {
         #expect(team(folder: "").checked == nil)
         #expect(team(folder: "~/app").checked == nil)
         #expect(team(folder: "/work/app\n/etc").checked == nil)
+    }
+
+    @Test func aFolderIsTidiedButStaysTheOneItsManagerGoesBy() {
+        #expect(SavedTeam.path("/private/tmp/app") == "/private/tmp/app")
+        #expect(SavedTeam.path("/work//app/./x/../") == "/work/app")
+        #expect(SavedTeam.path("/../..") == "/")
+    }
+
+    @Test func aNameIsNeverLongerThanItsLimit() {
+        #expect(SavedTeam.line(String(repeating: "m", count: 80), 40)?.count == 40)
+        #expect(SavedTeam.line(String(repeating: "m", count: 40), 40) == String(repeating: "m", count: 40))
+    }
+
+    @Test func aMemberLeftOutOfAGoodTeamLeavesACopyOfTheFile() throws {
+        func copies(_ members: String) throws -> Int {
+            let folder = try scratchFolder()
+            let file = folder.appendingPathComponent("teams.json")
+            let json = "[{\"id\":\"\(UUID().uuidString)\",\"name\":\"Good\",\"folder\":\"/w\",\"members\":[\(members)]}]"
+            try Data(json.utf8).write(to: file)
+            #expect(SavedTeamStore(file: file).load().first?.members.count == 1)
+            return try FileManager.default.contentsOfDirectory(atPath: folder.path).filter { $0.hasPrefix("teams.json.unreadable-") }.count
+        }
+        let good = "{\"id\":\"\(UUID().uuidString)\",\"program\":\"claude\"}"
+        #expect(try copies(good) == 0)
+        #expect(try copies(good + ",{\"program\":7}") == 1)
+        #expect(try copies(good + ",{\"id\":\"\(UUID().uuidString)\",\"program\":\"future-agent\"}") == 1)
     }
 
     @Test func aTeamHasAtMostAsManyMembersAsAManagerTakes() {
@@ -235,6 +261,27 @@ struct SavedTeamCaptureTests {
         #expect(setup.members.map(\.session) == [session, nil, nil])
     }
 
+    @Test func savingOverATeamKeepsWhatItsTabsDoNotSay() throws {
+        let account = UUID().uuidString
+        var old = team([Member(program: "claude", name: "Otto", account: account, model: "opus"),
+                        Member(program: "claude", name: "Gone", account: account)])
+        old.opened = Date(timeIntervalSince1970: 1000)
+        let panes = [SavedTeamPane(id: UUID(), program: "claude", name: "New"), SavedTeamPane(id: UUID(), program: "codex", name: "Gone"),
+                     SavedTeamPane(id: UUID(), program: "claude", name: "Otto")]
+        let saved = try #require(SavedTeam.captured(id: old.id, name: "Review", manager: nil, folder: "/work/app",
+                                                    settings: .init(), panes: panes, over: old))
+        #expect(saved.opened == old.opened)
+        // Only the same agent by the same name is the same member.
+        #expect(saved.members.map(\.account) == [nil, nil, account])
+        #expect(saved.members.map(\.model) == [nil, nil, "opus"])
+        #expect(saved.members.last?.id == old.members.first?.id)
+        #expect(saved.manager == "Ada")
+        // A member whose agent isn't running right now isn't saved as a plain terminal.
+        let quiet = SavedTeam.captured(id: old.id, name: "Review", manager: nil, folder: "/work/app", settings: .init(),
+                                       panes: [SavedTeamPane(id: UUID(), name: "Otto", wired: true)], over: old)
+        #expect(quiet?.members.map(\.program) == ["claude"])
+    }
+
     @Test func aManagerWithNoTerminalsIsStillATeam() {
         let setup = SavedTeam.captured(name: "Empty", manager: nil, folder: "/work/app", settings: .init(), panes: [])
         #expect(setup?.members.isEmpty == true)
@@ -288,6 +335,20 @@ struct SavedTeamOpeningTests {
         let plan = Opening.plan(setup, facts: facts(running))
         #expect(plan.starts.isEmpty)
         #expect(Set(plan.wires.map(\.pane)) == Set(running.map(\.id)))
+    }
+
+    @Test func aTabWhoseAgentHasNotReportedYetIsNotStartedAgain() {
+        let setup = team([Member(program: "claude", name: "Otto"), Member(program: "claude", name: "Cy")])
+        // One by its name; the other was started for Cy, but its tab goes by another name.
+        let otto = SavedTeamPane(id: UUID(), name: "Otto", folder: "/work/app", wired: true)
+        let cy = SavedTeamPane(id: UUID(), name: "Dax", folder: "/work/app", wired: true, member: setup.members[1].id)
+        let plan = Opening.plan(setup, facts: facts([cy, otto]))
+        #expect(plan.starts.isEmpty)
+        #expect(plan.wires.map(\.pane) == [otto.id, cy.id])
+        // A terminal of yours that only has the name isn't the manager's, so it isn't Otto.
+        var loose = otto
+        loose.wired = false
+        #expect(Opening.plan(team([Member(program: "claude", name: "Otto")]), facts: facts([loose])).starts.count == 1)
     }
 
     @Test func oneTerminalStandsInForOneMemberOnly() {
@@ -390,6 +451,21 @@ struct SavedTeamOpeningTests {
         #expect(Opening.plan(setup, facts: now).replaces.isEmpty)
         now.settings = SavedTeam.Settings(goal: "Another goal", turns: 8)
         #expect(Opening.plan(setup, facts: now).replaces == ["goal", "turn limit"])
+        // What the team doesn't say isn't replaced, so it isn't named either.
+        setup.goal = nil
+        setup.turns = nil
+        #expect(Opening.plan(setup, facts: now).replaces.isEmpty)
+    }
+
+    @Test func aManagerNeverGetsMoreTerminalsThanItTakes() {
+        let others = (0..<(OrchestratorTeams.maxAgents - 1)).map { _ in
+            SavedTeamPane(id: UUID(), program: "gemini", folder: "/work/app", wired: true)
+        }
+        let setup = team([Member(program: "claude", name: "Otto"), Member(program: "codex", name: "Cy")])
+        let plan = Opening.plan(setup, facts: facts(others))
+        #expect(plan.starts.map(\.name) == ["Otto"])
+        #expect(plan.skips.map(\.who) == ["Cy"])
+        #expect(plan.skips.first?.why.contains("\(OrchestratorTeams.maxAgents)") == true)
     }
 }
 
@@ -397,13 +473,13 @@ struct SavedTeamOpeningTests {
 struct SavedTeamWordsTests {
     @Test func theReportSaysWhoStartedWhoWasThereAndWhoWasLeftOut() {
         var report = SavedTeamReport(joined: 1, started: 2)
-        #expect(report.lines == ["Started 2, 1 was already running."])
+        #expect(report.lines == ["Started 2, 1 was already open."])
         #expect(report.isClean)
         report.skipped = [Opening.Skip(member: UUID(), who: "Otto", why: "its folder isn't there any more")]
         #expect(report.lines.last == "Otto wasn't started: its folder isn't there any more.")
         #expect(!report.isClean)
         #expect(SavedTeamReport(refusal: "No.").lines == ["No."])
-        #expect(SavedTeamReport(joined: 3).lines == ["3 were already running."])
+        #expect(SavedTeamReport(joined: 3).lines == ["3 were already open."])
     }
 
     @Test func theQuestionListsExactlyTheTabsThatWillClose() {
@@ -431,6 +507,9 @@ struct SavedTeamWordsTests {
     @Test func aCopysNameIsTheFirstOneFree() {
         #expect(SavedTeamList.freeName(like: "Review", taken: ["Review"]) == "Review 2")
         #expect(SavedTeamList.freeName(like: "Review 2", taken: ["Review", "review 2", "Review 3"]) == "Review 4")
+        // A long one is shortened, so its number is still there once it's read back.
+        let long = SavedTeamList.freeName(like: String(repeating: "x", count: 60), taken: [])
+        #expect(long.count == 60 && long.hasSuffix(" 2"))
     }
 }
 
@@ -441,16 +520,18 @@ struct SavedTeamLibraryTests {
         let setups: SavedTeamList
         let all: ClassicOrchestrators
         let folder: String
+        let store: SavedTeamStore
     }
 
-    private func fixture(installed: Set<String>? = ["claude"]) throws -> Fixture {
+    private func fixture(installed: Set<String>? = ["claude"], choices: UserDefaults? = nil) throws -> Fixture {
         let scratch = try scratchFolder()
-        let setups = SavedTeamList(store: SavedTeamStore(file: scratch.appendingPathComponent("teams.json")))
-        let all = ClassicOrchestrators(store: ClassicOrchestratorStore(file: scratch.appendingPathComponent("orchestrators.json")))
+        let store = SavedTeamStore(file: scratch.appendingPathComponent("teams.json"))
+        let setups = SavedTeamList(store: store)
+        let all = ClassicOrchestrators(store: ClassicOrchestratorStore(file: scratch.appendingPathComponent("orchestrators.json")), choices: choices)
         let work = scratch.appendingPathComponent("work", isDirectory: true)
         try FileManager.default.createDirectory(at: work, withIntermediateDirectories: true)
         let folder = (work.path as NSString).standardizingPath
-        return Fixture(source: SavedTeamLibrary(setups: setups, all: all, installed: installed), setups: setups, all: all, folder: folder)
+        return Fixture(source: SavedTeamLibrary(setups: setups, all: all, installed: installed), setups: setups, all: all, folder: folder, store: store)
     }
 
     @Test func aSavedTeamIsARowThatIsNotOpen() throws {
@@ -518,14 +599,17 @@ struct SavedTeamLibraryTests {
         let fixture = try fixture()
         let saved = try #require(fixture.setups.save(team(folder: fixture.folder)))
         #expect(fixture.source.closing(saved.id) == nil)
-        #expect(throws: SavedTeamError.self) { try fixture.source.close(saved.id) }
+        #expect(throws: SavedTeamError.self) { try fixture.source.close(saved.id, asked: SavedTeamClosing(team: "Review")) }
         try fixture.source.open(saved.id, from: nil)
         let closing = try #require(fixture.source.closing(saved.id))
         #expect(closing.team == "Review")
         #expect(closing.items.isEmpty)
         #expect(fixture.source.working(in: saved.id).isEmpty)
-        try fixture.source.close(saved.id)
+        try fixture.source.close(saved.id, asked: closing)
         #expect(fixture.setups.list.count == 1)
+        // It isn't open any more, and can be opened again.
+        #expect(fixture.source.rows().map(\.isOpen) == [false])
+        #expect(throws: SavedTeamError.self) { try fixture.source.close(saved.id, asked: SavedTeamClosing(team: "Review")) }
         #expect(fixture.all.record(root: fixture.folder)?.goal == "Ship it")
     }
 
@@ -536,7 +620,7 @@ struct SavedTeamLibraryTests {
         #expect(throws: SavedTeamError.gone) { try fixture.source.rename(gone, to: "X") }
         #expect(throws: SavedTeamError.gone) { try fixture.source.duplicate(gone) }
         #expect(throws: SavedTeamError.gone) { try fixture.source.delete(gone) }
-        #expect(throws: SavedTeamError.gone) { try fixture.source.close(gone) }
+        #expect(throws: SavedTeamError.gone) { try fixture.source.close(gone, asked: SavedTeamClosing(team: "Review")) }
     }
 
     @Test func renamingDuplicatingAndDeletingGoThroughToTheList() throws {
@@ -552,20 +636,85 @@ struct SavedTeamLibraryTests {
         #expect(fixture.source.rows().map(\.id) == [copy])
     }
 
-    @Test func openingWithSomeoneLeftOutStillOpensAndSaysWhoInTheError() throws {
+    @Test func openingWithSomeoneLeftOutStillOpensAndSaysWho() throws {
         let fixture = try fixture()
         let gone = Member(program: "claude", name: "Otto", folder: fixture.folder + "-gone")
         let saved = try #require(fixture.setups.save(team([gone], folder: fixture.folder)))
-        do {
-            try fixture.source.open(saved.id, from: nil)
-            Issue.record("A member was left out, and nothing said so")
-        } catch let error as SavedTeamError {
-            #expect(error.opened)
-            #expect(error.localizedDescription.contains("Otto wasn't started"))
-        }
+        let lines = try fixture.source.open(saved.id, from: nil)
+        #expect(lines.contains { $0.contains("Otto wasn't started") })
         #expect(fixture.source.rows().first?.isOpen == true)
-        // With nobody left out there's nothing to throw.
+        // With nobody left out there's nothing to say.
         let clean = try #require(fixture.setups.save(SavedTeam(name: "Clean", folder: fixture.folder)))
-        try fixture.source.open(clean.id, from: nil)
+        #expect(try fixture.source.open(clean.id, from: nil).isEmpty)
+    }
+
+    @Test func savingOverATeamKeepsItsManagersNameAndSaysWhoIsDropped() throws {
+        let fixture = try fixture()
+        let saved = try #require(fixture.setups.save(team([Member(program: "claude", name: "Otto")], folder: fixture.folder)))
+        fixture.all.open(root: fixture.folder)
+        fixture.setups.opened(saved.id, in: fixture.folder)
+        #expect(fixture.source.leftOut(root: fixture.folder, name: "Review") == ["Otto"])
+        #expect(fixture.source.leftOut(root: fixture.folder, name: "Another").isEmpty)
+        let lines = try fixture.source.capture(root: fixture.folder, name: "Review")
+        #expect(lines.count == 1 && lines.first?.contains("Otto") == true)
+        let kept = try #require(fixture.setups.team(saved.id))
+        #expect(kept.manager == "Ada")
+        #expect(kept.opened != nil)
+        #expect(kept.members.isEmpty)
+        // Nobody is dropped the second time.
+        #expect(try fixture.source.capture(root: fixture.folder, name: "Review").isEmpty)
+    }
+
+    @Test func whatCannotBeSavedIsSaid() {
+        let lines = SavedTeamLibrary.notes(leftOut: [], onOtherModel: ["Otto"], team: "Review")
+        #expect(lines.count == 1 && lines.first?.contains("Otto") == true)
+        #expect(SavedTeamLibrary.notes(leftOut: [], onOtherModel: [], team: "Review").isEmpty)
+    }
+
+    @Test func aRelaunchStillKnowsWhichTeamAFolderIsRunning() throws {
+        let fixture = try fixture()
+        fixture.all.open(root: fixture.folder)
+        let id = try fixture.source.captured(root: fixture.folder, name: "Review")
+        let relaunched = SavedTeamList(store: fixture.store)
+        let source = SavedTeamLibrary(setups: relaunched, all: fixture.all, installed: [])
+        #expect(source.rows().map(\.isOpen) == [true])
+        #expect(try source.captured(root: fixture.folder, name: "review") == id)
+        #expect(relaunched.list.count == 1)
+        // Closed, it stays closed after another.
+        try source.close(id, asked: #require(source.closing(id)))
+        let again = SavedTeamLibrary(setups: SavedTeamList(store: fixture.store), all: fixture.all, installed: [])
+        #expect(again.rows().map(\.isOpen) == [false])
+        // And saving it under its name still doesn't make a second one.
+        #expect(try again.captured(root: fixture.folder, name: "Review") == id)
+    }
+
+    @Test func theSameNameInAnotherFolderIsAnotherTeam() throws {
+        let fixture = try fixture()
+        let other = try #require(fixture.setups.save(team(folder: "/work/other")))
+        fixture.all.open(root: fixture.folder)
+        #expect(try fixture.source.captured(root: fixture.folder, name: "Review") != other.id)
+        #expect(fixture.setups.list.count == 2)
+    }
+
+    @Test func openingATeamLeavesTheSettingsOtherProjectsStartWith() throws {
+        let suite = "teams-\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let fixture = try fixture(choices: defaults)
+        var controls = OrchestratorControls()
+        controls.reviewsPlan = true
+        let saved = try #require(fixture.setups.save(SavedTeam(name: "Long", folder: fixture.folder, turns: 40, controls: controls)))
+        try fixture.source.open(saved.id, from: nil)
+        #expect(fixture.all.orchestrator(root: fixture.folder)?.team.turns == 40)
+        #expect(fixture.all.lastChoices?.turns == nil)
+        #expect(fixture.all.lastChoices?.controls == nil)
+        // Your own choice, made on another project, is still the latest.
+        fixture.all.open(root: "/work/mine").setTurns(8)
+        var next = try #require(fixture.setups.team(saved.id))
+        next.turns = 20
+        #expect(fixture.setups.save(next) != nil)
+        try fixture.source.open(saved.id, from: nil)
+        #expect(fixture.all.orchestrator(root: fixture.folder)?.team.turns == 20)
+        #expect(fixture.all.lastChoices?.turns == 8)
     }
 }

@@ -40,8 +40,11 @@ struct SavedTeam: Codable, Identifiable, Equatable {
     var members: [Member] = []
     /// When it was last opened.
     var opened: Date?
+    /// Its folder's manager is running as this team: kept, so a relaunch still knows.
+    var current: Bool?
 
     static let maxSetups = 200
+    static let maxName = 60
     static let defaultName = "Team"
 
     init(id: UUID = UUID(), name: String, manager: String? = nil, folder: String, goal: String? = nil, turns: Int? = nil,
@@ -58,7 +61,7 @@ struct SavedTeam: Codable, Identifiable, Equatable {
     }
 
     private enum CodingKeys: String, CodingKey {
-        case id, name, manager, folder, goal, turns, engine, controls, members, opened
+        case id, name, manager, folder, goal, turns, engine, controls, members, opened, current
     }
 
     /// A member that can't be decoded is left out; the team still loads.
@@ -74,26 +77,37 @@ struct SavedTeam: Codable, Identifiable, Equatable {
         controls = try? values.decodeIfPresent(OrchestratorControls.self, forKey: .controls)
         members = (try? values.decodeIfPresent(LossyArray<Member>.self, forKey: .members))?.elements ?? []
         opened = try? values.decodeIfPresent(Date.self, forKey: .opened)
+        current = try? values.decodeIfPresent(Bool.self, forKey: .current)
     }
 
     // MARK: Checking
 
-    /// One line, trimmed and cut to `length`; nil when nothing is left.
+    /// One line, trimmed and at most `length` characters, the "…" of a cut one included; nil
+    /// when nothing is left.
     static func line(_ text: String?, _ length: Int) -> String? {
         guard let text else { return nil }
         let flat = text.components(separatedBy: .newlines).joined(separator: " ")
             .components(separatedBy: .controlCharacters).joined()
             .trimmingCharacters(in: .whitespacesAndNewlines)
-        return flat.isEmpty ? nil : OrchestratorTeams.clip(flat, length)
+        guard !flat.isEmpty else { return nil }
+        return flat.count > length ? OrchestratorTeams.clip(flat, length - 1) : flat
     }
 
     /// A folder as it's safe to start something in: a full path, tidied; nil for anything else.
     static func path(_ text: String?) -> String? {
         guard let text, text.hasPrefix("/"), text.utf8.count <= 1024,
               text.unicodeScalars.allSatisfy({ !CharacterSet.controlCharacters.contains($0) }) else { return nil }
-        let tidy = (text as NSString).standardizingPath
-        return tidy.hasPrefix("/") ? tidy : nil
+        // Not `standardizingPath`: it turns /private/tmp into /tmp, and the folder would no
+        // longer be the one its manager goes by.
+        var parts: [Substring] = []
+        for part in text.split(separator: "/") where part != "." {
+            if part == ".." { _ = parts.popLast() } else { parts.append(part) }
+        }
+        return "/" + parts.joined(separator: "/")
     }
+
+    /// The same name, whatever its capitals.
+    func isNamed(_ name: String) -> Bool { self.name.compare(name, options: .caseInsensitive) == .orderedSame }
 
     static func title(ofProgram program: String) -> String {
         AgentCLI.catalog.first { $0.binary == program }?.kind.displayName ?? "Terminal"
@@ -106,7 +120,7 @@ struct SavedTeam: Codable, Identifiable, Equatable {
         guard let folder = Self.path(folder) else { return nil }
         var setup = self
         setup.folder = folder
-        setup.name = Self.line(name, 60) ?? Self.defaultName
+        setup.name = Self.line(name, Self.maxName) ?? Self.defaultName
         setup.manager = Self.line(manager, 40)
         setup.goal = goal.map { OrchestratorTeams.clip($0.trimmingCharacters(in: .whitespacesAndNewlines), 4000) }
         if setup.goal?.isEmpty == true { setup.goal = nil }
@@ -140,11 +154,32 @@ struct SavedTeamStore {
     }
 
     /// Every saved team. A file that can't be read is set aside and this starts empty; a team
-    /// that can't be decoded is skipped (the file as it was is kept beside it), the rest load.
+    /// that can't be decoded is skipped, the rest load. Whenever a team or a member is left
+    /// out, the file as it was is kept beside it: the next save writes the list without them.
     func load() -> [SavedTeam] {
+        // Counted before it's loaded: a file that can't be read at all is moved away by that.
+        let written = (try? Data(contentsOf: file)).flatMap { try? JSONDecoder().decode(LossyArray<Count>.self, from: $0) }
         let loaded = StoredFile.loadList(SavedTeam.self, from: file, what: "the saved teams", log: Self.log).value ?? []
         var seen = Set<UUID>()
-        return Array(loaded.compactMap(\.checked).filter { seen.insert($0.id).inserted }.prefix(SavedTeam.maxSetups))
+        let kept = Array(loaded.compactMap(\.checked).filter { seen.insert($0.id).inserted }.prefix(SavedTeam.maxSetups))
+        // A team that couldn't be decoded has had its copy made already.
+        if let written, written.skipped == 0, loaded.count == written.elements.count,
+           kept.count < loaded.count || kept.map(\.members.count).reduce(0, +) < written.elements.map(\.members).reduce(0, +) {
+            StoredFile.setAside(file, what: "the saved teams", log: Self.log, keepingOriginal: true)
+        }
+        return kept
+    }
+
+    /// How many members a team has in the file, whether or not they can be read.
+    private struct Count: Decodable {
+        private struct Anything: Decodable {}
+        private enum CodingKeys: String, CodingKey { case members }
+        let members: Int
+
+        init(from decoder: Decoder) throws {
+            let list = try? decoder.container(keyedBy: CodingKeys.self).decodeIfPresent(LossyArray<Anything>.self, forKey: .members)
+            members = list.map { $0.elements.count + $0.skipped } ?? 0
+        }
     }
 
     @discardableResult
@@ -159,7 +194,7 @@ final class SavedTeamList: ObservableObject {
     static let shared = SavedTeamList(store: .standard)
 
     @Published private(set) var list: [SavedTeam]
-    /// The team each folder's manager was last opened from or saved as, while the app runs.
+    /// The team each folder's manager was last opened from or saved as. Kept with the teams.
     @Published private(set) var current: [String: UUID] = [:]
 
     private let store: SavedTeamStore
@@ -167,22 +202,33 @@ final class SavedTeamList: ObservableObject {
     init(store: SavedTeamStore) {
         self.store = store
         list = store.load()
+        current = Dictionary(list.filter { $0.current == true }.map { ($0.folder, $0.id) }, uniquingKeysWith: { first, _ in first })
     }
 
     func team(_ id: UUID) -> SavedTeam? { list.first { $0.id == id } }
 
     /// The team with this name, whatever its capitals: asked before one is saved over.
     func team(named name: String) -> SavedTeam? {
-        guard let name = SavedTeam.line(name, 60) else { return nil }
-        return list.first { $0.name.compare(name, options: .caseInsensitive) == .orderedSame }
+        guard let name = SavedTeam.line(name, SavedTeam.maxName) else { return nil }
+        return list.first { $0.isNamed(name) }
+    }
+
+    /// The team saving a folder's manager under this name writes over: the one it's running
+    /// as, or another of that folder's, when that's its name.
+    func team(named name: String, in folder: String) -> SavedTeam? {
+        let name = SavedTeam.line(name, SavedTeam.maxName) ?? SavedTeam.defaultName
+        if let running = current(for: folder), running.isNamed(name) { return running }
+        return list.first { $0.folder == folder && $0.isNamed(name) }
     }
 
     /// The team a folder's manager is running as, if it was opened from one that's still saved.
     func current(for folder: String) -> SavedTeam? { current[folder].flatMap(team) }
 
     func noteCurrent(_ id: UUID?, for folder: String) {
-        guard current[folder] != id else { return }
-        current[folder] = id
+        if current[folder] != id { current[folder] = id }
+        var next = list
+        for index in next.indices where next[index].folder == folder { next[index].current = next[index].id == id ? true : nil }
+        if next != list { _ = write(next) }
     }
 
     /// A team was just opened in its folder: it's the folder's team now, and when is kept.
@@ -197,7 +243,8 @@ final class SavedTeamList: ObservableObject {
     /// nil when it can't be (no folder, the list is full, or the file couldn't be written).
     @discardableResult
     func save(_ setup: SavedTeam) -> SavedTeam? {
-        guard let checked = setup.checked else { return nil }
+        guard var checked = setup.checked else { return nil }
+        checked.current = current[checked.folder] == checked.id ? true : nil
         var next = list
         if let index = next.firstIndex(where: { $0.id == checked.id }) {
             next[index] = checked
@@ -210,7 +257,7 @@ final class SavedTeamList: ObservableObject {
 
     @discardableResult
     func rename(_ id: UUID, to name: String) -> Bool {
-        guard let name = SavedTeam.line(name, 60) else { return false }
+        guard let name = SavedTeam.line(name, SavedTeam.maxName) else { return false }
         return change(id) { $0.name = name }
     }
 
@@ -235,6 +282,7 @@ final class SavedTeamList: ObservableObject {
             return next
         }
         copy.opened = nil
+        copy.current = nil
         var next = list
         next.insert(copy, at: index + 1)
         return write(next) ? copy : nil
@@ -249,7 +297,8 @@ final class SavedTeamList: ObservableObject {
         return true
     }
 
-    /// "Review" → "Review 2" → "Review 3": the first that no team has.
+    /// "Review" → "Review 2" → "Review 3": the first that no team has, and never longer than a
+    /// name can be, so the number isn't what gets cut off.
     static func freeName(like name: String, taken: [String]) -> String {
         let taken = Set(taken.map { $0.lowercased() })
         var base = name
@@ -257,9 +306,13 @@ final class SavedTeamList: ObservableObject {
         if let space = name.lastIndex(of: " "), Int(name[name.index(after: space)...]) != nil {
             base = String(name[..<space])
         }
+        func numbered(_ n: Int) -> String {
+            let end = " \(n)"
+            return base.prefix(SavedTeam.maxName - end.count).trimmingCharacters(in: .whitespaces) + end
+        }
         var n = 2
-        while taken.contains("\(base) \(n)".lowercased()) { n += 1 }
-        return "\(base) \(n)"
+        while taken.contains(numbered(n).lowercased()) { n += 1 }
+        return numbered(n)
     }
 
     private func change(_ id: UUID, _ change: (inout SavedTeam) -> Void) -> Bool {

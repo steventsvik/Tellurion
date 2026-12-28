@@ -11,13 +11,20 @@ enum SavedTeamActions {
     static var managerName: (ClassicOrchestrator) -> String? = { _ in nil }
     static var setManagerName: (String?, ClassicOrchestrator) -> Void = { _, _ in }
 
+    // MARK: Whose tab is whose
+
+    /// The saved member each tab was started for or taken as, so opening again finds it before
+    /// its agent has said a word. Only while the app runs; after that its name says.
+    private static var members: [UUID: UUID] = [:]
+
     // MARK: Saving
 
     /// The team a running manager makes up right now: its name, its settings and the tabs it has.
     /// `id`: the saved team to replace; a new one otherwise.
-    static func capture(_ orchestrator: ClassicOrchestrator, name: String, id: UUID = UUID()) -> SavedTeam? {
+    /// `over`: the team as it was saved before, for what can't be read off its tabs.
+    static func capture(_ orchestrator: ClassicOrchestrator, name: String, id: UUID = UUID(), over old: SavedTeam? = nil) -> SavedTeam? {
         SavedTeam.captured(id: id, name: name, manager: managerName(orchestrator), folder: orchestrator.root,
-                                   settings: settings(of: orchestrator), panes: panes(of: orchestrator))
+                                   settings: settings(of: orchestrator), panes: panes(of: orchestrator), over: old)
     }
 
     /// Saves the manager's team under a name, over the saved one it was opened from when
@@ -25,7 +32,7 @@ enum SavedTeamActions {
     @discardableResult
     static func save(_ orchestrator: ClassicOrchestrator, name: String, replacing: UUID? = nil,
                      in setups: SavedTeamList = .shared) -> SavedTeam? {
-        guard let setup = capture(orchestrator, name: name, id: replacing ?? UUID()),
+        guard let setup = capture(orchestrator, name: name, id: replacing ?? UUID(), over: replacing.flatMap(setups.team)),
               let kept = setups.save(setup) else { return nil }
         setups.noteCurrent(kept.id, for: orchestrator.root)
         return kept
@@ -49,16 +56,14 @@ enum SavedTeamActions {
         return SavedTeamPane(id: surface.id, program: info.flatMap { AgentCLI.forKind($0.kind)?.binary },
                                      name: TerminalWindows.title(of: surface, in: controller), folder: surface.pwd, role: role,
                                      wired: wired, working: info?.activity == .working,
-                                     session: info.flatMap(ResumeAfterUpdate.session(for:)))
+                                     session: info.flatMap(ResumeAfterUpdate.session(for:)), member: members[surface.id],
+                                     onOtherModel: info?.veniceModel != nil || info?.localCodex != nil)
     }
 
     // MARK: Opening
 
-    /// The folders a team is being opened in right now: a second ask waits its turn.
-    private static var opening = Set<String>()
-
     /// What opening the team would do, with nothing done. `installed`: the agent programs on
-    /// this Mac (finding them takes a moment; `open` does it off the main thread).
+    /// this Mac (finding them takes a moment: `SavedTeamLibrary` does it off the main thread).
     static func plan(_ setup: SavedTeam, installed: Set<String>, in all: ClassicOrchestrators = .shared) -> SavedTeamOpening {
         guard TellurionSettings.isOn(.orchestrator) else {
             return SavedTeamOpening(refusal: "The Orchestrator is turned off in Settings.")
@@ -97,22 +102,6 @@ enum SavedTeamActions {
         return carryOut(plan(setup, installed: installed, in: all), of: setup, from: tab, in: all, setups: setups)
     }
 
-    /// The same, finding the agent programs first (off the main thread). `done` gets what
-    /// happened, on the main thread. A second ask for the same folder meanwhile is refused.
-    static func open(_ setup: SavedTeam, from tab: TerminalController?, in all: ClassicOrchestrators = .shared,
-                     setups: SavedTeamList = .shared, done: @escaping (SavedTeamReport) -> Void) {
-        guard opening.insert(setup.folder).inserted else {
-            return done(SavedTeamReport(refusal: "This team is already being opened."))
-        }
-        DispatchQueue.global(qos: .userInitiated).async {
-            let installed = Set(AgentCLI.installed().map(\.binary))
-            DispatchQueue.main.async {
-                opening.remove(setup.folder)
-                done(open(setup, from: tab, installed: installed, in: all, setups: setups))
-            }
-        }
-    }
-
     private static func carryOut(_ plan: SavedTeamOpening, of setup: SavedTeam, from tab: TerminalController?,
                                  in all: ClassicOrchestrators, setups: SavedTeamList) -> SavedTeamReport {
         if let refusal = plan.refusal { return SavedTeamReport(refusal: refusal) }
@@ -125,10 +114,12 @@ enum SavedTeamActions {
             // was made (agents already in the folder) is let go again, and stays out.
             for pane in plan.uninvited(among: orchestrator.team.members.map(\.tile), had: had) { orchestrator.unwire(pane) }
         }
-        apply(setup, to: orchestrator)
+        apply(setup, to: orchestrator, in: all)
+        members = members.filter { ClassicPanes.find($0.key) != nil }
         for wire in plan.wires where ClassicPanes.find(wire.pane) != nil {
             orchestrator.wire([wire.pane])
             if let role = wire.role { orchestrator.setRole(role, for: wire.pane) }
+            members[wire.pane] = wire.member
             report.joined += 1
         }
         var onUsual: [String] = []
@@ -140,6 +131,7 @@ enum SavedTeamActions {
                 continue
             }
             name(pane, start.name)
+            members[pane] = start.member
             report.started += 1
             // A tab's agent runs on your usual sign-in and model; say so where the team says otherwise.
             if start.account != nil || start.model != nil { onUsual.append(who) }
@@ -152,8 +144,9 @@ enum SavedTeamActions {
     }
 
     /// The team's goal and settings, each only where it differs from what the manager has.
-    private static func apply(_ setup: SavedTeam, to orchestrator: ClassicOrchestrator) {
+    private static func apply(_ setup: SavedTeam, to orchestrator: ClassicOrchestrator, in all: ClassicOrchestrators) {
         let now = settings(of: orchestrator)
+        let last = all.lastChoices
         if let manager = setup.manager, manager != managerName(orchestrator) { setManagerName(manager, orchestrator) }
         if let goal = setup.goal, goal != now.goal { orchestrator.setGoal(goal, for: orchestrator.id) }
         if let turns = setup.turns, turns != now.turns { orchestrator.setTurns(turns) }
@@ -161,6 +154,11 @@ enum SavedTeamActions {
             orchestrator.setEngine(engine)
         }
         if let controls = setup.controls, controls != now.controls { orchestrator.setControls { $0 = controls } }
+        // Setting them counts as your latest choice, which every other project's new manager
+        // starts with. They're this team's only, so your own latest choices are put back.
+        guard settings(of: orchestrator) != now else { return }
+        let kept = ClassicOrchestratorRecord(turns: last?.turns, engine: last?.engine, controls: last?.controls)
+        all.choicesChanged(ClassicOrchestrator(root: orchestrator.root, record: kept))
     }
 
     /// Gives a new tab the member's saved name, unless another tab goes by it.
@@ -199,7 +197,7 @@ enum SavedTeamActions {
                 done?(false)
                 return
             }
-            close(plan, of: orchestrator)
+            close(plan, of: orchestrator, setups: setups)
             done?(true)
         }
         if let window {
@@ -211,13 +209,15 @@ enum SavedTeamActions {
 
     /// Closes what the question listed, and nothing else: a tab the manager let go of since, or
     /// took on since, stays open. The manager stops; what's kept about it, and the saved team, stay.
-    static func close(_ plan: SavedTeamClosing, of orchestrator: ClassicOrchestrator) {
+    static func close(_ plan: SavedTeamClosing, of orchestrator: ClassicOrchestrator, setups: SavedTeamList = .shared) {
         orchestrator.brain.stop(quietly: true)
         for item in plan.items where orchestrator.isWired(item.pane) {
             guard let surface = ClassicPanes.find(item.pane)?.surface else { continue }
             TerminalWindows.close(surface)
         }
         orchestrator.owner?.prune()
+        // Its manager is still the folder's, but no saved team is open there any more.
+        setups.noteCurrent(nil, for: orchestrator.root)
     }
 }
 #endif

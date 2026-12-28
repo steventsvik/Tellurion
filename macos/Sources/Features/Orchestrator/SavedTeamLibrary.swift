@@ -5,8 +5,6 @@ import Foundation
 /// Why something asked of the saved teams wasn't done, in words for the person who asked.
 struct SavedTeamError: LocalizedError, Equatable {
     let message: String
-    /// The team did open; the message says who was left out of it.
-    var opened = false
     var errorDescription: String? { message }
 
     static let gone = SavedTeamError(message: "That saved team isn't there any more.")
@@ -36,16 +34,22 @@ final class SavedTeamLibrary {
     /// The agent programs on this Mac, once they've been found.
     private var installed: Set<String>?
     private var looking = false
+    private var looked = Date.distantPast
+    /// How long what was found is trusted: an agent installed meanwhile is noticed after it.
+    private static let lookAgain: TimeInterval = 60
+    private let found = PassthroughSubject<Void, Never>()
 
     init(setups: SavedTeamList, all: ClassicOrchestrators, installed: Set<String>? = nil) {
         self.setups = setups
         self.all = all
         self.installed = installed
+        if installed != nil { looked = .distantFuture }
     }
 
-    /// After any change to the saved teams, or to which one a folder is running.
+    /// After any change to the saved teams, to which one a folder is running, or to which
+    /// agents are on this Mac (so also once opening can work).
     var changes: AnyPublisher<Void, Never> {
-        setups.objectWillChange.receive(on: RunLoop.main).eraseToAnyPublisher()
+        setups.objectWillChange.merge(with: found).receive(on: RunLoop.main).eraseToAnyPublisher()
     }
 
     /// Cheap: nothing is read from disk.
@@ -57,15 +61,20 @@ final class SavedTeamLibrary {
         }
     }
 
-    /// Finds the agent programs, once, off the main thread: opening needs to know them.
+    /// Finds the agent programs, off the main thread: opening needs to know them. Called with
+    /// every `rows()`, and best once as the app starts, so the first Open doesn't have to wait.
     func lookUp() {
-        guard installed == nil, !looking else { return }
+        guard !looking, Date().timeIntervalSince(looked) > Self.lookAgain else { return }
         looking = true
         DispatchQueue.global(qos: .utility).async { [weak self] in
             let found = Set(AgentCLI.installed().map(\.binary))
             DispatchQueue.main.async {
-                self?.installed = found
-                self?.looking = false
+                guard let self else { return }
+                self.looking = false
+                self.looked = Date()
+                guard self.installed != found else { return }
+                self.installed = found
+                self.found.send()
             }
         }
     }
@@ -81,21 +90,40 @@ final class SavedTeamLibrary {
         return setup
     }
 
-    /// Saves the team open in a folder under a name: over the saved one it's running as when
-    /// the name is the same, as a new one otherwise.
-    func capture(root: String, name: String) throws {
-        _ = try captured(root: root, name: name)
+    /// Saves the team open in a folder under a name: over that folder's saved team of the same
+    /// name, as a new one otherwise. Returns what there is to say about it, a line each: who
+    /// isn't in it any more, and what couldn't be kept. Usually nothing.
+    @discardableResult
+    func capture(root: String, name: String) throws -> [String] {
+        let gone = leftOut(root: root, name: name)
+        let saved = try captured(root: root, name: name)
+        let others = all.orchestrator(root: root).map(SavedTeamActions.panes(of:))?.filter(\.onOtherModel) ?? []
+        return Self.notes(leftOut: gone, onOtherModel: others.map { $0.name ?? SavedTeam.title(ofProgram: $0.program ?? "") },
+                          team: setups.team(saved)?.name ?? name)
     }
 
-    /// The same, answering with the saved team's id.
+    static func notes(leftOut: [String], onOtherModel: [String], team: String) -> [String] {
+        var lines: [String] = []
+        if !leftOut.isEmpty { lines.append("Not in \(team) any more, since they have no tab: \(leftOut.joined(separator: ", ")).") }
+        if !onOtherModel.isEmpty {
+            lines.append("On Venice or a local model, which isn't saved: \(onOtherModel.joined(separator: ", ")). Opened again, they use your usual sign-in and model.")
+        }
+        return lines
+    }
+
+    /// Who saving under this name would drop from the saved team it writes over, for a question
+    /// before: its members that have no tab now.
+    func leftOut(root: String, name: String) -> [String] {
+        guard let old = setups.team(named: name, in: root), let orchestrator = all.orchestrator(root: root) else { return [] }
+        return old.membersLeftOut(of: SavedTeamActions.panes(of: orchestrator)).map(\.title)
+    }
+
+    /// `capture`, answering with the saved team's id.
     func captured(root: String, name: String) throws -> UUID {
         guard let orchestrator = all.orchestrator(root: root) else {
             throw SavedTeamError(message: "There's no team open in that folder to save.")
         }
-        let wanted = SavedTeam.line(name, 60) ?? SavedTeam.defaultName
-        let same = setups.current(for: root).flatMap { current in
-            current.name.compare(wanted, options: .caseInsensitive) == .orderedSame ? current.id : nil
-        }
+        let same = setups.team(named: name, in: root)?.id
         guard let kept = SavedTeamActions.save(orchestrator, name: name, replacing: same, in: setups) else {
             throw SavedTeamError.notSaved
         }
@@ -113,15 +141,15 @@ final class SavedTeamLibrary {
         return SavedTeamActions.plan(setup, installed: installed, in: all)
     }
 
-    /// Opens it. Thrown when nothing could be done, and also when it opened with someone left
-    /// out: the error then says who started, who didn't and why (`opened` is true), so showing
-    /// it as it is tells the whole of it.
-    func open(_ id: UUID, from tab: TerminalController?) throws {
+    /// Opens it. Thrown only when nothing could be done. Returns what there is to say when
+    /// someone was left out or started differently, a line each; nothing when all went well.
+    @discardableResult
+    func open(_ id: UUID, from tab: TerminalController?) throws -> [String] {
         let report = try openReporting(id, from: tab)
-        if !report.isClean { throw SavedTeamError(message: report.lines.joined(separator: "\n"), opened: true) }
+        return report.isClean ? [] : report.lines
     }
 
-    /// The same, answering with what happened: thrown only when nothing could be done.
+    /// The same, answering with all that happened.
     func openReporting(_ id: UUID, from tab: TerminalController?) throws -> SavedTeamReport {
         let setup = try saved(id)
         guard let installed else {
@@ -143,18 +171,18 @@ final class SavedTeamLibrary {
         closing(id)?.items.filter(\.working).map(\.label) ?? []
     }
 
-    /// Closes its tabs and stops its manager. It doesn't ask: whoever calls it has.
-    func close(_ id: UUID) throws {
-        let setup = try saved(id)
-        guard let orchestrator = running(setup) else {
+    /// Closes the tabs the question listed and stops the manager. `asked` is what `closing`
+    /// answered and you said yes to: a tab that joined the team since stays open.
+    func close(_ id: UUID, asked: SavedTeamClosing) throws {
+        guard let orchestrator = running(try saved(id)) else {
             throw SavedTeamError(message: "That team isn't open.")
         }
-        SavedTeamActions.close(SavedTeamActions.closing(orchestrator, setups: setups), of: orchestrator)
+        SavedTeamActions.close(asked, of: orchestrator, setups: setups)
     }
 
     func rename(_ id: UUID, to name: String) throws {
         _ = try saved(id)
-        guard SavedTeam.line(name, 60) != nil else { throw SavedTeamError(message: "A team needs a name.") }
+        guard SavedTeam.line(name, SavedTeam.maxName) != nil else { throw SavedTeamError(message: "A team needs a name.") }
         guard setups.rename(id, to: name) else { throw SavedTeamError.notSaved }
     }
 

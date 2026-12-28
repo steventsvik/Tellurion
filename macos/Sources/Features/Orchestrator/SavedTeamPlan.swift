@@ -14,6 +14,10 @@ struct SavedTeamPane: Equatable {
     var wired = false
     var working = false
     var session: String?
+    /// The saved member its tab was started for, or taken as, while the app runs.
+    var member: UUID?
+    /// Its agent is on Venice or on a model on this Mac, which a saved team doesn't keep.
+    var onOtherModel = false
 }
 
 extension SavedTeam {
@@ -26,15 +30,37 @@ extension SavedTeam {
     }
 
     /// A team made from a running manager: its settings, and one member per terminal it has.
-    /// A member's folder is kept only when it isn't the team's.
+    /// A member's folder is kept only when it isn't the team's. `old`: the team this is saved
+    /// over. What the tabs don't say stays as it was saved: the manager's name when it has none
+    /// now, when the team was last opened, and a member's account and model. A tab of a member's
+    /// whose agent isn't running right now is still that agent's.
     static func captured(id: UUID = UUID(), name: String, manager: String?, folder: String, settings: Settings,
-                         panes: [SavedTeamPane]) -> SavedTeam? {
-        let members = panes.map { pane in
-            Member(program: pane.program ?? OrchestratorControls.shell, role: pane.role, name: pane.name,
-                   folder: pane.folder, session: pane.session)
+                         panes: [SavedTeamPane], over old: SavedTeam? = nil) -> SavedTeam? {
+        let before = Dictionary((old?.members ?? []).map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        let known = Dictionary(SavedTeamOpening.recognised(old?.members ?? [], in: panes).map { ($0.value, $0.key) },
+                               uniquingKeysWith: { first, _ in first })
+        let members = panes.map { pane -> Member in
+            let was = known[pane.id].flatMap { before[$0] }
+            var member = Member(program: pane.program ?? was?.program ?? OrchestratorControls.shell, role: pane.role, name: pane.name,
+                                folder: pane.folder, session: pane.session)
+            guard let was else { return member }
+            member.id = was.id
+            if member.program == was.program {
+                member.account = was.account
+                member.model = was.model
+            }
+            return member
         }
-        return SavedTeam(id: id, name: name, manager: manager, folder: folder, goal: settings.goal, turns: settings.turns,
-                                 engine: settings.engine, controls: settings.controls, members: members).checked
+        var team = SavedTeam(id: id, name: name, manager: manager ?? old?.manager, folder: folder, goal: settings.goal, turns: settings.turns,
+                             engine: settings.engine, controls: settings.controls, members: members)
+        team.opened = old?.opened
+        return team.checked
+    }
+
+    /// The members saving over this team would drop, since none of the manager's tabs is theirs.
+    func membersLeftOut(of panes: [SavedTeamPane]) -> [Member] {
+        let matched = SavedTeamOpening.match(members, to: panes, team: folder)
+        return members.filter { matched[$0.id] == nil }
     }
 }
 
@@ -108,6 +134,8 @@ struct SavedTeamOpening: Equatable {
             return opening
         }
         let matched = match(setup.members, to: facts.panes, team: setup.folder)
+        // A manager has at most so many terminals, the ones that aren't this team's included.
+        let room = OrchestratorTeams.maxAgents - facts.panes.count
         for member in setup.members {
             if let pane = matched[member.id] {
                 opening.wires.append(Wire(member: member.id, pane: pane, role: member.role))
@@ -136,6 +164,10 @@ struct SavedTeamOpening: Equatable {
                     continue
                 }
             }
+            guard opening.starts.count < room else {
+                skip("its manager already has \(OrchestratorTeams.maxAgents) terminals")
+                continue
+            }
             opening.starts.append(Start(member: member.id, program: member.program, role: member.role, name: member.name,
                                         folder: folder, account: account, model: member.model))
         }
@@ -143,23 +175,45 @@ struct SavedTeamOpening: Equatable {
         return opening
     }
 
-    /// Which member each open terminal stands in for, so nobody is started twice. A member
-    /// takes a terminal running its program: the one with its name first, then one in its
-    /// folder, then any. A plain terminal only counts when the manager already has it.
-    static func match(_ members: [SavedTeam.Member], to panes: [SavedTeamPane], team: String) -> [UUID: UUID] {
+    /// The terminals that are surely a member's: the tab started for it, then the one with its
+    /// name running its program, then the one with its name whose agent hasn't said anything
+    /// yet, or has ended. That last one only when the manager already has it.
+    static func recognised(_ members: [SavedTeam.Member], in panes: [SavedTeamPane]) -> [UUID: UUID] {
         var free = panes
         var result: [UUID: UUID] = [:]
-        func fits(_ pane: SavedTeamPane, _ member: SavedTeam.Member) -> Bool {
-            member.program == OrchestratorControls.shell ? pane.program == nil && pane.wired : pane.program == member.program
+        func take(where fits: (SavedTeamPane, SavedTeam.Member) -> Bool) {
+            for member in members where result[member.id] == nil {
+                guard let index = free.firstIndex(where: { fits($0, member) }) else { continue }
+                result[member.id] = free[index].id
+                free.remove(at: index)
+            }
         }
-        func take(_ member: SavedTeam.Member, where also: (SavedTeamPane) -> Bool) {
-            guard result[member.id] == nil, let index = free.firstIndex(where: { fits($0, member) && also($0) }) else { return }
-            result[member.id] = free[index].id
-            free.remove(at: index)
+        take { $0.member == $1.id }
+        take { $1.name != nil && $0.name == $1.name && runs($0, $1) }
+        take { $1.name != nil && $0.name == $1.name && $0.program == nil && $0.wired }
+        return result
+    }
+
+    private static func runs(_ pane: SavedTeamPane, _ member: SavedTeam.Member) -> Bool {
+        member.program == OrchestratorControls.shell ? pane.program == nil && pane.wired : pane.program == member.program
+    }
+
+    /// Which member each open terminal stands in for, so nobody is started twice: the ones
+    /// that are surely theirs first, then one running its program in its folder, then any
+    /// running its program. A plain terminal only counts when the manager already has it.
+    static func match(_ members: [SavedTeam.Member], to panes: [SavedTeamPane], team: String) -> [UUID: UUID] {
+        var result = recognised(members, in: panes)
+        let taken = Set(result.values)
+        var free = panes.filter { !taken.contains($0.id) }
+        func take(where also: (SavedTeamPane, SavedTeam.Member) -> Bool) {
+            for member in members where result[member.id] == nil {
+                guard let index = free.firstIndex(where: { runs($0, member) && also($0, member) }) else { continue }
+                result[member.id] = free[index].id
+                free.remove(at: index)
+            }
         }
-        for member in members where member.name != nil { take(member) { $0.name == member.name } }
-        for member in members { take(member) { $0.folder == (member.folder ?? team) } }
-        for member in members { take(member) { _ in true } }
+        take { $0.folder == ($1.folder ?? team) }
+        take { _, _ in true }
         return result
     }
 
@@ -170,14 +224,15 @@ struct SavedTeamOpening: Equatable {
         return members.filter { !had.contains($0) && !planned.contains($0) }
     }
 
-    /// The settings a manager has now that the team's would replace, by name.
+    /// The settings a manager has now that the team's would replace, by name. What the team
+    /// doesn't say stays as the manager has it.
     static func replaced(by setup: SavedTeam, in now: SavedTeam.Settings?) -> [String] {
         guard let now else { return [] }
         var names: [String] = []
-        if let goal = now.goal, goal != setup.goal { names.append("goal") }
-        if let turns = now.turns, turns != setup.turns { names.append("turn limit") }
-        if let engine = now.engine, engine != setup.engine { names.append("engine") }
-        if let controls = now.controls, controls != setup.controls { names.append("setup") }
+        if let goal = now.goal, let new = setup.goal, goal != new { names.append("goal") }
+        if let turns = now.turns, let new = setup.turns, turns != new { names.append("turn limit") }
+        if let engine = now.engine, let new = setup.engine, engine != new { names.append("engine") }
+        if let controls = now.controls, let new = setup.controls, controls != new { names.append("setup") }
         return names
     }
 }
@@ -186,7 +241,7 @@ struct SavedTeamOpening: Equatable {
 struct SavedTeamReport: Equatable {
     /// Why nothing was done.
     var refusal: String?
-    /// Members that were already running and are now the manager's.
+    /// Members whose tabs were already open.
     var joined = 0
     var started = 0
     var skipped: [SavedTeamOpening.Skip] = []
@@ -195,12 +250,12 @@ struct SavedTeamReport: Equatable {
 
     var isClean: Bool { refusal == nil && skipped.isEmpty && notes.isEmpty }
 
-    /// One line per thing to know: "Started 2, 1 was already running.", then who was left out.
+    /// One line per thing to know: "Started 2, 1 was already open.", then who was left out.
     var lines: [String] {
         if let refusal { return [refusal] }
         var first: [String] = []
         if started > 0 { first.append("Started \(started)") }
-        if joined > 0 { first.append("\(joined) \(joined == 1 ? "was" : "were") already running") }
+        if joined > 0 { first.append("\(joined) \(joined == 1 ? "was" : "were") already open") }
         var lines = first.isEmpty ? [] : [first.joined(separator: ", ") + "."]
         lines += skipped.map { "\($0.who) wasn't started: \($0.why)." }
         return lines + notes
