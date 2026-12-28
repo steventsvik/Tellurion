@@ -16,6 +16,8 @@ What changed in each Tellurion (formerly GhosttyEXTREME) release. Work in progre
 - **Teams: drag to put things in order.** Drag a team by its name to another place in the list. Drag an agent onto another to put it there, in its own team or in someone else's; pick several with ⌘ or ⇧ to drag them together. The order is kept.
   - From the keyboard, **⌥↑** and **⌥↓** move the team or the agent the arrows are on, and **M** asks which team the picked agents go to. **Move Up** and **Move Down** are in each agent's menu too.
 - **Teams: a long list costs less.** Teams scrolled out of sight, and everything behind a closed Idle line, are no longer drawn or kept up to date until you get to them.
+  - A manager's last conversation is read back when its team is open in front of you, when you open the conversation or when you ask it something, and no longer for every team at launch. Until then its team still says where the manager stood: done, stopped, cut short, or waiting for you to look over a plan.
+  - A Teams page in a window you can't see reads nothing at all, and catches up the moment it's seen again.
 
 ## 2.8.0
 

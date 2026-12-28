@@ -52,7 +52,8 @@ final class TeamsPageState: ObservableObject {
         self.read = read ?? {
             all.prune()
             all.tidyMissing()
-            return all.teams()
+            // One look at the windows for every team, not one each.
+            return ClassicPanes.once { all.teams() }
         }
         self.defaults = defaults
         folded = Set(defaults.stringArray(forKey: Key.folded) ?? [])
@@ -543,10 +544,10 @@ extension ClassicOrchestrators {
             let open = orchestrator(root: root), kept = record(root: root)
             var team = Team(root: root, name: open?.displayName ?? kept?.name ?? ManagerName.standard(folder: root), folder: ProjectPath.title(root),
                             goal: open?.team.goal ?? kept?.goal, isOpen: open != nil)
-            team.lastActive = open.map { max($0.lastActive, $0.brain.log.last?.at ?? .distantPast) } ?? kept?.active.map(Date.init(timeIntervalSince1970:))
+            team.lastActive = open.map { max($0.lastActive, $0.mind.log.last?.at ?? .distantPast) } ?? kept?.active.map(Date.init(timeIntervalSince1970:))
             if let open {
                 team.status = open.status
-                team.says = open.brain.log.last { $0.kind == .say }.map { OrchestratorTeams.clip($0.text.replacingOccurrences(of: "\n", with: " "), 200) }
+                team.says = open.says
                 // Named as its manager names them, so a message to "Codex 2" goes where you think.
                 let labels = Dictionary(open.labels().map { ($0.pane, $0.label) }, uniquingKeysWith: { first, _ in first })
                 team.members = open.team.members.compactMap { member in

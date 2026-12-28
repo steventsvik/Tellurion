@@ -49,15 +49,18 @@ struct OrchestratorPage: View {
             keys = nil
             SidebarPages.shared.leavesEscape(over: owner)
         }
-        .onReceive(VerticalTabsTicker.shared.publisher) {
-            guard TestHooks.drawsHidden || owner.window?.occlusionState.contains(.visible) == true else { return }
-            state.refresh()
+        // A page nobody can see reads nothing, whatever happens; it reads once when it's seen again.
+        .onReceive(VerticalTabsTicker.shared.publisher) { if seen { state.refresh() } }
+        .onReceive(state.all.pulses) { if seen { state.refresh() } }
+        .onReceive(SavedTeams.source?.changes ?? Empty().eraseToAnyPublisher()) { if seen { state.refresh() } }
+        .onReceive(NotificationCenter.default.publisher(for: VerticalTabsAgents.didChange)) { _ in if seen { state.refresh() } }
+        .onReceive(NotificationCenter.default.publisher(for: NSWindow.didChangeOcclusionStateNotification)) { note in
+            if note.object as? NSWindow === owner.window, seen { state.refresh() }
         }
-        .onReceive(state.all.pulses) { state.refresh() }
-        .onReceive(SavedTeams.source?.changes ?? Empty().eraseToAnyPublisher()) { state.refresh() }
-        .onReceive(NotificationCenter.default.publisher(for: VerticalTabsAgents.didChange)) { _ in state.refresh() }
         .sheet(item: $draft) { draft in NewTeamSheet(state: state, draft: draft) { self.draft = nil } }
     }
+
+    private var seen: Bool { TestHooks.drawsHidden || owner.window?.occlusionState.contains(.visible) == true }
 
     /// The page's keys, while no field has the cursor: the window itself has the keyboard then.
     /// Esc reaches it through the page's host, which closes the page when there's nothing to undo.
@@ -185,9 +188,13 @@ struct TeamsColumn: View {
     }
 
     private func card(_ team: Team) -> some View {
-        let root = team.root
-        return TeamCard(team: team, folded: state.shownFolded.contains(root), showing: state.showing == root, focused: state.cursor == .team(root),
+        let root = team.root, folded = state.shownFolded.contains(root)
+        // Its manager's last run is read back when the team is open in front of you, and not before.
+        let wake = { state.all.orchestrator(root: root)?.wake(later: true) }
+        return TeamCard(team: team, folded: folded, showing: state.showing == root, focused: state.cursor == .team(root),
                         renaming: state.renaming == root, width: width, actions: actions(team)) { row($0, in: team) }
+            .onAppear { if !folded { wake() } }
+            .onChange(of: folded) { closed in if !closed { wake() } }
     }
 
     private func actions(_ team: Team) -> TeamCardActions {
@@ -198,7 +205,7 @@ struct TeamsColumn: View {
         actions.startRename = { state.renaming = root }
         actions.rename = { name in if let name { state.rename(root, to: name) } else { state.renaming = nil } }
         actions.send = { state.send($0, to: root) }
-        actions.stop = { state.all.orchestrator(root: root)?.brain.stop() }
+        actions.stop = { state.all.orchestrator(root: root)?.mind.stop() }
         actions.add = { TeamAddMenu.popUp(root: root, state: state) }
         if state.canShift(root, by: -1) { actions.up = { state.shift(root, by: -1) } }
         if state.canShift(root, by: 1) { actions.down = { state.shift(root, by: 1) } }
@@ -426,7 +433,7 @@ enum TeamAddMenu {
             return
         }
         menu.addItem(heading("Start in a new tab"))
-        for agent in team.brain.installed { menu.addItem(ClosureMenuItem(agent.kind.displayName, image: nil) { start(agent) }) }
+        for agent in team.mind.installed { menu.addItem(ClosureMenuItem(agent.kind.displayName, image: nil) { start(agent) }) }
         menu.addItem(ClosureMenuItem("Terminal", image: nil) { start(nil) })
         for group in state.all.wireChoices(for: team) {
             menu.addItem(.separator())

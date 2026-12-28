@@ -43,6 +43,26 @@ struct ClassicOrchestratorRecord: Codable, Equatable {
     var name: String?
     /// When you or the manager last said or did something here (seconds since 1970).
     var active: Double?
+    /// Where its run stood when that was last written, so the list can say so without reading the run.
+    var last: Last?
+
+    struct Last: Codable, Equatable {
+        /// The run this is about.
+        var run: String
+        /// "done" or "stopped"; nil for a run that was still going, or was cut short.
+        var ending: String?
+        var turn: Int
+        /// A plan was waiting for you.
+        var plan: Bool?
+        /// The manager's last words.
+        var says: String?
+
+        var checked: Last? {
+            guard let id = UUID(uuidString: run) else { return nil }
+            return Last(run: id.uuidString, ending: ending.flatMap { ["done", "stopped"].contains($0) ? $0 : nil }, turn: min(max(turn, 0), 10_000),
+                        plan: plan == true ? true : nil, says: says.map { OrchestratorTeams.clip($0, 200) })
+        }
+    }
 
     /// A time from the file, unless it's no time at all or one that hasn't come yet.
     static func time(_ seconds: Double?, now: Date = Date()) -> Double? {
@@ -80,6 +100,8 @@ struct ClassicOrchestratorRecord: Codable, Equatable {
         if record.leftOut?.isEmpty == true { record.leftOut = nil }
         record.name = ManagerName.clean(name)
         record.active = Self.time(active)
+        // Only about the run it's on.
+        record.last = last?.checked.flatMap { $0.run == record.run ? $0 : nil }
         return record
     }
 
