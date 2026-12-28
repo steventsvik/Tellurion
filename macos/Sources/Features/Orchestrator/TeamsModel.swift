@@ -138,6 +138,8 @@ struct LooseFolder: Identifiable, Equatable {
 /// A line of the page the arrow keys stop at.
 enum TeamsRow: Hashable {
     case team(String), folder(String), member(UUID)
+    /// The line the idle teams are folded into, and the one for Unassigned's idle sessions.
+    case idleTeams, idleSessions
 }
 
 /// What the page lists, and in what order.

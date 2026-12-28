@@ -6,6 +6,14 @@ What changed in each Tellurion (formerly GhosttyEXTREME) release. Work in progre
 
 ## Unreleased
 
+- **Teams: the page tidies itself.** What's been quiet for a day folds away by itself, so nothing has to be hidden by hand.
+  - Under **Unassigned**, sessions with no activity for a day are behind one closed **Idle** line. Open it to see them, by folder. A session that does something again comes back out. **Hide** still hides a whole folder.
+  - Teams where nothing was said or done for a day, with no agent working or waiting for you, go behind an **Idle teams** line the same way. Teams that aren't open and were kept from before start there. Telling a manager something brings its team back.
+  - Agents marked **No terminal** are forgotten a week after their terminal was found gone, and each row says how long it has. **Forget all** at the top of the page does it at once. Agents that were already without a terminal before this update get their week from now.
+  - Folding only changes what's listed: no terminal is closed, no agent is stopped and no conversation is deleted by it.
+- **Teams: each team at a glance.** A team's header is one line: its manager's name and folder, what's waiting on you, how many agents are working, waiting and idle, and where the manager stands. Its goal is on a line under that. Folded, a team is that one line, with the goal beside the name.
+- **Teams: Close Idle Tabs…** in a team's menu, and **Close idle…** on the Idle lines, close the tabs of agents that are at rest. The question names every tab and says how long it's been idle, and nothing closes before you say yes. An agent that's working or waiting for you is never in it, and neither is a plain terminal.
+
 ## 2.8.0
 
 - **The Board is back.** 2.7.0 took the Board layout out; it returns with everything it had: terminals as tiles on a zoomable canvas, groups and presets, notes, checklists, kanban and sketches, web and media tiles, the Agent Map and Mission Map, the agent bar and orchestrator cards. Pick it in **Settings → Edition**.

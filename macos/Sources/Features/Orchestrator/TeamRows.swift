@@ -124,6 +124,8 @@ struct TeamMemberRow: View {
                 }
                 if width == .wide, let since = member.since {
                     TeamElapsed(since: since)
+                } else if width == .wide, let quiet = member.quietSince, TeamsTidy.isIdle(member, now: Date()) {
+                    Text(verbatim: "idle " + TeamsTidy.ago(quiet, now: Date())).font(Tellurion.font(.micro)).monospacedDigit().foregroundColor(Tellurion.dim).fixedSize()
                 }
             }
         }
@@ -146,7 +148,10 @@ struct TeamMemberRow: View {
     }
 
     /// The second line: why it's here, when that isn't plain, or else what it's for.
-    private var note: String? { member.loose?.why ?? member.starter.map { "Started by \($0.name)" } ?? member.task }
+    private var note: String? {
+        if member.isMissing { return TeamsTidy.forgetting(since: member.missingSince, now: Date()) }
+        return member.loose?.why ?? member.starter.map { "Started by \($0.name)" } ?? member.task
+    }
 
     private var menu: some View {
         Menu {
@@ -213,6 +218,76 @@ struct TeamRoleMenu: View {
             Divider()
             Button("No Role") { actions.role(nil) }
         }
+    }
+}
+
+/// How many of a team are working, waiting for you and idle: in words where there's room, as
+/// dots with numbers where there isn't.
+struct TeamCountsView: View {
+    let counts: TeamCounts
+    var words = true
+
+    var body: some View {
+        HStack(spacing: words ? 8 : 6) {
+            if counts.total == 0 {
+                Text("No agents").font(Tellurion.font(.caption)).foregroundColor(Tellurion.dim)
+            } else {
+                part(counts.working, "working", Tellurion.core)
+                part(counts.waiting, "waiting", Tellurion.gold)
+                part(counts.idle, "idle", Tellurion.dim)
+            }
+        }
+        .lineLimit(1).fixedSize()
+        .help(counts.total == 0 ? "No agents on this team" : "Agents: " + counts.spoken)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(counts.spoken)
+    }
+
+    @ViewBuilder
+    private func part(_ count: Int, _ word: String, _ color: Color) -> some View {
+        if count > 0 {
+            HStack(spacing: 3) {
+                PixelDot(color: color, size: 5)
+                Text(verbatim: words ? "\(count) \(word)" : "\(count)").font(Tellurion.font(.caption)).monospacedDigit()
+                    .foregroundColor(word == "waiting" ? Tellurion.gold : Tellurion.muted)
+            }
+        }
+    }
+}
+
+/// The line that what's been quiet for a day is folded into: closed until you open it.
+struct TeamsIdleLine: View {
+    let title: String
+    let count: Int
+    /// Why they're here, said once.
+    let detail: String
+    var open = false
+    var focused = false
+    var toggle: () -> Void = {}
+    /// Nil when nothing under it has a tab to close.
+    var closeIdle: (() -> Void)?
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Button(action: toggle) {
+                HStack(spacing: 8) {
+                    Image(systemName: open ? "chevron.down" : "chevron.right").font(.system(size: 9, weight: .bold)).foregroundColor(Tellurion.dim).frame(width: 12)
+                    Text(verbatim: title).font(Tellurion.font(.label, weight: .semibold)).foregroundColor(focused ? Tellurion.gold : Tellurion.muted).lineLimit(1)
+                    Text("\(count)").font(Tellurion.font(.caption)).monospacedDigit().foregroundColor(Tellurion.muted)
+                    Text(verbatim: detail).font(Tellurion.font(.caption)).foregroundColor(Tellurion.dim).lineLimit(1)
+                    Spacer(minLength: 0)
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .help(open ? "Fold these away again" : "Show them")
+            .accessibilityLabel("\(title), \(count). \(detail). \(open ? "Fold" : "Show")")
+            if let closeIdle {
+                Button("Close idle…", action: closeIdle).buttonStyle(.plain).font(Tellurion.font(.caption)).foregroundColor(Tellurion.muted)
+                    .help("Close their tabs, after naming each one and asking")
+            }
+        }
+        .padding(.horizontal, 8).frame(minHeight: 32)
     }
 }
 

@@ -174,3 +174,188 @@ struct TeamsTidyTests {
         #expect(ClassicOrchestratorRecord(active: 1_700_000_500).checked.isEmpty)
     }
 }
+
+/// What the page does with the rules: the Idle lines, what's forgotten, what's closed, and the order kept.
+@MainActor
+struct TeamsPageTidyTests {
+    /// In the past: a date from the file that hasn't come yet is read as now.
+    private let now = Date(timeIntervalSince1970: 1_750_000_000)
+
+    private func scratch() throws -> (all: ClassicOrchestrators, store: ClassicOrchestratorStore, folder: URL) {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("teams-tidy-" + UUID().uuidString)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let store = ClassicOrchestratorStore(file: folder.appendingPathComponent("orchestrators.json"))
+        return (ClassicOrchestrators(store: store), store, folder)
+    }
+
+    private func defaults() -> UserDefaults { UserDefaults(suiteName: "teams-tidy-" + UUID().uuidString)! }
+
+    private func member(_ name: String, _ activity: VerticalTabAgentActivity = .ready, quiet hours: Double? = nil) -> TeamMember {
+        TeamMember(id: UUID(), name: name, kind: .claude, activity: activity, quietSince: hours.map { now.addingTimeInterval(-$0 * 3600) })
+    }
+
+    private func team(_ name: String, _ members: [TeamMember] = [], active hours: Double) -> Team {
+        Team(root: "/work/" + name.lowercased(), name: name, folder: name.lowercased(), isOpen: true, lastActive: now.addingTimeInterval(-hours * 3600), members: members)
+    }
+
+    /// Holds what a page reads, so a test can change it under the page.
+    private final class World {
+        var teams: [Team] = [], loose: [LooseFolder] = []
+    }
+
+    private final class Answers {
+        var titles: [String] = [], details: [String] = [], buttons: [String] = []
+        var yes: (() -> Void)?
+        func ask(_ title: String, _ detail: String, _ button: String, _ act: @escaping () -> Void) {
+            titles.append(title)
+            details.append(detail)
+            buttons.append(button)
+            yes = act
+        }
+    }
+
+    private func page(_ world: World, all: ClassicOrchestrators, defaults: UserDefaults? = nil) -> TeamsPageState {
+        let now = now
+        let state = TeamsPageState(all: all, defaults: defaults ?? self.defaults(), clock: { now }, read: { (world.teams, world.loose) })
+        state.refresh()
+        return state
+    }
+
+    @Test func whatIsIdleIsBehindOneClosedLineEach() throws {
+        let (all, _, folder) = try scratch()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let world = World(), fresh = member("fresh", quiet: 1), old = member("old", quiet: 48), older = member("older", .done, quiet: 72)
+        world.teams = [team("Live", [member("a", .working)], active: 30), team("Quiet", [member("q", quiet: 60)], active: 50)]
+        world.loose = [LooseFolder(root: "/work/web", name: "web", agents: [fresh, old]), LooseFolder(root: "/work/api", name: "api", agents: [older])]
+        let state = page(world, all: all)
+        #expect(state.shownTeams.map(\.name) == ["Live"] && state.idleTeams.map(\.name) == ["Quiet"])
+        #expect(state.shownFolders.map(\.name) == ["web"] && state.idleFolders.flatMap(\.agents).map(\.name) == ["old", "older"])
+        // Closed: one line for the idle teams, one for the idle sessions, and nothing of theirs to stop at or pick.
+        let live = world.teams[0]
+        #expect(state.rows == [.team(live.root), .member(live.members[0].id), .idleTeams, .folder("/work/web"), .member(fresh.id), .idleSessions])
+        #expect(!state.order.contains(old.id))
+        state.open(.idleSessions, true)
+        #expect(state.rows.suffix(3) == [.idleSessions, .member(old.id), .member(older.id)])
+        state.open(.idleTeams, true)
+        #expect(state.rows.contains(.team("/work/quiet")))
+        // The arrow keys open and close them like a folder.
+        state.open(.idleTeams, false)
+        state.cursor = .idleTeams
+        #expect(state.key(.right) && state.isOpen(.idleTeams) && state.key(.left) && !state.isOpen(.idleTeams))
+        #expect(state.key(.open) && state.isOpen(.idleTeams))
+        // A page opened afresh has them closed again.
+        #expect(!page(world, all: all).isOpen(.idleSessions))
+        // A hidden folder's sessions aren't under Idle either: hiding still works as it did.
+        state.hide("/work/api", true)
+        #expect(state.idleFolders.map(\.name) == ["web"] && state.hiddenFolders.map(\.name) == ["api"])
+    }
+
+    @Test func aSearchLooksInsideWhatIsIdle() throws {
+        let (all, _, folder) = try scratch()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let world = World(), old = member("old-login", quiet: 48)
+        world.teams = [team("Quiet", [member("q", quiet: 60)], active: 50)]
+        world.loose = [LooseFolder(root: "/work/web", name: "web", agents: [old, member("other", quiet: 90)])]
+        let state = page(world, all: all)
+        state.search = "login"
+        #expect(state.isOpen(.idleSessions) && state.rows == [.idleSessions, .member(old.id)])
+        state.search = "quiet"
+        #expect(state.rows.first == .idleTeams && state.rows.contains(.team("/work/quiet")))
+    }
+
+    @Test func somethingTodayBringsItBack() throws {
+        let (all, _, folder) = try scratch()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let world = World()
+        world.teams = [team("Quiet", [member("q", quiet: 60)], active: 50)]
+        let state = page(world, all: all)
+        #expect(state.shownTeams.isEmpty && state.idleTeams.count == 1)
+        world.teams[0].members[0] = member("q", .working)
+        state.refresh()
+        #expect(state.shownTeams.map(\.name) == ["Quiet"] && state.idleTeams.isEmpty && !state.rows.contains(.idleTeams))
+    }
+
+    @Test func closingIdleAsksAndClosesOnlyWhatIsStillIdle() throws {
+        let (all, _, folder) = try scratch()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let world = World(), ada = member("Ada", quiet: 30), bo = member("Bo", quiet: 40), cy = member("Cy", .working)
+        world.teams = [team("Nova", [ada, bo, cy], active: 1)]
+        let state = page(world, all: all), answers = Answers()
+        var closed: [UUID] = []
+        state.closeIdle(world.teams[0].members, in: "Nova's team", ask: answers.ask) { closed.append($0) }
+        // Nothing is closed by asking.
+        #expect(closed.isEmpty && answers.titles == ["Close the 2 idle tabs in Nova's team?"] && answers.buttons == ["Close 2 Tabs"])
+        #expect(answers.details[0].contains("• Ada") && answers.details[0].contains("• Bo") && !answers.details[0].contains("Cy"))
+        // Bo went back to work while the question was up: it stays open.
+        world.teams[0].members[1] = TeamMember(id: bo.id, name: "Bo", kind: .claude, activity: .working)
+        answers.yes?()
+        #expect(closed == [ada.id])
+        // With nothing idle there's no question, only a word.
+        world.teams[0].members = [cy]
+        state.refresh()
+        state.closeIdle(world.teams[0].members, in: "Nova's team", ask: answers.ask) { closed.append($0) }
+        #expect(answers.titles.count == 1 && state.notice == "Nothing idle to close in Nova's team.")
+    }
+
+    @Test func agentsWithoutATerminalGoAfterAWeekAndTheTeamStays() throws {
+        let (_, store, folder) = try scratch()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let ada = UUID(), bo = UUID(), day: TimeInterval = 86400
+        store.save(["/tmp/web": .init(goal: "Ship", members: [.init(pane: ada.uuidString, role: "Coder", name: "Ada")]),
+                    "/tmp/api": .init(members: [.init(pane: bo.uuidString, role: nil, name: "Bo")])])
+        let all = ClassicOrchestrators(store: store)
+        // Windows may still be coming back: nothing is noted yet.
+        all.tidyMissing(now: now, settled: false)
+        #expect(store.load()["/tmp/web"]?.members?.first?.missingSince == nil)
+        all.tidyMissing(now: now.addingTimeInterval(100), settled: true)
+        #expect(store.load()["/tmp/web"]?.members?.first?.missingSince == now.addingTimeInterval(100).timeIntervalSince1970)
+        // The page shows when.
+        let state = TeamsPageState(all: all, defaults: defaults())
+        state.refresh()
+        #expect(state.missing.count == 2 && state.missing.allSatisfy { $0.missingSince != nil })
+        all.tidyMissing(now: now.addingTimeInterval(6 * day), settled: true)
+        #expect(store.load()["/tmp/web"]?.members?.count == 1)
+        all.tidyMissing(now: now.addingTimeInterval(8 * day), settled: true)
+        let kept = store.load()
+        // The team with a goal stays as it was; the one with nothing else stays by its name.
+        #expect(kept["/tmp/web"]?.members == nil && kept["/tmp/web"]?.goal == "Ship")
+        #expect(kept["/tmp/api"]?.members == nil && kept["/tmp/api"]?.name == "api manager")
+    }
+
+    @Test func anOpenTeamsMissingAgentsGoTheSameWay() throws {
+        let (all, store, folder) = try scratch()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let web = all.make(root: "/tmp/web", name: "Vega", from: nil, adopting: false), week: TimeInterval = 7 * 86400
+        web.keepMissing([.init(pane: UUID().uuidString, role: "Tester", name: "Ada")])
+        let noted = try #require(web.missing.first?.missingSince)
+        web.tidyMissing(now: Date(timeIntervalSince1970: noted + week - 60))
+        #expect(web.missing.count == 1)
+        web.tidyMissing(now: Date(timeIntervalSince1970: noted + week))
+        #expect(web.missing.isEmpty && store.load()["/tmp/web"]?.members == nil && store.load()["/tmp/web"]?.name == "Vega")
+    }
+
+    @Test func forgetAllForgetsEveryOneNow() throws {
+        let (_, store, folder) = try scratch()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        store.save(["/tmp/web": .init(goal: "Ship", members: [.init(pane: UUID().uuidString, role: nil, name: "Ada"), .init(pane: UUID().uuidString, role: nil, name: "Bo")]),
+                    "/tmp/api": .init(members: [.init(pane: UUID().uuidString, role: nil, name: "Cy")])])
+        let all = ClassicOrchestrators(store: store), state = TeamsPageState(all: all, defaults: defaults())
+        state.refresh()
+        #expect(state.missing.count == 3)
+        state.forgetAllMissing()
+        #expect(state.missing.isEmpty && store.load().values.allSatisfy { $0.members == nil } && store.load().count == 2)
+    }
+
+    @Test func doingSomethingWithATeamIsRemembered() throws {
+        let (all, store, folder) = try scratch()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let long = now.addingTimeInterval(-90 * 86400).timeIntervalSince1970
+        store.save(["/tmp/web": .init(goal: "Ship", name: "Vega", active: long)])
+        let again = ClassicOrchestrators(store: store), web = again.open(root: "/tmp/web", adopting: false)
+        // Opening it is not doing something: it's as old as it was.
+        #expect(web.lastActive.timeIntervalSince1970 == long)
+        web.setGoal("Ship it", for: web.id)
+        #expect(web.lastActive.timeIntervalSince1970 > long && (store.load()["/tmp/web"]?.active ?? 0) > long)
+        _ = all
+    }
+}

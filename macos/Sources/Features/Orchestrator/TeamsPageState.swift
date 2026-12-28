@@ -4,6 +4,7 @@ import SwiftUI
 
 /// What the Teams page shows and does. The teams themselves are `ClassicOrchestrators`'; this
 /// reads them, and keeps what's only the page's: what's picked, folded, hidden and in what order.
+/// What's been quiet for a day it lists under Idle (see `TeamsTidy`).
 final class TeamsPageState: ObservableObject {
     let all: ClassicOrchestrators
     /// The tab the page was opened over: new agents open beside it.
@@ -11,9 +12,10 @@ final class TeamsPageState: ObservableObject {
     private let defaults: UserDefaults
     /// Every team and the agents in none, as they are now.
     private let read: () -> (teams: [Team], loose: [LooseFolder])
+    private let clock: () -> Date
 
-    @Published private(set) var teams: [Team] = []
-    @Published private(set) var folders: [LooseFolder] = []
+    @Published private(set) var teams: [Team] = [] { didSet { sort() } }
+    @Published private(set) var folders: [LooseFolder] = [] { didSet { sort() } }
     @Published private(set) var saved: [SavedTeamRow] = []
     /// Whether a saved team can be opened yet.
     @Published private(set) var canOpenSaved = false
@@ -27,7 +29,12 @@ final class TeamsPageState: ObservableObject {
     /// Something to say about what was just done, until the next thing.
     @Published var notice: String?
     @Published private(set) var folded: Set<String>
-    @Published private(set) var hidden: Set<String>
+    @Published private(set) var hidden: Set<String> { didSet { sort() } }
+    /// Teams and unassigned sessions by whether anything happened today, worked out once per
+    /// change and not once per row.
+    private var sorted = (active: [Team](), idle: [Team](), fresh: [LooseFolder](), quiet: [LooseFolder]())
+    /// The Idle lines that are open. Not kept: each is closed again when the page is next opened.
+    @Published private(set) var opened: Set<TeamsRow> = []
     private var ownOrder: [String]
     /// The pointer is over the list, so nothing in it changes places.
     var pointerInside = false
@@ -36,10 +43,13 @@ final class TeamsPageState: ObservableObject {
         static let folded = "TeamsFolded", hidden = "TeamsHiddenFolders", order = "TeamsOrder"
     }
 
-    init(all: ClassicOrchestrators = .shared, defaults: UserDefaults = .standard, read: (() -> (teams: [Team], loose: [LooseFolder]))? = nil) {
+    init(all: ClassicOrchestrators = .shared, defaults: UserDefaults = .standard, clock: @escaping () -> Date = Date.init,
+         read: (() -> (teams: [Team], loose: [LooseFolder]))? = nil) {
         self.all = all
+        self.clock = clock
         self.read = read ?? {
             all.prune()
+            all.tidyMissing()
             return all.teams()
         }
         self.defaults = defaults
@@ -50,12 +60,39 @@ final class TeamsPageState: ObservableObject {
 
     // MARK: What's shown
 
-    var shownTeams: [Team] { TeamsList.found(teams, search) }
-    var shownFolders: [LooseFolder] { TeamsList.found(folders.filter { !hidden.contains($0.root) }, search) }
+    private var isSearching: Bool { !search.trimmingCharacters(in: .whitespaces).isEmpty }
+    private func sort() {
+        let now = clock(), teams = TeamsTidy.split(teams, now: now), loose = TeamsTidy.split(folders.filter { !hidden.contains($0.root) }, now: now)
+        // Something went under Idle, or came out, with nothing else to show for it.
+        if teams.idle.map(\.root) != sorted.idle.map(\.root) || loose.idle.map({ $0.agents.map(\.id) }) != sorted.quiet.map({ $0.agents.map(\.id) }) {
+            objectWillChange.send()
+        }
+        sorted = (teams.active, teams.idle, loose.fresh, loose.idle)
+    }
+
+    /// The teams something happened in today, and below them the ones that have been quiet for a day.
+    var shownTeams: [Team] { TeamsList.found(sorted.active, search) }
+    var idleTeams: [Team] { TeamsList.found(sorted.idle, search) }
+    /// The same for the sessions in no team, by folder.
+    var shownFolders: [LooseFolder] { TeamsList.found(sorted.fresh, search) }
+    var idleFolders: [LooseFolder] { TeamsList.found(sorted.quiet, search) }
     var hiddenFolders: [LooseFolder] { folders.filter { hidden.contains($0.root) } }
+    /// Every agent without a terminal, in any team.
+    var missing: [TeamMember] { teams.flatMap(\.missing) }
     /// A search looks inside what's folded.
-    var shownFolded: Set<String> { search.trimmingCharacters(in: .whitespaces).isEmpty ? folded : [] }
-    var rows: [TeamsRow] { TeamsList.rows(shownTeams, shownFolders, folded: shownFolded) }
+    var shownFolded: Set<String> { isSearching ? [] : folded }
+    /// Whether an Idle line shows what's under it. A search looks inside.
+    func isOpen(_ idle: TeamsRow) -> Bool { isSearching || opened.contains(idle) }
+
+    var rows: [TeamsRow] {
+        let folded = shownFolded, quietTeams = idleTeams, quiet = idleFolders
+        var rows = TeamsList.rows(shownTeams, [], folded: folded)
+        if !quietTeams.isEmpty { rows += [.idleTeams] + (isOpen(.idleTeams) ? TeamsList.rows(quietTeams, [], folded: folded) : []) }
+        rows += TeamsList.rows([], shownFolders, folded: folded)
+        if !quiet.isEmpty { rows += [.idleSessions] + (isOpen(.idleSessions) ? quiet.flatMap { $0.agents.map { .member($0.id) } } : []) }
+        return rows
+    }
+
     /// The agents on show, top to bottom.
     var order: [UUID] {
         rows.compactMap { if case .member(let id) = $0 { return id } else { return nil } }
@@ -80,6 +117,8 @@ final class TeamsPageState: ObservableObject {
         let apply = { [self] in
             if nextTeams != teams { teams = nextTeams }
             if now.loose != folders { folders = now.loose }
+            // A day can pass with nothing else changing.
+            sort()
             if nextSaved != saved { saved = nextSaved }
             var picked = selection
             picked.keep(order)
@@ -97,6 +136,14 @@ final class TeamsPageState: ObservableObject {
     static func moving(_ animation: Animation, reduced: Bool = Motion.isReduced) -> Animation? { reduced ? nil : animation }
 
     func toggleFold(_ root: String) { fold(root, !folded.contains(root)) }
+
+    /// Shows or puts away what's under an Idle line.
+    func open(_ idle: TeamsRow, _ shown: Bool) {
+        withAnimation(Self.moving(Motion.settle)) {
+            if shown { opened.insert(idle) } else { opened.remove(idle) }
+            selection.keep(order)
+        }
+    }
 
     func fold(_ root: String, _ closed: Bool) {
         withAnimation(Self.moving(Motion.settle)) {
@@ -242,6 +289,25 @@ final class TeamsPageState: ObservableObject {
         ask("Remove \(leaving.count) agents from their teams?", detail, "Remove", go)
     }
 
+    /// Forgets every agent without a terminal, in every team, now and not in a week.
+    func forgetAllMissing() { remove(missing.map(\.id)) }
+
+    /// Closes idle tabs after asking, with every one of them named in the question. On a yes it
+    /// closes the ones named that are still idle then: one that went back to work stays open.
+    /// `closeTab`: what closes one; tests watch it.
+    func closeIdle(_ members: [TeamMember], in place: String, ask: Ask = TeamQuestion.ask,
+                   closeTab: @escaping (UUID) -> Void = { pane in ClassicPanes.find(pane).map { TerminalWindows.close($0.surface) } }) {
+        guard let plan = TeamsTidy.closing(members, in: place, now: clock()) else { return notice = "Nothing idle to close in \(place)." }
+        ask(plan.title, plan.message, plan.button) { [self] in
+            refresh()
+            let still = Set(TeamsTidy.closable(plan.panes.compactMap(member)).map(\.id))
+            for pane in plan.panes where still.contains(pane) { closeTab(pane) }
+            all.prune()
+            selection.clear()
+            refresh()
+        }
+    }
+
     func setRole(_ role: String?, for panes: [UUID]) {
         for pane in panes { all.orchestrator(wiring: pane)?.setRole(role, for: pane) }
         refresh()
@@ -272,16 +338,18 @@ final class TeamsPageState: ObservableObject {
         case .left, .right:
             switch cursor {
             case .team(let root), .folder(let root): fold(root, key == .left)
+            case .idleTeams, .idleSessions: if let cursor { open(cursor, key == .right) }
             case .member(let id):
                 guard key == .left else { return true }
                 selection.clear()
-                cursor = team(of: id).map { .team($0.root) } ?? folders.first { $0.agents.contains { $0.id == id } }.map { .folder($0.root) }
+                cursor = team(of: id).map { .team($0.root) } ?? shownFolders.first { $0.agents.contains { $0.id == id } }.map { .folder($0.root) } ?? .idleSessions
             case nil: break
             }
         case .open:
             switch cursor {
             case .team(let root): show(root)
             case .folder(let root): toggleFold(root)
+            case .idleTeams, .idleSessions: if let cursor { open(cursor, !opened.contains(cursor)) }
             case .member(let id): goTo(id)
             case nil: return false
             }
@@ -380,7 +448,8 @@ extension ClassicOrchestrators {
             let n = (seen[base] ?? 0) + 1
             seen[base] = n
             let member = TeamMember(id: surface.id, name: n == 1 ? base : "\(base) \(n)", kind: info?.kind, activity: info?.activity, task: info?.task, now: TeamMember.now(info),
-                                    since: info.flatMap { $0.activity == .ready ? nil : $0.since })
+                                    since: info.flatMap { $0.activity == .ready ? nil : $0.since },
+                                    quietSince: info.flatMap { [.ready, .done, .failed].contains($0.activity) ? $0.since : nil })
             described[surface.id] = (member, surface.pwd.map(root(of:)))
         }
         /// Where it works, when that's somewhere other than `home`.
@@ -394,6 +463,7 @@ extension ClassicOrchestrators {
             let open = orchestrator(root: root), kept = record(root: root)
             var team = Team(root: root, name: open?.displayName ?? kept?.name ?? ManagerName.standard(folder: root), folder: ProjectPath.title(root),
                             goal: open?.team.goal ?? kept?.goal, isOpen: open != nil)
+            team.lastActive = open.map { max($0.lastActive, $0.brain.log.last?.at ?? .distantPast) } ?? kept?.active.map(Date.init(timeIntervalSince1970:))
             if let open {
                 team.status = open.status
                 team.says = open.brain.log.last { $0.kind == .say }.map { OrchestratorTeams.clip($0.text.replacingOccurrences(of: "\n", with: " "), 200) }
@@ -402,13 +472,15 @@ extension ClassicOrchestrators {
                 team.members = open.team.members.compactMap { member in
                     placed(member.tile, home: root).map { found in
                         TeamMember(id: found.id, name: labels[found.id] ?? found.name, kind: found.kind, role: member.role, activity: found.activity, task: found.task,
-                                   now: found.now, since: found.since, worktree: found.worktree, starter: starter(of: found.id, labels: labels))
+                                   now: found.now, since: found.since, worktree: found.worktree, starter: starter(of: found.id, labels: labels),
+                                   quietSince: found.quietSince)
                     }
                 }
             }
             team.members += (open?.missing ?? kept?.members ?? []).compactMap { member in
                 guard let id = UUID(uuidString: member.pane), described[id] == nil else { return nil }
-                return TeamMember(id: id, name: member.name ?? "Agent", role: member.role, isMissing: true, starter: member.startedBy)
+                return TeamMember(id: id, name: member.name ?? "Agent", role: member.role, isMissing: true, starter: member.startedBy,
+                                  missingSince: member.missingSince.map(Date.init(timeIntervalSince1970:)))
             }
             team.members = TeamsList.nested(team.members)
             return team
