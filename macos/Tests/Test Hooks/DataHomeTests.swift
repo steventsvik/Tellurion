@@ -14,47 +14,80 @@ struct DataHomeTests {
         try FileManager.default.createDirectory(atPath: user + "/.ghostty-extreme/boards", withIntermediateDirectories: true)
     }
 
-    private let installed = DataHome.Launch(bundleID: DataHome.installedID)
-
     private func refuses(_ testHome: String?, _ launch: DataHome.Launch) -> Bool {
         if case .refuse = DataHome.choose(testHome: testHome, userHome: user, launch: launch) { return true }
         return false
     }
 
-    @Test func theInstalledAppOpenedAsUsualUsesTheHomeFolder() {
+    /// A released app: no test switches in it.
+    private func released(_ program: String, id: String? = DataHome.installedID) -> DataHome.Launch {
+        .init(bundleID: id, program: program)
+    }
+
+    private func built(_ program: String = "/Applications/Tellurion.app/Contents/MacOS/ghostty", id: String? = DataHome.installedID,
+                       switches: [String] = []) -> DataHome.Launch {
+        .init(bundleID: id, isTestBuild: true, switches: switches, program: program)
+    }
+
+    @Test(arguments: [
+        "/Applications/Tellurion.app", "/Applications/Utilities/My Terminal.app", "/Volumes/Tellurion/Tellurion.app",
+        "/Volumes/Other Drive/Apps/Tellurion.app", "/Users/someone/Downloads/Tellurion.app", "/Users/someone/Desktop/Tellurion 2.app",
+        "/private/var/folders/ab/cd/X/AppTranslocation/0F1E2D3C/d/Tellurion.app",
+    ])
+    func aReleasedAppOpensFromAnywhere(_ app: String) {
         defer { try? FileManager.default.removeItem(at: scratch) }
-        #expect(DataHome.choose(testHome: nil, userHome: user, launch: installed) == .use(user))
-        // Its program started through a link has no bundle, and is no test either.
-        #expect(DataHome.choose(testHome: nil, userHome: user, launch: .init(bundleID: nil)) == .use(user))
+        let program = app + "/Contents/MacOS/ghostty"
+        // A fork ships its own id, and a program started through a link has no bundle.
+        for id in [DataHome.installedID, "com.example.fork", DataHome.installedID + ".mine", nil] {
+            #expect(DataHome.choose(testHome: nil, userHome: user, launch: released(program, id: id)) == .use(user))
+        }
+    }
+
+    @Test func aReleasedAppStillRefusesToHostTests() {
+        defer { try? FileManager.default.removeItem(at: scratch) }
+        var launch = released("/Applications/Tellurion.app/Contents/MacOS/ghostty")
+        launch.hostsTests = true
+        #expect(refuses(nil, launch))
     }
 
     @Test func everyKindOfTestIsRefusedWithoutAFolderOfItsOwn() {
         defer { try? FileManager.default.removeItem(at: scratch) }
         #expect(refuses(nil, .init(bundleID: DataHome.installedID, hostsTests: true)))
-        #expect(refuses(nil, .init(bundleID: DataHome.installedID + ".debug")))
-        #expect(refuses(nil, .init(bundleID: DataHome.installedID + ".test20")))
-        #expect(refuses(nil, .init(bundleID: DataHome.installedID + "-test")))
-        #expect(refuses(nil, .init(bundleID: "com.example.copy")))
-        // A build made for this Mac has the installed app's id: it is told by where it is.
-        #expect(refuses(nil, .init(bundleID: DataHome.installedID, buildFolder: "/work/macos/build/ReleaseLocal/Ghostty.app")))
-        #expect(refuses(nil, .init(bundleID: DataHome.installedID, switches: ["TELLURION_TEST_BOARD"])))
-        // The app a UI test starts: XCTest is in the test's process, not in this one.
-        #expect(refuses(nil, .init(bundleID: DataHome.installedID, switches: ["GHOSTTY_USER_DEFAULTS_SUITE"])))
+        for id in [".debug", ".test20", "-test"].map({ DataHome.installedID + $0 }) + ["com.example.copy"] {
+            #expect(refuses(nil, built(id: id)), "\(id)")
+        }
+        // The last is the app a UI test starts: XCTest is in the test's process, not in this one.
+        for name in ["TELLURION_TEST_BOARD", "GHOSTTY_USER_DEFAULTS_SUITE"] { #expect(refuses(nil, built(switches: [name])), "\(name)") }
     }
 
+    /// Someone who builds the app has its id: it is told by where it is.
     @Test func aBuildIsTheInstalledAppOnceItIsInApplications() throws {
         defer { try? FileManager.default.removeItem(at: scratch) }
         let program = "/Tellurion.app/Contents/MacOS/ghostty"
-        for folder in ["/Applications", user + "/Applications"] {
-            #expect(DataHome.Launch.outsideApplications(folder + program, userHome: user) == nil)
+        for folder in ["/Applications", "/Applications/Terminals", user + "/Applications"] {
+            #expect(DataHome.choose(testHome: nil, userHome: user, launch: built(folder + program)) == .use(user))
         }
-        #expect(DataHome.Launch.outsideApplications(user + "/work/build" + program, userHome: user) != nil)
+        let elsewhere = built(user + "/work/macos/build/ReleaseLocal" + program)
+        #expect(refuses(nil, elsewhere))
+        #expect(elsewhere.advice(userHome: user).contains("copy it to your Applications folder"))
+        // Moving a copy with another id wouldn't help, so it isn't suggested.
+        #expect(!built(id: "com.example.copy").advice(userHome: user).contains("Applications"))
         // The `ghostty` command is a link to the app's program.
         let installed = user + "/Applications" + program
         try FileManager.default.createDirectory(atPath: (installed as NSString).deletingLastPathComponent, withIntermediateDirectories: true)
         try Data().write(to: URL(fileURLWithPath: installed))
         try FileManager.default.createSymbolicLink(atPath: user + "/ghostty", withDestinationPath: installed)
-        #expect(DataHome.Launch.outsideApplications(user + "/ghostty", userHome: user) == nil)
+        #expect(DataHome.choose(testHome: nil, userHome: user, launch: built(user + "/ghostty", id: nil)) == .use(user))
+    }
+
+    /// Using a design writes to the Ghostty config: a test's own, not the user's.
+    @Test func aDesignIsWrittenUnderTheTestHome() throws {
+        defer { try? FileManager.default.removeItem(at: scratch) }
+        let home = try #require(TestHooks.home)
+        let test = GhosttyDesignConfig.configFile(environment: ["HOME": user], testHome: home)
+        #expect(test.path.hasPrefix(home + "/"))
+        let usual = GhosttyDesignConfig.configFile(environment: ["XDG_CONFIG_HOME": user + "/.config"], testHome: nil)
+        #expect(!usual.path.hasPrefix(home + "/"))
     }
 
     @Test func aTestWithAFolderOfItsOwnUsesIt() {
@@ -87,7 +120,7 @@ struct DataHomeTests {
                      user, user + "/", user + "/../user", link, linkedInside, user + "/.ghostty-extreme",
                      user + "/.ghostty-extreme/boards", user + "/.ghostty-extreme/not-there-yet", "relative/folder"] {
             #expect(refuses(home, .init(hostsTests: true)), "\(home)")
-            #expect(refuses(home, installed), "\(home)")
+            #expect(refuses(home, released("/Applications/Tellurion.app/Contents/MacOS/ghostty")), "\(home)")
         }
     }
 

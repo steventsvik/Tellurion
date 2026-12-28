@@ -1149,6 +1149,9 @@ own settings; the table under <a href="#security-and-privacy">Security and priva
 cd Tellurion
 /opt/homebrew/opt/zig/bin/zig build -Doptimize=ReleaseFast -Dxcframework-target=native
 ditto macos/build/ReleaseLocal/Ghostty.app /Applications/Tellurion.app</code></pre>
+<p>The app you build has to be in an Applications folder (<code>/Applications</code>, or the one in your home
+folder) to open. Opened from the build folder it says so and quits, so a build you're trying out never changes the
+files of the Tellurion you use.</p>
 <p>If the repo is in an iCloud-synced folder (like Desktop or Documents), codesign fails on
 iCloud's extended attributes. Point <code>macos/build</code> at a folder outside iCloud first.</p>
 <p><code>./update-ghostty.sh</code> merges the newest official Ghostty release into a new branch off

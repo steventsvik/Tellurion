@@ -23,9 +23,10 @@ enum DataHome {
 
     /// The home folder to use. Reading it is what refuses, so nothing gets a path any other way.
     static let path: String = {
-        switch choose(testHome: TestHooks.home, userHome: NSHomeDirectory(), launch: .current) {
+        let launch = Launch.current
+        switch choose(testHome: TestHooks.home, userHome: NSHomeDirectory(), launch: launch) {
         case .use(let home): return home
-        case .refuse(let why): stop(why)
+        case .refuse(let why): stop(why, tell: launch.byHand && TestHooks.home == nil ? launch.advice(userHome: NSHomeDirectory()) : nil)
         }
     }()
 
@@ -37,37 +38,59 @@ enum DataHome {
         var bundleID: String?
         /// A test bundle is loaded, or about to be, into the app.
         var hostsTests = false
-        /// Test switches that are set, in builds that have them.
+        /// The build has the test switches (Debug, ReleaseLocal). A released app doesn't, and is
+        /// never told by its id or its place: a fork ships its own id, and people open apps from
+        /// disk images, Downloads and other drives, under any name.
+        var isTestBuild = false
+        /// The switches that are set.
         var switches: [String] = []
-        /// For a build with test switches, which has the installed app's id: where its program is
-        /// when that isn't an Applications folder. Someone who builds the app copies it there.
-        var buildFolder: String?
+        /// The app's program.
+        var program: String?
+        /// Opened from the Finder, the Dock or with `open`, and not by a test with its switches.
+        var byHand = false
 
         static var current: Launch {
-            Launch(bundleID: Bundle.main.bundleIdentifier, hostsTests: loadedXCTest, switches: TestHooks.switchesSet,
-                   buildFolder: TestHooks.available ? outsideApplications(Bundle.main.executablePath, userHome: NSHomeDirectory()) : nil)
+            var launch = Launch(bundleID: Bundle.main.bundleIdentifier, hostsTests: loadedXCTest, isTestBuild: TestHooks.available,
+                                switches: TestHooks.switchesSet, program: Bundle.main.executablePath)
+            // launchd is the parent of what Launch Services opens, and Info.plist adds the variable.
+            launch.byHand = getppid() == 1 && !launch.hostsTests && launch.switches.isEmpty
+                && ProcessInfo.processInfo.environment["GHOSTTY_MAC_LAUNCH_SOURCE"] == "app"
+            return launch
         }
 
-        /// The program with its links followed (a `ghostty` command is one), if it isn't in Applications.
-        static func outsideApplications(_ program: String?, userHome: String) -> String? {
-            guard let program = program.map(DataHome.resolved) else { return nil }
-            return ["/Applications", userHome + "/Applications"].contains { DataHome.isInside(program, $0) } ? nil : program
+        /// Whether the program, with its links followed (a `ghostty` command is one), is in
+        /// Applications, where someone who builds the app copies it.
+        func isInstalled(userHome: String) -> Bool {
+            guard let program else { return true }
+            return ["/Applications", userHome + "/Applications"].contains { DataHome.isInside(program, $0) }
         }
 
-        /// Why this is a test, or nil for the installed app opened as usual.
-        var test: String? {
+        /// Why this is a test, or nil for the app opened as usual.
+        func test(userHome: String) -> String? {
             if hostsTests { return "it is running the app's tests" }
+            guard isTestBuild else { return nil }
             if let bundleID, bundleID != installedID { return "it is a test copy or a Debug build (\(bundleID))" }
             if !switches.isEmpty { return "it was started with \(switches.sorted().joined(separator: ", "))" }
-            if let buildFolder { return "it is a build opened outside the Applications folder (\(buildFolder))" }
+            if !isInstalled(userHome: userHome) { return "it is a build opened outside an Applications folder (\(program ?? ""))" }
             return nil
         }
 
+        /// What someone who opened it can do about it.
+        func advice(userHome: String) -> String {
+            if bundleID == installedID, !isInstalled(userHome: userHome) {
+                return "This is a build that isn't in an Applications folder. Opened from here it would change the files of the Tellurion "
+                    + "you use, so it didn't start.\n\nTo use it, copy it to your Applications folder and open it there. To try it out "
+                    + "apart from your own files, start it with TELLURION_TEST_HOME set to an empty folder."
+            }
+            return "This is a test copy. Opened like this it would change the files of the Tellurion you use, so it didn't start.\n\n"
+                + "To try it out, start it with TELLURION_TEST_HOME set to an empty folder."
+        }
+
         /// Xcode puts XCTest into the app before its first line runs, and says so in the
-        /// environment. Nothing else does.
+        /// environment. A released app only goes by the first: a variable can be inherited.
         private static var loadedXCTest: Bool {
             let environment = ProcessInfo.processInfo.environment
-            if environment["XCTestConfigurationFilePath"] != nil || environment["XCTestBundlePath"] != nil { return true }
+            if TestHooks.available, ["XCTestConfigurationFilePath", "XCTestBundlePath"].contains(where: { environment[$0] != nil }) { return true }
             return (0..<_dyld_image_count()).contains { index in
                 guard let name = _dyld_get_image_name(index) else { return false }
                 return (String(cString: name) as NSString).lastPathComponent.contains("XCTest")
@@ -82,7 +105,7 @@ enum DataHome {
 
     static func choose(testHome: String?, userHome: String, launch: Launch) -> Choice {
         guard let testHome else {
-            guard let test = launch.test else { return .use(userHome) }
+            guard let test = launch.test(userHome: userHome) else { return .use(userHome) }
             return .refuse("TELLURION_TEST_HOME isn't set, and \(test).")
         }
         guard testHome.hasPrefix("/") else { return .refuse("TELLURION_TEST_HOME has to be a full path, not \(testHome).") }
@@ -132,11 +155,17 @@ enum DataHome {
         return [UInt64(UInt32(bitPattern: info.st_dev)), info.st_ino]
     }
 
-    private static func stop(_ why: String) -> Never {
+    private static func stop(_ why: String, tell advice: String?) -> Never {
         let message = "Tellurion won't start: this launch would use your real ~/\(folderName). \(why) "
             + "Set TELLURION_TEST_HOME to an empty folder."
         Logger(subsystem: installedID, category: "DataHome").fault("\(message, privacy: .public)")
         FileHandle.standardError.write(Data((message + "\n").utf8))
+        // The system shows this one, so nothing of the app has to be running yet. It goes away
+        // by itself: `open` in a script looks the same as a double-click.
+        if let advice {
+            CFUserNotificationDisplayAlert(120, kCFUserNotificationCautionAlertLevel, nil, nil, nil, "Tellurion can't open this copy" as CFString,
+                                           advice as CFString, "Quit" as CFString, nil, nil, nil)
+        }
         // Not a crash: no crash report, and nothing that runs as the app quits.
         _exit(refused)
     }

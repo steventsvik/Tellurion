@@ -45,6 +45,9 @@ What changed in each Tellurion (formerly GhosttyEXTREME) release. Work in progre
   - A board nobody can see no longer redraws each time an agent does something.
   - Terminals too small to read, with the board zoomed out below 45%, refresh ten times a second. Zooming in or clicking into one brings back its full speed at once.
 - **Board: agents resume after a quick quit.** Quitting right after opening Tellurion, or a crash then, lost which agents and sessions a board's terminals had, so they came back as plain shells. What was saved is now kept until each agent has reported in.
+- **Building from source:** the app you build opens only from an Applications folder, as the guide's
+  steps set it up. Opened from the build folder it says why and quits, so that trying out a build
+  never changes the files of the Tellurion you use. Downloaded releases open from anywhere, as before.
 
 ## 2.7.1
 
