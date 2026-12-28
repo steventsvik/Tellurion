@@ -218,6 +218,76 @@ struct BoardLayoutTests {
         #expect(old.layout == nil && old.id == board.id)
     }
 
+    @Test func theLayoutPickedLastIsSavedWithTheBoard() throws {
+        var workspace = BoardWorkspace(name: "Board", folder: nil)
+        workspace.lastLayout = BoardLayout.rows.rawValue
+        let saved = try JSONDecoder().decode(BoardWorkspace.self, from: JSONEncoder().encode(workspace))
+        #expect(saved.lastLayout == "rows")
+        #expect(saved.layout == nil)
+    }
+
+    @Test func anOrchestratorCardGoesAboveTheArrangementOverItsAgents() throws {
+        let all = CGRect(x: 100, y: 200, width: 1600, height: 900), card = CGSize(width: 380, height: 520)
+        let first = UUID(), second = UUID()
+        // One whose agents are on the right, one whose agents are at the left edge.
+        let placed = BoardLayout.leads([BoardLayout.Lead(id: first, size: card, over: CGRect(x: 1300, y: 200, width: 400, height: 900)),
+                                        BoardLayout.Lead(id: second, size: card, over: CGRect(x: 100, y: 650, width: 200, height: 450))],
+                                       above: all, gap: gap)
+        let right = try #require(placed[first]), left = try #require(placed[second])
+        #expect(right.maxY == all.minY - gap * 4 && left.maxY == right.maxY)
+        #expect(right.size == card && left.size == card)
+        #expect(right.midX == 1500)
+        // Never past the arrangement's edge.
+        #expect(left.minX == all.minX)
+        // And it still stands over its agents there, so applying the layout again keeps it.
+        #expect(BoardLayout.stands(right, over: CGRect(x: 1300, y: 200, width: 400, height: 900)))
+        #expect(BoardLayout.leads([BoardLayout.Lead(id: first, size: card, over: CGRect(x: 1300, y: 200, width: 400, height: 900))], above: all, gap: gap)[first] == right)
+    }
+
+    /// A note in the empty room beside an orchestrator's card, above the terminals, touches
+    /// neither: the arrangement stays. Under the card or over the terminals, it goes below.
+    @Test func aNoteBesideAnOrchestratorCardMovesNothing() {
+        let all = CGRect(x: 11461, y: 8195, width: 1400, height: 800), card = CGRect(x: 12150, y: 7563, width: 380, height: 520)
+        let beside = CGRect(x: 12722, y: 7867, width: 340, height: 300)
+        #expect(BoardLayout.clearance(of: [all, card], from: [beside], gap: gap) == 0)
+        // As one rectangle around both, it would have counted.
+        #expect(BoardLayout.clearance(of: all.union(card), from: [beside], gap: gap) > 0)
+        let underTheCard = CGRect(x: 12200, y: 7700, width: 340, height: 300)
+        #expect(BoardLayout.clearance(of: [all, card], from: [underTheCard], gap: gap) == underTheCard.maxY + gap - card.minY)
+        let onTheTerminals = CGRect(x: 11500, y: 8300, width: 340, height: 300)
+        let down = BoardLayout.clearance(of: [all, card], from: [onTheTerminals, beside], gap: gap)
+        #expect(down >= onTheTerminals.maxY + gap - all.minY)
+        #expect(![all, card].contains { $0.offsetBy(dx: 0, dy: down).intersects(onTheTerminals) || $0.offsetBy(dx: 0, dy: down).intersects(beside) })
+    }
+
+    @Test func twoOrchestratorCardsOverTheSameAgentsStandSideBySide() throws {
+        let all = CGRect(x: 0, y: 0, width: 1600, height: 900), card = CGSize(width: 380, height: 520)
+        let over = CGRect(x: 600, y: 0, width: 400, height: 400)
+        let leads = [UUID(), UUID()].map { BoardLayout.Lead(id: $0, size: card, over: over) }
+        let placed = BoardLayout.leads(leads, above: all, gap: gap)
+        let frames = Array(placed.values)
+        #expect(frames.count == 2 && !frames[0].intersects(frames[1]))
+        #expect(frames.allSatisfy { BoardLayout.stands($0, over: over) })
+    }
+
+    @Test func aCardBesideOrBelowItsAgentsIsNotOverThem() {
+        let agents = CGRect(x: 1000, y: 600, width: 800, height: 500), card = CGSize(width: 380, height: 520)
+        #expect(BoardLayout.stands(CGRect(origin: CGPoint(x: 1200, y: 40), size: card), over: agents))
+        #expect(!BoardLayout.stands(CGRect(origin: CGPoint(x: 100, y: 600), size: card), over: agents))
+        #expect(!BoardLayout.stands(CGRect(origin: CGPoint(x: 1200, y: 1200), size: card), over: agents))
+        #expect(!BoardLayout.stands(CGRect(origin: CGPoint(x: 3000, y: 40), size: card), over: agents))
+    }
+
+    @Test func theListAndAPaneNeverSqueezeTheBoard() {
+        let list = BoardWindowView.sidebarWidth + 1
+        // The window's least width, the list and one pane at its narrowest.
+        #expect(BoardWindowView.cramped(window: 640, list: true, panes: 225))
+        #expect(!BoardWindowView.cramped(window: 640, list: false, panes: 225))
+        #expect(!BoardWindowView.cramped(window: 640, list: true, panes: 0))
+        #expect(!BoardWindowView.cramped(window: list + 225 + BoardWindowView.leastBoard, list: true, panes: 225))
+        #expect(BoardWindowView.cramped(window: list + 225 + BoardWindowView.leastBoard - 1, list: true, panes: 225))
+    }
+
     @Test func equalizeGivesEveryTileTheAverageSizeInReadingOrder() {
         let tiles = BoardLayout.reading(tiles(5))
         let frames = BoardLayout.equalize.frames(tiles, window: window, gap: gap)

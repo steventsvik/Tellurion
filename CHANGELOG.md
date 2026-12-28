@@ -19,13 +19,15 @@ What changed in each Tellurion (formerly GhosttyEXTREME) release. Work in progre
   - With more terminals than fit at a usable size, the board zooms out to show them all. Notes, sketches and labels stay where they are, and Undo puts the terminals and the view back.
 - **Board: a layout that stays.** Turn on **Keep Arranged** in the Auto Layout menu, and opening or closing a terminal, or resizing the window, arranges them again in the layout you picked (Grid, Columns, Rows or Main and Stack). A new terminal goes last, and the toolbar button shows which layout is kept.
   - Picking another layout keeps that one. Moving or resizing a terminal by hand, dragging a group, Equalize Sizes, Fit to Window, Tidy Group or Arrange by Project turns it off.
-  - Zoomed in on one terminal, you stay there: the view follows only if it was still showing everything.
-  - It's saved with the board, and Undo takes back the arrangement together with what caused it.
+  - A board showing all its terminals keeps showing them as the window changes size, after a relaunch too. Zoomed in on one terminal, you stay there.
+  - An orchestrator's card that stands over its agents moves with them. It's the only thing besides terminals a layout moves.
+  - The terminals of a collapsed group keep their places for when it opens again.
+  - It's saved with the board, along with the layout you picked last, and Undo takes back the arrangement together with what caused it.
 - **Board: one place for each thing.** The board had grown several controls for the same job. They're sorted out, and what the tabs layout has now works on a board too.
   - **Adding:** the toolbar has one button for a terminal (**⌘T**), one for agents (launch several, a group, a preset, an orchestrator, pause all) and one **Add** menu for everything else. The chips over the agent bar are gone; what they did is in the toolbar.
   - **Right-click** on the board opens an ordinary menu with the same things to add, placed where you clicked, and Auto Layout below. The ring of quick actions is still there with **⌥-right-click**.
-  - **The sidebar's pages:** a board has the same strip of pages as a window of tabs, so the Inbox, Orchestrator, Agents and the others open over the board. **Needs you** lists agents waiting in a board's tiles, and a click goes to the tile. Esc closes a page, and the keyboard goes back to your terminal.
-  - **Review and Simulator** open beside a board. When both don't fit, the one opened last stays.
+  - **The sidebar's pages:** a board has the same strip of pages as a window of tabs, so the Inbox, Orchestrator, Agents and the others open over the board. **Needs you** lists agents waiting in a board's tiles, and a click goes to the tile. Esc closes a page (with Caps Lock on, too), and the keyboard goes back to your terminal.
+  - **Review and Simulator** open beside a board. When both don't fit, the one opened last stays. In a window too narrow for the sidebar as well, the sidebar closes to make room; open it again and the pane does.
   - **Shortcuts:** Mission Control's shortcut opens Mission Control on a board, and the Agent Map has its own, **⌥⌘M**. **Orchestrator** in the Tools search and the View menu works there. Condense view and Layout, which only arrange tabs, aren't offered.
   - **Boards in one order:** the top bar shows this project's boards (right-click one to open it in a new window or delete it), Home shows every project, and the menu bar lists them by project the same way. The second list at the foot of the sidebar is gone.
   - **The top bar** no longer disappears in a narrow window: it drops the usage and close pills first, then folds the boards into one menu.
@@ -39,7 +41,7 @@ What changed in each Tellurion (formerly GhosttyEXTREME) release. Work in progre
   - A board nobody can see no longer redraws each time an agent does something, nor do the toolbar and the agent bar of one you can.
 - **Board: agents resume after a quick quit.** Quitting right after opening Tellurion, or a crash then, lost which agents and sessions a board's terminals had, so they came back as plain shells. What was saved is now kept until each agent has reported in.
 - **Board: a web tile says when a page didn't load.** An address that doesn't answer left a blank white tile and an empty address bar. The tile now gives the reason and a link to try again, and keeps the address for you to correct.
-- **Board: Show Everything** keeps tiles clear of the tool palettes and the top bar, and no longer shares an icon with **Fit to Window**.
+- **Board: Show Everything,** and a terminal opened or shown while you're zoomed in, keep clear of the tool palettes and the top bar. Show Everything no longer shares an icon with **Fit to Window**.
 
 ## 2.7.1
 

@@ -21,6 +21,8 @@ struct BoardWindowView: View {
     @ObservedObject private var simulatorPane = SimulatorPane.shared
     /// Which of the two side panes was opened last on this board.
     @State private var simulatorIsNewer = false
+    /// Whether the list was opened after the side panes: what gives way when both don't fit.
+    @State private var listIsNewer = false
     @AppStorage(VisualFixPanel.widthKey) private var fixWidth: Double = VisualFixPanel.defaultWidth
     @AppStorage(ReviewPane.widthKey) private var reviewWidth: Double = ReviewPane.defaultWidth
     @AppStorage(SimulatorPane.widthKey) private var simulatorWidth: Double = SimulatorPane.defaultWidth
@@ -39,6 +41,8 @@ struct BoardWindowView: View {
                 Color.clear.frame(width: 0, height: 0)
                     .onAppear { close(panels.gaveWay) }
                     .onChange(of: panels.gaveWay) { close($0) }
+                    .onAppear { if panels.cramped { makeRoom() } }
+                    .onChange(of: panels.cramped) { if $0 { makeRoom() } }
                 ZStack(alignment: .top) {
                     if aurora { AgentAurora(controller: controller) }
                     BoardCanvasRepresentable(controller: controller)
@@ -146,10 +150,19 @@ struct BoardWindowView: View {
             ArtexFixModel.start()
         }
         .onReceive(reviewPane.$visibleTabs.map { [id = ObjectIdentifier(controller)] in $0.contains(id) }.removeDuplicates().dropFirst()) { shown in
-            if shown { simulatorIsNewer = false }
+            if shown { simulatorIsNewer = false; listIsNewer = false }
         }
         .onReceive(simulatorPane.$visibleTabs.map { [id = ObjectIdentifier(controller)] in $0.contains(id) }.removeDuplicates().dropFirst()) { shown in
-            if shown { simulatorIsNewer = true }
+            if shown { simulatorIsNewer = true; listIsNewer = false }
+        }
+        .onReceive(history.$visibleTabs.map { [id = ObjectIdentifier(controller)] in $0.contains(id) }.removeDuplicates().dropFirst()) { shown in
+            if shown { listIsNewer = false }
+        }
+        .onReceive(visualFix.$visibleTabs.map { [id = ObjectIdentifier(controller)] in $0.contains(id) }.removeDuplicates().dropFirst()) { shown in
+            if shown { listIsNewer = false }
+        }
+        .onReceive(model.$showSidebar.removeDuplicates().dropFirst()) { shown in
+            if shown { listIsNewer = true }
         }
         // The keyboard moved to a tile (picked in the list, or a new terminal): a page over the
         // board would hide where the typing goes, so it closes, as it does for a tab.
@@ -171,6 +184,17 @@ struct BoardWindowView: View {
         if pages.isShown(over: controller.window) { pages.close() }
     }
 
+    /// The list and the side panes leave the board too little: the list closes, as it would
+    /// to make room by hand. Opened after them, it stays, and they close. Either comes back
+    /// with its own button.
+    private func makeRoom() {
+        guard listIsNewer else { return model.showSidebar = false }
+        close(.review)
+        close(.simulator)
+        if history.isVisible(controller) { history.toggle(controller) }
+        if visualFix.isVisible(controller) { visualFix.hide(controller) }
+    }
+
     private enum GaveWay { case none, review, simulator }
 
     private func close(_ pane: GaveWay) {
@@ -189,6 +213,8 @@ struct BoardWindowView: View {
         var simulator: Bool
         /// The pane there was no room for beside the other.
         var gaveWay: GaveWay = .none
+        /// The list is open and, with the panes, leaves the board under `leastBoard`.
+        var cramped = false
         var total: CGFloat
         var maxVisualFix: CGFloat
         var maxReview: CGFloat
@@ -223,8 +249,18 @@ struct BoardWindowView: View {
         if showFix { _ = take(fixWidth, least: 0) }
         let review = showReview ? take(reviewWidth, least: Self.leastPane) : 0
         let simulator = showSimulator ? take(simulatorWidth, least: Self.leastPane) : 0
-        return Panels(visualFix: showFix, history: showHistory, review: showReview, simulator: showSimulator, gaveWay: gaveWay, total: used,
-                      maxVisualFix: maxFix, maxReview: review, maxSimulator: simulator)
+        let cramped = Self.cramped(window: total, list: model.showSidebar, panes: used)
+        return Panels(visualFix: showFix, history: showHistory, review: showReview, simulator: showSimulator, gaveWay: gaveWay, cramped: cramped,
+                      total: used, maxVisualFix: maxFix, maxReview: review, maxSimulator: simulator)
+    }
+
+    /// The least of the board that the list and the side panes leave showing between them.
+    static let leastBoard: CGFloat = 300
+
+    /// Whether the list and `panes` points of side panes leave a `window` that wide less
+    /// board than that.
+    static func cramped(window: CGFloat, list: Bool, panes: CGFloat) -> Bool {
+        list && panes > 0 && window - (sidebarWidth + 1) - panes < leastBoard
     }
 
     /// The narrowest a review or simulator column is drawn.

@@ -89,7 +89,7 @@ final class VeniceAccount: ObservableObject {
     nonisolated static var base: URL { TestHooks.veniceServer.flatMap(URL.init(string:)) ?? VeniceAPI.base }
 
     nonisolated static var proxyInfoFile: URL {
-        URL(fileURLWithPath: HookInstaller.home + "/.ghostty-extreme/venice-proxy.json")
+        AgentTools.root.appendingPathComponent("venice-proxy.json")
     }
 
     private let proxy = VeniceProxy(upstream: VeniceAccount.base, infoFile: VeniceAccount.proxyInfoFile) { VeniceKeychain.read() }

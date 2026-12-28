@@ -27,6 +27,14 @@ enum TestHooks {
         }
     }
 
+    /// The switches that are set, for `DataHome`: any of them makes the launch a test. The last is
+    /// how the UI tests, which start the app as a process of its own, give it separate settings.
+    static var switchesSet: [String] {
+        ProcessInfo.processInfo.environment.keys.filter { name in
+            ["TELLURION_TEST_", "TELLURION_DEMO", "TELLURION_PHONE_", "GHOSTTY_USER_DEFAULTS_SUITE"].contains { name.hasPrefix($0) }
+        }
+    }
+
     /// The variable's value, if set and not empty.
     static func value(_ name: String) -> String? {
         guard let value = ProcessInfo.processInfo.environment[name], !value.isEmpty else { return nil }
@@ -101,6 +109,7 @@ enum TestHooks {
 #else
     static let available = false
     static var isTestLaunch: Bool { home != nil }
+    static var switchesSet: [String] { [] }
     static var log: String? { nil }
     static var updateFeed: String? { nil }
     static var veniceServer: String? { nil }
