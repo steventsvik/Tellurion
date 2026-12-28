@@ -758,6 +758,16 @@ class GeneralTests(unittest.TestCase):
         self.run_tool("connect", "claude")
         self.assertEqual(self.reach_calls("claude")[0]["argv"][-4:], ["python3", "-I", str(installed), "serve"])
 
+    def test_a_test_copy_never_changes_your_agents_settings(self):
+        program(self.bin, "claude", FAKE_AGENT)
+        yours = self.home.parent / "yours"
+        yours.mkdir()
+        (yours / ".claude.json").write_text('{"mcpServers": {}}')
+        self.assertEqual(self.run_tool("connect", "claude", HOME=str(yours)).returncode, 0)
+        self.assertEqual((yours / ".claude.json").read_text(), '{"mcpServers": {}}')
+        self.assertIn("tellurion-web", json.loads((self.home / ".claude.json").read_text())["mcpServers"])
+        self.assertTrue(json.loads(self.run_tool("doctor", HOME=str(yours)).stdout)["connected"]["claude"])
+
     def test_connecting_says_what_went_wrong(self):
         done = self.run_tool("connect", "claude")
         self.assertEqual((done.returncode, done.stderr.strip()), (1, "web-tool: claude isn't installed"))

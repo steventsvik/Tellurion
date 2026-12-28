@@ -616,10 +616,10 @@ def connected(agent):
     """Whether the agent's own config lists the server. Only reads."""
     try:
         if agent == "claude":
-            config = json.loads((Path.home() / ".claude.json").read_text())
+            config = json.loads((home() / ".claude.json").read_text())
             return SERVER in (config.get("mcpServers") or {})
         if agent == "codex":
-            text = (Path.home() / ".codex" / "config.toml").read_text()
+            text = (home() / ".codex" / "config.toml").read_text()
             return any(line.strip() in ("[mcp_servers." + SERVER + "]", '[mcp_servers."' + SERVER + '"]')
                        for line in text.splitlines())
     except (OSError, ValueError, AttributeError):
@@ -644,8 +644,10 @@ def set_connected(agent, connect):
         return
     if shutil.which(command[0]) is None:
         raise RuntimeError(command[0] + " isn't installed")
+    # A test copy of the app has a home of its own (TELLURION_TEST_HOME), and the agent's CLI is
+    # sent there with it: a test never changes the settings of the agents you use.
     done = subprocess.run(command, capture_output=True, text=True, stdin=subprocess.DEVNULL, timeout=120,
-                          env=program_environment(), check=False)
+                          env=dict(program_environment(), HOME=str(home())), check=False)
     if done.returncode != 0:
         raise RuntimeError((done.stderr.strip() or done.stdout.strip() or " ".join(command[:3]) + " failed")[-600:])
 
