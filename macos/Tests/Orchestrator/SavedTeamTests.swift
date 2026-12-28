@@ -400,6 +400,21 @@ struct SavedTeamOpeningTests {
         #expect(team([Member(program: "claude", tab: "nope")]).checked?.members.first?.tab == nil)
     }
 
+    @Test func aTabWhereAnotherAgentRunsByNowIsNotTheMembersAnyMore() {
+        let tab = UUID()
+        let otto = Member(program: "claude", name: "Otto", tab: tab.uuidString)
+        // Known from the file, or from having been started for it: the same answer.
+        for member in [nil, otto.id] {
+            let pane = SavedTeamPane(id: tab, program: "codex", name: "Otto", folder: "/work/app", wired: true, member: member)
+            let plan = Opening.plan(team([otto]), facts: facts([pane]))
+            #expect(plan.wires.isEmpty)
+            #expect(plan.starts.map(\.program) == ["claude"])
+            // A plain terminal is still that terminal, whatever you started in it.
+            let shell = Member(id: otto.id, program: OrchestratorControls.shell, tab: tab.uuidString)
+            #expect(Opening.plan(team([shell]), facts: facts([pane])).wires.map(\.pane) == [tab])
+        }
+    }
+
     @Test func oneTerminalStandsInForOneMemberOnly() {
         let setup = team([Member(program: "claude"), Member(program: "claude")])
         let plan = Opening.plan(setup, facts: facts([SavedTeamPane(id: UUID(), program: "claude", folder: "/work/app")]))

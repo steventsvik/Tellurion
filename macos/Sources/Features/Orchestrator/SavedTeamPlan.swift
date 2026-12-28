@@ -193,9 +193,10 @@ struct SavedTeamOpening: Equatable {
         return opening
     }
 
-    /// The terminals that are surely a member's: the tab started for it or that it was last
-    /// in, whatever that's called now, then the one with its name running its program, then the one with its name whose agent hasn't said anything
-    /// yet, or has ended. That last one only when the manager already has it.
+    /// The terminals that are surely a member's: the tab started for it, or that it was last in,
+    /// whatever that's called now; then the one with its name running its program; then the one
+    /// with its name whose agent hasn't said anything yet, or has ended. That last one only when
+    /// the manager already has it. A tab where another agent runs by now isn't its any more.
     static func recognised(_ members: [SavedTeam.Member], in panes: [SavedTeamPane]) -> [UUID: UUID] {
         var free = panes
         var result: [UUID: UUID] = [:]
@@ -206,11 +207,16 @@ struct SavedTeamOpening: Equatable {
                 free.remove(at: index)
             }
         }
-        take { $0.member == $1.id }
-        take { $0.id.uuidString == $1.tab }
+        take { $0.member == $1.id && couldRun($0, $1) }
+        take { $0.id.uuidString == $1.tab && couldRun($0, $1) }
         take { $1.name != nil && $0.name == $1.name && runs($0, $1) }
         take { $1.name != nil && $0.name == $1.name && $0.program == nil && $0.wired }
         return result
+    }
+
+    /// Nothing says the tab isn't the member's: a plain terminal is one whatever you run in it.
+    private static func couldRun(_ pane: SavedTeamPane, _ member: SavedTeam.Member) -> Bool {
+        member.program == OrchestratorControls.shell || pane.program == nil || pane.program == member.program
     }
 
     private static func runs(_ pane: SavedTeamPane, _ member: SavedTeam.Member) -> Bool {
