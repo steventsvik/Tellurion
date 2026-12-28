@@ -6,6 +6,8 @@ What changed in each Tellurion (formerly GhosttyEXTREME) release. Work in progre
 
 ## Unreleased
 
+## 2.9.0
+
 - **One web tool for every agent.** Claude Code and Codex can have the web search and page reader that sessions on Venice and local models already use. Turn on **Web tool for agents** in **Settings → Agents**, open it, and connect the agents you want; sessions started afterwards have it. It's off until you turn it on, and switching it off takes it back out of the agents' settings.
   - **A search goes to Exa first**, which needs no key or account, then to a SearXNG on this Mac if you set one up, and otherwise the agent is told to use its own web search. Sessions on Venice and local models work as before.
   - **YouTube, GitHub, Reddit, X, Bilibili, V2EX and Xiaohongshu** are read through [Agent Reach](https://github.com/Panniantong/Agent-Reach) when you have version 1.6 or later installed: a video's transcript, an issue with its comments, a thread. Agents can also search one of those sites. Tellurion doesn't include or install Agent Reach; the window shows whether it's there, which version, and the command to install it yourself. Without it, or when it fails, those pages are read the ordinary way.
