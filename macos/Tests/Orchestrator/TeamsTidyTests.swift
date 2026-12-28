@@ -346,6 +346,71 @@ struct TeamsPageTidyTests {
         #expect(state.missing.isEmpty && store.load().values.allSatisfy { $0.members == nil } && store.load().count == 2)
     }
 
+    @Test func theOrderInsideATeamIsYoursAndKept() throws {
+        let (all, store, folder) = try scratch()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let web = all.open(root: "/tmp/web", adopting: false), a = UUID(), b = UUID(), c = UUID()
+        web.wire([a, b, c])
+        let world = World()
+        func read() {
+            world.teams = [Team(root: "/tmp/web", name: "web", folder: "web", isOpen: true, lastActive: now,
+                                members: web.team.members.map { TeamMember(id: $0.tile, name: "x", kind: .claude, activity: .ready) })]
+        }
+        read()
+        let state = page(world, all: all)
+        func saved() -> [String]? { store.load()["/tmp/web"]?.members?.map(\.pane) }
+        #expect(state.canShift(member: c, by: -1) && !state.canShift(member: c, by: 1) && !state.canShift(member: a, by: -1))
+        state.shift(member: c, by: -1)
+        #expect(web.team.members.map(\.tile) == [a, c, b] && saved() == [a, c, b].map(\.uuidString))
+        read()
+        state.refresh()
+        // By the keyboard: ⌥↓ on the row the arrows are on.
+        state.cursor = .member(a)
+        #expect(state.key(.moveDown) && web.team.members.map(\.tile) == [c, a, b])
+        read()
+        state.refresh()
+        // Dropped on another: it takes that one's place.
+        state.drop([b], on: c, in: "/tmp/web")
+        #expect(web.team.members.map(\.tile) == [b, c, a] && saved() == [b, c, a].map(\.uuidString))
+        // After a relaunch the team's agents are in that order.
+        #expect(ClassicOrchestrators(store: store).record(root: "/tmp/web")?.members?.map(\.pane) == [b, c, a].map(\.uuidString))
+    }
+
+    @Test func aDropFromAnotherTeamJoinsAtThatPlace() throws {
+        let (all, _, folder) = try scratch()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let web = all.open(root: "/tmp/web", adopting: false), api = all.open(root: "/tmp/api", adopting: false), a = UUID(), b = UUID(), x = UUID()
+        web.wire([a, b])
+        api.wire([x], role: "Reviewer")
+        let world = World()
+        world.teams = [web, api].map { open in
+            Team(root: open.root, name: open.displayName, folder: open.root, isOpen: true, lastActive: now,
+                 members: open.team.members.map { TeamMember(id: $0.tile, name: "x", kind: .claude, activity: .ready) })
+        }
+        let state = page(world, all: all)
+        state.drop([x], on: b, in: "/tmp/web")
+        #expect(web.team.members.map(\.tile) == [a, x, b] && web.role(of: x) == "Reviewer" && api.team.members.isEmpty)
+    }
+
+    @Test func theTeamsOrderByDragIsKept() throws {
+        let (all, _, folder) = try scratch()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let world = World(), kept = defaults()
+        world.teams = [team("Ada", active: 1), team("Bo", active: 1), team("Cy", active: 1), team("Old", active: 99)]
+        let state = page(world, all: all, defaults: kept)
+        #expect(state.shownTeams.map(\.name) == ["Ada", "Bo", "Cy"])
+        // Dragged down onto one, it goes below it; dragged up, above.
+        state.drop(team: "/work/ada", on: "/work/cy")
+        #expect(state.shownTeams.map(\.name) == ["Bo", "Cy", "Ada"])
+        state.drop(team: "/work/ada", on: "/work/bo")
+        #expect(state.shownTeams.map(\.name) == ["Ada", "Bo", "Cy"])
+        // One place at a time, among the teams it's listed with: the idle one isn't in the way.
+        #expect(!state.canShift("/work/cy", by: 1) && state.canShift("/work/cy", by: -1))
+        state.cursor = .team("/work/cy")
+        #expect(state.key(.moveUp) && state.shownTeams.map(\.name) == ["Ada", "Cy", "Bo"])
+        #expect(page(world, all: all, defaults: kept).shownTeams.map(\.name) == ["Ada", "Cy", "Bo"])
+    }
+
     @Test func doingSomethingWithATeamIsRemembered() throws {
         let (all, store, folder) = try scratch()
         defer { try? FileManager.default.removeItem(at: folder) }

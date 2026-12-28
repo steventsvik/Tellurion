@@ -35,6 +35,8 @@ final class TeamsPageState: ObservableObject {
     private var sorted = (active: [Team](), idle: [Team](), fresh: [LooseFolder](), quiet: [LooseFolder]())
     /// The Idle lines that are open. Not kept: each is closed again when the page is next opened.
     @Published private(set) var opened: Set<TeamsRow> = []
+    /// Asks which team the picked agents go to, for the keyboard.
+    var chooseTeam: (([UUID]) -> Void)?
     private var ownOrder: [String]
     /// The pointer is over the list, so nothing in it changes places.
     var pointerInside = false
@@ -161,16 +163,78 @@ final class TeamsPageState: ObservableObject {
         defaults.set(hidden.sorted(), forKey: Key.hidden)
     }
 
-    func canShift(_ root: String, by step: Int) -> Bool {
-        guard let index = teams.firstIndex(where: { $0.root == root }), teams.indices.contains(index + step) else { return false }
+    /// The team one place up or down from this one, among the ones it's listed with.
+    private func neighbour(of root: String, by step: Int) -> Team? {
+        let group = sorted.active.contains { $0.root == root } ? sorted.active : sorted.idle
+        guard let index = group.firstIndex(where: { $0.root == root }), group.indices.contains(index + step) else { return nil }
         // A team waiting on you stays above the ones that aren't, wherever you put it.
-        return teams[index].needsYou == teams[index + step].needsYou
+        return group[index].needsYou == group[index + step].needsYou ? group[index + step] : nil
     }
 
+    func canShift(_ root: String, by step: Int) -> Bool { neighbour(of: root, by: step) != nil }
+
     func shift(_ root: String, by step: Int) {
-        ownOrder = TeamsList.order(teams.map(\.root), moving: root, by: step)
+        guard let other = neighbour(of: root, by: step) else { return }
+        place(team: root, at: other.root, after: step > 0)
+    }
+
+    /// A team dropped on another: it takes that one's place, which moves on by one.
+    func drop(team root: String, on target: String) {
+        let roots = teams.map(\.root)
+        guard root != target, let from = roots.firstIndex(of: root), let to = roots.firstIndex(of: target) else { return }
+        place(team: root, at: target, after: from < to)
+    }
+
+    private func place(team root: String, at target: String, after: Bool) {
+        ownOrder = TeamsList.placed(teams.map(\.root), moving: [root], at: target, after: after)
         defaults.set(ownOrder, forKey: Key.order)
         withAnimation(Self.moving(Motion.settle)) { teams = TeamsList.arranged(teams, order: ownOrder) }
+    }
+
+    // MARK: The order inside a team
+
+    /// The agents of a member's team that can change places: the ones listed under the agent
+    /// that started them stay there.
+    private func siblings(of id: UUID) -> (root: String, ids: [UUID])? {
+        guard let team = team(of: id), all.orchestrator(root: team.root) != nil,
+              team.members.contains(where: { $0.id == id && !$0.isMissing && !$0.isNested }) else { return nil }
+        return (team.root, team.members.filter { !$0.isMissing && !$0.isNested }.map(\.id))
+    }
+
+    private func shifted(_ id: UUID, by step: Int) -> (root: String, order: [UUID])? {
+        guard let (root, ids) = siblings(of: id), let order = TeamsList.shifted(ids, moving: acting(on: id).filter(ids.contains), by: step) else { return nil }
+        return (root, order)
+    }
+
+    func canShift(member id: UUID, by step: Int) -> Bool { shifted(id, by: step) != nil }
+
+    /// Moves an agent, or the picked ones of its team, one place up or down in the team. Kept with the team.
+    func shift(member id: UUID, by step: Int) {
+        guard let (root, order) = shifted(id, by: step) else { return }
+        withAnimation(Self.moving(Motion.settle)) {
+            all.orchestrator(root: root)?.arrange(order)
+            refresh()
+        }
+    }
+
+    /// Agents dropped on one of a team's: they go where it is, and it moves on by one. Ones from
+    /// elsewhere join the team first, with the questions that asks.
+    func drop(_ panes: [UUID], on target: UUID, in root: String, ask: Ask = TeamQuestion.ask) {
+        let panes = panes.filter { $0 != target }
+        guard !panes.isEmpty, let team = team(root) else { return }
+        let here = Set(team.members.map(\.id))
+        let place = { [self] in
+            guard let orchestrator = all.orchestrator(root: root) else { return }
+            let ids = orchestrator.team.members.map(\.tile), moving = panes.filter(ids.contains)
+            guard let first = moving.compactMap(ids.firstIndex).min(), let to = ids.firstIndex(of: target) else { return }
+            // Only one that was above it already goes below it: a newcomer was put at the end.
+            let after = first < to && panes.allSatisfy(here.contains)
+            withAnimation(Self.moving(Motion.settle)) {
+                orchestrator.arrange(TeamsList.placed(ids, moving: moving, at: target, after: after))
+                refresh()
+            }
+        }
+        if panes.allSatisfy(here.contains) { place() } else { move(panes, to: root, ask: ask, then: place) }
     }
 
     // MARK: Teams
@@ -237,7 +301,7 @@ final class TeamsPageState: ObservableObject {
 
     /// Puts agents in another team, after asking when one of them is in the middle of something
     /// for the manager it has, or when they don't all fit.
-    func move(_ panes: [UUID], to root: String, ask: Ask = TeamQuestion.ask) {
+    func move(_ panes: [UUID], to root: String, ask: Ask = TeamQuestion.ask, then: @escaping () -> Void = {}) {
         let coming = panes.filter { id in member(id).map { !$0.isMissing } == true && team(of: id)?.root != root }
         guard !coming.isEmpty, let target = team(root) else { return }
         let room = TeamsList.room(for: coming.count, in: all.orchestrator(root: root)?.team.members.count ?? target.present.count)
@@ -251,6 +315,7 @@ final class TeamsPageState: ObservableObject {
             notice = took.count == going.count ? nil : full
             selection.clear()
             refresh()
+            then()
         }
         let working = Self.question(moving: busy(going), to: target.name)
         if going.count < coming.count {
@@ -353,6 +418,17 @@ final class TeamsPageState: ObservableObject {
             case .member(let id): goTo(id)
             case nil: return false
             }
+        case .moveUp, .moveDown:
+            let step = key == .moveUp ? -1 : 1
+            switch cursor {
+            case .team(let root): shift(root, by: step)
+            case .member(let id): shift(member: id, by: step)
+            default: break
+            }
+        case .moveTo:
+            let panes = order.filter(selection.picked.contains)
+            guard !panes.isEmpty, let chooseTeam else { return false }
+            chooseTeam(panes)
         case .remove:
             let panes = order.filter { selection.picked.contains($0) && team(of: $0) != nil }
             if !panes.isEmpty { remove(panes) }
@@ -369,10 +445,14 @@ final class TeamsPageState: ObservableObject {
 
 enum TeamsKey: Equatable {
     case up, down, left, right, open, remove, all, escape
+    /// ⌥↑ and ⌥↓ move the team or agent the arrows are on; M asks where the picked agents go.
+    case moveUp, moveDown, moveTo
 
     init?(_ event: NSEvent) {
         let held = event.modifierFlags.intersection([.command, .option, .control, .shift])
         if held == .command, event.charactersIgnoringModifiers == "a" { self = .all; return }
+        if held == .option, event.keyCode == 126 || event.keyCode == 125 { self = event.keyCode == 126 ? .moveUp : .moveDown; return }
+        if held.isEmpty, event.charactersIgnoringModifiers?.lowercased() == "m" { self = .moveTo; return }
         guard held.isEmpty else { return nil }
         switch event.keyCode {
         case 126: self = .up

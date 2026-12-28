@@ -37,6 +37,10 @@ struct OrchestratorPage: View {
         }
         .onAppear {
             state.tab = owner
+            state.chooseTeam = { [weak state] panes in
+                guard let state else { return }
+                TeamMovePopUp.show(panes, state: state) { draft = $0 }
+            }
             state.refresh()
             watchKeys()
         }
@@ -210,6 +214,7 @@ struct TeamsColumn: View {
         }
         actions.remove = { OrchestratorRemoval.ask(root: root, wired: team.present.count) }
         actions.drop = { state.move($0, to: root) }
+        actions.dropTeam = { state.drop(team: $0, on: root) }
         if !TeamsTidy.closable(team.members).isEmpty { actions.closeIdle = { state.closeIdle(team.members, in: "\(team.name)'s team") } }
         return actions
     }
@@ -221,6 +226,20 @@ struct TeamsColumn: View {
         actions.goTo = { state.goTo(member.id) }
         actions.otherRole = { askRole(member.role, for: acting) }
         actions.click = { state.click(member.id, modifiers: $0) }
+        if let team {
+            if state.canShift(member: member.id, by: -1) { actions.up = { state.shift(member: member.id, by: -1) } }
+            if state.canShift(member: member.id, by: 1) { actions.down = { state.shift(member: member.id, by: 1) } }
+            actions.drop = { items in
+                if let moved = items.compactMap(\.team).first {
+                    state.drop(team: moved, on: team.root)
+                    return true
+                }
+                let panes = items.flatMap(\.panes)
+                guard !panes.isEmpty else { return false }
+                state.drop(panes, on: member.id, in: team.root)
+                return true
+            }
+        }
         return TeamMemberRow(member: member, width: width, picked: state.selection.picked.contains(member.id), focused: state.cursor == .member(member.id), actions: actions)
     }
 
@@ -426,6 +445,25 @@ enum TeamAddMenu {
         let item = NSMenuItem(title: title, action: nil, keyEquivalent: "")
         item.isEnabled = false
         return item
+    }
+}
+
+/// Where the picked agents go, asked from the keyboard (M): what Move To offers, as a menu the
+/// arrow keys and Return work in.
+enum TeamMovePopUp {
+    static func show(_ panes: [UUID], state: TeamsPageState, newTeam: @escaping (TeamDraft) -> Void) {
+        let menu = NSMenu()
+        menu.autoenablesItems = false
+        let open = panes.filter { state.member($0)?.isMissing == false }
+        for team in state.teams where !open.allSatisfy({ state.team(of: $0)?.root == team.root }) {
+            menu.addItem(ClosureMenuItem(team.name, image: nil) { state.move(open, to: team.root) })
+        }
+        if !menu.items.isEmpty { menu.addItem(.separator()) }
+        let inTeams = panes.filter { state.team(of: $0) != nil }
+        if !inTeams.isEmpty { menu.addItem(ClosureMenuItem("Unassigned", image: nil) { state.remove(inTeams) }) }
+        menu.addItem(ClosureMenuItem("New Team…", image: nil) { newTeam(TeamDraft(agents: Set(open))) })
+        let view = state.tab?.window?.contentView
+        menu.popUp(positioning: menu.items.first, at: view.map { NSPoint(x: $0.bounds.midX - 90, y: $0.bounds.midY) } ?? NSEvent.mouseLocation, in: view)
     }
 }
 

@@ -19,6 +19,8 @@ struct TeamCardActions {
     var save: (() -> Void)?
     var remove: () -> Void = {}
     var drop: ([UUID]) -> Void = { _ in }
+    /// Another team was dropped on this one.
+    var dropTeam: (String) -> Void = { _ in }
     /// Nil when none of its tabs is idle.
     var closeIdle: (() -> Void)?
 }
@@ -65,6 +67,10 @@ struct TeamCard: View {
         .clipShape(shape)
         .contentShape(shape)
         .dropDestination(for: TeamDrag.self) { items, _ in
+            if let moved = items.compactMap(\.team).first {
+                actions.dropTeam(moved)
+                return true
+            }
             let panes = items.flatMap(\.panes)
             guard !panes.isEmpty else { return false }
             actions.drop(panes)
@@ -126,7 +132,8 @@ struct TeamCard: View {
         .padding(.leading, 8).padding(.trailing, 8).padding(.vertical, 7)
     }
 
-    /// The name and the folder on one line; folded, the goal follows where there's room.
+    /// The name and the folder on one line; folded, the goal follows where there's room. It's
+    /// also the handle the team is dragged by.
     private var title: some View {
         HStack(alignment: .firstTextBaseline, spacing: 7) {
             Text(verbatim: team.name).font(Tellurion.font(.body, weight: .semibold)).foregroundColor(Tellurion.text).lineLimit(1).layoutPriority(2)
@@ -141,7 +148,8 @@ struct TeamCard: View {
         .contentShape(Rectangle())
         .onTapGesture(count: 2, perform: actions.startRename)
         .onTapGesture(perform: actions.show)
-        .help("Click to open the conversation, double-click to rename")
+        .draggable(TeamDrag(team: team.root)) { TeamDragLabel(count: 1, name: team.name) }
+        .help("Click to open the conversation, double-click to rename, drag to another place in the list")
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(.isHeader)
         .accessibilityAction(named: "Rename", actions.startRename)

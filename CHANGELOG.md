@@ -13,6 +13,8 @@ What changed in each Tellurion (formerly GhosttyEXTREME) release. Work in progre
   - Folding only changes what's listed: no terminal is closed, no agent is stopped and no conversation is deleted by it.
 - **Teams: each team at a glance.** A team's header is one line: its manager's name and folder, what's waiting on you, how many agents are working, waiting and idle, and where the manager stands. Its goal is on a line under that. Folded, a team is that one line, with the goal beside the name.
 - **Teams: Close Idle Tabs…** in a team's menu, and **Close idle…** on the Idle lines, close the tabs of agents that are at rest. The question names every tab and says how long it's been idle, and nothing closes before you say yes. An agent that's working or waiting for you is never in it, and neither is a plain terminal.
+- **Teams: drag to put things in order.** Drag a team by its name to another place in the list. Drag an agent onto another to put it there, in its own team or in someone else's; pick several with ⌘ or ⇧ to drag them together. The order is kept.
+  - From the keyboard, **⌥↑** and **⌥↓** move the team or the agent the arrows are on, and **M** asks which team the picked agents go to. **Move Up** and **Move Down** are in each agent's menu too.
 
 ## 2.8.0
 

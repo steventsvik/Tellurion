@@ -4,10 +4,13 @@ import CoreTransferable
 import SwiftUI
 import UniformTypeIdentifiers
 
-/// Agents being dragged from one team to another. A type of its own, so that letting go over a
-/// terminal by mistake types nothing into it.
+/// Agents being dragged to another team or another place in their own, or a whole team being
+/// dragged to another place in the list. A type of its own, so that letting go over a terminal
+/// by mistake types nothing into it.
 struct TeamDrag: Codable, Transferable {
-    let panes: [UUID]
+    var panes: [UUID] = []
+    /// The team being dragged, by its folder.
+    var team: String?
 
     static var transferRepresentation: some TransferRepresentation {
         CodableRepresentation(contentType: .tellurionTeamMembers)
@@ -42,6 +45,27 @@ struct TeamMemberActions {
     var remove: () -> Void = {}
     var click: (NSEvent.ModifierFlags) -> Void = { _ in }
     var drag: () -> TeamDrag = { TeamDrag(panes: []) }
+    /// One place up or down in its team; nil when it can't go there.
+    var up: (() -> Void)?
+    var down: (() -> Void)?
+    /// What was dropped on this row, in a team: false when it's nothing for it.
+    var drop: (([TeamDrag]) -> Bool)?
+}
+
+/// Lets agents be dropped on a row, to put them where it is.
+private struct TeamRowDrop: ViewModifier {
+    let drop: (([TeamDrag]) -> Bool)?
+    @State private var over = false
+
+    func body(content: Content) -> some View {
+        if let drop {
+            content
+                .overlay(alignment: .top) { Rectangle().fill(over ? Tellurion.gold : .clear).frame(height: 2).padding(.horizontal, 6) }
+                .dropDestination(for: TeamDrag.self) { items, _ in drop(items) } isTargeted: { over = $0 }
+        } else {
+            content
+        }
+    }
 }
 
 /// How long it's been at it. It keeps its own time, so the seconds redraw this and not the page.
@@ -88,6 +112,7 @@ struct TeamMemberRow: View {
             .strokeBorder(focused ? Tellurion.gold.opacity(0.6) : .clear, lineWidth: 1))
         .onHover { inside in withAnimation(Motion.quick) { hovering = inside } }
         .contextMenu { TeamMemberMenu(member: member, actions: actions) }
+        .modifier(TeamRowDrop(drop: actions.drop))
         .accessibilityElement(children: .contain)
         .accessibilityAddTraits(picked ? .isSelected : [])
     }
@@ -181,6 +206,9 @@ struct TeamMemberMenu: View {
             TeamMoveMenu(title: actions.inTeam ? "Move To" : "Add To", actions: actions)
             if actions.inTeam {
                 TeamRoleMenu(current: actions.count == 1 ? member.role : nil, actions: actions)
+                Divider()
+                Button("Move Up") { actions.up?() }.disabled(actions.up == nil)
+                Button("Move Down") { actions.down?() }.disabled(actions.down == nil)
                 Divider()
                 Button("Remove From Team", action: actions.remove)
             }
