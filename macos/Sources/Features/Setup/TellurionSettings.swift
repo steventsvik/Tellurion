@@ -248,7 +248,7 @@ final class TellurionSettings: ObservableObject {
 
     /// Where the hooks look to see a feature is off (they can't read the app's defaults).
     static var flagsFolder: URL {
-        URL(fileURLWithPath: HookInstaller.home).appendingPathComponent(".ghostty-extreme/features", isDirectory: true)
+        AgentTools.root.appendingPathComponent("features", isDirectory: true)
     }
 
     private init() {}

@@ -15,9 +15,9 @@ enum HookInstaller {
 
     /// The home folder. Test-only: `TELLURION_TEST_HOME` points the installer and the
     /// setup check at a scratch folder instead of the user's real configs.
-    static let home = TestHooks.home ?? NSHomeDirectory()
+    static let home = DataHome.path
     static var hooksFolder: URL { URL(fileURLWithPath: HookConfig.hooksFolder(home: home), isDirectory: true) }
-    static var binFolder: URL { URL(fileURLWithPath: home + "/.ghostty-extreme/bin", isDirectory: true) }
+    static var binFolder: URL { AgentTools.root.appendingPathComponent("bin", isDirectory: true) }
     static var claudeSettings: URL { URL(fileURLWithPath: home + "/.claude/settings.json") }
     static var codexHooks: URL { URL(fileURLWithPath: home + "/.codex/hooks.json") }
     static var zshrc: URL { URL(fileURLWithPath: home + "/.zshrc") }

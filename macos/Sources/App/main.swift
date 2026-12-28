@@ -2,6 +2,8 @@ import AppKit
 import Cocoa
 import GhosttyKit
 
+// Tellurion: a test launch that would get the user's own files ends here (see DataHome).
+DataHome.check()
 // Tellurion: the secret this launch's hooks prove their events with (see EventToken),
 // set before any terminal starts so they all inherit it.
 EventToken.install()
