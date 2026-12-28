@@ -44,14 +44,18 @@ final class ClassicOrchestrator: ObservableObject, Identifiable, OrchestratorHos
     private var runID: UUID?
     /// What you call it (nil: named after its folder).
     @Published private(set) var name: String?
-    /// The agents it had whose terminals didn't come back, until you forget them.
+    /// The agents it had whose terminals didn't come back, until they're forgotten.
     @Published private(set) var missing: [ClassicOrchestratorRecord.Member] = []
+    /// When you or it last said or did something here. Kept, so a team that's been quiet for a
+    /// day is known as that after a relaunch too.
+    private(set) var lastActive: Date
 
     init(root: String, record: ClassicOrchestratorRecord? = nil, owner: ClassicOrchestrators? = nil) {
         let id = UUID()
         self.id = id
         self.root = root
         self.owner = owner
+        lastActive = record?.active.map(Date.init(timeIntervalSince1970:)) ?? Date()
         team = OrchestratorTeam(id: id, goal: record?.goal, turns: record?.turns, controls: record?.controls)
         // Its own engine, kept with the project; choosing one here doesn't change the default.
         chosenEngine = record?.engine.flatMap(HeadlessAgent.Engine.init(rawValue:))
@@ -84,6 +88,13 @@ final class ClassicOrchestrator: ObservableObject, Identifiable, OrchestratorHos
     func orchestratorRun(_ run: UUID?, for id: UUID) {
         guard run != runID else { return }
         runID = run
+        if run != nil { lastActive = Date() }
+        changed()
+    }
+
+    /// Something was asked of it or done with it just now.
+    func touch() {
+        lastActive = Date()
         changed()
     }
 
@@ -105,7 +116,16 @@ final class ClassicOrchestrator: ObservableObject, Identifiable, OrchestratorHos
         let known = Set(missing.map(\.pane)).union(team.members.map(\.tile.uuidString))
         let fresh = members.filter { !known.contains($0.pane) }
         guard !fresh.isEmpty else { return }
-        missing += fresh
+        missing += TeamsTidy.kept(fresh, open: [], now: Date())
+        changed()
+    }
+
+    /// Forgets the ones whose terminal has been gone for `TeamsTidy.forgetAfter`.
+    func tidyMissing(now: Date) {
+        let kept = TeamsTidy.kept(missing, open: [], now: now)
+        guard kept != missing else { return }
+        missing = kept
+        name = displayName
         changed()
     }
 
@@ -130,6 +150,18 @@ final class ClassicOrchestrator: ObservableObject, Identifiable, OrchestratorHos
         leftOutOrder.removeAll { fresh.contains($0) }
         missing.removeAll { member in fresh.contains { $0.uuidString == member.pane } }
         for pane in fresh { owner?.wiredPane(pane) }
+        changed()
+    }
+
+    /// Puts its agents in the order given; any that aren't named follow, as they were.
+    func arrange(_ order: [UUID]) {
+        let place = Dictionary(order.enumerated().map { ($1, $0) }, uniquingKeysWith: min)
+        let next = team.members.enumerated().sorted { a, b in
+            let (x, y) = (place[a.element.tile] ?? .max, place[b.element.tile] ?? .max)
+            return x == y ? a.offset < b.offset : x < y
+        }.map(\.element)
+        guard next != team.members else { return }
+        team.members = next
         changed()
     }
 
@@ -197,7 +229,8 @@ final class ClassicOrchestrator: ObservableObject, Identifiable, OrchestratorHos
         } + missing
         return ClassicOrchestratorRecord(goal: team.goal, turns: team.turns, engine: chosenEngine?.rawValue,
                                          members: members.isEmpty ? nil : members, controls: team.controls, run: runID?.uuidString,
-                                         leftOut: leftOutOrder.isEmpty ? nil : leftOutOrder.map(\.uuidString), name: name)
+                                         leftOut: leftOutOrder.isEmpty ? nil : leftOutOrder.map(\.uuidString), name: name,
+                                         active: lastActive.timeIntervalSince1970)
     }
 
     private func changed() {
@@ -278,7 +311,7 @@ final class ClassicOrchestrator: ObservableObject, Identifiable, OrchestratorHos
     func setGoal(_ goal: String, for id: UUID) {
         guard id == self.id else { return }
         team.goal = goal
-        changed()
+        touch()
     }
 
     /// For what agents read; the interface uses `displayName`.
@@ -352,6 +385,7 @@ final class ClassicOrchestrator: ObservableObject, Identifiable, OrchestratorHos
     /// Only the ones started outside it wait in Unassigned for you.
     func started(_ pane: UUID, role: String?, folder: String?) {
         if let folder { launchFolders[pane] = folder }
+        lastActive = Date()
         wire([pane], role: role)
     }
 
@@ -360,6 +394,7 @@ final class ClassicOrchestrator: ObservableObject, Identifiable, OrchestratorHos
     /// Your command, once your CLIs have been found (the first one may come before that).
     func command(_ text: String) {
         Journal.record(.orchestrator, project: projectName, "You told \(displayName): \(text)")
+        touch()
         guard brain.engines == nil else { return brain.command(text) }
         // Finding them can take a few seconds the first time: say so instead of sitting silent.
         brain.add(.event, "Looking for Claude Code and Codex on this Mac…")
@@ -621,6 +656,7 @@ final class ClassicOrchestrators: ObservableObject {
                 current?.unwire(pane)
                 target.wire([pane], role: role)
             }
+            target.touch()
         }
         return going
     }
@@ -647,6 +683,31 @@ final class ClassicOrchestrators: ObservableObject {
         records[root]?.members?.removeAll { gone.contains($0.pane) }
         if records[root] != nil, records[root]?.name == nil { records[root]?.name = ManagerName.standard(folder: root) }
         records[root] = records[root]?.checked
+        save()
+        pulse.send()
+    }
+
+    private var tidied = Date.distantPast
+
+    /// Agents without a terminal: notes when each was first found so, and forgets the ones found
+    /// so a week ago. A minute apart at most, and not while windows may still be coming back
+    /// after a launch (`settled` says otherwise, for tests).
+    func tidyMissing(now: Date = Date(), settled: Bool? = nil) {
+        guard now.timeIntervalSince(tidied) >= 60, settled ?? (returning.isEmpty && now.timeIntervalSince(begun) > 30) else { return }
+        tidied = now
+        for orchestrator in list { orchestrator.tidyMissing(now: now) }
+        let open = Set(ClassicPanes.all.map(\.surface.id.uuidString))
+        var fewer = false
+        for (root, record) in records where orchestrator(root: root) == nil {
+            guard let members = record.members else { continue }
+            let kept = TeamsTidy.kept(members, open: open, now: now)
+            guard kept != members else { continue }
+            records[root]?.members = kept.isEmpty ? nil : kept
+            // The team stays, by its name when it has nothing else.
+            if record.name == nil { records[root]?.name = ManagerName.standard(folder: root) }
+            fewer = true
+        }
+        guard fewer else { return }
         save()
         pulse.send()
     }

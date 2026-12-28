@@ -23,6 +23,10 @@ struct TeamMember: Identifiable, Equatable {
     var isNested = false
     /// With no team: why, and the manager it would most likely belong to.
     var loose: Loose?
+    /// Since when it's been at rest: at its prompt, finished or stopped. Nil while it works or waits for you.
+    var quietSince: Date?
+    /// When its terminal was first found gone.
+    var missingSince: Date?
 
     struct Loose: Equatable {
         /// The team in its folder.
@@ -89,6 +93,8 @@ struct Team: Identifiable, Equatable {
     var status = OrchestratorStatus()
     /// False for one that's only in the file, from before.
     var isOpen = true
+    /// When you or its manager last said or did something here.
+    var lastActive: Date?
     var members: [TeamMember] = []
     var id: String { root }
 
@@ -187,6 +193,29 @@ enum TeamsList {
         var roots = roots
         roots.swapAt(from, from + step)
         return roots
+    }
+
+    /// `ids` with `moving` together, right before `target` or right after it.
+    static func placed<T: Hashable>(_ ids: [T], moving: [T], at target: T, after: Bool) -> [T] {
+        let set = Set(moving)
+        guard !set.contains(target) else { return ids }
+        var rest = ids.filter { !set.contains($0) }
+        guard let index = rest.firstIndex(of: target) else { return ids }
+        // In the order they're listed in, then any that weren't listed yet.
+        rest.insert(contentsOf: ids.filter(set.contains) + moving.filter { !ids.contains($0) }, at: after ? index + 1 : index)
+        return rest
+    }
+
+    /// `ids` with `moving` together, one place up (-1) or down (1) past the next of the others.
+    /// Nil when there's nowhere to go.
+    static func shifted<T: Hashable>(_ ids: [T], moving: [T], by step: Int) -> [T]? {
+        let set = Set(moving)
+        guard let first = ids.firstIndex(where: set.contains), let last = ids.lastIndex(where: set.contains) else { return nil }
+        var rest = ids.filter { !set.contains($0) }
+        let above = ids[..<first].filter { !set.contains($0) }.count, through = ids[...last].filter { !set.contains($0) }.count
+        guard step < 0 ? above > 0 : through < rest.count else { return nil }
+        rest.insert(contentsOf: ids.filter(set.contains), at: step < 0 ? above - 1 : through + 1)
+        return rest
     }
 
     /// What a search leaves. A team found by its own name, folder or goal keeps all its agents.
