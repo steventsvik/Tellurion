@@ -38,11 +38,15 @@ final class SavedTeamLibrary {
     /// How long what was found is trusted: an agent installed meanwhile is noticed after it.
     private static let lookAgain: TimeInterval = 60
     private let found = PassthroughSubject<Void, Never>()
+    /// Finds them; called off the main thread.
+    private let find: () -> Set<String>
 
-    init(setups: SavedTeamList, all: ClassicOrchestrators, installed: Set<String>? = nil) {
+    init(setups: SavedTeamList, all: ClassicOrchestrators, installed: Set<String>? = nil,
+         find: @escaping () -> Set<String> = { Set(AgentCLI.installed().map(\.binary)) }) {
         self.setups = setups
         self.all = all
         self.installed = installed
+        self.find = find
         if installed != nil { looked = .distantFuture }
     }
 
@@ -51,6 +55,10 @@ final class SavedTeamLibrary {
     var changes: AnyPublisher<Void, Never> {
         setups.objectWillChange.merge(with: found).receive(on: RunLoop.main).eraseToAnyPublisher()
     }
+
+    /// Whether the agents on this Mac have been looked up. Until then nothing can be opened;
+    /// `changes` is sent when they have.
+    var isReady: Bool { installed != nil }
 
     /// Cheap: nothing is read from disk.
     func rows() -> [Row] {
@@ -66,8 +74,8 @@ final class SavedTeamLibrary {
     func lookUp() {
         guard !looking, Date().timeIntervalSince(looked) > Self.lookAgain else { return }
         looking = true
-        DispatchQueue.global(qos: .utility).async { [weak self] in
-            let found = Set(AgentCLI.installed().map(\.binary))
+        DispatchQueue.global(qos: .utility).async { [weak self, find] in
+            let found = find()
             DispatchQueue.main.async {
                 guard let self else { return }
                 self.looking = false

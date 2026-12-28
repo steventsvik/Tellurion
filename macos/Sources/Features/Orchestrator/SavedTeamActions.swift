@@ -14,7 +14,7 @@ enum SavedTeamActions {
     // MARK: Whose tab is whose
 
     /// The saved member each tab was started for or taken as, so opening again finds it before
-    /// its agent has said a word. Only while the app runs; after that its name says.
+    /// its agent has said a word. Only while the app runs; `SavedTeam.Member.tab` is the same in the file.
     private static var members: [UUID: UUID] = [:]
 
     // MARK: Saving
@@ -143,7 +143,9 @@ enum SavedTeamActions {
         if !onUsual.isEmpty {
             report.notes.append("Started on your usual sign-in and model: \(onUsual.joined(separator: ", ")).")
         }
-        setups.opened(setup.id, in: setup.folder)
+        let own = Set(setup.members.map(\.id))
+        let tabs = members.filter { own.contains($0.value) }.map { ($0.value, $0.key) }
+        setups.opened(setup.id, in: setup.folder, tabs: Dictionary(tabs, uniquingKeysWith: { first, _ in first }))
         return report
     }
 
@@ -213,12 +215,11 @@ enum SavedTeamActions {
 
     /// Closes what the question listed, and nothing else: a tab the manager let go of since, or
     /// took on since, stays open. The manager stops; what's kept about it, and the saved team, stay.
-    static func close(_ plan: SavedTeamClosing, of orchestrator: ClassicOrchestrator, setups: SavedTeamList = .shared) {
+    /// `closeTab`: what closes one; tests watch it.
+    static func close(_ plan: SavedTeamClosing, of orchestrator: ClassicOrchestrator, setups: SavedTeamList = .shared,
+                      closeTab: (UUID) -> Void = { ClassicPanes.find($0).map { TerminalWindows.close($0.surface) } }) {
         orchestrator.brain.stop(quietly: true)
-        for item in plan.items where orchestrator.isWired(item.pane) {
-            guard let surface = ClassicPanes.find(item.pane)?.surface else { continue }
-            TerminalWindows.close(surface)
-        }
+        for item in plan.items where orchestrator.isWired(item.pane) { closeTab(item.pane) }
         orchestrator.owner?.prune()
         // Its manager is still the folder's, but no saved team is open there any more.
         setups.noteCurrent(nil, for: orchestrator.root)
