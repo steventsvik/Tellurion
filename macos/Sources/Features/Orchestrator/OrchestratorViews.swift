@@ -178,19 +178,26 @@ struct OrchestratorWiredRow: View {
 
     var body: some View {
         HStack(spacing: 9) {
-            Group {
-                if let kind = row.kind {
-                    VerticalTabAgentLogo(kind: kind, tint: Tellurion.text)
-                } else {
-                    Image(systemName: "terminal").font(.system(size: 11)).foregroundColor(Tellurion.muted)
+            // Only this part goes to the terminal. When a row is unwired the next one moves up
+            // under the pointer, so a second click where its button was must not open it.
+            HStack(spacing: 9) {
+                Group {
+                    if let kind = row.kind {
+                        VerticalTabAgentLogo(kind: kind, tint: Tellurion.text)
+                    } else {
+                        Image(systemName: "terminal").font(.system(size: 11)).foregroundColor(Tellurion.muted)
+                    }
                 }
+                .frame(width: 18, height: 18)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(row.name).font(Tellurion.font(.label, weight: .semibold)).foregroundColor(Tellurion.text).lineLimit(1)
+                    Text(row.detail).font(Tellurion.font(.caption)).foregroundColor(Tellurion.dim).lineLimit(1)
+                }
+                Spacer(minLength: 4)
             }
-            .frame(width: 18, height: 18)
-            VStack(alignment: .leading, spacing: 1) {
-                Text(row.name).font(Tellurion.font(.label, weight: .semibold)).foregroundColor(Tellurion.text).lineLimit(1)
-                Text(row.detail).font(Tellurion.font(.caption)).foregroundColor(Tellurion.dim).lineLimit(1)
-            }
-            Spacer(minLength: 4)
+            .frame(maxHeight: .infinity)
+            .contentShape(Rectangle())
+            .onTapGesture(perform: focus)
             if hovering {
                 ForEach(actions.indices, id: \.self) { index in
                     icon(actions[index].symbol, actions[index].help, action: actions[index].run)
@@ -206,7 +213,6 @@ struct OrchestratorWiredRow: View {
         .background(RoundedRectangle(cornerRadius: Tellurion.Radius.control, style: .continuous).fill(hovering ? Tellurion.raised : .clear))
         .contentShape(Rectangle())
         .onHover { hovering = $0 }
-        .onTapGesture(perform: focus)
         .contextMenu {
             Button("Go to It", action: focus)
             Button("Role…", action: editRole)

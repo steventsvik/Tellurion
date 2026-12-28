@@ -20,6 +20,8 @@ struct ClassicOrchestratorRecord: Codable, Equatable {
     var controls: OrchestratorControls?
     /// The run it's on (see `OrchestratorJournal`), so it comes back with its log.
     var run: String?
+    /// The panes you stopped it managing, so it doesn't take them on again by itself after a relaunch.
+    var leftOut: [String]?
 
     /// The turn limits on offer.
     static let turnChoices = [4, 8, 12, 20, 40]
@@ -42,10 +44,12 @@ struct ClassicOrchestratorRecord: Codable, Equatable {
         if record.members?.isEmpty == true { record.members = nil }
         record.controls = controls.map(\.checked).flatMap { $0.isEmpty ? nil : $0 }
         record.run = run.flatMap { UUID(uuidString: $0)?.uuidString }
+        record.leftOut = leftOut.map { Array(Set($0.compactMap { UUID(uuidString: $0)?.uuidString }).sorted().prefix(200)) }
+        if record.leftOut?.isEmpty == true { record.leftOut = nil }
         return record
     }
 
-    var isEmpty: Bool { goal == nil && turns == nil && engine == nil && members == nil && controls == nil && run == nil }
+    var isEmpty: Bool { goal == nil && turns == nil && engine == nil && members == nil && controls == nil && run == nil && leftOut == nil }
 }
 
 /// The file the records are in, keyed by project root.

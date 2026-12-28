@@ -258,6 +258,91 @@ struct ClassicOrchestratorTests {
     }
 }
 
+/// Taking an orchestrator away: whatever its folder, and whether or not its terminals are there.
+struct OrchestratorRemovalTests {
+    @Test func theHomeFoldersIsRemovedForGood() throws {
+        let file = try scratchFile()
+        defer { try? FileManager.default.removeItem(at: file.deletingLastPathComponent()) }
+        let home = NSHomeDirectory()
+        let orchestrators = ClassicOrchestrators(store: ClassicOrchestratorStore(file: file))
+        let atHome = orchestrators.open(root: home), web = orchestrators.open(root: "/tmp/web")
+        let ada = UUID(), cy = UUID()
+        atHome.wire([ada, UUID(), UUID()])
+        atHome.setGoal("Tidy up", for: atHome.id)
+        web.wire([cy])
+        orchestrators.remove(root: home)
+        #expect(!orchestrators.has(root: home) && orchestrators.orchestrator(root: home) == nil)
+        #expect(orchestrators.orchestrator(wiring: ada) == nil)
+        // The other project's is as it was.
+        #expect(orchestrators.wired == [cy] && orchestrators.orchestrator(root: "/tmp/web") === web)
+        #expect(Set(ClassicOrchestratorStore(file: file).load().keys) == ["/tmp/web"])
+        // What the removed one still hears doesn't bring it back.
+        atHome.setGoal("Tidy up again", for: atHome.id)
+        atHome.orchestratorRun(UUID(), for: atHome.id)
+        #expect(!orchestrators.has(root: home) && atHome.ensureTeam(atHome.id) == nil)
+        #expect(ClassicOrchestratorStore(file: file).load()[home] == nil)
+    }
+
+    @Test(arguments: [NSHomeDirectory(), "/", "/tmp/just a folder"])
+    func oneWithNoTerminalsLeftIsRemovedToo(root: String) throws {
+        let file = try scratchFile()
+        defer { try? FileManager.default.removeItem(at: file.deletingLastPathComponent()) }
+        // Two in the file and not open: one names terminals that are gone, one names none.
+        ClassicOrchestratorStore(file: file).save([
+            root: ClassicOrchestratorRecord(goal: "Old", members: [.init(pane: UUID().uuidString, role: nil)]),
+            "/tmp/other": ClassicOrchestratorRecord(engine: "claude"),
+        ])
+        let orchestrators = ClassicOrchestrators(store: ClassicOrchestratorStore(file: file))
+        #expect(orchestrators.list.isEmpty && orchestrators.has(root: root) && orchestrators.has(root: "/tmp/other"))
+        orchestrators.remove(root: root)
+        #expect(Set(ClassicOrchestratorStore(file: file).load().keys) == ["/tmp/other"])
+        // Opened, with no agents: removed the same way.
+        orchestrators.open(root: "/tmp/other")
+        orchestrators.remove(root: "/tmp/other")
+        #expect(orchestrators.list.isEmpty)
+        #expect(ClassicOrchestrators(store: ClassicOrchestratorStore(file: file)).has(root: "/tmp/other") == false)
+    }
+
+    @Test func everyAgentCanBeLetGoAndStaysOutAfterARelaunch() throws {
+        let file = try scratchFile()
+        defer { try? FileManager.default.removeItem(at: file.deletingLastPathComponent()) }
+        let home = NSHomeDirectory()
+        let panes = (0..<8).map { _ in UUID() }
+        do {
+            let orchestrators = ClassicOrchestrators(store: ClassicOrchestratorStore(file: file))
+            let atHome = orchestrators.open(root: home)
+            atHome.wire(panes)
+            for pane in panes { atHome.unwire(pane) }
+            #expect(atHome.team.members.isEmpty && orchestrators.wired.isEmpty)
+        }
+        let atHome = ClassicOrchestrators(store: ClassicOrchestratorStore(file: file)).open(root: home)
+        #expect(atHome.leftOut == Set(panes))
+        let there = panes.map { ClassicOrchestrators.AdoptablePane(id: $0, root: home, isAgent: true) }
+        #expect(ClassicOrchestrators.adoptable(there, root: home, wired: [], leftOut: atHome.leftOut).isEmpty)
+        // Windows still coming back don't bring one in again; closed for good, it's forgotten.
+        let closing = UUID()
+        atHome.wire([closing])
+        atHome.prune(keeping: [], settled: false)
+        #expect(atHome.leftOut == Set(panes))
+        atHome.wire([closing])
+        atHome.prune(keeping: [panes[0]])
+        #expect(atHome.leftOut == [panes[0]])
+    }
+
+    @Test func whatWasLeftOutIsCheckedAsItIsRead() {
+        let pane = UUID()
+        let record = ClassicOrchestratorRecord(leftOut: ["not an id", pane.uuidString, pane.uuidString.lowercased()]).checked
+        #expect(record.leftOut == [pane.uuidString] && !record.isEmpty)
+        #expect(ClassicOrchestratorRecord(leftOut: ["nope"]).checked.isEmpty)
+    }
+
+    @Test func theQuestionSaysTheAgentsStay() {
+        #expect(OrchestratorRemoval.explanation(wired: 0).hasPrefix("No terminal is closed."))
+        #expect(OrchestratorRemoval.explanation(wired: 1).hasPrefix("Its agent keeps running"))
+        #expect(OrchestratorRemoval.explanation(wired: 8).hasPrefix("Its 8 agents keep running"))
+    }
+}
+
 /// After an update's restart, an orchestrator that was working carries on by itself.
 struct OrchestratorAfterUpdateTests {
     /// A project's record naming `run`, and that run on disk as `write` leaves it.

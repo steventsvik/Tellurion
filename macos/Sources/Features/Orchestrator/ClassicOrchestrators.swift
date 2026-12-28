@@ -34,7 +34,7 @@ final class ClassicOrchestrator: ObservableObject, Identifiable, OrchestratorHos
     weak var owner: ClassicOrchestrators?
     /// Where the tabs it opened were started, until their shells say.
     private var launchFolders: [UUID: String] = [:]
-    /// Agents you unwired by hand: they aren't wired again by themselves.
+    /// Agents you unwired by hand: they aren't wired again by themselves, after a relaunch either.
     private(set) var leftOut: Set<UUID> = []
     /// The engine chosen for this project, if one was.
     private var chosenEngine: HeadlessAgent.Engine?
@@ -52,6 +52,7 @@ final class ClassicOrchestrator: ObservableObject, Identifiable, OrchestratorHos
         brain.remembersEngine = false
         brain.preferredEngine = chosenEngine
         runID = record?.run.flatMap(UUID.init(uuidString:))
+        leftOut = Set((record?.leftOut ?? []).compactMap(UUID.init(uuidString:)))
         putBackRun()
     }
 
@@ -136,12 +137,13 @@ final class ClassicOrchestrator: ObservableObject, Identifiable, OrchestratorHos
         owner?.choicesChanged(self)
     }
 
-    /// Closed panes come unwired.
-    func prune(keeping open: Set<UUID>) {
+    /// Closed panes come unwired. While windows are still coming back after a launch (not
+    /// `settled`), a pane you took off that isn't here yet stays off.
+    func prune(keeping open: Set<UUID>, settled: Bool = true) {
         guard team.members.contains(where: { !open.contains($0.tile) }) else { return }
         team.members.removeAll { !open.contains($0.tile) }
         launchFolders = launchFolders.filter { open.contains($0.key) }
-        leftOut.formIntersection(open)
+        if settled { leftOut.formIntersection(open) }
         changed()
     }
 
@@ -149,7 +151,8 @@ final class ClassicOrchestrator: ObservableObject, Identifiable, OrchestratorHos
     var record: ClassicOrchestratorRecord {
         let members = team.members.map { ClassicOrchestratorRecord.Member(pane: $0.tile.uuidString, role: $0.role) }
         return ClassicOrchestratorRecord(goal: team.goal, turns: team.turns, engine: chosenEngine?.rawValue,
-                                         members: members.isEmpty ? nil : members, controls: team.controls, run: runID?.uuidString)
+                                         members: members.isEmpty ? nil : members, controls: team.controls, run: runID?.uuidString,
+                                         leftOut: leftOut.isEmpty ? nil : leftOut.map(\.uuidString).sorted())
     }
 
     private func changed() {
@@ -530,6 +533,8 @@ final class ClassicOrchestrators: ObservableObject {
 
     /// Something to keep changed: the marks follow, and the file.
     func changed(_ orchestrator: ClassicOrchestrator) {
+        // One you removed can still hear from its brain: it doesn't write itself back.
+        guard list.contains(where: { $0 === orchestrator }) else { return }
         let now = Set(list.flatMap { $0.team.members.map(\.tile) })
         if now != wired { wired = now }
         records[orchestrator.root] = orchestrator.record.checked
@@ -541,6 +546,30 @@ final class ClassicOrchestrators: ObservableObject {
     func wiredPane(_ pane: UUID) {
         guard let surface = ClassicPanes.find(pane)?.surface else { return }
         relay.last[pane] = VerticalTabsAgents.shared.info(for: surface)?.activity
+    }
+
+    /// Whether the project has an orchestrator, open or only in the file.
+    func has(root: String) -> Bool { orchestrator(root: root) != nil || records[root] != nil || returning[root] != nil }
+
+    /// Takes a project's orchestrator away: what it's doing stops, its wires and everything kept
+    /// about it go, and its window closes. The terminals aren't touched. It goes by the root
+    /// alone, so the home folder's, and one whose terminals are gone, are removed the same way.
+    func remove(root: String) {
+        let gone = list.filter { $0.root == root }
+        // Out of the list first: nothing it still says is written down again.
+        list.removeAll { $0.root == root }
+        records[root] = nil
+        returning[root] = nil
+        for orchestrator in gone {
+            watching[orchestrator.id] = nil
+            orchestrator.brain.stop(quietly: true)
+            relay.forget(orchestrator: orchestrator.id)
+            for member in orchestrator.team.members { relay.forget(pane: member.tile) }
+            if live { AgentToolWindows.close(id: Self.windowID(orchestrator)) }
+        }
+        wired = Set(list.flatMap { $0.team.members.map(\.tile) })
+        save()
+        pulse.send()
     }
 
     private func save() {
@@ -571,7 +600,7 @@ final class ClassicOrchestrators: ObservableObject {
         let open = Set(ClassicPanes.all.map(\.surface.id))
         guard !wired.isSubset(of: open) else { return }
         for pane in wired.subtracting(open) { relay.forget(pane: pane) }
-        for orchestrator in list { orchestrator.prune(keeping: open) }
+        for orchestrator in list { orchestrator.prune(keeping: open, settled: returning.isEmpty) }
     }
 
     /// The feature was turned off: nothing keeps running, and its windows close.
@@ -733,7 +762,8 @@ final class ClassicOrchestrators: ObservableObject {
         guard let orchestrator = orchestrator(root: root) else {
             glance.goal = records[root]?.goal
             // The agents it would start with, so the field says how many a command reaches.
-            if live { glance.status.wired = Self.adoptable(adoptablePanes(), root: root, wired: wired, leftOut: []).count }
+            let leftOut = Set((records[root]?.leftOut ?? []).compactMap(UUID.init(uuidString:)))
+            if live { glance.status.wired = Self.adoptable(adoptablePanes(), root: root, wired: wired, leftOut: leftOut).count }
             return glance
         }
         glance.goal = orchestrator.team.goal
