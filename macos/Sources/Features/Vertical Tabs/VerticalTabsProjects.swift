@@ -1,6 +1,7 @@
 #if os(macOS)
 import AppKit
 import Combine
+import os
 import SwiftUI
 
 /// Gathers tabs by the project they work in, so the sidebar can list each project's tabs
@@ -107,19 +108,20 @@ final class VerticalTabsProjects: ObservableObject {
     }
 
     /// Recent answers by root, for as long as the root itself stands: asked for every pane on
-    /// every tick, and each answer is a look at the disk. Main thread.
-    private static var canonicalRoots = BoundedCache<String, (id: String, found: Date)>(limit: 256)
+    /// every tick, and each answer is a look at the disk. Locked: unit tests ask from many threads at once.
+    private static let canonicalRoots = OSAllocatedUnfairLock(uncheckedState: BoundedCache<String, (id: String, found: Date)>(limit: 256))
 
     /// Where a folder belongs: its repository, or the folder itself outside git.
     static func place(of folder: String) -> Place {
         let root = LocalhostProject(folder: folder).root
         let now = Date()
         let id: String
-        if let known = canonicalRoots.peek(root), now.timeIntervalSince(known.found) < LocalhostProject.knownFor {
+        if let known = canonicalRoots.withLockUnchecked({ $0.peek(root) }), now.timeIntervalSince(known.found) < LocalhostProject.knownFor {
             id = known.id
         } else {
-            id = ProjectPath.canonical(root)
-            canonicalRoots[root] = (id, now)
+            let found = ProjectPath.canonical(root)
+            canonicalRoots.withLockUnchecked { $0[root] = (found, now) }
+            id = found
         }
         return Place(id: id, root: root, isProject: isProject(id, home: ProjectPath.home))
     }
