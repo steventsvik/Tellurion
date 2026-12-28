@@ -50,7 +50,7 @@ enum FeatureGroup: String, CaseIterable, Identifiable {
 extension TellurionFeature {
     var group: FeatureGroup {
         switch self {
-        case .missionControl, .orchestrator, .scheduled, .races, .nightShift, .experiments, .proofs, .agentCommand, .inbox, .journal, .activity, .sessionSearch:
+        case .missionControl, .orchestrator, .scheduled, .races, .nightShift, .experiments, .proofs, .agentCommand, .inbox, .journal, .activity, .sessionSearch, .webTool:
             return .agents
         case .review, .proof, .undo, .checks, .conflicts, .flightRules, .budgets:
             return .review
@@ -73,6 +73,7 @@ extension TellurionFeature {
         case .flightRules: return ("airplane", "What every agent may do without asking", FlightRulesWindow.show)
         case .budgets: return ("dollarsign.circle", "What a session may use before it stops", BudgetsWindow.show)
         case .phone: return (PixelIcon.phone.symbol, "Your terminal on your phone, paired devices", PhoneSetup.show)
+        case .webTool: return (PixelIcon.globe.symbol, "Which agents have web search and page reading, and Agent Reach", WebToolWindow.show)
         default: return nil
         }
     }

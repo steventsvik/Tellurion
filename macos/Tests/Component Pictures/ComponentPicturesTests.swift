@@ -30,6 +30,14 @@ enum ComponentPictures {
             .padding(16)
     }
 
+    private static let webToolInstall = "uv tool install https://github.com/Panniantong/Agent-Reach/releases/latest/download/agent-reach.zip && agent-reach setup"
+
+    private static func webTool(_ reach: WebTool.AgentReach, connected: [String: Bool] = [:]) -> some View {
+        WebToolContent(setup: WebTool.Setup(agentReach: reach, connected: connected), loaded: true, working: nil, failure: nil,
+                       connect: { _, _ in }, check: {})
+            .padding(16)
+    }
+
     private static let proofsReady = Proofs.Setup(engine: true, mathlib: true, tools: ["rg": true, "lake": true, "lean": true], connected: ["claude": true])
 
     private static var primes: Proofs.Project {
@@ -52,6 +60,13 @@ enum ComponentPictures {
                 HStack(spacing: 14) {
                     ForEach(AgentCharacter.allCases, id: \.self) { AgentCharacterView(character: $0, pixel: 4) }
                 }
+            },
+            Component("web-tool-missing", width: 620) { webTool(WebTool.AgentReach(install: webToolInstall, page: "https://github.com/Panniantong/Agent-Reach")) },
+            Component("web-tool-old", width: 620) {
+                webTool(WebTool.AgentReach(installed: true, version: "1.5.0", problem: "Agent Reach 1.5.0 is too old", install: webToolInstall, upgrade: webToolInstall.replacingOccurrences(of: "install ", with: "install --force ")), connected: ["claude": true])
+            },
+            Component("web-tool-ready", width: 620) {
+                webTool(WebTool.AgentReach(installed: true, usable: true, version: "1.6.3", install: webToolInstall), connected: ["claude": true, "codex": true])
             },
             Component("proofs-setup", width: 760) { proofs(Proofs.Setup(tools: ["rg": true])) },
             Component("proofs-download", width: 760) {
