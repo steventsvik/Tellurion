@@ -100,8 +100,9 @@ PLATFORMS = {
 SEARCH_PLATFORMS = {"youtube": "youtube.com", "github": "github.com", "reddit": "reddit.com", "twitter": "x.com",
                     "bilibili": "bilibili.com", "xiaohongshu": "xiaohongshu.com"}
 MINERU_PAGE = "https://github.com/opendatalab/MinerU"
-# A scan of many pages takes minutes on a laptop; longer than this and it's given up.
-MINERU_TIMEOUT = 300
+# A scan of many pages takes minutes on a laptop, and MinerU's first run downloads its models
+# (about five minutes for 1.3 GB when this was written); longer than this and it's given up.
+MINERU_TIMEOUT = 600
 # What MinerU reads that an agent can't read as text itself.
 DOCUMENT_TYPES = (".pdf", ".doc", ".docx", ".ppt", ".pptx", ".xls", ".xlsx", ".odt", ".ods", ".odp", ".rtf", ".epub",
                   ".png", ".jpg", ".jpeg", ".tif", ".tiff", ".bmp", ".webp")
