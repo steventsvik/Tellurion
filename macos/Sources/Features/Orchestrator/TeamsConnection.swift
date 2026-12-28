@@ -39,15 +39,32 @@ final class TeamsConnection: SavedTeamsSource {
     func leftOut(root: String, name: String) -> [String] { library.leftOut(root: root, name: name) }
     func capture(root: String, name: String) throws -> [String] { try library.capture(root: root, name: name) }
 
-    func open(_ id: UUID, from tab: TerminalController?) throws -> [String] {
+    func open(_ id: UUID, from tab: TerminalController?, keeping: Bool) throws -> [String] {
         // A team brings its own members. Made here first, its manager takes on none of the agents
         // already in the folder, so none has to be let go and listed as one you removed.
         let before = setups.team(id)
-        if try library.plan(id).refusal == nil, let before { all.open(root: before.folder, from: tab, adopting: false) }
+        var manager: ClassicOrchestrator?
+        if try library.plan(id).refusal == nil, let before { manager = all.open(root: before.folder, from: tab, adopting: false) }
+        let own = manager.map { (settings: SavedTeamActions.settings(of: $0), name: $0.name) }
         let lines = try library.open(id, from: tab)
+        if keeping, let manager, let own { Self.putBack(own.settings, name: own.name, on: manager, in: all) }
         // Its members have their tabs again: the ones they had before a relaunch aren't agents to wait for.
         if let before { all.forget(Self.replaced(all.away(root: before.folder), by: before.members), root: before.folder) }
         return lines
+    }
+
+    /// Gives the manager its own goal, settings and name again, each only where it had one and
+    /// it was changed. Your latest choices, which a new manager starts with, stay what they were.
+    static func putBack(_ own: SavedTeam.Settings, name: String?, on manager: ClassicOrchestrator, in all: ClassicOrchestrators) {
+        let now = SavedTeamActions.settings(of: manager), last = all.lastChoices
+        if let name, name != manager.name { manager.setName(name) }
+        if let goal = own.goal, goal != now.goal { manager.setGoal(goal, for: manager.id) }
+        if let turns = own.turns, turns != now.turns { manager.setTurns(turns) }
+        if let engine = own.engine.flatMap(HeadlessAgent.Engine.init(rawValue:)), engine.rawValue != now.engine { manager.setEngine(engine) }
+        if let controls = own.controls, controls != now.controls { manager.setControls { $0 = controls } }
+        guard SavedTeamActions.settings(of: manager) != now else { return }
+        let kept = ClassicOrchestratorRecord(turns: last?.turns, engine: last?.engine, controls: last?.controls)
+        all.choicesChanged(ClassicOrchestrator(root: manager.root, record: kept))
     }
 
     /// Which agents without a terminal are these members as they were: in the terminal a member

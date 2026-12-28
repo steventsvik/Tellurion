@@ -91,16 +91,18 @@ struct SavedTeamsSection: View {
     /// Opens one that isn't open by now, whatever its row said. Asks first when its folder's
     /// manager has a goal or settings of its own that this would replace.
     static func open(_ row: SavedTeamRow, in source: SavedTeamsSource, from tab: TerminalController?, report: @escaping (String?) -> Void,
-                     ask: TeamsPageState.Ask = TeamQuestion.ask) {
+                     choose: (String, String, [String], @escaping (Int) -> Void) -> Void = TeamQuestion.choose) {
         guard source.isReady else { return report("Still finding the agents on this Mac.") }
         guard source.rows().first(where: { $0.id == row.id })?.isOpen != true else { return report("\(row.name) is open already.") }
-        let go = { [weak tab] in
-            do { report(notice(try source.open(row.id, from: tab))) } catch { report(error.localizedDescription) }
+        let go = { [weak tab] (keeping: Bool) in
+            do { report(notice(try source.open(row.id, from: tab, keeping: keeping))) } catch { report(error.localizedDescription) }
         }
-        let replaced = source.replacing(row.id)
-        guard !replaced.isEmpty else { return go() }
-        ask("Open \(row.name)?", "The manager in \(ProjectPath.title(row.folder)) has changed since. Opening this team puts back the saved \(replaced.formatted(.list(type: .and))).",
-            "Open", go)
+        let differing = source.replacing(row.id)
+        guard !differing.isEmpty else { return go(false) }
+        choose("Open \(row.name) with the manager's current settings?",
+               "The manager in \(ProjectPath.title(row.folder)) isn't as it was saved: its \(differing.formatted(.list(type: .and))) would be replaced. "
+                   + "Keep Current opens the team and leaves the manager as it is. Use Saved puts back what was saved.",
+               ["Keep Current", "Use Saved"]) { go($0 == 0) }
     }
 
     /// The lines an action answered with, as one notice; nil when it had nothing to say.

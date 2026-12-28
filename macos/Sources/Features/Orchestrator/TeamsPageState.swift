@@ -330,6 +330,18 @@ enum TeamQuestion {
         present(alert) { if $0 == .alertFirstButtonReturn { act() } }
     }
 
+    /// Asks which of several, the first by default. Answers with its number; Cancel does nothing.
+    static func choose(_ title: String, _ detail: String, buttons: [String], then act: @escaping (Int) -> Void) {
+        let alert = NSAlert()
+        alert.messageText = title
+        alert.informativeText = detail
+        for button in buttons + ["Cancel"] { alert.addButton(withTitle: button) }
+        present(alert) { answer in
+            let picked = answer.rawValue - NSApplication.ModalResponse.alertFirstButtonReturn.rawValue
+            if buttons.indices.contains(picked) { act(picked) }
+        }
+    }
+
     /// Asks for a line of text.
     static func text(_ title: String, _ detail: String, current: String?, button: String, then act: @escaping (String) -> Void) {
         let alert = NSAlert()

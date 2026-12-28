@@ -32,7 +32,7 @@ import Testing
         let row = try #require(page.rows().first)
         all.remove(root: folder)
         try FileManager.default.removeItem(atPath: folder)
-        #expect(throws: (any Error).self) { try page.open(row.id, from: nil) }
+        #expect(throws: (any Error).self) { try page.open(row.id, from: nil, keeping: false) }
         #expect(all.orchestrator(root: folder) == nil)
     }
 
@@ -77,5 +77,32 @@ import Testing
         var renamed = SavedTeam.Member(program: "claude", name: "Dax")
         renamed.tab = old.pane
         #expect(TeamsConnection.replaced([old, stranger], by: [renamed]).map(\.uuidString) == [old.pane])
+    }
+
+    /// Keeping what the manager has: its own goal, settings and name are there after opening, and
+    /// your latest choices aren't touched.
+    @Test func aManagersOwnSettingsCanBeKept() throws {
+        TeamsConnection.connectNames()
+        let (page, all, folder) = try scratch()
+        let manager = all.make(root: folder, name: "Vega", from: nil, adopting: false)
+        manager.setGoal("Ship", for: manager.id)
+        manager.setTurns(4)
+        _ = try page.capture(root: folder, name: "Shop")
+        let id = try #require(page.rows().first?.id)
+        func change() throws {
+            try #require(page.closing(id)).close()
+            manager.setGoal("Something new", for: manager.id)
+            manager.setTurns(8)
+            manager.setName("Nova")
+        }
+        try change()
+        #expect(page.replacing(id) == ["goal", "turn limit", "manager's name"])
+        let last = all.lastChoices?.turns
+        _ = try page.open(id, from: nil, keeping: true)
+        #expect(manager.team.goal == "Something new" && manager.team.turns == 8 && manager.name == "Nova")
+        #expect(all.lastChoices?.turns == last)
+        try change()
+        _ = try page.open(id, from: nil, keeping: false)
+        #expect(manager.team.goal == "Ship" && manager.team.turns == 4 && manager.name == "Vega")
     }
 }
