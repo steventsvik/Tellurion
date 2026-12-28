@@ -28,12 +28,17 @@ class GhosttyCustomConfigCase: XCTestCase {
     private let configFile: URL = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         .appendingPathExtension("ghostty")
 
+    /// Where the app under test keeps its files. It won't start on the user's own (see `DataHome`),
+    /// and it doesn't get this process's environment.
+    let testHome: URL = FileManager.default.temporaryDirectory.appendingPathComponent("tellurion-ui-\(UUID().uuidString)")
+
     override func setUpWithError() throws {
         continueAfterFailure = false
     }
 
     override func tearDown() async throws {
         try? FileManager.default.removeItem(at: configFile)
+        try? FileManager.default.removeItem(at: testHome)
     }
 
     func updateConfig(_ newConfig: String) throws {
@@ -45,6 +50,7 @@ class GhosttyCustomConfigCase: XCTestCase {
         app.launchArguments.append(contentsOf: ["-ApplePersistenceIgnoreState", "YES"])
         app.launchEnvironment["GHOSTTY_CONFIG_PATH"] = configFile.path
         app.launchEnvironment["GHOSTTY_USER_DEFAULTS_SUITE"] = defaultsSuite
+        app.launchEnvironment["TELLURION_TEST_HOME"] = testHome.path
         return app
     }
 }

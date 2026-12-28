@@ -491,7 +491,7 @@ final class ReviewInbox: ObservableObject {
         var hash: UInt64 = 0xcbf29ce484222325
         for byte in folder.utf8 { hash = (hash ^ UInt64(byte)) &* 0x100000001b3 }
         let name = (folder as NSString).lastPathComponent.filter { $0.isLetter || $0.isNumber || $0 == "-" }
-        let dir = home + "/.ghostty-extreme/review-shadows/\(name)-\(String(hash, radix: 16)).git"
+        let dir = AgentTools.root.path + "/review-shadows/\(name)-\(String(hash, radix: 16)).git"
         if !FileManager.default.fileExists(atPath: dir + "/HEAD") {
             try? FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
             guard AgentTools.git(["init", "--bare", "-q", dir], in: home).ok else { return nil }

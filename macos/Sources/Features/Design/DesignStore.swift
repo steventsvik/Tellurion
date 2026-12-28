@@ -38,12 +38,7 @@ final class DesignStore: ObservableObject {
 
     /// Where `design.json` and `designs/` live. Test-only: `TELLURION_TEST_HOME`
     /// moves them, so a test copy never changes the maintainer's design.
-    static var folder: URL {
-        if let home = TestHooks.home {
-            return URL(fileURLWithPath: home).appendingPathComponent(".ghostty-extreme", isDirectory: true)
-        }
-        return AgentTools.root
-    }
+    static var folder: URL { AgentTools.root }
     static var file: URL { folder.appendingPathComponent("design.json") }
     static var mineFolder: URL { folder.appendingPathComponent("designs", isDirectory: true) }
 

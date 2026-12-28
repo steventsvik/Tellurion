@@ -18,6 +18,10 @@
       {
         "key" : "GHOSTTY_CONFIG_PATH",
         "value" : "\/tmp\/Ghostty\/testing_config.ghostty"
+      },
+      {
+        "key" : "TELLURION_TEST_HOME",
+        "value" : "$(PROJECT_TEMP_DIR)\/tellurion-test-home"
       }
     ],
     "performanceAntipatternCheckerEnabled" : true,

@@ -82,4 +82,21 @@ struct BoardCameraTests {
         let off = CGRect(x: 100, y: 100, width: 400, height: 200)
         #expect(BoardCamera.reveal(off, visible: visible, zoom: 0.5, covered: 120, board: board) == .zero)
     }
+
+    /// A tile behind a tool palette or the top bar isn't in view: it is moved clear of them,
+    /// when the room between them holds it.
+    @Test func revealKeepsATileClearOfThePalettesAndTheTopBar() throws {
+        let visible = CGRect(x: 1000, y: 1000, width: 1400, height: 800), board = CGSize(width: 24000, height: 16000)
+        let behindThePalette = CGRect(x: 1010, y: 1300, width: 600, height: 400)
+        #expect(BoardCamera.reveal(behindThePalette, visible: visible, zoom: 1, covered: 0, board: board) == nil)
+        let origin = try #require(BoardCamera.reveal(behindThePalette, visible: visible, zoom: 1, covered: 0, board: board, sides: 64, top: 56))
+        #expect(behindThePalette.minX - origin.x >= 64 && origin.x + 1400 - behindThePalette.maxX >= 64)
+        #expect(behindThePalette.minY - origin.y >= 56 && behindThePalette.maxY <= origin.y + 800)
+        // Clear of them already: the view stays.
+        let clear = CGRect(x: 1100, y: 1100, width: 600, height: 400)
+        #expect(BoardCamera.reveal(clear, visible: visible, zoom: 1, covered: 0, board: board, sides: 64, top: 56) == nil)
+        // Too large for the room between them: in view is enough.
+        let large = CGRect(x: 1010, y: 1010, width: 1380, height: 780)
+        #expect(BoardCamera.reveal(large, visible: visible, zoom: 1, covered: 0, board: board, sides: 64, top: 56) == nil)
+    }
 }

@@ -8,12 +8,14 @@ enum AgentTools {
     /// The orchestrators' files live here too. Test-only: `TELLURION_TEST_HOME` moves it, as
     /// it does the hooks, so a test copy stays out of your files (an app's NSHomeDirectory
     /// ignores HOME).
-    static let root = URL(fileURLWithPath: HookInstaller.home).appendingPathComponent(".ghostty-extreme", isDirectory: true)
+    static let root = URL(fileURLWithPath: DataHome.path).appendingPathComponent(DataHome.folderName, isDirectory: true)
 
     /// The app's folder in Application Support (`GhosttyEXTREME`). Test-only:
     /// `TELLURION_TEST_HOME` moves it under that folder, like `root`.
     static var supportFolder: URL {
-        let library = TestHooks.home.map { URL(fileURLWithPath: $0).appendingPathComponent("Library/Application Support", isDirectory: true) }
+        // `DataHome.path` first: a test that has no folder of its own ends there.
+        let home = DataHome.path
+        let library = TestHooks.home.map { _ in URL(fileURLWithPath: home).appendingPathComponent("Library/Application Support", isDirectory: true) }
             ?? FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
         return library.appendingPathComponent("GhosttyEXTREME", isDirectory: true)
     }

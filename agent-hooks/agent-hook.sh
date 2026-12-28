@@ -74,10 +74,10 @@ if [ "$event" = "pre_tool_use" ]; then
 
   # Dev servers Claude Code starts go to a localhost session.
   rewritten=""
-  launcher="$HOME/.ghostty-extreme/bin/localhost"
+  launcher="${TELLURION_TEST_HOME:-$HOME}/.ghostty-extreme/bin/localhost"
   # The second test: turned off in Tellurion's Settings.
   # Nor for an agent with no terminal (a chat in the window): there is no tab to move it beside.
-  if [ "$tool" = "Bash" ] && [ -x "$launcher" ] && [ ! -e "$HOME/.ghostty-extreme/features/localhost-off" ] \
+  if [ "$tool" = "Bash" ] && [ -x "$launcher" ] && [ ! -e "${TELLURION_TEST_HOME:-$HOME}/.ghostty-extreme/features/localhost-off" ] \
      && [ -z "${TELLURION_NO_TERMINAL:-}" ]; then
     command=$(jq -r '.tool_input.command // empty' <<<"$input")
     cwd=$(jq -r '.cwd // empty' <<<"$input")
