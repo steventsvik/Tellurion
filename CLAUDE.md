@@ -81,12 +81,13 @@ The maintainer runs Tellurion all day with live agent sessions.
 - Always set `TELLURION_TEST_HOME=<empty folder>` on a test copy: it moves
   `~/.ghostty-extreme` (boards, prompts, hooks) there. It works in every build, the release
   included. Without it, or with one that leads to the real folder, the app refuses to host its
-  tests, and a Debug or ReleaseLocal build refuses to start if it has another bundle id, has any
-  test switch set or isn't in an Applications folder (`DataHome.swift`, exit code 78). A release
-  build is only refused for hosting tests: a test copy made from one needs the variable all the
-  more. `zig build test`, `zig build run`, the Xcode scheme and the test plan set one (an
-  optimized `zig build run` still shares the installed app's preferences). Find the app's files
-  through `AgentTools.root`, never by joining the home folder and the name. Setting `HOME` alone does nothing,
+  tests, and a Debug or ReleaseLocal build refuses to start if its bundle id goes on from the
+  installed app's (as a test copy's must), if a test switch is set, or outside an Applications
+  folder (`DataHome.swift`, exit code 78). A release build is only refused for hosting tests: a
+  test copy made from one needs the variable all the more. `zig build test`, `zig build run`, the
+  Xcode scheme and the test plan set one (an optimized `zig build run` still shares the installed
+  app's preferences). Find the app's files through `AgentTools.root`, never by joining the home
+  folder and the name. Setting `HOME` alone does nothing,
   since an app's `NSHomeDirectory()` ignores it, and the copy would then write into the
   maintainer's boards. The copy's preferences are its own bundle id's domain:
   `defaults write com.steventsvik.ghostty-extreme.test ExtremeEdition board` picks its edition.

@@ -53,7 +53,7 @@ struct DataHomeTests {
     @Test func everyKindOfTestIsRefusedWithoutAFolderOfItsOwn() {
         defer { try? FileManager.default.removeItem(at: scratch) }
         #expect(refuses(nil, .init(bundleID: DataHome.installedID, hostsTests: true)))
-        for id in [".debug", ".test20", "-test"].map({ DataHome.installedID + $0 }) + ["com.example.copy"] {
+        for id in [".debug", ".test20", "-test"].map({ DataHome.installedID + $0 }) + ["com.steventsvik.Ghostty-Extreme.test"] {
             #expect(refuses(nil, built(id: id)), "\(id)")
         }
         // The last is the app a UI test starts: XCTest is in the test's process, not in this one.
@@ -70,14 +70,31 @@ struct DataHomeTests {
         let elsewhere = built(user + "/work/macos/build/ReleaseLocal" + program)
         #expect(refuses(nil, elsewhere))
         #expect(elsewhere.advice(userHome: user).contains("copy it to your Applications folder"))
-        // Moving a copy with another id wouldn't help, so it isn't suggested.
-        #expect(!built(id: "com.example.copy").advice(userHome: user).contains("Applications"))
+        // Moving a test copy wouldn't help, so it isn't suggested.
+        let copy = DataHome.installedID + ".test20"
+        #expect(!built(id: copy).advice(userHome: user).contains("Applications"))
+        #expect(!built(user + "/work" + program, id: copy).advice(userHome: user).contains("Applications"))
         // The `ghostty` command is a link to the app's program.
         let installed = user + "/Applications" + program
         try FileManager.default.createDirectory(atPath: (installed as NSString).deletingLastPathComponent, withIntermediateDirectories: true)
         try Data().write(to: URL(fileURLWithPath: installed))
         try FileManager.default.createSymbolicLink(atPath: user + "/ghostty", withDestinationPath: installed)
         #expect(DataHome.choose(testHome: nil, userHome: user, launch: built(user + "/ghostty", id: nil)) == .use(user))
+    }
+
+    /// The guide's build command makes a build with the test switches, a fork's with its own id.
+    @Test func aForksBuildFollowsTheSameRuleAsOurs() {
+        defer { try? FileManager.default.removeItem(at: scratch) }
+        let program = "/Fork.app/Contents/MacOS/ghostty"
+        for id in ["com.example.fork", "com.steventsvik.other"] {
+            for folder in ["/Applications", user + "/Applications"] {
+                #expect(DataHome.choose(testHome: nil, userHome: user, launch: built(folder + program, id: id)) == .use(user))
+            }
+            let elsewhere = built(user + "/work/macos/build/ReleaseLocal" + program, id: id)
+            #expect(refuses(nil, elsewhere))
+            #expect(elsewhere.advice(userHome: user).contains("copy it to your Applications folder"))
+            #expect(refuses(nil, built("/Applications" + program, id: id, switches: ["TELLURION_TEST_BOARD"])))
+        }
     }
 
     /// Using a design writes to the Ghostty config: a test's own, not the user's.

@@ -16,7 +16,7 @@ import OSLog
 enum DataHome {
     /// The one place this name is joined to a home folder: see `AgentTools.root`.
     static let folderName = ".ghostty-extreme"
-    /// The app people install. Test copies and Debug builds have another id.
+    /// The app people install. Test copies and Debug builds have an id that goes on from this.
     static let installedID = "com.steventsvik.ghostty-extreme"
     /// The exit code of a launch that was refused (`EX_CONFIG`).
     static let refused: Int32 = 78
@@ -65,11 +65,18 @@ enum DataHome {
             return ["/Applications", userHome + "/Applications"].contains { DataHome.isInside(program, $0) }
         }
 
+        /// Whether its id goes on from the installed app's, as those of Debug builds and test
+        /// copies do. An unrelated one is a fork's, whose builds have the switches too.
+        var isTestCopy: Bool {
+            guard let bundleID else { return false }
+            return bundleID != installedID && bundleID.lowercased().hasPrefix(installedID)
+        }
+
         /// Why this is a test, or nil for the app opened as usual.
         func test(userHome: String) -> String? {
             if hostsTests { return "it is running the app's tests" }
             guard isTestBuild else { return nil }
-            if let bundleID, bundleID != installedID { return "it is a test copy or a Debug build (\(bundleID))" }
+            if isTestCopy { return "it is a test copy or a Debug build (\(bundleID ?? ""))" }
             if !switches.isEmpty { return "it was started with \(switches.sorted().joined(separator: ", "))" }
             if !isInstalled(userHome: userHome) { return "it is a build opened outside an Applications folder (\(program ?? ""))" }
             return nil
@@ -77,7 +84,7 @@ enum DataHome {
 
         /// What someone who opened it can do about it.
         func advice(userHome: String) -> String {
-            if bundleID == installedID, !isInstalled(userHome: userHome) {
+            if !isTestCopy, !isInstalled(userHome: userHome) {
                 return "This is a build that isn't in an Applications folder. Opened from here it would change the files of the Tellurion "
                     + "you use, so it didn't start.\n\nTo use it, copy it to your Applications folder and open it there. To try it out "
                     + "apart from your own files, start it with TELLURION_TEST_HOME set to an empty folder."
