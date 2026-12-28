@@ -33,9 +33,28 @@ struct DataHomeTests {
         #expect(refuses(nil, .init(bundleID: DataHome.installedID, hostsTests: true)))
         #expect(refuses(nil, .init(bundleID: DataHome.installedID + ".debug")))
         #expect(refuses(nil, .init(bundleID: DataHome.installedID + ".test20")))
+        #expect(refuses(nil, .init(bundleID: DataHome.installedID + "-test")))
+        #expect(refuses(nil, .init(bundleID: "com.example.copy")))
+        // A build made for this Mac has the installed app's id: it is told by where it is.
+        #expect(refuses(nil, .init(bundleID: DataHome.installedID, buildFolder: "/work/macos/build/ReleaseLocal/Ghostty.app")))
         #expect(refuses(nil, .init(bundleID: DataHome.installedID, switches: ["TELLURION_TEST_BOARD"])))
         // The app a UI test starts: XCTest is in the test's process, not in this one.
         #expect(refuses(nil, .init(bundleID: DataHome.installedID, switches: ["GHOSTTY_USER_DEFAULTS_SUITE"])))
+    }
+
+    @Test func aBuildIsTheInstalledAppOnceItIsInApplications() throws {
+        defer { try? FileManager.default.removeItem(at: scratch) }
+        let program = "/Tellurion.app/Contents/MacOS/ghostty"
+        for folder in ["/Applications", user + "/Applications"] {
+            #expect(DataHome.Launch.outsideApplications(folder + program, userHome: user) == nil)
+        }
+        #expect(DataHome.Launch.outsideApplications(user + "/work/build" + program, userHome: user) != nil)
+        // The `ghostty` command is a link to the app's program.
+        let installed = user + "/Applications" + program
+        try FileManager.default.createDirectory(atPath: (installed as NSString).deletingLastPathComponent, withIntermediateDirectories: true)
+        try Data().write(to: URL(fileURLWithPath: installed))
+        try FileManager.default.createSymbolicLink(atPath: user + "/ghostty", withDestinationPath: installed)
+        #expect(DataHome.Launch.outsideApplications(user + "/ghostty", userHome: user) == nil)
     }
 
     @Test func aTestWithAFolderOfItsOwnUsesIt() {
@@ -55,7 +74,17 @@ struct DataHomeTests {
         let linkedInside = scratch.appendingPathComponent("linked-inside").path
         try files.createDirectory(atPath: linkedInside, withIntermediateDirectories: true)
         try files.createSymbolicLink(atPath: linkedInside + "/.ghostty-extreme", withDestinationPath: user + "/.ghostty-extreme")
-        for home in [user, user + "/", user + "/../user", link, linkedInside, user + "/.ghostty-extreme",
+        // One folder of it, and the other folder the app keeps files in.
+        let linkedChild = scratch.appendingPathComponent("linked-child").path
+        try files.createDirectory(atPath: linkedChild + "/.ghostty-extreme", withIntermediateDirectories: true)
+        try files.createSymbolicLink(atPath: linkedChild + "/.ghostty-extreme/boards", withDestinationPath: user + "/.ghostty-extreme/boards")
+        let linkedSupport = scratch.appendingPathComponent("linked-support").path
+        let support = "/Library/Application Support"
+        try files.createDirectory(atPath: user + support + "/GhosttyEXTREME", withIntermediateDirectories: true)
+        try files.createDirectory(atPath: linkedSupport + "/Library", withIntermediateDirectories: true)
+        try files.createSymbolicLink(atPath: linkedSupport + support, withDestinationPath: user + support)
+        for home in [linkedChild, linkedChild + "/.ghostty-extreme/boards/new/deep", linkedSupport,
+                     user, user + "/", user + "/../user", link, linkedInside, user + "/.ghostty-extreme",
                      user + "/.ghostty-extreme/boards", user + "/.ghostty-extreme/not-there-yet", "relative/folder"] {
             #expect(refuses(home, .init(hostsTests: true)), "\(home)")
             #expect(refuses(home, installed), "\(home)")
@@ -93,9 +122,10 @@ struct DataHomeTests {
     }
 
     /// The app itself, started as a test copy whose test home was forgotten, says so and quits.
-    /// The system denies it the real folder all the while, so a broken guard can't do harm here:
+    /// The system denies it writing in the home folder, and reading the app's, all the while, so a broken guard can't do harm here:
     /// the app would keep running, and fail this by still being there.
-    @Test func theAppQuitsRatherThanUseTheRealFolder() throws {
+    @Test(.enabled(if: Bundle.main.bundleIdentifier != DataHome.installedID, "it would start as the installed app"))
+    func theAppQuitsRatherThanUseTheRealFolder() throws {
         defer { try? FileManager.default.removeItem(at: scratch) }
         let program = try #require(Bundle.main.executablePath)
         let real = NSHomeDirectory() + "/.ghostty-extreme"
@@ -103,7 +133,7 @@ struct DataHomeTests {
         for home in [nil, NSHomeDirectory()] {
             let app = Process()
             app.executableURL = URL(fileURLWithPath: "/usr/bin/sandbox-exec")
-            app.arguments = ["-p", "(version 1)(allow default)(deny file-write* (subpath \"\(real)\") (subpath \"\(support)\"))"
+            app.arguments = ["-p", "(version 1)(allow default)(deny file-write* (subpath \"\(NSHomeDirectory())\"))"
                 + "(deny file-read-data (subpath \"\(real)\") (subpath \"\(support)\"))", program]
             app.environment = ["PATH": "/usr/bin:/bin", "HOME": scratch.path].merging(home.map { ["TELLURION_TEST_HOME": $0] } ?? [:]) { $1 }
             let errors = Pipe()
