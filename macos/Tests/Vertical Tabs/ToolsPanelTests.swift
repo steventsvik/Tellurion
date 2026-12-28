@@ -31,6 +31,15 @@ struct ToolsPanelTests {
         for feature: TellurionFeature in [.flightRules, .budgets, .phone] { #expect(feature.settingsWindow != nil) }
     }
 
+    /// The page is called Teams everywhere; people who knew it as Orchestrator still find it.
+    @Test func aBoardsTeamsPageIsFoundByItsOldName() {
+        #expect(SidebarPage.orchestrator.title == "Teams")
+        for query in ["teams", "Orchestrator", "manager"] {
+            #expect(ToolsPanelSize.matches(ToolsPanelSize.words(query), title: SidebarPage.orchestrator.title,
+                                           detail: BoardOrchestratorsPage.summary, group: "Sidebar"))
+        }
+    }
+
     @Test func whatWasAskedForByNameComesFirst() {
         #expect(ToolsPanelSize.first({ $0.hasPrefix("a") }, of: ["localhost", "agents", "checks", "activity"]) == ["agents", "activity", "localhost", "checks"])
     }

@@ -89,14 +89,14 @@ struct PageHost: View {
             }
             .buttonStyle(.plain)
             .help(owner is BoardController ? "Back to the board (Esc)" : "Back to the terminal (Esc)")
-            Text(owner is BoardController && page == .orchestrator ? "Orchestrator" : page.title)
+            Text(page.title)
                 .font(Tellurion.font(.label, weight: .semibold))
                 .foregroundColor(Tellurion.text)
             let sections = SidebarPages.sections(of: page)
             if sections.count > 1 {
                 HStack(spacing: 2) {
                     ForEach(sections) { item in
-                        // On a board the Orchestrator page's first part is that board's orchestrators.
+                        // On a board the Teams page's first part is that board's orchestrators.
                         let onBoard = owner is BoardController && page == .orchestrator && item.id == "map"
                         PageSectionButton(title: onBoard ? "This board" : item.title, selected: item.id == section) {
                             pages.choose(item.id, of: page)
