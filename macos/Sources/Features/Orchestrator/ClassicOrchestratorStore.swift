@@ -44,7 +44,11 @@ struct ClassicOrchestratorRecord: Codable, Equatable {
         if record.members?.isEmpty == true { record.members = nil }
         record.controls = controls.map(\.checked).flatMap { $0.isEmpty ? nil : $0 }
         record.run = run.flatMap { UUID(uuidString: $0)?.uuidString }
-        record.leftOut = leftOut.map { Array(Set($0.compactMap { UUID(uuidString: $0)?.uuidString }).sorted().prefix(200)) }
+        // In the order they were taken off; past the limit the latest are kept.
+        var out = Set<String>()
+        record.leftOut = leftOut.map { ids in
+            Array(ids.compactMap { UUID(uuidString: $0)?.uuidString }.filter { out.insert($0).inserted }.suffix(200))
+        }
         if record.leftOut?.isEmpty == true { record.leftOut = nil }
         return record
     }

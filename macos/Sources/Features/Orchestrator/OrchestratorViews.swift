@@ -198,14 +198,23 @@ struct OrchestratorWiredRow: View {
             .frame(maxHeight: .infinity)
             .contentShape(Rectangle())
             .onTapGesture(perform: focus)
-            if hovering {
-                ForEach(actions.indices, id: \.self) { index in
-                    icon(actions[index].symbol, actions[index].help, action: actions[index].run)
+            // The buttons keep their place while they're hidden, so the part that goes to the
+            // terminal never reaches under them.
+            ZStack(alignment: .trailing) {
+                HStack(spacing: 9) {
+                    ForEach(actions.indices, id: \.self) { index in
+                        icon(actions[index].symbol, actions[index].help, action: actions[index].run)
+                    }
                 }
-            } else if row.paused {
-                PausedPill()
-            } else if row.kind != nil {
-                AgentStatusPill(activity: row.activity)
+                .opacity(hovering ? 1 : 0)
+                .allowsHitTesting(hovering)
+                if !hovering {
+                    if row.paused {
+                        PausedPill()
+                    } else if row.kind != nil {
+                        AgentStatusPill(activity: row.activity)
+                    }
+                }
             }
         }
         .padding(.horizontal, 8)

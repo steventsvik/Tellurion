@@ -337,7 +337,8 @@ enum DemoDirector {
         case "search":
             SessionSearch.show(folder: target?.focusedSurface?.pwd)
         case "orch":
-            let shown = target.flatMap { ClassicOrchestrators.show(from: $0) }
+            let shown = target.flatMap { orchestrator(of: $0) }
+            ClassicOrchestrators.show(from: target)
             note("orch \(shown.map { "\($0.projectName) wired=\($0.team.members.count)" } ?? "no project")")
         case "orchwire":
             guard let target, let surface = target.focusedSurface, let orchestrator = orchestrator(of: target) else { return }

@@ -331,7 +331,7 @@ extension GlassesServer {
             case .commandHistory:
                 if let owner { CommandBlocksPanel.shared.toggle(owner) } else { opened = false }
             case .mission: MissionControl.show()
-            case .orchestrator: opened = ClassicOrchestrators.show(from: owner) != nil
+            case .orchestrator: opened = ClassicOrchestrators.show(from: owner)
             case .agents: StandingAgentsWindow.show(folder: folder)
             case .inbox: IssueInboxWindow.show()
             case .journal: JournalWindow.show()

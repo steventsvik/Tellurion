@@ -294,7 +294,16 @@ struct OrchestratorRemovalTests {
         ])
         let orchestrators = ClassicOrchestrators(store: ClassicOrchestratorStore(file: file))
         #expect(orchestrators.list.isEmpty && orchestrators.has(root: root) && orchestrators.has(root: "/tmp/other"))
+        // With no tab open in either, the page still lists both, each with one to remove.
+        let listed = OrchestratorProject.list(orchestrators, open: ["/tmp/tab"], including: nil)
+        #expect(Set(listed.filter(\.hasOrchestrator).map(\.root)) == [root, "/tmp/other"] && listed.count == 3)
+        #expect(listed.filter(\.hasOrchestrator).allSatisfy { $0.line == "Saved, no terminals open" })
+        // Listing them opened neither.
+        #expect(orchestrators.list.isEmpty)
+        #expect(OrchestratorProject.list(orchestrators, open: [root], including: nil).first { $0.root == root }?.line == "Saved, not open")
+        #expect(listed.first { $0.root == "/tmp/tab" }?.line == "No orchestrator yet")
         orchestrators.remove(root: root)
+        #expect(!OrchestratorProject.list(orchestrators, open: [], including: nil).contains { $0.root == root })
         #expect(Set(ClassicOrchestratorStore(file: file).load().keys) == ["/tmp/other"])
         // Opened, with no agents: removed the same way.
         orchestrators.open(root: "/tmp/other")
@@ -327,6 +336,9 @@ struct OrchestratorRemovalTests {
         atHome.wire([closing])
         atHome.prune(keeping: [panes[0]])
         #expect(atHome.leftOut == [panes[0]])
+        // Also when no managed one closed with it.
+        atHome.prune(keeping: [])
+        #expect(atHome.leftOut.isEmpty)
     }
 
     @Test func whatWasLeftOutIsCheckedAsItIsRead() {
@@ -334,6 +346,8 @@ struct OrchestratorRemovalTests {
         let record = ClassicOrchestratorRecord(leftOut: ["not an id", pane.uuidString, pane.uuidString.lowercased()]).checked
         #expect(record.leftOut == [pane.uuidString] && !record.isEmpty)
         #expect(ClassicOrchestratorRecord(leftOut: ["nope"]).checked.isEmpty)
+        let many = (0..<250).map { _ in UUID().uuidString }
+        #expect(ClassicOrchestratorRecord(leftOut: many).checked.leftOut == Array(many.suffix(200)))
     }
 
     @Test func theQuestionSaysTheAgentsStay() {
