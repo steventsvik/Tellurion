@@ -14,6 +14,7 @@ What changed in each Tellurion (formerly GhosttyEXTREME) release. Work in progre
 - **Documents as Markdown, with MinerU.** An agent that has the web tool can ask for a PDF, a Word, PowerPoint or Excel file, an e-book or a scanned image in its project as clean Markdown (`read_document`), tables and all. It's converted on your Mac by [MinerU](https://github.com/opendatalab/MinerU) if you've installed it (`mineru-kit` 4 or later); Tellurion doesn't include or install it, and the Web Tool window says whether it's there.
   - A document never leaves your Mac for this: MinerU is only ever run locally. The first read of a long document takes minutes; after that it's kept until the file changes.
   - Only files inside the folder the session works in are read. Without MinerU, or when it fails or takes more than five minutes, the agent is told so and reads the file some other way.
+  - **ARTEX Pentest:** a PDF, an Office file or a scan you attach to a test is converted too, and its Markdown goes beside the original (`name.pdf.md`), so the planner can read it. The form says under each file whether it's converting, converted, or going as it is and why. Launching never waits for a conversion: before it's done, without MinerU or after it failed, the file goes as it did before.
 
 ## 2.8.0
 

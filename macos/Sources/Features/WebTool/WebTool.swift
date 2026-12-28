@@ -45,13 +45,39 @@ enum WebTool {
         }
     }
 
+    /// MinerU on this Mac, as the script found it.
+    struct MinerU: Decodable, Equatable {
+        var installed = false
+        var version: String?
+        var page = ""
+
+        var summary: String {
+            if installed { return "\(version.map { "Version \($0)" } ?? "Installed"). Documents are converted to Markdown on this Mac" }
+            return "Not installed. Agents and ARTEX get documents as they are"
+        }
+    }
+
     struct Setup: Decodable, Equatable {
         var agentReach = AgentReach()
+        var mineru = MinerU()
         var connected: [String: Bool] = [:]
 
         enum CodingKeys: String, CodingKey {
             case agentReach = "agent_reach"
+            case mineru
             case connected
+        }
+
+        init(agentReach: AgentReach = AgentReach(), mineru: MinerU = MinerU(), connected: [String: Bool] = [:]) {
+            (self.agentReach, self.mineru, self.connected) = (agentReach, mineru, connected)
+        }
+
+        /// The script installed by an earlier version says nothing of MinerU.
+        init(from decoder: Decoder) throws {
+            let values = try decoder.container(keyedBy: CodingKeys.self)
+            agentReach = try values.decode(AgentReach.self, forKey: .agentReach)
+            mineru = try values.decodeIfPresent(MinerU.self, forKey: .mineru) ?? MinerU()
+            connected = try values.decode([String: Bool].self, forKey: .connected)
         }
     }
 
