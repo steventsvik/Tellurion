@@ -16,7 +16,7 @@ import OSLog
 enum DataHome {
     /// The one place this name is joined to a home folder: see `AgentTools.root`.
     static let folderName = ".ghostty-extreme"
-    /// The app people install. Test copies and Debug builds have another id.
+    /// The app people install. Test copies and Debug builds have an id that goes on from this.
     static let installedID = "com.steventsvik.ghostty-extreme"
     /// The exit code of a launch that was refused (`EX_CONFIG`).
     static let refused: Int32 = 78
@@ -39,36 +39,22 @@ enum DataHome {
         var hostsTests = false
         /// Test switches that are set, in builds that have them.
         var switches: [String] = []
-        /// For a build with test switches, which has the installed app's id: where its program is
-        /// when that isn't an Applications folder. Someone who builds the app copies it there.
-        var buildFolder: String?
 
         static var current: Launch {
-            Launch(bundleID: Bundle.main.bundleIdentifier, hostsTests: loadedXCTest, switches: TestHooks.switchesSet,
-                   buildFolder: TestHooks.available ? outsideApplications(Bundle.main.executablePath, userHome: NSHomeDirectory()) : nil)
-        }
-
-        /// The program with its links followed (a `ghostty` command is one), if it isn't in Applications.
-        static func outsideApplications(_ program: String?, userHome: String) -> String? {
-            guard let program = program.map(DataHome.resolved) else { return nil }
-            return ["/Applications", userHome + "/Applications"].contains { DataHome.isInside(program, $0) } ? nil : program
+            Launch(bundleID: Bundle.main.bundleIdentifier, hostsTests: loadedXCTest, switches: TestHooks.switchesSet)
         }
 
         /// Why this is a test, or nil for the installed app opened as usual.
         var test: String? {
             if hostsTests { return "it is running the app's tests" }
-            if let bundleID, bundleID != installedID { return "it is a test copy or a Debug build (\(bundleID))" }
+            if let bundleID, bundleID.hasPrefix(installedID + ".") { return "it is a test copy or a Debug build (\(bundleID))" }
             if !switches.isEmpty { return "it was started with \(switches.sorted().joined(separator: ", "))" }
-            if let buildFolder { return "it is a build opened outside the Applications folder (\(buildFolder))" }
             return nil
         }
 
-        /// Xcode puts XCTest into the app before its first line runs, and says so in the
-        /// environment. Nothing else does.
+        /// Xcode puts XCTest into the app before its first line runs. Nothing else does.
         private static var loadedXCTest: Bool {
-            let environment = ProcessInfo.processInfo.environment
-            if environment["XCTestConfigurationFilePath"] != nil || environment["XCTestBundlePath"] != nil { return true }
-            return (0..<_dyld_image_count()).contains { index in
+            (0..<_dyld_image_count()).contains { index in
                 guard let name = _dyld_get_image_name(index) else { return false }
                 return (String(cString: name) as NSString).lastPathComponent.contains("XCTest")
             }
@@ -87,12 +73,7 @@ enum DataHome {
         }
         guard testHome.hasPrefix("/") else { return .refuse("TELLURION_TEST_HOME has to be a full path, not \(testHome).") }
         let users = userHome + "/" + folderName
-        let support = "/Library/Application Support/GhosttyEXTREME"
-        let own = testHome + "/" + folderName
-        // What's in it may be a link of its own.
-        let places = [testHome, own, testHome + support]
-            + ((try? FileManager.default.contentsOfDirectory(atPath: own)) ?? []).map { own + "/" + $0 }
-        guard !isSame(testHome, userHome), !places.contains(where: { isInside($0, users) || isInside($0, userHome + support) }) else {
+        guard !isSame(testHome, userHome), !isInside(testHome, users), !isInside(testHome + "/" + folderName, users) else {
             return .refuse("TELLURION_TEST_HOME (\(testHome)) leads to your own files.")
         }
         return .use(testHome)
@@ -105,7 +86,7 @@ enum DataHome {
     }
 
     /// Whether `path` is `folder` or somewhere under it.
-    fileprivate static func isInside(_ path: String, _ folder: String) -> Bool {
+    private static func isInside(_ path: String, _ folder: String) -> Bool {
         var url = URL(fileURLWithPath: resolved(path))
         while url.path != "/" {
             if isSame(url.path, folder) { return true }
@@ -114,15 +95,8 @@ enum DataHome {
         return false
     }
 
-    /// The path with its links followed, also when its last parts aren't there yet.
-    fileprivate static func resolved(_ path: String) -> String {
-        var url = URL(fileURLWithPath: path)
-        var missing: [String] = []
-        while url.path != "/", !FileManager.default.fileExists(atPath: url.path) {
-            missing.insert(url.lastPathComponent, at: 0)
-            url.deleteLastPathComponent()
-        }
-        return missing.reduce(url.resolvingSymlinksInPath()) { $0.appendingPathComponent($1) }.standardizedFileURL.path
+    private static func resolved(_ path: String) -> String {
+        URL(fileURLWithPath: path).standardizedFileURL.resolvingSymlinksInPath().path
     }
 
     /// The file system's own answer to which folder it is, or nil when there is none.
