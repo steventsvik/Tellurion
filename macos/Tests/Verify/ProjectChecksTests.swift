@@ -317,6 +317,18 @@ struct ProjectCheckStoreTests {
         #expect(again.check(for: "/work/other") == nil)
     }
 
+    @Test func theFilesACheckDependsOnAreSavedAndOlderFilesHaveNone() throws {
+        let folder = try scratch("check-store")
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let url = folder.appendingPathComponent("checks.json")
+        var store = ProjectCheckStore(url: url)
+        store.set(ProjectCheck(command: "swift test", paths: ["Sources/**", "*.json"]), for: "/work/app")
+        #expect(ProjectCheckStore(url: url).check(for: "/work/app")?.paths == ["Sources/**", "*.json"])
+        // A file saved before checks had paths.
+        try Data(#"{"projects": {"/work/lib": {"command": "make test", "timeout": 60, "autoSend": true}}}"#.utf8).write(to: url)
+        #expect(ProjectCheckStore(url: url).check(for: "/work/lib") == ProjectCheck(command: "make test", timeout: 60, autoSend: true))
+    }
+
     @Test func anEmptyCommandRemovesTheCheck() throws {
         let folder = try scratch("check-store")
         defer { try? FileManager.default.removeItem(at: folder) }
