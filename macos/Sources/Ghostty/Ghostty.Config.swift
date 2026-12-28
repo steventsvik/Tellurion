@@ -69,6 +69,12 @@ extension Ghostty {
                 ghostty_config_load_file(cfg, path)
             } else {
                 ghostty_config_load_default_files(cfg)
+#if os(macOS)
+                // Tellurion: a test copy's design is in its own home (see GhosttyDesignConfig).
+                if let own = TestHooks.home.map(GhosttyDesignConfig.testConfigFile), FileManager.default.fileExists(atPath: own.path) {
+                    ghostty_config_load_file(cfg, own.path)
+                }
+#endif
             }
 
             // We only load CLI args when not running in Xcode because in Xcode we
