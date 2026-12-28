@@ -1,3 +1,4 @@
+import Foundation
 import Testing
 @testable import Ghostty
 
@@ -16,6 +17,21 @@ import Testing
             for section in page.sections { #expect(page.features.contains(section.feature)) }
         }
         #expect(Set(SidebarPage.allCases.map(\.symbol)).count == SidebarPage.allCases.count)
+    }
+
+    /// Every tab has its own page: Esc goes to the one in the window it was pressed in.
+    @Test func escGoesToThePageInItsOwnWindow() {
+        let pages = SidebarPages.shared, front = NSObject(), behind = NSObject()
+        var used: [String] = []
+        pages.takesEscape(over: front) { used.append("front"); return true }
+        pages.takesEscape(over: behind) { used.append("behind"); return true }
+        pages.escapePressed(over: front)
+        pages.leavesEscape(over: behind)
+        pages.escapePressed(over: front)
+        #expect(used == ["front", "front"])
+        pages.leavesEscape(over: front)
+        pages.escapePressed(over: front)
+        #expect(used.count == 2)
     }
 
     @Test func proofsIsOffUntilItIsSwitchedOn() {

@@ -73,11 +73,27 @@ The maintainer runs Tellurion all day with live agent sessions.
   `TELLURION_TEST_HEALTH=critical|stall` (the health monitor sees critical memory, or one main-thread stall),
   `TELLURION_PHONE_DEV=1` (phone access on this Mac only, without Tailscale; `TELLURION_PHONE_DEV_PORT=<port>` moves it off the installed app's port, and `TELLURION_PHONE_DEV_KIND=glasses` makes `TELLURION_PHONE_DEV_CODE` a code for glasses),
   `TELLURION_TEST_DRAW_HIDDEN=1` (terminals keep drawing, and the sidebar keeps refreshing, in a window nobody can see) and
-  `TELLURION_DEMO_BACKGROUND=1` (the demo script doesn't bring the app to the front); with
-  those two and `open -g`, a script's `scroll` and `shot` lines test the terminal without
-  showing anything on screen. They're read through `TestHooks.swift` and exist only
+  `TELLURION_DEMO_BACKGROUND=1` (the copy stays behind the user's work: see the next point). They're read through `TestHooks.swift` and exist only
   in builds made with the `TELLURION_TEST_HOOKS` flag: Debug, and ReleaseLocal as built
   above. `release.sh` builds without it and checks that the shipped app has none of them.
+- The one way to run a test copy while the maintainer uses the Mac: a Debug or ReleaseLocal build
+  with a bundle id that starts with `com.steventsvik.ghostty-extreme.` and ends in `.test`,
+  ad-hoc signed, with its program started directly. Not `open`, the Finder or Xcode's Run, which
+  bring an app to the front before it can say no:
+
+  ```sh
+  lsappinfo info -only pid "$(lsappinfo front)"   # before, during and after: never the copy's
+  env -i HOME=$HOME USER=$USER PATH=/usr/bin:/bin:/usr/sbin:/sbin TELLURION_TEST_HOME=<empty folder> \
+    TELLURION_DEMO_BACKGROUND=1 TELLURION_TEST_DRAW_HIDDEN=1 TELLURION_TEST_LOG=<file> TELLURION_DEMO=<script> \
+    <copy>.app/Contents/MacOS/ghostty --window-save-state=never & echo $!
+  ```
+
+  With `TELLURION_DEMO_BACKGROUND=1` (`StayBehind.swift`) nothing brings the copy forward or gives
+  it the keyboard, and its windows are clear and let the pointer through, so look at it with the
+  scripts' `shot`, `snap` and `snapshot`, not with a picture of the screen. It has no key window
+  (the board script's `keys` does nothing), no full screen, and a modal question is cancelled. If
+  the front app is ever the copy, kill it by its pid and report it. The app's unit tests take the
+  switch as `TEST_RUNNER_TELLURION_DEMO_BACKGROUND=1`; UI tests always take the screen.
 - Always set `TELLURION_TEST_HOME=<empty folder>` on a test copy: it moves
   `~/.ghostty-extreme` (boards, prompts, hooks) there. It works in every build, the release
   included. The app's tests, a build with another bundle id and a launch with any test switch

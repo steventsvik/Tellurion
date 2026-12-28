@@ -622,7 +622,7 @@ enum GlassesTool: String, CaseIterable {
         case .visualFix: return "Visual Fix"
         case .commandHistory: return "Command history"
         case .mission: return "Mission Control"
-        case .orchestrator: return "Orchestrator"
+        case .orchestrator: return "Teams"
         case .agents: return "Standing agents"
         case .inbox: return "Inbox"
         case .journal: return "Journal"

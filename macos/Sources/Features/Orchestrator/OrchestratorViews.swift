@@ -77,7 +77,7 @@ struct OrchestratorEntryRow: View {
         switch kind {
         case .user: return "You: "
         case .thought: return "Its reasoning: "
-        case .say: return "Orchestrator: "
+        case .say: return "It says: "
         case .action: return "Did: "
         case .event: return "Heard: "
         case .error: return "Problem: "

@@ -97,6 +97,10 @@ struct DreamCoreTests {
         let onBoard = OrchestratorPrompt.memberIntro(role: nil, orchestrator: "Vega", place: .board) + " Your task: look at it."
         #expect(read([you(onBoard), you("From Vega: go on", 1)]) == nil)
         #expect(try #require(read([you("Go"), agent("Done", 1), you("From Orchestrator, to you as the A: no, stop", 20)])).prompts.map(\.text) == ["Go"])
+        // A manager, named or not.
+        for name in [ManagerName.forAgents(nil), ManagerName.forAgents("Vega")] {
+            #expect(try #require(read([you("Go"), agent("Done", 1), you("From \(name): no, stop", 20)])).prompts.map(\.text) == ["Go"])
+        }
     }
 
     @Test func answeringAQuestionIsntAllowingSomething() throws {

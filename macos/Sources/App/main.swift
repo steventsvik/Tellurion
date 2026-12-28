@@ -13,6 +13,9 @@ setenv("GHOSTTY_EXTREME_AGENT_EVENTS", "1", 1)
 // `tellurion` and `localhost` by name in every terminal (see CommandPath).
 CommandPath.install()
 
+// Tellurion: a test copy asked to stay behind the user's windows can't come forward.
+MainActor.assumeIsolated { StayBehind.install() }
+
 // Initialize Ghostty global state. We do this once right away because the
 // CLI APIs require it and it lets us ensure it is done immediately for the
 // rest of the app.
