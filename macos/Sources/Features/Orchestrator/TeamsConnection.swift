@@ -5,31 +5,32 @@ import Foundation
 /// The saved teams as the Teams page asks for them.
 final class TeamsConnection: SavedTeamsSource {
     private let library: SavedTeamLibrary
+    private let setups: SavedTeamList
     private let all: ClassicOrchestrators
-    /// The agents on this Mac, once known, stay known.
-    private var known = false
 
-    init(library: SavedTeamLibrary = .shared, all: ClassicOrchestrators = .shared) {
+    init(library: SavedTeamLibrary = .shared, setups: SavedTeamList = .shared, all: ClassicOrchestrators = .shared) {
         self.library = library
+        self.setups = setups
         self.all = all
     }
 
     /// Once, as the app starts.
     static func connect() {
         guard SavedTeams.source == nil else { return }
-        SavedTeamActions.managerName = { $0.name }
-        SavedTeamActions.setManagerName = { $1.setName($0) }
+        connectNames()
         SavedTeams.source = TeamsConnection()
         SavedTeamLibrary.shared.lookUp()
     }
 
+    /// Saved teams read and set the manager's name through these.
+    static func connectNames() {
+        SavedTeamActions.managerName = { $0.name }
+        SavedTeamActions.setManagerName = { $1.setName($0) }
+    }
+
     var changes: AnyPublisher<Void, Never> { library.changes }
 
-    /// A plan is only answered once the agents have been looked up.
-    var isReady: Bool {
-        if !known, let first = library.rows().first { known = (try? library.plan(first.id)) != nil }
-        return known
-    }
+    var isReady: Bool { library.isReady }
 
     func rows() -> [SavedTeamRow] {
         library.rows().map { SavedTeamRow(id: $0.id, name: $0.name, folder: $0.folder, members: $0.members, isOpen: $0.isOpen, lastOpened: $0.lastOpened) }
@@ -38,19 +39,53 @@ final class TeamsConnection: SavedTeamsSource {
     func leftOut(root: String, name: String) -> [String] { library.leftOut(root: root, name: name) }
     func capture(root: String, name: String) throws -> [String] { try library.capture(root: root, name: name) }
 
-    func open(_ id: UUID, from tab: TerminalController?) throws -> [String] {
+    func open(_ id: UUID, from tab: TerminalController?, keeping: Bool) throws -> [String] {
         // A team brings its own members. Made here first, its manager takes on none of the agents
         // already in the folder, so none has to be let go and listed as one you removed.
-        if try library.plan(id).refusal == nil, let folder = library.rows().first(where: { $0.id == id })?.folder {
-            all.open(root: folder, from: tab, adopting: false)
+        let before = setups.team(id)
+        var manager: ClassicOrchestrator?
+        if try library.plan(id).refusal == nil, let before { manager = all.open(root: before.folder, from: tab, adopting: false) }
+        let own = manager?.own
+        let lines = try library.open(id, from: tab)
+        if keeping, let manager, let own { manager.putBack(own) }
+        // Its members have their tabs again: the ones they had before a relaunch aren't agents to wait for.
+        if let before { all.forget(Self.replaced(all.away(root: before.folder), by: before.members), root: before.folder) }
+        return lines
+    }
+
+    /// Which agents without a terminal are these members as they were: in the terminal a member
+    /// was last in, or going by its name.
+    static func replaced(_ away: [ClassicOrchestratorRecord.Member], by members: [SavedTeam.Member]) -> Set<UUID> {
+        let tabs = Set(members.compactMap(\.tab)), names = Set(members.map(\.title))
+        return Set(away.filter { tabs.contains($0.pane) || $0.name.map(names.contains) == true }.compactMap { UUID(uuidString: $0.pane) })
+    }
+
+    func replacing(_ id: UUID) -> [String] {
+        guard let setup = setups.team(id), let plan = try? library.plan(id), plan.refusal == nil else { return [] }
+        let name = all.orchestrator(root: setup.folder)?.name ?? all.record(root: setup.folder)?.name
+        let renamed = setup.manager != nil && name != nil && name != setup.manager && name != ManagerName.standard(folder: setup.folder)
+        // Also what's on its usual setting now and isn't in the saved team.
+        var differing = Set(plan.replaces + (renamed ? ["manager's name"] : []))
+        let open = all.orchestrator(root: setup.folder)
+        if let now = open.map(SavedTeamActions.settings(of:)) ?? all.record(root: setup.folder).map({
+            SavedTeam.Settings(goal: $0.goal, turns: $0.turns, engine: $0.engine, controls: $0.controls)
+        }) {
+            if now.turns == nil, let turns = setup.turns, turns != OrchestratorTeams.turns { differing.insert("turn limit") }
+            if now.engine == nil, let engine = setup.engine, engine != open?.brain.engine?.rawValue { differing.insert("engine") }
+            if now.controls == nil, setup.controls?.isEmpty == false { differing.insert("setup") }
         }
-        return try library.open(id, from: tab)
+        return ["goal", "turn limit", "engine", "setup", "manager's name"].filter(differing.contains)
     }
 
     func closing(_ id: UUID) -> SavedTeamQuestion? {
         library.closing(id).map { asked in
-            SavedTeamQuestion(title: asked.title, tabs: asked.items.map(\.label), message: asked.message, button: asked.button) { [library] in
+            SavedTeamQuestion(title: asked.title, tabs: asked.items.map(\.label), message: asked.message, button: asked.button) { [library, setups, all] in
+                let manager = setups.team(id).flatMap { all.orchestrator(root: $0.folder) }
+                let mine = asked.items.map(\.pane).filter { manager?.isWired($0) == true }
                 try library.close(id, asked: asked)
+                // At once, not when the tabs are seen to be gone: opened again or quit right
+                // after, the team would still count them. One that moved to another team since stays there.
+                all.release(mine)
             }
         }
     }

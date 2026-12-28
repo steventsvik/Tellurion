@@ -20,6 +20,9 @@ struct SavedTeam: Codable, Identifiable, Equatable {
         var model: String?
         /// The session it was on when the team was saved.
         var session: String?
+        /// The terminal it was last in. Restored windows keep their terminals' ids, so a tab is
+        /// still known as this member's after a relaunch, whatever it's called by then.
+        var tab: String?
 
         /// What it's called where it's listed: its tab's name, or its agent's.
         var title: String { name ?? SavedTeam.title(ofProgram: program) }
@@ -137,6 +140,7 @@ struct SavedTeam: Codable, Identifiable, Equatable {
             next.account = member.account.flatMap { UUID(uuidString: $0)?.uuidString }
             next.model = member.model.flatMap { OrchestratorControls.isModelName($0) ? $0 : nil }
             next.session = member.session.flatMap { UUID(uuidString: $0)?.uuidString }
+            next.tab = member.tab.flatMap { UUID(uuidString: $0)?.uuidString }
             return next
         }
         setup.members = Array(setup.members.prefix(OrchestratorTeams.maxAgents))
@@ -232,10 +236,16 @@ final class SavedTeamList: ObservableObject {
     }
 
     /// A team was just opened in its folder: it's the folder's team now, and when is kept.
-    /// One that isn't saved (any more) only stops being the folder's.
-    func opened(_ id: UUID, in folder: String, at date: Date = Date()) {
+    /// One that isn't saved (any more) only stops being the folder's. `tabs`: the terminal each
+    /// member is in now.
+    func opened(_ id: UUID, in folder: String, tabs: [UUID: UUID] = [:], at date: Date = Date()) {
         guard team(id) != nil else { return noteCurrent(nil, for: folder) }
-        _ = change(id) { $0.opened = date }
+        _ = change(id) { team in
+            team.opened = date
+            for index in team.members.indices {
+                if let tab = tabs[team.members[index].id] { team.members[index].tab = tab.uuidString }
+            }
+        }
         noteCurrent(id, for: folder)
     }
 
@@ -274,11 +284,12 @@ final class SavedTeamList: ObservableObject {
         var copy = list[index]
         copy.id = UUID()
         copy.name = Self.freeName(like: copy.name, taken: list.map(\.name))
-        // Members get ids of their own; the sessions stay with the team they were saved in.
+        // Members get ids of their own; the sessions and tabs stay with the team they were saved in.
         copy.members = copy.members.map { member in
             var next = member
             next.id = UUID()
             next.session = nil
+            next.tab = nil
             return next
         }
         copy.opened = nil

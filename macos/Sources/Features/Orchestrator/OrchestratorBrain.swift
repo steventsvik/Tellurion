@@ -85,6 +85,19 @@ final class OrchestratorBrain: ObservableObject {
         }
     }
 
+    /// The engine with the conversation it's in, which choosing another engine ends.
+    struct Seat: Equatable {
+        var engine: Engine?, session: String?, model: String?
+    }
+
+    var seat: Seat {
+        get { Seat(engine: engine, session: session, model: sessionModel) }
+        set {
+            if engine != newValue.engine { engine = newValue.engine }
+            (session, sessionModel) = (newValue.session, newValue.model)
+        }
+    }
+
     weak var host: OrchestratorHost?
     let id: UUID
     /// Whether choosing an engine also makes it the one new orchestrators start with.

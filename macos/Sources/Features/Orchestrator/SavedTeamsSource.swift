@@ -46,13 +46,16 @@ protocol SavedTeamsSource: AnyObject {
     var isReady: Bool { get }
     /// `isOpen` is whether its tabs are open now, not what was saved. Cheap: asked every time the page refreshes.
     func rows() -> [SavedTeamRow]
-    /// Saves the open team in this folder under a name. Answers with lines to show, such as what
-    /// couldn't be saved; empty when all of it was.
     /// Who saving under this name would drop from the saved team it writes over, by name.
     func leftOut(root: String, name: String) -> [String]
+    /// Saves the open team in this folder under a name. Answers with lines to show, such as what
+    /// couldn't be saved; empty when all of it was.
     func capture(root: String, name: String) throws -> [String]
     /// Lines to show, such as who wasn't started; empty when everyone was.
-    func open(_ id: UUID, from tab: TerminalController?) throws -> [String]
+    /// With `keeping`, the manager's own goal, settings and name stay where they differ from the saved ones.
+    func open(_ id: UUID, from tab: TerminalController?, keeping: Bool) throws -> [String]
+    /// What the folder's manager has now that opening this one would replace, in words: "goal".
+    func replacing(_ id: UUID) -> [String]
     /// What to ask before its terminals are closed, or nil when it isn't open. Nothing closes until
     /// the question's own `close`.
     func closing(_ id: UUID) -> SavedTeamQuestion?

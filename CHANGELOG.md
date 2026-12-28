@@ -53,7 +53,7 @@ What changed in each Tellurion (formerly GhosttyEXTREME) release. Work in progre
   - Opening the page no longer makes a manager or opens a saved one by itself.
   - Search, fold a team to one line, change the teams' order, and use the arrow keys, Return, Delete, ⌘A and Esc.
 - **Teams: save a team and open it again.** **Save Team…** in a manager's menu keeps the team under a name: its manager, goal and settings, and each agent with its role and folder. It's listed on the Teams page under **Saved teams**.
-  - **Open** starts the agents that aren't running in new tabs and puts them on the team. The goal is filled in, not sent.
+  - **Open** starts the agents that aren't running in new tabs and puts them on the team. The goal is filled in, not sent. If the manager has a goal or settings of its own by then, it asks whether to keep them or use the saved ones.
   - **Close…** names every tab it will close and asks first. Only those close, and the team stays saved.
   - Rename, duplicate or delete a saved team from its menu. Saving over one asks first if that drops someone.
   - Accounts and models aren't restored yet: agents start on your usual sign-in and model, and the page says so when that differs from what was saved.
