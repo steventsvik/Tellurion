@@ -10,7 +10,7 @@ run commands. So every result is handed over marked as untrusted: a fixed note t
 not instructions, then the text between two marker lines carrying a code made for that one answer,
 which a page can't know and so can't use to pretend the web text has ended.
 
-Usage: venice-search.py --folder FOLDER
+Usage: web-tool.py --folder FOLDER
 FOLDER may hold "searxng-url", the SearXNG to use; otherwise it's the one `tellurion venice search
 setup` runs. Only the standard library, so it runs wherever Python does.
 """

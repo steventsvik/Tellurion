@@ -347,7 +347,7 @@ class TellurionLocalCodexTests(unittest.TestCase):
         self.run_cli()
         argv = self.argv()
         search = self.setting(argv, "mcp_servers.tellurion_search")
-        self.assertIn("venice-search.py", search)
+        self.assertIn("web-tool.py", search)
         self.assertIn(f'"--folder","{self.root}/venice"', search)
         self.assertIn('"-I"', search)
 

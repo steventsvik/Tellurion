@@ -121,7 +121,7 @@ class SearchTests(unittest.TestCase):
     def start(self, **more):
         environment = {key: value for key, value in os.environ.items() if key.lower() not in ("http_proxy", "https_proxy", "all_proxy", "no_proxy")}
         environment.update(more)
-        self.server = subprocess.Popen([sys.executable, "-I", str(HERE / "venice-search.py"), "--folder", str(self.folder),
+        self.server = subprocess.Popen([sys.executable, "-I", str(HERE / "web-tool.py"), "--folder", str(self.folder),
                                         "--exa-url", self.exa.url, "--searxng-url", self.default_searxng], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                                        text=True, env=environment)
         self.addCleanup(self.stop)

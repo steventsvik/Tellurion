@@ -372,7 +372,7 @@ for line in ${(f)HOOK_LISTING}; do
   HOOK_FILES+=($f)
   [[ $line == 100755* ]] && HOOK_EXECUTABLES+=($f)
 done
-for f in tellurion localhost agent-hook.sh codex-hook.py local-chat.py local-catalog.py venice-search.py; do
+for f in tellurion localhost agent-hook.sh codex-hook.py local-chat.py local-catalog.py web-tool.py; do
   (( ${HOOK_FILES[(Ie)$f]} )) || fail "agent-hooks/$f missing"
 done
 for f in $HOOK_FILES; do
