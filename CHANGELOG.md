@@ -11,6 +11,9 @@ What changed in each Tellurion (formerly GhosttyEXTREME) release. Work in progre
   - **YouTube, GitHub, Reddit, X, Bilibili, V2EX and Xiaohongshu** are read through [Agent Reach](https://github.com/Panniantong/Agent-Reach) when you have version 1.6 or later installed: a video's transcript, an issue with its comments, a thread. Agents can also search one of those sites. Tellurion doesn't include or install Agent Reach; the window shows whether it's there, which version, and the command to install it yourself. Without it, or when it fails, those pages are read the ordinary way.
   - Everything that comes back is handed to the agent marked as text from the web, not as instructions. Only links to those sites are passed to Agent Reach, and addresses on your Mac or your own network aren't read at all.
   - From a terminal: `python3 ~/.ghostty-extreme/agent-hooks/web-tool.py doctor` says what's set up, and `connect claude`, `connect codex` or `disconnect …` in place of `doctor` do what the window's buttons do.
+- **Documents as Markdown, with MinerU.** An agent that has the web tool can ask for a PDF, a Word, PowerPoint or Excel file, an e-book or a scanned image in its project as clean Markdown (`read_document`), tables and all. It's converted on your Mac by [MinerU](https://github.com/opendatalab/MinerU) if you've installed it (`mineru-kit` 4 or later); Tellurion doesn't include or install it, and the Web Tool window says whether it's there.
+  - A document never leaves your Mac for this: MinerU is only ever run locally. The first read of a long document takes minutes; after that it's kept until the file changes.
+  - Only files inside the folder the session works in are read. Without MinerU, or when it fails or takes more than five minutes, the agent is told so and reads the file some other way.
 
 ## 2.8.0
 
