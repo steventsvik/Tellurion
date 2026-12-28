@@ -140,6 +140,12 @@ h2 { font-size: clamp(32px, 4.4vw, 54px); line-height: 1.05; letter-spacing: -.0
 .section-intro strong { color: var(--text); }
 h3 { font-size: 22px; font-weight: 650; margin: 0 0 10px; color: #EDE3CD; }
 
+/* ---------- boards ---------- */
+.bfacts { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(300px, 100%), 1fr)); gap: 22px 32px; margin: 0; padding: 0; list-style: none; }
+.bfacts li { color: var(--muted); font-size: 15px; border-top: 1px solid var(--line); padding-top: 12px; }
+.bfacts strong { display: block; color: var(--text); font-weight: 650; margin-bottom: 4px; }
+.bfacts b { color: var(--text); font-weight: 600; }
+
 /* ---------- the roster ---------- */
 .t-secure { --c: #E0776B; } .t-agents { --c: var(--claude); } .t-watch { --c: var(--core); }
 .t-review { --c: var(--gold); } .t-models { --c: #A98CF0; } .t-project { --c: var(--live); }
@@ -864,9 +870,11 @@ footer.site nav a { color: var(--text); font-size: 14.5px; }
     <nav aria-label="Site">
       <a href="#film">Watch</a>
       <a href="#roster">Features</a>
+      <a href="#boards">Boards</a>
       <a href="#story">Tour</a>
       <a href="#compare">VS mode</a>
       <a href="#install">Start</a>
+      <a href="guide/">Guide</a>
       <a href="https://github.com/steventsvik/Tellurion">GitHub</a>
     </nav>
   </div>
@@ -942,6 +950,27 @@ footer.site nav a { color: var(--text); font-size: 14.5px; }
       </aside>
       <div class="rosterside" id="roster-grid"></div>
     </div>
+  </div>
+</section>
+
+<!-- ======================= boards ======================= -->
+<section id="boards">
+  <div class="wrap">
+    <p class="eyebrow rv">BOARD EDITION</p>
+    <h2 class="rv">Prefer a canvas? Use a board.</h2>
+    <p class="section-intro rv" style="--i:1">Every terminal becomes a tile on a canvas you pan and zoom, with your
+    agents listed beside it. Pick <strong>Board</strong> when you first open Tellurion, or any time in
+    <strong>Settings → Edition</strong>. Classic, with tabs and splits, stays the default.</p>
+    <ul class="bfacts rv" style="--i:2">
+      <li><strong>Every terminal is a tile</strong>A full terminal, so your agents and tools run as they do in a tab. Drag it by its title bar, resize it from its corner, and double-click the title bar to zoom to it.</li>
+      <li><strong>See who needs you</strong>A tile’s corners breathe while its agent works and pulse when it needs you. Answer a permission prompt from the list beside the board.</li>
+      <li><strong>Arranged in one click</strong><b>Auto Layout</b> has Grid, Columns, Rows, Main and Stack, Equalize Sizes and Fit to Window, on <kbd>⌥⌘1</kbd> to <kbd>⌥⌘6</kbd>. No terminal is closed or restarted, and Undo puts them back.</li>
+      <li><strong>A layout that stays</strong>With <b>Keep Arranged</b>, a grid, columns, rows or main and stack is laid out again when a terminal opens or closes or the window changes size. Move a terminal by hand and it lets go.</li>
+      <li><strong>Groups and presets</strong>Start up to 12 agents together as a group, and save the setup as a preset. An orchestrator card can direct the terminals and groups you wire to it.</li>
+      <li><strong>Room for the rest of the work</strong>Notes, checklists, kanban, sketches, web pages, pictures, video and music sit beside your terminals. Send a sketch, a checklist item or a kanban card to an agent.</li>
+      <li><strong>The sidebar comes along</strong>The Inbox, Teams, Agents and the sidebar’s other pages open over the board. Review and the Simulator open as panes beside it.</li>
+      <li><strong>Picks up where you left it</strong>Boards save as you work, and ones you made before open again. The board you had in front opens first; the others start when you go to them.</li>
+    </ul>
   </div>
 </section>
 
@@ -1318,7 +1347,7 @@ Running the tests…
         <tbody>
           <tr class="vsrow"><th scope="row">Runs Claude Code, Codex &amp; co. unchanged</th><td class="yes">Yes</td><td class="yes">Yes</td><td class="yes">Yes</td><td class="yes">Yes</td><td>In its terminal; also via ACP</td></tr>
           <tr class="vsrow"><th scope="row">Status of every agent at a glance</th><td class="yes">Sidebar card per agent, 14 agents connected</td><td class="no">—</td><td>Pane rings, tab highlights</td><td>Tab status, notifications</td><td>For agents in its panel</td></tr>
-          <tr class="vsrow"><th scope="row">Every agent, every project, on one screen</th><td class="yes">Mission Control, and an orchestrator per project</td><td class="no">—</td><td>Sidebar and notification panel</td><td>Agent management panel</td><td>Threads in its panel</td></tr>
+          <tr class="vsrow"><th scope="row">Every agent, every project, on one screen</th><td class="yes">Mission Control, and a page for your teams</td><td class="no">—</td><td>Sidebar and notification panel</td><td>Agent management panel</td><td>Threads in its panel</td></tr>
           <tr class="vsrow"><th scope="row">Answer a permission prompt without switching</th><td class="yes">Sidebar, Mission Control, notification or phone</td><td class="no">—</td><td class="no">—</td><td>Notifies you</td><td>For agents in its panel</td></tr>
           <tr class="vsrow"><th scope="row">Your terminal on your phone</th><td class="yes">Every tab, over your own Tailscale network</td><td class="no">—</td><td class="no">—</td><td class="no">—</td><td class="no">—</td></tr>
           <tr class="vsrow"><th scope="row">See the code as the agent writes it</th><td class="yes">Editor follows the CLI agent live, up to four per tab</td><td class="no">—</td><td class="no">—</td><td>Diff review panel</td><td>Follows agents in its panel</td></tr>
@@ -1344,7 +1373,7 @@ Running the tests…
     a CLI that scripts all of it. Ghostty is the lean original all of this is built on. Tellurion
     is macOS-only, Apple silicon only, and maintained by one person. Compared from each
     project’s public docs on October 15, 2026 —
-    <a href="https://github.com/steventsvik/Tellurion#how-it-compares">corrections welcome</a>.</p>
+    <a href="https://github.com/steventsvik/Tellurion/issues">corrections welcome</a>.</p>
   </div>
 </section>
 
@@ -1385,7 +1414,7 @@ Running the tests…
         unzip it and move Tellurion.app to /Applications. It’s signed with a Developer ID
         and notarized by Apple, so it opens like any other download.</p>
         <p>Requires an Apple silicon Mac on macOS 13 or newer. To build from source, see the
-        <a href="https://github.com/steventsvik/Tellurion#build-from-source">build instructions</a>.</p>
+        <a href="guide/#build-from-source">build instructions</a>.</p>
       </details>
     </div>
     <div>
@@ -1429,6 +1458,7 @@ Running the tests…
       <a href="https://ghostty.org/docs">Ghostty documentation</a>.</p>
     </div>
     <nav aria-label="Project links">
+      <a href="guide/">Guide</a>
       <a href="https://github.com/steventsvik/Tellurion">Source on GitHub</a>
       <a href="https://github.com/steventsvik/Tellurion/releases">Releases</a>
       <a href="https://github.com/steventsvik/Tellurion/blob/custom/CHANGELOG.md">Changelog</a>
@@ -1707,16 +1737,17 @@ Running the tests…
 
 
 <template data-f="orchestrator">
-  <p class="power">One lead agent runs a project’s agents for you.</p>
+  <p class="power">A manager runs a team of agents for you.</p>
   <ul>
-    <li><strong>In the sidebar:</strong> the goal and where it’s at, and a field for a command. ⌃⌘O opens it in full: the wired agents, everything it said and did, and its settings.</li>
-    <li><strong>It starts with the agents you have:</strong> every agent running in the project is wired to it, and agents that start later join by themselves. New agents open as tabs.</li>
+    <li><strong>Every team on one page:</strong> ⌃⌘O shows a card for each manager, with its folder, its goal, its agents and what they’re doing, and a box to message it. Double-click a manager’s name to change it.</li>
+    <li><strong>You decide who’s on a team:</strong> drag agents between teams, or use <b>Move To</b> in their menu. Agents you start yourself wait under <b>Unassigned</b> until you add them; the ones a manager starts are on its team at once.</li>
     <li><strong>Give it a command:</strong> your own Claude Code (or Codex) splits the work, sends each agent its part, reads what they answer and hands out the next steps until it’s done, up to a turn limit you set.</li>
+    <li><strong>Save a team:</strong> its manager, goal and settings, and each agent’s role and folder. <b>Open</b> starts the agents that aren’t running in new tabs, and <b>Close…</b> names every tab it will close before it does.</li>
     <li><strong>Plan first, and a timeline:</strong> approve the plan before anything is sent, and read every turn back: who was sent what, and what it cost.</li>
-    <li><strong>It only messages agents:</strong> a wired terminal with no agent running is never typed into, and permission prompts still come to you.</li>
+    <li><strong>It only messages agents:</strong> a terminal with no agent running is never typed into, and permission prompts still come to you.</li>
   </ul>
-  <div class="media"><figure><div class="shot"><img data-src="assets/img/orchestrator.webp" alt="The Orchestrator page: you at the top, the orchestrator and how it is set, and the agent it manages below" loading="lazy" decoding="async"></div>
-  <figcaption>You, the orchestrator, and the agents it runs.</figcaption></figure></div>
+  <div class="media"><figure><div class="shot"><img data-src="assets/img/teams.webp" alt="The Teams page: two managers, Nova and Vega, each with two agents, an agent with no manager under Unassigned, and Nova’s conversation beside them" loading="lazy" decoding="async"></div>
+  <figcaption>Two teams of demo agents, and one agent that isn’t on a team.</figcaption></figure></div>
 </template>
 
 <template data-f="sidebar">
@@ -2405,7 +2436,7 @@ Running the tests…
     { id: "codex-local", name: "Codex, Locally", type: "models", kbd: "", line: "Codex and its tools, on a model that runs on your Mac." },
     { id: "venice", name: "Venice Models", type: "models", kbd: "", line: "Uncensored and private models, one click into Codex." },
     { id: "model-lab", name: "Model Lab", type: "models", kbd: "", line: "Teach an open model your own examples, on your Mac." },
-    { id: "orchestrator", name: "Orchestrator", type: "agents", kbd: "⌃⌘O", line: "One command, split across a project’s agents." },
+    { id: "orchestrator", name: "Teams", type: "agents", kbd: "⌃⌘O", line: "A manager splits one command across its agents." },
     { id: "standing", name: "Standing Agents", type: "agents", kbd: "", line: "An agent with a name, a purpose, a memory and a chat.", isNew: true },
     { id: "scheduled", name: "Scheduled Tasks", type: "agents", kbd: "", line: "Start an agent by the clock, or from GitHub.", isNew: true },
     { id: "night-shift", name: "Night Shift", type: "agents", kbd: "", line: "Hand over tasks tonight. Read the report in the morning." },
@@ -2481,7 +2512,7 @@ Running the tests…
     search: { stage: '<div class="stage st-env live"><span class="chip">“rate limit” file:orders.py</span><span class="chip"><b>Agent</b> · I’ll keep the limiter in Redis</span><span class="chip mdl">Resume in a new tab</span></div>' },
     glasses: { stage: '<div class="stage st-phone live"><span class="chip need"><i></i>acme-orders · <b>needs you</b></span><span class="chip">Run <b>npm test</b>?</span><span class="chip">tap to allow · double-tap to deny</span></div>' },
     simulator: { stage: '<div class="stage st-env live"><span class="chip">tellurion sim attach "iPhone 16"</span><span class="chip">tellurion sim shot · <i></i>saved</span><span class="chip mdl">its screen, beside the terminal</span></div>' },
-    orchestrator: { img: "orchestrator.webp" },
+    orchestrator: { img: "teams.webp" },
     updates: { stage: '<div class="stage st-upd live"><span>2.5.1 → 2.6.0 · signed</span><span class="bar"><i></i></span></div>' }
   };
   var groupEls = GROUPS.map(function (g) {

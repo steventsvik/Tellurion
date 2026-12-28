@@ -12,7 +12,7 @@ project.
 
 1. Branch off `dev` and open the pull request into `dev`. `custom` is the released code and
    changes only when a release is made.
-2. Build it: the steps are in the [README](README.md#build-from-source).
+2. Build it: the steps are in the [guide](https://steventsvik.github.io/Tellurion/guide/#build-from-source).
 3. Add a line under **Unreleased** in [CHANGELOG.md](CHANGELOG.md) when users will notice it.
 4. Run `./check.sh` before you push. It checks only what you changed: that no key, token or
    path in your home folder is in it, the ratchets, SwiftLint, script syntax and the script
@@ -30,7 +30,7 @@ a public issue.
 | `macos/Tests/` | Unit tests, in folders named for the features |
 | `macos/EditorWeb/`, `macos/PhoneWeb/` | The code editor's web page, and the phone and glasses pages |
 | `agent-hooks/` | The scripts agents run: status hooks, flight rules, the `tellurion` command |
-| `docs/` | The website |
+| `docs/` | The website, and the guide (`docs/guide/index.html`), where features are documented |
 | `src/`, `include/`, `pkg/` | Ghostty's core, kept close to upstream |
 
 [CLAUDE.md](CLAUDE.md) has the performance and security rules every change follows, and

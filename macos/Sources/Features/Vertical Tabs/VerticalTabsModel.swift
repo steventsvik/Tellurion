@@ -166,7 +166,7 @@ extension UserDefaults {
 // MARK: - Menu
 
 /// Installs "Toggle Vertical Tabs" (⌃⌘S), "Toggle Code Editor" (⌃⌘E), a ⌘P command
-/// palette shortcut, "Mission Control" (⌃⌘M), "Orchestrator" (⌃⌘O), "Race Agents…" (⌃⌘R), "Localhost Manager"
+/// palette shortcut, "Mission Control" (⌃⌘M), "Teams" (⌃⌘O), "Race Agents…" (⌃⌘R), "Localhost Manager"
 /// (⌃⌘L), "Review Changes" (⌃⌘I), "Command History" (⌃⌘B), "Agent Activity" (⌃⌘A),
 /// "Project Memory" (⌃⌘Y) and "Keyboard Shortcuts" (⌃⌘/) in the View menu, and
 /// Tellurion's Settings (⌘,), Check Setup and Welcome in the app menu. Items of features turned off in Settings are hidden, which
@@ -216,7 +216,7 @@ final class VerticalTabsMenu: NSObject {
         featureItems.append((race, .races))
         struct Extra { let title: String; let action: Selector; let key: String; let feature: TellurionFeature? }
         let extras: [Extra] = [
-            Extra(title: "Orchestrator", action: #selector(showOrchestrator(_:)), key: "o", feature: .orchestrator),
+            Extra(title: "Teams", action: #selector(showOrchestrator(_:)), key: "o", feature: .orchestrator),
             Extra(title: "Localhost Manager", action: #selector(showLocalhost(_:)), key: "l", feature: .localhost),
             Extra(title: "Review Changes", action: #selector(showReview(_:)), key: "i", feature: .review),
             Extra(title: "Command History", action: #selector(toggleCommandBlocks(_:)), key: "b", feature: .commandHistory),
@@ -340,6 +340,11 @@ final class VerticalTabsMenu: NSObject {
     }
 
     @objc func toggle(_ sender: Any?) {
+        // On a board, ⌃⌘S shows or hides the board's list.
+        if let board = NSApp.keyWindow?.windowController as? BoardController {
+            board.model.showSidebar.toggle()
+            return
+        }
         let defaults = UserDefaults.standard
         let show = !defaults.verticalTabsVisible
         let delta = show ? VerticalTabs.occupiedWidth : -VerticalTabs.occupiedWidth
@@ -368,7 +373,6 @@ extension VerticalTabsMenu: NSMenuItemValidation {
             return true
         }
         if menuItem.action == #selector(raceAgents(_:)) { return !TerminalWindows.all.isEmpty }
-        if menuItem.action == #selector(showOrchestrator(_:)) { return true }
         if menuItem.action == #selector(showLocalhost(_:)) || menuItem.action == #selector(showReview(_:))
             || menuItem.action == #selector(showActivity(_:)) { return true }
         if menuItem.action == #selector(toggleVisualFix(_:)) {
@@ -378,6 +382,10 @@ extension VerticalTabsMenu: NSMenuItemValidation {
         if menuItem.action == #selector(toggleCommandBlocks(_:)) {
             menuItem.state = EditorPanel.frontController.map { CommandBlocksPanel.shared.isVisible($0) } == true ? .on : .off
             return EditorPanel.frontController != nil
+        }
+        if let board = NSApp.keyWindow?.windowController as? BoardController {
+            menuItem.state = board.model.showSidebar ? .on : .off
+            return true
         }
         menuItem.state = UserDefaults.standard.verticalTabsVisible ? .on : .off
         return true

@@ -47,3 +47,11 @@ custom_rules:
     regex: "\\.spring\\(response:"
     message: "Use Motion.standard or Motion.settle, so every window moves alike."
     severity: error
+  # The app's own files are found through `AgentTools.root`, which a test launch can't get the
+  # user's folder from (see `DataHome`). A path put together by hand goes around that.
+  one_data_folder:
+    included: "Sources/.*\\.swift"
+    excluded: "Sources/Features/Test Hooks/DataHome\\.swift"
+    regex: "(\"/?|\\$HOME/|\\)/)\\.ghostty-extreme"
+    message: "Use AgentTools.root (or ${TELLURION_TEST_HOME:-$HOME} in a script), so tests stay out of the user's files."
+    severity: error

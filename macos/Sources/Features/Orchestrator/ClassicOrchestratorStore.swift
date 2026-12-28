@@ -9,6 +9,21 @@ struct ClassicOrchestratorRecord: Codable, Equatable {
         /// The pane's terminal id; restored windows keep their panes' ids.
         var pane: String
         var role: String?
+        /// What it was called, for when its terminal is gone.
+        var name: String?
+        /// The agent that started it, if one did.
+        var startedBy: Starter?
+    }
+
+    /// An agent that started another: its pane, and what it was called then.
+    struct Starter: Codable, Equatable {
+        var pane: String
+        var name: String
+
+        var checked: Starter? {
+            guard let id = UUID(uuidString: pane), let name = ManagerName.clean(name) else { return nil }
+            return Starter(pane: id.uuidString, name: name)
+        }
     }
 
     var goal: String?
@@ -20,6 +35,10 @@ struct ClassicOrchestratorRecord: Codable, Equatable {
     var controls: OrchestratorControls?
     /// The run it's on (see `OrchestratorJournal`), so it comes back with its log.
     var run: String?
+    /// The panes you stopped it managing, so it doesn't take them on again by itself after a relaunch.
+    var leftOut: [String]?
+    /// What you call it.
+    var name: String?
 
     /// The turn limits on offer.
     static let turnChoices = [4, 8, 12, 20, 40]
@@ -37,15 +56,23 @@ struct ClassicOrchestratorRecord: Codable, Equatable {
         record.members = members?.prefix(OrchestratorTeams.maxAgents).compactMap { member in
             guard let id = UUID(uuidString: member.pane), seen.insert(id.uuidString).inserted else { return nil }
             let role = member.role.map { OrchestratorTeams.clip($0.trimmingCharacters(in: .whitespacesAndNewlines), 60) }
-            return Member(pane: id.uuidString, role: role?.isEmpty == false ? role : nil)
+            return Member(pane: id.uuidString, role: role?.isEmpty == false ? role : nil, name: ManagerName.clean(member.name),
+                          startedBy: member.startedBy?.checked)
         }
         if record.members?.isEmpty == true { record.members = nil }
         record.controls = controls.map(\.checked).flatMap { $0.isEmpty ? nil : $0 }
         record.run = run.flatMap { UUID(uuidString: $0)?.uuidString }
+        // In the order they were taken off; past the limit the latest are kept.
+        var out = Set<String>()
+        record.leftOut = leftOut.map { ids in
+            Array(ids.compactMap { UUID(uuidString: $0)?.uuidString }.filter { out.insert($0).inserted }.suffix(200))
+        }
+        if record.leftOut?.isEmpty == true { record.leftOut = nil }
+        record.name = ManagerName.clean(name)
         return record
     }
 
-    var isEmpty: Bool { goal == nil && turns == nil && engine == nil && members == nil && controls == nil && run == nil }
+    var isEmpty: Bool { goal == nil && turns == nil && engine == nil && members == nil && controls == nil && run == nil && leftOut == nil && name == nil }
 }
 
 /// The file the records are in, keyed by project root.

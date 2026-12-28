@@ -5,7 +5,12 @@ import SwiftUI
 /// where you are, which part of the page you're in and how to get back, then the tool itself.
 struct PageHost: View {
     let page: SidebarPage
-    let owner: TerminalController
+    /// The window of tabs, or the board, it is shown over.
+    let owner: BaseTerminalController
+    /// The key monitor that closes the page on Esc, while the page shows.
+    @State private var escape: Any?
+    /// Room to leave at the bar's left for the window's own buttons, when the page reaches that corner.
+    var barInset: CGFloat = 0
     @ObservedObject private var pages = SidebarPages.shared
     @ObservedObject private var settings = TellurionSettings.shared
 
@@ -29,11 +34,46 @@ struct PageHost: View {
         }
         .tellurionWindow()
         // Keys go to the page, not to the terminal under it; back to the terminal after.
-        .onAppear { if owner.window?.isKeyWindow == true { owner.window?.makeFirstResponder(nil) } }
-        .onDisappear {
-            if owner.window?.isKeyWindow == true, let surface = owner.focusedSurface { Ghostty.moveFocus(to: surface) }
+        .onAppear {
+            if owner.window?.isKeyWindow == true { owner.window?.makeFirstResponder(nil) }
+            watchEscape()
         }
-        .onExitCommand { pages.close() }
+        .onDisappear {
+            if let escape { NSEvent.removeMonitor(escape) }
+            escape = nil
+            // Only when nothing took the keyboard meanwhile: picking a note in a board's list
+            // closes the page and puts the cursor in the note, and the typing stays there.
+            // Looked at a turn later: a field of the page that had the cursor is still in the
+            // window now and gone by then, and a note that was picked has the cursor by then.
+            DispatchQueue.main.async { [weak owner] in
+                guard let owner, let window = owner.window, window.isKeyWindow, Self.keyboardIsFree(in: window),
+                      !SidebarPages.shared.isShown(over: window), let surface = owner.focusedSurface else { return }
+                Ghostty.moveFocus(to: surface)
+            }
+        }
+        .onExitCommand { pages.escapePressed(over: owner) }
+    }
+
+    /// Esc closes the page when none of its fields has the cursor: the window itself has the
+    /// keyboard then, and `onExitCommand` isn't asked. A field or a menu keeps its own Esc.
+    private func watchEscape() {
+        guard escape == nil else { return }
+        escape = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak owner] event in
+            guard event.keyCode == 53, event.modifierFlags.isDisjoint(with: [.command, .option, .control, .shift]),
+                  let window = owner?.window, event.window === window, window.isKeyWindow,
+                  window.firstResponder === window, SidebarPages.shared.isShown(over: window) else { return event }
+            if let owner { SidebarPages.shared.escapePressed(over: owner) }
+            return nil
+        }
+    }
+
+    /// Whether nothing in the window has the keyboard: what a page leaves behind when it
+    /// closes, unless something was picked in the meantime.
+    static func keyboardIsFree(in window: NSWindow) -> Bool {
+        guard let responder = window.firstResponder else { return true }
+        if responder === window { return true }
+        // A control of the page itself, on its way out with the page.
+        return (responder as? NSView).map { $0.window !== window } ?? false
     }
 
     private func bar(section: String?) -> some View {
@@ -41,14 +81,14 @@ struct PageHost: View {
             Button { pages.close() } label: {
                 HStack(spacing: 5) {
                     Image(systemName: "chevron.left").font(.system(size: 9, weight: .semibold))
-                    Text("Terminal")
+                    Text(owner is BoardController ? "Board" : "Terminal")
                 }
                 .font(Tellurion.font(.label))
                 .foregroundColor(Tellurion.muted)
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .help("Back to the terminal (Esc)")
+            .help(owner is BoardController ? "Back to the board (Esc)" : "Back to the terminal (Esc)")
             Text(page.title)
                 .font(Tellurion.font(.label, weight: .semibold))
                 .foregroundColor(Tellurion.text)
@@ -56,7 +96,9 @@ struct PageHost: View {
             if sections.count > 1 {
                 HStack(spacing: 2) {
                     ForEach(sections) { item in
-                        PageSectionButton(title: item.title, selected: item.id == section) {
+                        // On a board the Teams page's first part is that board's orchestrators.
+                        let onBoard = owner is BoardController && page == .orchestrator && item.id == "map"
+                        PageSectionButton(title: onBoard ? "This board" : item.title, selected: item.id == section) {
                             pages.choose(item.id, of: page)
                         }
                     }
@@ -64,16 +106,19 @@ struct PageHost: View {
                 .padding(.leading, 10)
             }
             Spacer(minLength: 8)
-            Button { openInWindow(section) } label: {
-                Image(systemName: "macwindow.on.rectangle").font(.system(size: 11))
-                    .foregroundColor(Tellurion.muted)
-                    .frame(width: 24, height: 22)
-                    .contentShape(Rectangle())
+            // A board's orchestrators are cards on it: there is no window of them to open.
+            if !(owner is BoardController && page == .orchestrator && section != "all") {
+                Button { openInWindow(section) } label: {
+                    Image(systemName: "macwindow.on.rectangle").font(.system(size: 11))
+                        .foregroundColor(Tellurion.muted)
+                        .frame(width: 24, height: 22)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .help("Open this in a window of its own")
             }
-            .buttonStyle(.plain)
-            .help("Open this in a window of its own")
         }
-        .padding(.horizontal, 14)
+        .padding(.leading, 14 + barInset).padding(.trailing, 14)
         .frame(height: 34)
     }
 
@@ -82,7 +127,12 @@ struct PageHost: View {
         let folder = owner.focusedSurface?.pwd
         switch (page, section) {
         case (.orchestrator, "all"): MissionControl.page
-        case (.orchestrator, _): OrchestratorPage(owner: owner)
+        case (.orchestrator, _):
+            if let tabs = owner as? TerminalController {
+                OrchestratorPage(owner: tabs)
+            } else if let board = owner as? BoardController {
+                BoardOrchestratorsPage(controller: board, model: board.model)
+            }
         case (.agents, "scheduled"): ScheduledWindow.page(folder: folder)
         case (.agents, "night"): NightShiftWindow.page(folder: folder)
         case (.agents, "races"): AgentRaceScoreboardView { AgentRaces.showSetup(from: owner) }
@@ -111,7 +161,8 @@ struct PageHost: View {
         DispatchQueue.main.async {
             switch (page, section) {
             case (.orchestrator, "all"): MissionControl.show()
-            case (.orchestrator, _): ClassicOrchestrators.show(from: owner)
+            case (.orchestrator, _):
+                ClassicOrchestrators.show(from: owner)
             case (.agents, "scheduled"): ScheduledWindow.show(folder: folder)
             case (.agents, "night"): NightShiftWindow.show(folder: folder)
             case (.agents, "races"): AgentRaceScores.showScoreboard()

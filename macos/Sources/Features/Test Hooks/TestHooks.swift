@@ -27,6 +27,14 @@ enum TestHooks {
         }
     }
 
+    /// The switches that are set, for `DataHome`: any of them makes the launch a test. The last is
+    /// how the UI tests, which start the app as a process of its own, give it separate settings.
+    static var switchesSet: [String] {
+        ProcessInfo.processInfo.environment.keys.filter { name in
+            ["TELLURION_TEST_", "TELLURION_DEMO", "TELLURION_PHONE_", "GHOSTTY_USER_DEFAULTS_SUITE"].contains { name.hasPrefix($0) }
+        }
+    }
+
     /// The variable's value, if set and not empty.
     static func value(_ name: String) -> String? {
         guard let value = ProcessInfo.processInfo.environment[name], !value.isEmpty else { return nil }
@@ -71,6 +79,9 @@ enum TestHooks {
     /// so a test copy behind other work (or on another desktop) can have its frames checked
     /// with the demo script's `shot`.
     static let drawsHidden = flag("TELLURION_TEST_DRAW_HIDDEN")
+    /// `TELLURION_DEMO_BACKGROUND=1`: a test copy started from its binary stays behind the user's
+    /// work, and can't become the front app or take the keyboard (see `StayBehind`).
+    static let staysBehind = flag("TELLURION_DEMO_BACKGROUND")
 
     /// `TELLURION_PHONE_DEV=1`: the phone server serves on this Mac only, without Tailscale,
     /// and lets in local requests that carry no login. Its paired phones are a separate list.
@@ -98,6 +109,7 @@ enum TestHooks {
 #else
     static let available = false
     static var isTestLaunch: Bool { home != nil }
+    static var switchesSet: [String] { [] }
     static var log: String? { nil }
     static var updateFeed: String? { nil }
     static var veniceServer: String? { nil }
@@ -112,6 +124,7 @@ enum TestHooks {
     static var showsBackgroundSample: Bool { false }
     static var health: String? { nil }
     static let drawsHidden = false
+    static let staysBehind = false
     static let motionOff: Set<String> = []
     static var phoneDev: Bool { false }
     static var phonePort: UInt16? { nil }

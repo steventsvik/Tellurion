@@ -99,7 +99,15 @@ pub fn init(
         step.has_side_effects = true;
         step.cwd = b.path("macos");
         step.environ_map = env_map;
+        // Tellurion: the tests run inside the app, which opens its files as
+        // it starts. The environment above is empty, so a test home set
+        // outside never arrived here and the app used the real one. Each run
+        // gets a new folder; xcodebuild hands on what follows TEST_RUNNER_.
         step.addArgs(&.{
+            "/bin/sh",
+            "-c",
+            "TEST_RUNNER_TELLURION_TEST_HOME=\"$(mktemp -d)\" && export TEST_RUNNER_TELLURION_TEST_HOME && exec \"$@\"",
+            "sh",
             "xcodebuild",
             "test",
             "-scheme",
@@ -157,6 +165,13 @@ pub fn init(
 
         // Configure how we're launching
         open.setEnvironmentVariable("GHOSTTY_MAC_LAUNCH_SOURCE", "zig_run");
+
+        // Tellurion: a build run from here keeps its files apart from the
+        // installed app's (see DataHome.swift, which refuses to start without).
+        if (env.get("TELLURION_TEST_HOME") == null) open.setEnvironmentVariable(
+            "TELLURION_TEST_HOME",
+            b.pathJoin(&.{ env.get("TMPDIR") orelse "/tmp", "tellurion-run-home" }),
+        );
         open.addPassthruArgs();
 
         break :open open;

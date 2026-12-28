@@ -90,4 +90,23 @@ import Testing
             #expect(ScheduledTasks.hasPanes(controller) == ReviewPane.shared.isVisible(controller))
         }
     }
+
+    /// A saved team opened again right after closing has its members' names, though the windows of
+    /// the closed tabs are still there.
+    @Test func aClosedTabsNameIsFreeAtOnce() throws {
+        let ghostty = try #require((NSApp.delegate as? AppDelegate)?.ghostty)
+        var config = Ghostty.SurfaceConfiguration()
+        config.command = "/bin/cat"
+        let closed = TerminalController(ghostty, withBaseConfig: config), fresh = TerminalController(ghostty, withBaseConfig: config)
+        defer { fresh.window?.close() }
+        closed.titleOverride = "Ada"
+        closed.window?.close()
+        #expect(TerminalController.all.contains { $0 === closed })
+        let pane = try #require(fresh.surfaceTree.root?.leftmostLeaf()).id
+        // An open tab keeps its name to itself.
+        SavedTeamActions.name(pane, "Ada", open: [closed, fresh])
+        #expect(fresh.titleOverride == nil)
+        SavedTeamActions.name(pane, "Ada")
+        #expect(fresh.titleOverride == "Ada")
+    }
 }

@@ -73,7 +73,8 @@ final class EditorPanel: ObservableObject {
     /// Opens this tab's editor, optionally on a specific folder.
     func show(from controller: BaseTerminalController?, folder: String? = nil) {
         guard TellurionSettings.isOn(.editor) else { return }
-        guard let controller, !HermesSessions.shared.isHermes(controller) else { return }
+        // Boards are for managing agents; their Agent Map shows where agents are working.
+        guard let controller, !HermesSessions.shared.isHermes(controller), !(controller is BoardController) else { return }
         let session = session(for: controller)
         session.show(folder: folder)
         let id = ObjectIdentifier(controller)
@@ -144,7 +145,7 @@ final class EditorPanel: ObservableObject {
         }
     }
 
-    /// The terminal window in front, if any.
+    /// The classic window or board in front, if any.
     static var frontController: BaseTerminalController? {
         TerminalWindows.controller(of: NSApp.keyWindow ?? NSApp.mainWindow)
     }
@@ -295,12 +296,17 @@ final class EditorSession {
         follow()
     }
 
-    /// The tab's agent panes in split order, at most four (Hermes shows its own app).
+    /// The tab's agent panes in split order, at most four (Hermes shows its own app). On a
+    /// board, the tile with the cursor comes first, so the editor follows the agent you're in.
     private var agentSurfaces: [Ghostty.SurfaceView] {
         guard let controller else { return [] }
-        let agents = controller.surfaceTree.filter {
+        var agents = controller.surfaceTree.filter {
             guard let info = VerticalTabsAgents.shared.info(for: $0) else { return false }
             return info.kind != .hermes
+        }
+        if let board = controller as? BoardController, let focused = board.focusedSurface ?? board.model.focused?.value,
+           let index = agents.firstIndex(where: { $0 === focused }) {
+            agents.insert(agents.remove(at: index), at: 0)
         }
         return Array(agents.prefix(4))
     }
@@ -520,7 +526,7 @@ final class EditorMenuTarget: NSObject, NSMenuItemValidation {
     }
 
     func validateMenuItem(_ menuItem: NSMenuItem) -> Bool {
-        guard let controller = EditorPanel.frontController else { return false }
+        guard let controller = EditorPanel.frontController, !(controller is BoardController) else { return false }
         let open = EditorPanel.shared.isVisible(controller)
         menuItem.title = open ? "Close Code Editor" : "Open Code Editor"
         menuItem.state = .off

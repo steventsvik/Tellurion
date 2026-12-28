@@ -17,7 +17,7 @@ extension OrchestratorStatus.Tone {
 
 // MARK: - The sidebar section
 
-/// The sidebar's Orchestrator section, for the project of the tab it's in: the goal, where
+/// The sidebar's Manager section, for the project of the tab it's in: the goal, where
 /// it's at, and a field to command it. The window button opens the whole thing.
 ///
 /// It's in every window, so it's still (a dot, no motion) and reads its state on the
@@ -68,23 +68,23 @@ struct OrchestratorSidebarSection: View {
                         Image(systemName: collapsed ? "chevron.right" : "chevron.down")
                             .font(.system(size: 8, weight: .bold)).foregroundColor(Tellurion.dim).frame(width: 8)
                     }
-                    Text("Orchestrator").font(Tellurion.font(.caption, weight: .semibold)).foregroundColor(Tellurion.muted)
-                        .fixedSize()
+                    Text(verbatim: glance.manager ?? "Manager").font(Tellurion.font(.caption, weight: .semibold)).foregroundColor(Tellurion.muted)
+                        .lineLimit(1).layoutPriority(1)
                     // Which project this tab's commands go to.
                     Text(verbatim: glance.project).font(Tellurion.font(.micro)).foregroundColor(Tellurion.dim).lineLimit(1)
                 }
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .accessibilityLabel(collapsed ? "Show the orchestrator" : "Hide the orchestrator")
+            .accessibilityLabel(collapsed ? "Show the manager" : "Hide the manager")
             Spacer(minLength: 0)
             Button(action: openWindow) {
                 Image(systemName: "arrow.up.right.square").font(.system(size: 10)).foregroundColor(Tellurion.dim)
             }
             .buttonStyle(.plain)
             .disabled(glance.root == nil)
-            .help("Orchestrator: wired agents, the whole conversation and its settings (⌃⌘O)")
-            .accessibilityLabel("Open the orchestrator")
+            .help("The manager's team, the whole conversation and its settings (⌃⌘O)")
+            .accessibilityLabel("Open the manager")
         }
         .padding(.horizontal, 4)
     }
@@ -127,7 +127,7 @@ struct OrchestratorSidebarSection: View {
                 .foregroundColor(Tellurion.text)
                 .disabled(glance.root == nil)
                 .onSubmit(send)
-                .accessibilityLabel("Command the orchestrator")
+                .accessibilityLabel("Message the manager")
             Button(action: send) {
                 Image(systemName: "arrow.up").font(.system(size: 9, weight: .bold))
                     .foregroundColor(canSend ? Tellurion.ink : Tellurion.muted)
@@ -152,7 +152,7 @@ struct OrchestratorSidebarSection: View {
     private var placeholder: String {
         let wired = glance.status.wired
         if wired == 0 { return "Try “start two reviewers”" }
-        return "Command \(wired) agent\(wired == 1 ? "" : "s")…"
+        return "Message \(glance.manager ?? "the manager")…"
     }
 
     private func update() {
@@ -200,8 +200,8 @@ struct OrchestratorWireMark: View {
         var body: some View {
             if orchestrators.wired.contains(pane) {
                 Image(systemName: "link").font(.system(size: 8.5, weight: .bold)).foregroundColor(Tellurion.gold)
-                    .help("Wired to the orchestrator")
-                    .accessibilityLabel("Wired to the orchestrator")
+                    .help("In a manager's team")
+                    .accessibilityLabel("In a manager's team")
             }
         }
     }
@@ -214,7 +214,7 @@ struct OrchestratorWireMark: View {
 struct ClassicOrchestratorView: View {
     @ObservedObject var orchestrator: ClassicOrchestrator
     @ObservedObject var brain: OrchestratorBrain
-    /// Under the page's map, which already shows the orchestrator and its agents: only the
+    /// Beside the page's list, which already shows the manager and its agents: only the
     /// conversation, its controls and the command field.
     var embedded = false
     @StateObject private var dictation = OrchestratorDictation()
@@ -285,7 +285,7 @@ struct ClassicOrchestratorView: View {
         HStack(spacing: 12) {
             OrchestratorOrb(busy: brain.busy, listening: dictation.listening).frame(width: 26, height: 26)
             VStack(alignment: .leading, spacing: 2) {
-                Text("Orchestrator").font(Tellurion.font(.title, weight: .semibold)).foregroundColor(Tellurion.text)
+                Text(verbatim: orchestrator.displayName).font(Tellurion.font(.title, weight: .semibold)).foregroundColor(Tellurion.text)
                 Text(verbatim: orchestrator.projectName).font(Tellurion.font(.label)).foregroundColor(Tellurion.muted)
                     .lineLimit(1).help((orchestrator.root as NSString).abbreviatingWithTildeInPath)
             }
@@ -307,9 +307,9 @@ struct ClassicOrchestratorView: View {
     /// The page's slim version of the header.
     private var controlsBar: some View {
         HStack(spacing: 12) {
-            // What it thinks with and for how long is on the diagram beside this.
-            Text("Conversation").font(Tellurion.font(.label, weight: .semibold)).foregroundColor(Tellurion.muted)
+            enginePicker
             Spacer(minLength: 8)
+            turnsMenu
         }
         .padding(.horizontal, 14)
         .frame(height: 34)
@@ -351,8 +351,8 @@ struct ClassicOrchestratorView: View {
                 }
                 .buttonStyle(.plain)
                 .fixedSize()
-                .help("Controls: what it thinks with, on which model, and which agents it may start by itself")
-                .accessibilityLabel("Orchestrator controls")
+                .help("Settings: what it thinks with, on which model, and which agents it may start by itself")
+                .accessibilityLabel("Manager's settings")
                 .popover(isPresented: $showsControls, arrowEdge: .bottom) {
                     OrchestratorControlsPanel(brain: brain, controls: controls,
                                               setEngine: { orchestrator.setEngine($0) },
@@ -371,7 +371,7 @@ struct ClassicOrchestratorView: View {
                 Spacer(minLength: 4)
                 startMenu(label: Image(systemName: "plus").font(.system(size: 11, weight: .bold)).foregroundColor(Tellurion.muted)
                     .frame(width: 24, height: 24).background(Circle().fill(Tellurion.raised)))
-                    .help("Start an agent wired to this orchestrator, in a new tab")
+                    .help("Start an agent in this team, in a new tab")
                 wireMenu
             }
             .padding(.horizontal, 12)
@@ -385,7 +385,7 @@ struct ClassicOrchestratorView: View {
                             OrchestratorWiredRow(row: row, actions: [
                                 .init(symbol: "scope", help: "Go to it") { focus(row.id) },
                                 .init(symbol: "person.text.rectangle", help: "Role…") { editRole(row.id) },
-                                .init(symbol: "xmark", help: "Unwire") { orchestrator.unwire(row.id) },
+                                .init(symbol: "xmark", help: "Remove from team") { orchestrator.unwire(row.id) },
                             ], focus: { focus(row.id) }, editRole: { editRole(row.id) }, unwire: { orchestrator.unwire(row.id) })
                         }
                     }
@@ -398,14 +398,14 @@ struct ClassicOrchestratorView: View {
     }
 
     private var summary: String {
-        rows.isEmpty ? "No agents wired" : "\(rows.count) wired"
+        rows.isEmpty ? "No agents" : rows.count == 1 ? "1 agent" : "\(rows.count) agents"
     }
 
     private var emptyWired: some View {
         VStack(spacing: 10) {
             Spacer()
-            Text("No agents wired").font(Tellurion.font(.body, weight: .semibold)).foregroundColor(Tellurion.text)
-            Text("Start a fresh agent in a new tab, or wire the tabs you already have.")
+            Text("No agents yet").font(Tellurion.font(.body, weight: .semibold)).foregroundColor(Tellurion.text)
+            Text("Start a fresh agent in a new tab, or add the tabs you already have.")
                 .font(Tellurion.font(.label)).foregroundColor(Tellurion.muted).multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(.horizontal, 24)
@@ -433,7 +433,7 @@ struct ClassicOrchestratorView: View {
     /// Every pane that isn't wired yet, by project, agents first.
     private var wireMenu: some View {
         Menu {
-            if choices.isEmpty { Text("Nothing left to wire") }
+            if choices.isEmpty { Text("Nothing left to add") }
             ForEach(choices) { group in
                 Section(group.name) {
                     if group.agents.count > 1 {
@@ -454,14 +454,14 @@ struct ClassicOrchestratorView: View {
                 }
             }
         } label: {
-            Label("Wire…", systemImage: "cable.connector")
+            Label("Add…", systemImage: "plus")
                 .font(Tellurion.font(.label, weight: .semibold))
                 .foregroundColor(accent)
         }
         .menuStyle(.borderlessButton)
         .menuIndicator(.hidden)
         .fixedSize()
-        .help("Wire tabs and panes that are already open")
+        .help("Add tabs and panes that are already open to this team")
     }
 
     /// Who a plan's step can be given to: the wired agents by name, then what it may start.
@@ -506,7 +506,7 @@ struct ClassicOrchestratorView: View {
                 OrchestratorOrb(busy: false, listening: false).frame(width: 34, height: 34)
                 Text(orchestrator.team.goal == nil ? "Give it a command" : "Ready to carry on")
                     .font(Tellurion.font(.heading, weight: .semibold)).foregroundColor(Tellurion.text)
-                Text("Your own Claude Code (or Codex) splits the work, sends each wired agent its part, reads what they "
+                Text("Your own Claude Code (or Codex) splits the work, sends each agent its part, reads what they "
                      + "answer when they finish, and hands out the next steps. Permission prompts still come to you.")
                     .font(Tellurion.font(.label)).foregroundColor(Tellurion.muted).multilineTextAlignment(.center)
                     .fixedSize(horizontal: false, vertical: true)
@@ -577,7 +577,7 @@ struct ClassicOrchestratorView: View {
         HStack(spacing: 6) {
             Text(verbatim: "❯").font(Tellurion.mono(.body)).foregroundColor(brain.busy ? Tellurion.dim : accent)
                 .padding(.trailing, 2).accessibilityHidden(true)
-            OrchestratorCommandField(text: $text, placeholder: placeholder, names: mentionNames,
+            OrchestratorCommandField(text: $text, placeholder: placeholder, controller: nil, mentions: [], names: mentionNames,
                                 onSubmit: submit, onRecall: recall, onHold: { $0 ? startDictation() : dictation.stop() })
                 .frame(height: 20)
             if brain.running || brain.busy {
@@ -605,7 +605,7 @@ struct ClassicOrchestratorView: View {
         if dictation.listening { return "Listening…" }
         if brain.engines?.isEmpty == true { return "Install Claude Code or Codex to command agents" }
         if rows.isEmpty { return "Try “start two reviewers”" }
-        return "Command \(rows.count) agent\(rows.count == 1 ? "" : "s") · @ to direct…"
+        return "Message \(orchestrator.displayName) · @ to name an agent…"
     }
 
     /// What @ lists: the wired agents, each with what it's doing.
@@ -625,7 +625,7 @@ struct ClassicOrchestratorView: View {
             return OrchestratorRow(id: entry.pane, name: entry.label, detail: detail, kind: info?.kind, activity: info?.activity, paused: false)
         }
         if next != rows { rows = next }
-        // The Wire menu and the header's status aren't shown under the page's map.
+        // The Add menu and the header's status aren't shown beside the page's list.
         guard !embedded else { return }
         let wirable = ClassicOrchestrators.shared.wireChoices(for: orchestrator)
         if wirable != choices { choices = wirable }
@@ -688,10 +688,10 @@ enum OrchestratorRoleMenu {
         menu.popUp(positioning: nil, at: NSEvent.mouseLocation, in: nil)
     }
 
-    private static func ask(current: String?, done: @escaping (String?) -> Void) {
+    static func ask(current: String?, done: @escaping (String?) -> Void) {
         let alert = NSAlert()
         alert.messageText = "Role"
-        alert.informativeText = "What this agent does for the orchestrator, in a word or two."
+        alert.informativeText = "What this agent does for its manager, in a word or two."
         let field = NSTextField(frame: NSRect(x: 0, y: 0, width: 250, height: 24))
         field.stringValue = current ?? ""
         alert.accessoryView = field

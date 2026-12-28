@@ -11,7 +11,7 @@ enum MissionControl {
     static func toggle() {
         if AgentToolWindows.isOpen(windowID) {
             AgentToolWindows.close(id: windowID)
-        } else if let tabs = SidebarPages.frontTabs, TellurionSettings.isOn(.missionControl) {
+        } else if let tabs = SidebarPages.frontHost, TellurionSettings.isOn(.missionControl) {
             // In a window of tabs it's part of the Orchestrator page.
             SidebarPages.shared.toggle(.orchestrator, section: "all", over: tabs.window)
         } else {
@@ -189,7 +189,9 @@ private struct MissionControlView: View {
                 guard showAllPanes || agent != nil else { continue }
                 // Hermes tabs show a web app, not the terminal underneath.
                 let preview = agent?.kind == .hermes ? "" : Self.tail(surface.cachedVisibleContents.get(), lines: 9)
-                let title = TerminalWindows.title(of: surface, in: controller) ?? (surface.title.isEmpty ? window.title : surface.title)
+                let own = TerminalWindows.title(of: surface, in: controller) ?? (surface.title.isEmpty ? window.title : surface.title)
+                // A tile also says which board it's on.
+                let title = (controller as? BoardController).map { "\($0.workspace.name) · \(own)" } ?? own
                 result.append(MissionCard(
                     id: ObjectIdentifier(surface),
                     surface: Weak(surface),

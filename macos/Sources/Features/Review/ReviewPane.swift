@@ -59,6 +59,8 @@ final class ReviewPane: ObservableObject {
 /// The pane as placed in the window: a resize handle and the pane.
 struct ReviewPaneColumn: View {
     let controller: BaseTerminalController
+    /// The most room there is for it: a board keeps some of the window for itself.
+    var maxWidth: CGFloat = .infinity
     @AppStorage(ReviewPane.widthKey) private var width: Double = ReviewPane.defaultWidth
     @ObservedObject private var layout = WindowLayout.shared
 
@@ -67,7 +69,7 @@ struct ReviewPaneColumn: View {
         let handle = ColumnResizeHandle(color: Tellurion.line, width: $width, range: 300...760, onTrailingEdge: left)
         HStack(spacing: 0) {
             if !left { handle }
-            ReviewPaneView(controller: controller).frame(width: CGFloat(width))
+            ReviewPaneView(controller: controller).frame(width: min(CGFloat(width), maxWidth))
             if left { handle }
         }
         .transition(.move(edge: left ? .leading : .trailing).combined(with: .opacity))
@@ -98,8 +100,14 @@ private struct ReviewPaneView: View {
                 .labelsHidden().pickerStyle(.segmented).fixedSize()
                 Spacer(minLength: 4)
                 if let item {
-                    Button("Open in Review") { ReviewInbox.show(selecting: item) }.buttonStyle(TellurionButtonStyle())
-                        .help("Comment, accept, undo and commit in the Review window")
+                    // The first to give way in a narrow pane, so the close button never does.
+                    ViewThatFits(in: .horizontal) {
+                        Button("Open in Review") { ReviewInbox.show(selecting: item) }.buttonStyle(TellurionButtonStyle()).fixedSize()
+                        TellurionIconButtonLite(symbol: "arrow.up.forward.square", help: "Open in Review") { ReviewInbox.show(selecting: item) }
+                        Color.clear.frame(width: 0, height: 0)
+                    }
+                    .help("Comment, accept, undo and commit in the Review window")
+                    .layoutPriority(1)
                 }
                 TellurionIconButtonLite(symbol: "xmark", help: "Close the Review pane") { ReviewPane.shared.toggle(controller) }
             }

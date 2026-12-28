@@ -93,11 +93,11 @@ extension GlassesServer {
             for root in projectRoots() {
                 let orchestrator = ClassicOrchestrators.shared.orchestrator(root: root)
                 page.rows.append(.init(id: Self.projectID(root),
-                                       text: ProjectPath.displayName(root) + " · " + (orchestrator?.status.line ?? "Not started"),
+                                       text: (orchestrator?.displayName ?? ProjectPath.displayName(root)) + " · " + (orchestrator?.status.line ?? "Not started"),
                                        sub: orchestrator?.team.goal ?? ClassicOrchestrators.shared.record(root: root)?.goal ?? "",
                                        open: "o:" + Self.projectID(root)))
             }
-            page.note = "No project has agents an orchestrator could run."
+            page.note = "No project has agents a manager could run."
         case .agents:
             let model = ScheduledTasks.shared
             for task in model.tasks where task.isAgent {
@@ -331,7 +331,7 @@ extension GlassesServer {
             case .commandHistory:
                 if let owner { CommandBlocksPanel.shared.toggle(owner) } else { opened = false }
             case .mission: MissionControl.show()
-            case .orchestrator: opened = ClassicOrchestrators.show(from: owner) != nil
+            case .orchestrator: opened = ClassicOrchestrators.show(from: owner)
             case .agents: StandingAgentsWindow.show(folder: folder)
             case .inbox: IssueInboxWindow.show()
             case .journal: JournalWindow.show()

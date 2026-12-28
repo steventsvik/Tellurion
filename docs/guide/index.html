@@ -1,0 +1,1201 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Guide · Tellurion</title>
+<meta name="description" content="What Tellurion does and how to use it: features, keyboard shortcuts, agent setup, security and privacy, and building from source.">
+<link rel="canonical" href="https://steventsvik.github.io/Tellurion/guide/">
+<link rel="icon" type="image/png" sizes="128x128" href="../assets/img/icon-128.png">
+<link rel="apple-touch-icon" href="../assets/img/icon-256.png">
+<meta name="theme-color" content="#0B0A09">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Tellurion guide">
+<meta property="og:description" content="Features, keyboard shortcuts, agent setup, security and privacy, and building from source.">
+<meta property="og:url" content="https://steventsvik.github.io/Tellurion/guide/">
+<meta property="og:image" content="https://steventsvik.github.io/Tellurion/assets/img/og.jpg">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,300..800&family=JetBrains+Mono:wght@400;500;600;700&display=swap">
+<style>
+/* The guide: the site's colors and type (../index.html), laid out for reading. */
+:root {
+  --ink: #0B0A09; --panel: #100E0C; --raised: #17140F;
+  --line: #2E271D; --strong: #4A3C28;
+  --gold: #DEB86E; --core: #78DCEB; --text: #D8CFBF; --muted: #9A9080;
+  --display: "Bricolage Grotesque", "Avenir Next", Futura, sans-serif;
+  --mono: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, monospace;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+html { scroll-padding-top: 76px; }
+body { margin: 0; background: var(--ink); color: var(--text); font: 16.5px/1.65 var(--display); -webkit-font-smoothing: antialiased; }
+a { color: var(--core); text-decoration: none; }
+a:hover { text-decoration: underline; text-underline-offset: 3px; }
+:focus-visible { outline: 2px solid var(--gold); outline-offset: 3px; border-radius: 4px; }
+.skip-link { position: absolute; left: 16px; top: -48px; z-index: 90; background: var(--gold); color: var(--ink); padding: 8px 14px; border-radius: 6px; font-weight: 600; }
+.skip-link:focus { top: 12px; }
+.wrap { width: min(1180px, 100% - 40px); margin-inline: auto; }
+
+header.site { position: sticky; top: 0; z-index: 40; background: var(--ink); border-bottom: 1px solid var(--line); }
+header.site .bar { display: flex; align-items: center; gap: 24px; min-height: 56px; }
+.lockup { display: flex; align-items: center; gap: 10px; font: 500 12px var(--mono); letter-spacing: .19em; color: var(--gold); }
+.lockup:hover { text-decoration: none; }
+header.site nav { margin-left: auto; display: flex; gap: 20px; font-size: 14.5px; font-weight: 500; }
+header.site nav a { color: var(--muted); }
+header.site nav a:hover, header.site nav a[aria-current] { color: var(--text); text-decoration: none; }
+
+.cols { display: grid; grid-template-columns: 230px minmax(0, 1fr); gap: 56px; align-items: start; }
+.toc { position: sticky; top: 57px; max-height: calc(100vh - 57px); overflow-y: auto; padding-block: 32px; scrollbar-width: thin; font-size: 14px; line-height: 1.4; }
+.toc summary { display: none; }
+.toc p { margin: 20px 0 6px; font-weight: 700; }
+.toc p:first-of-type { margin-top: 0; }
+.toc p a { color: var(--gold); }
+.toc ul { list-style: none; margin: 0; padding: 0; }
+.toc li a { display: block; padding: 4px 0; color: var(--muted); }
+.toc li.sub a { padding-left: 14px; }
+.toc li a:hover { color: var(--text); text-decoration: none; }
+
+main { padding-block: 40px 80px; min-width: 0; }
+main > * { max-width: 780px; }
+h1, h2, h3, h4 { line-height: 1.2; text-wrap: balance; color: #EDE3CD; }
+h1 { font-size: 42px; margin: 0 0 12px; }
+.lead { color: var(--muted); font-size: 18px; margin: 0; }
+h2 { font-size: 30px; margin: 72px 0 0; padding-top: 24px; border-top: 1px solid var(--strong); color: var(--gold); }
+h3 { font-size: 23px; margin: 48px 0 12px; }
+.lead + h2 { margin-top: 32px; }
+h2 + h3 { margin-top: 28px; }
+h4 { font-size: 18px; margin: 36px 0 10px; }
+h3 a, h4 a { color: inherit; }
+li { margin-block: 7px; }
+main ul { padding-left: 22px; }
+main strong { color: #EDE3CD; }
+code { font: .86em var(--mono); background: var(--raised); border-radius: 5px; padding: 2px 5px; overflow-wrap: anywhere; }
+pre { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; overflow-x: auto; line-height: 1.55; }
+pre code { font-size: 13px; background: none; padding: 0; overflow-wrap: normal; }
+main img { display: block; max-width: 100%; height: auto; margin-inline: auto; border-radius: 10px; }
+.shot { margin-block: 24px; }
+.scroll { overflow-x: auto; margin-block: 20px; }
+table { border-collapse: collapse; width: 100%; font-size: 15px; line-height: 1.5; }
+th, td { text-align: left; vertical-align: top; padding: 10px 16px 10px 0; border-bottom: 1px solid var(--line); min-width: 120px; }
+th { color: var(--muted); font-weight: 600; }
+details { border: 1px solid var(--line); border-radius: 10px; padding: 14px 18px; margin-block: 18px; }
+main summary { cursor: pointer; }
+footer.site { border-top: 1px solid var(--line); background: var(--panel); padding-block: 32px 48px; color: var(--muted); font-size: 14px; }
+footer.site p { margin: 0 0 8px; max-width: 72ch; }
+
+@media (max-width: 900px) {
+  .cols { grid-template-columns: minmax(0, 1fr); gap: 0; }
+  .toc { position: static; max-height: none; padding-block: 20px 0; }
+  .toc summary { display: list-item; cursor: pointer; font-weight: 600; font-size: 15.5px; }
+  .toc details { margin: 0; }
+  .toc details > :nth-child(2) { margin-top: 16px; }
+  main { padding-top: 28px; }
+  h1 { font-size: 34px; }
+  header.site nav { gap: 16px; }
+}
+@media (min-width: 901px) { .toc details { border: 0; padding: 0; margin: 0; } }
+@media (max-width: 480px) { .lockup span { display: none; } }
+</style>
+</head>
+<body>
+
+<a class="skip-link" href="#guide">Skip to the guide</a>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+<symbol id="sigil" viewBox="0 0 32 31"><g shape-rendering="crispEdges"><rect x="15" y="0" width="2" height="1" fill="#DEB86E"/><rect x="14" y="1" width="4" height="1" fill="#967446"/><rect x="12" y="2" width="2" height="1" fill="#967446"/><rect x="18" y="2" width="2" height="1" fill="#967446"/><rect x="11" y="3" width="1" height="1" fill="#967446"/><rect x="20" y="3" width="1" height="1" fill="#967446"/><rect x="9" y="4" width="2" height="1" fill="#967446"/><rect x="14" y="4" width="4" height="1" fill="#4A3C28"/><rect x="21" y="4" width="2" height="1" fill="#967446"/><rect x="8" y="5" width="1" height="1" fill="#967446"/><rect x="12" y="5" width="2" height="1" fill="#4A3C28"/><rect x="18" y="5" width="2" height="1" fill="#4A3C28"/><rect x="23" y="5" width="1" height="1" fill="#967446"/><rect x="6" y="6" width="2" height="1" fill="#967446"/><rect x="10" y="6" width="2" height="1" fill="#4A3C28"/><rect x="20" y="6" width="2" height="1" fill="#4A3C28"/><rect x="24" y="6" width="2" height="1" fill="#967446"/><rect x="4" y="7" width="2" height="1" fill="#967446"/><rect x="8" y="7" width="2" height="1" fill="#4A3C28"/><rect x="22" y="7" width="2" height="1" fill="#4A3C28"/><rect x="26" y="7" width="2" height="1" fill="#967446"/><rect x="3" y="8" width="1" height="1" fill="#DEB86E"/><rect x="6" y="8" width="2" height="1" fill="#4A3C28"/><rect x="10" y="8" width="1" height="1" fill="#DEB86E"/><rect x="21" y="8" width="1" height="1" fill="#DEB86E"/><rect x="24" y="8" width="2" height="1" fill="#4A3C28"/><rect x="28" y="8" width="1" height="1" fill="#DEB86E"/><rect x="3" y="9" width="1" height="1" fill="#967446"/><rect x="5" y="9" width="1" height="1" fill="#4A3C28"/><rect x="10" y="9" width="12" height="1" fill="#DEB86E"/><rect x="26" y="9" width="1" height="1" fill="#4A3C28"/><rect x="28" y="9" width="1" height="1" fill="#967446"/><rect x="3" y="10" width="1" height="1" fill="#967446"/><rect x="5" y="10" width="1" height="1" fill="#4A3C28"/><rect x="10" y="10" width="12" height="1" fill="#967446"/><rect x="26" y="10" width="1" height="1" fill="#4A3C28"/><rect x="28" y="10" width="1" height="1" fill="#967446"/><rect x="3" y="11" width="1" height="1" fill="#967446"/><rect x="5" y="11" width="1" height="1" fill="#4A3C28"/><rect x="10" y="11" width="1" height="1" fill="#DEB86E"/><rect x="15" y="11" width="2" height="1" fill="#967446"/><rect x="21" y="11" width="1" height="1" fill="#DEB86E"/><rect x="26" y="11" width="1" height="1" fill="#4A3C28"/><rect x="28" y="11" width="1" height="1" fill="#967446"/><rect x="3" y="12" width="1" height="1" fill="#967446"/><rect x="5" y="12" width="1" height="1" fill="#4A3C28"/><rect x="15" y="12" width="2" height="1" fill="#967446"/><rect x="26" y="12" width="1" height="1" fill="#4A3C28"/><rect x="28" y="12" width="1" height="1" fill="#967446"/><rect x="3" y="13" width="1" height="1" fill="#967446"/><rect x="5" y="13" width="1" height="1" fill="#4A3C28"/><rect x="15" y="13" width="2" height="1" fill="#967446"/><rect x="26" y="13" width="1" height="1" fill="#4A3C28"/><rect x="28" y="13" width="1" height="1" fill="#967446"/><rect x="3" y="14" width="1" height="1" fill="#967446"/><rect x="5" y="14" width="1" height="1" fill="#4A3C28"/><rect x="26" y="14" width="1" height="1" fill="#4A3C28"/><rect x="28" y="14" width="1" height="1" fill="#967446"/><rect x="3" y="15" width="1" height="1" fill="#967446"/><rect x="5" y="15" width="1" height="1" fill="#4A3C28"/><rect x="26" y="15" width="1" height="1" fill="#4A3C28"/><rect x="28" y="15" width="1" height="1" fill="#967446"/><rect x="3" y="16" width="1" height="1" fill="#967446"/><rect x="5" y="16" width="1" height="1" fill="#4A3C28"/><rect x="26" y="16" width="1" height="1" fill="#4A3C28"/><rect x="28" y="16" width="1" height="1" fill="#967446"/><rect x="3" y="17" width="1" height="1" fill="#967446"/><rect x="5" y="17" width="1" height="1" fill="#4A3C28"/><rect x="26" y="17" width="1" height="1" fill="#4A3C28"/><rect x="28" y="17" width="1" height="1" fill="#967446"/><rect x="3" y="18" width="1" height="1" fill="#967446"/><rect x="5" y="18" width="1" height="1" fill="#4A3C28"/><rect x="15" y="18" width="2" height="1" fill="#967446"/><rect x="26" y="18" width="1" height="1" fill="#4A3C28"/><rect x="28" y="18" width="1" height="1" fill="#967446"/><rect x="3" y="19" width="1" height="1" fill="#967446"/><rect x="5" y="19" width="1" height="1" fill="#4A3C28"/><rect x="15" y="19" width="2" height="1" fill="#967446"/><rect x="26" y="19" width="1" height="1" fill="#4A3C28"/><rect x="28" y="19" width="1" height="1" fill="#967446"/><rect x="3" y="20" width="1" height="1" fill="#967446"/><rect x="5" y="20" width="1" height="1" fill="#4A3C28"/><rect x="15" y="20" width="2" height="1" fill="#967446"/><rect x="26" y="20" width="1" height="1" fill="#4A3C28"/><rect x="28" y="20" width="1" height="1" fill="#967446"/><rect x="3" y="21" width="1" height="1" fill="#967446"/><rect x="5" y="21" width="1" height="1" fill="#4A3C28"/><rect x="15" y="21" width="2" height="1" fill="#967446"/><rect x="26" y="21" width="1" height="1" fill="#4A3C28"/><rect x="28" y="21" width="1" height="1" fill="#967446"/><rect x="3" y="22" width="1" height="1" fill="#967446"/><rect x="5" y="22" width="1" height="1" fill="#4A3C28"/><rect x="13" y="22" width="6" height="1" fill="#DEB86E"/><rect x="26" y="22" width="1" height="1" fill="#4A3C28"/><rect x="28" y="22" width="1" height="1" fill="#967446"/><rect x="3" y="23" width="1" height="1" fill="#DEB86E"/><rect x="6" y="23" width="1" height="1" fill="#4A3C28"/><rect x="25" y="23" width="1" height="1" fill="#4A3C28"/><rect x="28" y="23" width="1" height="1" fill="#DEB86E"/><rect x="4" y="24" width="2" height="1" fill="#967446"/><rect x="8" y="24" width="2" height="1" fill="#4A3C28"/><rect x="22" y="24" width="2" height="1" fill="#4A3C28"/><rect x="26" y="24" width="2" height="1" fill="#967446"/><rect x="6" y="25" width="2" height="1" fill="#967446"/><rect x="10" y="25" width="2" height="1" fill="#4A3C28"/><rect x="20" y="25" width="2" height="1" fill="#4A3C28"/><rect x="24" y="25" width="2" height="1" fill="#967446"/><rect x="8" y="26" width="2" height="1" fill="#967446"/><rect x="12" y="26" width="2" height="1" fill="#4A3C28"/><rect x="18" y="26" width="2" height="1" fill="#4A3C28"/><rect x="22" y="26" width="2" height="1" fill="#967446"/><rect x="10" y="27" width="2" height="1" fill="#967446"/><rect x="14" y="27" width="4" height="1" fill="#4A3C28"/><rect x="20" y="27" width="2" height="1" fill="#967446"/><rect x="12" y="28" width="2" height="1" fill="#967446"/><rect x="18" y="28" width="2" height="1" fill="#967446"/><rect x="14" y="29" width="4" height="1" fill="#967446"/><rect x="15" y="30" width="2" height="1" fill="#DEB86E"/><circle class="sigil-halo" cx="16" cy="16" r="3.6" fill="#78DCEB"/><g class="sigil-core"><rect x="15" y="14" width="2" height="1" fill="#78DCEB"/><rect x="14" y="15" width="1" height="1" fill="#78DCEB"/><rect x="15" y="15" width="2" height="1" fill="#EBFCFF"/><rect x="17" y="15" width="1" height="1" fill="#78DCEB"/><rect x="14" y="16" width="1" height="1" fill="#78DCEB"/><rect x="15" y="16" width="2" height="1" fill="#EBFCFF"/><rect x="17" y="16" width="1" height="1" fill="#78DCEB"/><rect x="15" y="17" width="2" height="1" fill="#78DCEB"/></g></g></symbol>
+</defs></svg>
+
+<header class="site">
+  <div class="wrap bar">
+    <a class="lockup" href="../" aria-label="Tellurion, home">
+      <svg width="30" height="29" viewBox="0 0 32 31" aria-hidden="true"><use href="#sigil"/></svg>
+      <span>TELLURION</span>
+    </a>
+    <nav aria-label="Site">
+      <a href="./" aria-current="page">Guide</a>
+      <a href="../#compare">Compare</a>
+      <a href="https://github.com/steventsvik/Tellurion/blob/custom/CHANGELOG.md">Changelog</a>
+      <a href="https://github.com/steventsvik/Tellurion">GitHub</a>
+    </nav>
+  </div>
+</header>
+
+<div class="wrap cols">
+  <nav class="toc" aria-label="Contents">
+    <details open>
+      <summary>Contents</summary>
+      <p><a href="#getting-started">Getting started</a></p>
+      <ul>
+        <li><a href="#install">Install</a></li>
+        <li><a href="#watch-your-agents-work-live">Watch your agents work, live</a></li>
+        <li><a href="#setup-settings-and-updates">Setup, settings and updates</a></li>
+        <li><a href="#keyboard-shortcuts">Keyboard shortcuts</a></li>
+      </ul>
+      <p><a href="#run-your-agents">Run your agents</a></p>
+      <ul>
+        <li><a href="#every-agent-at-a-glance">Every agent, at a glance</a></li>
+        <li><a href="#mission-control">Mission Control</a></li>
+        <li><a href="#orchestrator">Teams</a></li>
+        <li><a href="#standing-agents">Standing agents</a></li>
+        <li><a href="#scheduled-tasks">Scheduled tasks</a></li>
+        <li><a href="#inbox">Inbox</a></li>
+        <li><a href="#agents-that-work-together">Agents that work together</a></li>
+        <li><a href="#journal">Journal</a></li>
+        <li><a href="#hand-off">Hand off</a></li>
+        <li><a href="#review-loops">Review loops</a></li>
+        <li><a href="#agent-races">Agent races</a></li>
+        <li><a href="#night-shift">Night shift</a></li>
+        <li><a href="#search-sessions">Search sessions</a></li>
+        <li><a href="#agent-activity">Agent activity</a></li>
+      </ul>
+      <p><a href="#check-and-control-their-work">Check and control their work</a></p>
+      <ul>
+        <li><a href="#review-changes">Review changes</a></li>
+        <li><a href="#undo-an-agents-turn">Undo an agent's turn</a></li>
+        <li><a href="#done-means-verified">Done means verified</a></li>
+        <li><a href="#conflict-radar">Conflict radar</a></li>
+        <li><a href="#budgets">Budgets</a></li>
+        <li><a href="#flight-rules">Flight rules</a></li>
+        <li><a href="#git-panel">Git panel</a></li>
+      </ul>
+      <p><a href="#see-your-code">See your code</a></p>
+      <ul>
+        <li><a href="#a-code-editor-that-follows-the-agent">A code editor that follows the agent</a></li>
+        <li class="sub"><a href="#code-map">Code map</a></li>
+        <li><a href="#project-memory">Project memory</a></li>
+        <li class="sub"><a href="#shared-between-agents">Shared between agents</a></li>
+      </ul>
+      <p><a href="#your-app-and-your-mac">Your app and your Mac</a></p>
+      <ul>
+        <li><a href="#security-test-your-own-app">Security test your own app</a></li>
+        <li><a href="#see-your-backend">See your backend</a></li>
+        <li class="sub"><a href="#database">Database</a></li>
+        <li><a href="#visual-fix">Visual Fix</a></li>
+        <li><a href="#localhost-sessions">Localhost sessions</a></li>
+        <li><a href="#ports">Ports</a></li>
+        <li><a href="#isolated-sessions">Isolated sessions</a></li>
+        <li><a href="#background-processes">Background processes</a></li>
+        <li><a href="#command-history">Command history</a></li>
+        <li><a href="#environment">Environment</a></li>
+      </ul>
+      <p><a href="#models">Models on your Mac</a></p>
+      <ul>
+        <li><a href="#local-models">Local models</a></li>
+        <li><a href="#model-lab">Model lab</a></li>
+      </ul>
+      <p><a href="#away-from-your-mac">Away from your Mac</a></p>
+      <ul>
+        <li><a href="#your-terminal-on-your-phone">Your terminal on your phone</a></li>
+        <li><a href="#glasses">Glasses</a></li>
+      </ul>
+      <p><a href="#make-it-yours">Make it yours</a></p>
+      <ul>
+        <li><a href="#skills">Skills</a></li>
+        <li><a href="#layout">Layout</a></li>
+        <li><a href="#board">Board</a></li>
+        <li><a href="#design">Design</a></li>
+        <li><a href="#everything-ghostty-already-does">Everything Ghostty already does</a></li>
+      </ul>
+      <p><a href="#reference">Reference</a></p>
+      <ul>
+        <li><a href="#light-on-your-mac">Light on your Mac</a></li>
+        <li><a href="#security-and-privacy">Security and privacy</a></li>
+        <li><a href="#agent-status-setup">Agent status setup</a></li>
+        <li><a href="#build-from-source">Build from source</a></li>
+      </ul>
+    </details>
+  </nav>
+
+  <main id="guide">
+
+<h1>Tellurion guide</h1>
+<p class="lead">What Tellurion does, how to set it up, and what it touches on your Mac.</p>
+
+<h2 id="getting-started">Getting started</h2>
+<h3 id="install"><a href="#install">Install</a></h3>
+<p>Apple silicon Macs, macOS 13 or newer. In Terminal:</p>
+<pre class="sh"><code>curl -fsSL https://raw.githubusercontent.com/steventsvik/Tellurion/custom/install.sh | bash</code></pre>
+<p>It downloads the <a href="https://github.com/steventsvik/Tellurion/releases/latest">latest release</a>,
+checks it against the release's SHA-256 checksums and puts <strong>Tellurion.app</strong> in
+<code>/Applications</code>. Then it opens: the welcome window connects Claude Code and Codex in one
+click and runs a live test.</p>
+<p><strong>Updates</strong> arrive in the app: Tellurion checks for new releases and installs them when
+you say so (Tellurion → Check for Updates…). They're signed, and the app only accepts
+updates signed by this project.</p>
+<details>
+<summary>
+Installing by hand instead
+</summary>
+<p><br></p>
+<p>Download <code>Tellurion-&lt;version&gt;-macos-arm64.zip</code> from the
+<a href="https://github.com/steventsvik/Tellurion/releases/latest">latest release</a>, unzip it and
+move <strong>Tellurion.app</strong> to <code>/Applications</code>. It's signed with a Developer ID and notarized by
+Apple, so it opens like any other download.</p>
+</details>
+<p>Your existing Ghostty configuration works as-is.</p>
+<h3 id="watch-your-agents-work-live"><a href="#watch-your-agents-work-live">Watch your agents work, live</a></h3>
+<p>Run Claude Code, Codex, Gemini CLI, Copilot CLI or another agent in a tab, the way you
+already do. Tellurion follows each one as it works.</p>
+<p class="shot">
+<img src="../assets/img/main-window.webp" alt="Tellurion with a live Claude Code agent: the agent sidebar, the terminal, the code editor typing in the agent's edit, and the code map tracing its path" width="2000" height="1125" loading="lazy" decoding="async">
+</p>
+<div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th>As the agent…</th>
+<th>…you see</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>starts a task</strong></td>
+<td>Its card in the sidebar shows the task, a working spinner and a timer, and the corners of its terminal breathe. A snapshot of your project is saved, so the turn can be undone.</td>
+</tr>
+<tr>
+<td><strong>reads a file</strong></td>
+<td>The editor opens that file at the lines it read, and the file lights up cyan on the code map.</td>
+</tr>
+<tr>
+<td><strong>edits a file</strong></td>
+<td>The change types itself into the editor with the lines highlighted, the file turns orange on the map, and the turn's diff count goes up.</td>
+</tr>
+<tr>
+<td><strong>thinks or replies</strong></td>
+<td>The agent panel shows its thinking, messages and every tool call as a timeline, sub-agents included.</td>
+</tr>
+<tr>
+<td><strong>touches your backend</strong></td>
+<td>The Worker, database or bucket that code belongs to lights up in the Backend view.</td>
+</tr>
+<tr>
+<td><strong>starts a dev server</strong></td>
+<td>The server moves into its own tab and keeps running after the agent is done.</td>
+</tr>
+<tr>
+<td><strong>needs you</strong></td>
+<td>Its card turns amber with <strong>Allow</strong> and <strong>Deny</strong> buttons and jumps to the top of the command palette and Mission Control. You get a notification you can answer from, and a Dock badge.</td>
+</tr>
+<tr>
+<td><strong>finishes</strong></td>
+<td>Its changes land in Review with the full diff. Not what you wanted? <strong>Undo last turn</strong> puts your files back.</td>
+</tr>
+</tbody>
+</table></div>
+<p>Fourteen agents report live status: <strong>Claude Code</strong> and <strong>Codex</strong>, plus <strong>GitHub Copilot CLI,
+Droid, Gemini CLI, Antigravity (agy), Kiro CLI, Cursor CLI, OpenCode, Qwen Code, Kimi, Goose, Amp
+and Mistral Vibe</strong>. The welcome window connects Claude Code and Codex in one click, and
+<strong>Check Setup</strong> offers <strong>Connect</strong> for each of the others it finds on your Mac. Each hook only
+observes: it never approves, blocks or changes anything, and any settings file it touches is backed up
+first (symlinked dotfiles stay symlinks). Some agents also report permission prompts; the others
+show Working and Done, and Check Setup says which.</p>
+<p>Hermes, Aider and Crush are recognized by name and logo when you start them.</p>
+<h3 id="setup-settings-and-updates"><a href="#setup-settings-and-updates">Setup, settings and updates</a></h3>
+<p class="shot">
+<img src="../assets/img/shortcuts.webp" alt="The shortcut overlay: every Tellurion and Ghostty shortcut" width="1000" height="834" loading="lazy" decoding="async" style="width:60%">
+</p>
+<ul>
+<li><strong>Welcome window:</strong> on first launch it finds Claude Code, Codex and the tools the hooks
+need, connects your agents in one click (backing up each file it changes), lets you pick
+features, and runs a live test.</li>
+<li><strong>Check Setup</strong> (Tellurion menu or ⌘P) checks the hooks, each agent's config, jq,
+the shell integration and notifications, with a fix button on each problem, and offers
+<strong>Connect</strong> for the <a href="#watch-your-agents-work-live">other agents</a> it finds.
+<code>tellurion doctor</code> runs the same checks in a terminal.</li>
+<li><strong>Settings</strong> (⌘,) turns each feature on or off. A feature that's off has no menu item,
+shortcut, button or palette entry, and does no background work.</li>
+<li><strong>Every shortcut:</strong> hold ⌃⌘ for a moment to see them all over the window.</li>
+<li><strong>Menu bar:</strong> a Tellurion item shows a count when agents need you and lists every agent
+(waiting ones first), a click from each one. Turn it off in Settings.</li>
+<li><strong>Updates</strong> appear as a card at the top of the sidebar, checked shortly after launch and
+every hour. They're signed with this project's key (nothing else is accepted), and after
+the update your windows, tabs, splits, agent sessions and localhost servers come back.</li>
+</ul>
+<h3 id="keyboard-shortcuts"><a href="#keyboard-shortcuts">Keyboard shortcuts</a></h3>
+<p>Hold ⌃⌘ for a moment to see them all over the window.</p>
+<div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th>Shortcut</th>
+<th></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>⌘P</td>
+<td>Command palette: agents waiting on you, new sessions, every tool</td>
+</tr>
+<tr>
+<td>⌘,</td>
+<td>Settings (Ghostty's config file is under Tellurion → Edit Config File…)</td>
+</tr>
+<tr>
+<td>⌃⌘S</td>
+<td>Show or hide the sidebar</td>
+</tr>
+<tr>
+<td>⌃⌘M</td>
+<td>Mission Control</td>
+</tr>
+<tr>
+<td>⌃⌘O</td>
+<td>Teams</td>
+</tr>
+<tr>
+<td>⌃⌘E</td>
+<td>Code editor</td>
+</tr>
+<tr>
+<td>⌃⌘Y</td>
+<td>Project memory</td>
+</tr>
+<tr>
+<td>⌃⌘V</td>
+<td>Visual Fix</td>
+</tr>
+<tr>
+<td>⌃⌘L</td>
+<td>Localhost sessions</td>
+</tr>
+<tr>
+<td>⌃⌘I</td>
+<td>Review changes</td>
+</tr>
+<tr>
+<td>⌃⌘R</td>
+<td>Race agents</td>
+</tr>
+<tr>
+<td>⌃⌘K</td>
+<td>Background</td>
+</tr>
+<tr>
+<td>⌃⌘B</td>
+<td>Command history</td>
+</tr>
+<tr>
+<td>⌃⌘A</td>
+<td>Agent activity</td>
+</tr>
+<tr>
+<td>⌃⌘U</td>
+<td>Skills</td>
+</tr>
+<tr>
+<td>⌃⌘N</td>
+<td>Environment</td>
+</tr>
+<tr>
+<td>⌃⌘/</td>
+<td>Every shortcut</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="run-your-agents">Run your agents</h2>
+<h3 id="every-agent-at-a-glance"><a href="#every-agent-at-a-glance">Every agent, at a glance</a></h3>
+<p class="shot">
+<img src="../assets/img/allow.webp" alt="The sidebar with three projects: Claude Code waiting for permission to run its tests, with Allow and Deny on its card, while Claude Code and Codex work in the other two" width="1500" height="1000" loading="lazy" decoding="async" style="width:80%">
+</p>
+<p>A vertical sidebar (⌃⌘S) lists every tab with its folder, git branch and uncommitted
+changes. Tabs can be pinned, colored and renamed, and hovering one shows a card with more
+detail.</p>
+<ul>
+<li><strong>Live status:</strong> working, waiting for permission, waiting for input, done or failed. Each
+card shows the task, how long the agent has been at it and its last action.</li>
+<li><strong>Answer without switching:</strong> <strong>Allow</strong> and <strong>Deny</strong> right on the card, in Mission Control
+and in the notification. Keys are only sent when the agent's prompt is actually on screen.</li>
+<li><strong>Project groups:</strong> tabs whose agents share a repository are grouped together, with a live
+summary ("2 working · 1 waiting") and a warning when two agents edit the same file.</li>
+<li><strong>Agents act out their mood.</strong> Their sprite reads, types, runs commands and thinks, hops
+when it needs you and sparkles when it's done. The sigil glows amber while one waits and
+flares gold when one finishes.</li>
+<li><strong>Alerts:</strong> when an agent waits on you in a pane you aren't looking at, you get a
+notification (click it to jump there) and a count on the Dock icon.</li>
+<li><strong>Usage meters</strong> for your Claude and ChatGPT plans (5-hour and weekly windows), with
+graphs. Click the panel to switch between percentages and when each limit resets.</li>
+</ul>
+<p class="shot">
+<img src="../assets/img/sidebar.webp" alt="The sidebar: three projects with their agents, a live localhost card for acme-shop, the Visual Fix request it just finished, and the usage meters for Claude and ChatGPT" width="580" height="1668" loading="lazy" decoding="async" style="width:40%">
+</p>
+<h3 id="mission-control"><a href="#mission-control">Mission Control</a></h3>
+<p class="shot">
+<img src="../assets/img/mission-control.webp" alt="Mission Control: Codex and two Claude Code agents in three projects, each with its task, last action and terminal" width="1600" height="1029" loading="lazy" decoding="async">
+</p>
+<p>⌃⌘M shows every agent (or every pane) in every window as a live card: status, task, last
+action, time in that state and the last lines of its terminal. Agents waiting on you come
+first. Click a card to jump to it, or hand its work off from there.</p>
+<p>The <strong>command palette</strong> (⌘P) puts waiting agents at the top too, so you can answer one in
+two keystrokes. It also starts new sessions and opens every tool.</p>
+<h3 id="orchestrator"><a href="#orchestrator">Teams</a></h3>
+<p>You talk to a manager, and it runs a team of agents. Your own Claude Code (or Codex) splits the work, sends each agent its part, reads what they answer and hands out the next steps until the command is done, its turn limit is reached, or you stop it.</p>
+<ul>
+<li><strong>The Teams page</strong> (⌃⌘O) has a card for every manager: its name, folder, goal, how it stands, its agents and a box to message it. Double-click a manager's name to change it. Its conversation, and its settings, open beside the list.</li>
+<li><strong>Putting a team together:</strong> <strong>New Team</strong> asks for a folder, a name and which open agents to start with. Drag agents between teams or use <strong>Move To</strong> in their menu; ⌘-click or ⇧-click to pick several. Agents no manager has are listed under <strong>Unassigned</strong>, and plain terminals can be added from a team's own menu. Agents you start yourself never join a team by themselves; the ones a manager starts are on its team at once.</li>
+<li><strong>Saved teams:</strong> <strong>Save Team…</strong> in a manager's menu keeps the team under a name: its manager, goal and settings, and each agent with its role and folder. <strong>Open</strong> starts the agents that aren't running in new tabs, and fills in the goal without sending it. If the manager has changed since, it asks whether to keep it as it is or use what was saved. <strong>Close…</strong> names every tab it will close and asks first. Accounts and models aren't restored: agents start on your usual sign-in and model.</li>
+<li><strong>Remove Manager…</strong> in its menu takes a manager away. Its agents keep running.</li>
+<li><strong>In the sidebar:</strong> the manager's section shows the goal and where it's at ("Turn 3 of 12 · 2 working", or who is waiting on you) and takes a message. Agents on a team wear a small link.</li>
+<li><strong>New agents open as tabs</strong> in the project's folder, with a short name (Ada, Otto…), and you stay in the tab you're in.</li>
+<li><strong>It only messages agents.</strong> A terminal with no agent is never typed into, and permission prompts still come to you. When an agent's project check fails, its manager hears about it and can send it back to fix it.</li>
+<li><strong>It survives a quit:</strong> each command is written down as it's worked on. After quitting, an update or a crash the manager comes back with its log, and <strong>Carry On</strong> picks the run up where it stopped, with the lead agent told where every agent stands now. After an update's restart it carries on by itself.</li>
+<li><strong>Plan first:</strong> with <strong>Show me the plan first</strong> on in its settings, a command starts with a plan you can edit: reword, reassign, reorder, remove or add steps. Nothing is sent to an agent until you approve it.</li>
+<li><strong>Timeline:</strong> a run turn by turn: what was decided, who was sent what, how long the lead agent thought, what that cost, and what each agent used on the work. Earlier runs are kept for a month to read back.</li>
+<li><strong>Settings:</strong> the button with the engine's name at the top of its conversation sets what it thinks with (Claude Code or Codex), on which model, and which agents it may start by itself: only Anthropic's, only OpenAI's, both, others you have installed, or none. Anything else it tries to start is refused.</li>
+<li>One manager per folder. On a board, a manager is a card of its own and is called an orchestrator.</li>
+</ul>
+<h3 id="standing-agents"><a href="#standing-agents">Standing agents</a></h3>
+<p class="shot">
+<img src="../assets/img/standing-agents.webp" alt="The Agents page: Scout, which watches CI and keeps tests green, with Chat, Run Now and its schedule" width="1600" height="1000" loading="lazy" decoding="async" style="width:90%">
+</p>
+<ul>
+<li><strong>An agent with a job:</strong> a name, a purpose in your words, a schedule, and a memory of its earlier runs. Purpose and memory are plain files you can edit.</li>
+<li><strong>Chat with it in the window:</strong> write to it, attach files, and open any turn to see each file it read and command it ran. You choose how much it may do.</li>
+<li><strong>Start from a template:</strong> code reviewer, bug investigator, security checker, CI watcher, issue triager, dependency keeper and more.</li>
+<li><strong>It proposes, you approve:</strong> ask for something on a schedule and it shows when it would run and exactly what it would be told.</li>
+<li><strong>Bring the ones you have:</strong> Claude Code subagents, OpenCode agents and Hermes.</li>
+</ul>
+<h3 id="scheduled-tasks"><a href="#scheduled-tasks">Scheduled tasks</a></h3>
+<p>Start an agent with a prompt you wrote: at a time of day on the weekdays you choose, every few hours, when a GitHub issue gets a label you name, or when a GitHub Actions run fails on a branch. Each run is an ordinary session in its own tab, by default on its own branch, under your flight rules and budgets. Tasks run while Tellurion is open.</p>
+<h3 id="inbox"><a href="#inbox">Inbox</a></h3>
+<p class="shot">
+<img src="../assets/img/inbox.webp" alt="The Inbox with demo issues: Start Task and Review buttons beside each" width="1360" height="934" loading="lazy" decoding="async" style="width:80%">
+</p>
+<ul>
+<li><strong>Three lists:</strong> <strong>Needs you</strong> (issues assigned to you, reviews asked of you), <strong>Mine</strong> (your pull requests and their checks) and <strong>All open</strong>.</li>
+<li><strong>Start Task</strong> puts an agent on an issue, on a branch and worktree named for it. <strong>Review</strong> has one read a pull request and tell you what it found, without posting. <strong>Fix Checks</strong> has one repair a failing pull request, and stops before pushing.</li>
+<li><strong>GitHub and Linear:</strong> GitHub is read through your own <code>gh</code>. The Linear key stays in your Keychain and goes only to Linear.</li>
+</ul>
+<h3 id="agents-that-work-together"><a href="#agents-that-work-together">Agents that work together</a></h3>
+<p>From a Tellurion terminal, an agent can start another (<code>tellurion task create</code>), read or message a session (<code>tellurion session</code>), leave you a note, and ask you a question with answers to pick (<code>tellurion ask</code>). You allow it per project. Agents stay inside their own project, can't answer a permission prompt, and can't change your rules or budgets.</p>
+<h3 id="journal"><a href="#journal">Journal</a></h3>
+<p>One record across every project of what each agent was asked and when it finished, what standing agents did, and the notes and answers in between. Read it by day, search it, or brief an agent from it. It's written on your Mac, by no model, into plain files.</p>
+<h3 id="hand-off"><a href="#hand-off">Hand off</a></h3>
+<p class="shot">
+<img src="../assets/img/handoff.webp" alt="The Hand Off window: what to do, who to send it to, what to include, and the message" width="1600" height="899" loading="lazy" decoding="async">
+</p>
+<p>Pass a pane's work to another Claude Code or Codex session: a new one in a split beside it,
+or one that's already running.</p>
+<ul>
+<li><strong>What it carries:</strong> the task, the recent conversation, exactly what the first agent
+changed (a diff since its first prompt), failed commands, and what the first agent
+remembers about the project. You can read and edit the message first.</li>
+<li><strong>What to do:</strong> <strong>Continue</strong> picks up where the last agent stopped, <strong>Review</strong> checks the
+work without editing anything, and <strong>Second opinion</strong> weighs in on the approach.</li>
+<li><strong>Failed commands</strong> can go straight to the agent already working on the project.</li>
+</ul>
+<h3 id="review-loops"><a href="#review-loops">Review loops</a></h3>
+<p>Pair an agent with a reviewer (⋮ → Start a review loop…). Each time the writer finishes a
+turn, the reviewer gets its changes and answers APPROVED or CHANGES NEEDED, and its
+findings go back to the writer, until it approves or a round limit. Every message waits for
+your Send unless you turn on Send automatically, and nothing is ever typed into an agent
+mid-turn or over your own typing.</p>
+<h3 id="agent-races"><a href="#agent-races">Agent races</a></h3>
+<p>⌃⌘R gives the same task to several agents at once (Claude Code and Codex, or several of
+one), each in its own git worktree so they can't touch each other's work or yours. Compare
+their diffs side by side and apply the one you want.</p>
+<ul>
+<li><strong>A referee:</strong> when the agents finish, the project's check runs in each copy, then your own Claude Code or Codex compares the entries and recommends one, with a line on what each does well and what's risky. The judge is never told whose entry is whose, and an entry whose check failed isn't in the running unless every one's did. You still press <strong>Keep</strong>; turn the judging off in the race's setup, or press <strong>Judge</strong> yourself.</li>
+<li><strong>A scoreboard that learns:</strong> every time you keep one agent's work, that's a win for it. The race window shows each agent's track record (wins, win rate, median time to finish) for this project and everywhere, by kind of task (bug fix, new feature, refactor, tests, docs, UI, performance, config).</li>
+<li><strong>A suggestion when the record is clear:</strong> "For bug fixes in this project, Codex has won 7 of 9. Race 2 Codex + 1 Claude Code?" It only appears after enough races, and never changes the lineup unless you press Use. <strong>Race Scoreboard</strong> (command palette) lists every decided race; the history keeps a short title and the numbers, not your prompts or the changes.</li>
+</ul>
+<h3 id="night-shift"><a href="#night-shift">Night shift</a></h3>
+<p>Hand over a list of tasks before you leave, and read what each came to when you're back (the tools panel, or the command palette).</p>
+<ul>
+<li><strong>A list, one task per line.</strong> Each task gets its own agent in its own git worktree on its own branch, so nothing touches your files or another task's.</li>
+<li><strong>Several at once:</strong> up to four tasks are worked on at the same time; the rest wait their turn.</li>
+<li><strong>Done means checked:</strong> when an agent finishes, the project's check runs in its worktree. A failure goes back to the agent, twice at most; after that the task is marked as having a failing check.</li>
+<li><strong>Under a cap:</strong> a dollar cap per task (at API prices) freezes an agent that reaches it, and the shift can stop starting new work after a total spend or a number of hours.</li>
+<li><strong>The right agent:</strong> Claude Code, Codex, or whichever the race scoreboard says wins that kind of task in this project. An agent whose plan limit is used up is passed over, or the shift waits for the limit to reset.</li>
+<li><strong>Nobody is asked, nothing is answered for you:</strong> agents are told to make the sensible choice and say which. One that stops at a permission prompt waits ten minutes, then its task is set aside as waiting for you and the next one starts. <strong>Don't stop to ask</strong> starts them so they don't prompt at all: Claude Code with its permission prompts skipped, Codex able to write only inside its worktree. Flight rules still stop what they forbid.</li>
+<li><strong>A stuck task doesn't hold the shift:</strong> an agent that never starts (a sign-in or trust prompt), exits, or goes quiet for 45 minutes is given up on and the next task starts.</li>
+<li><strong>The Mac stays awake:</strong> it's kept from going to sleep by itself while a shift runs. Closing the lid still sleeps it.</li>
+<li><strong>Leftovers are committed, carefully:</strong> what an agent leaves uncommitted is committed on its branch before the check runs, except files that look like secrets (<code>.env</code>, keys) or are over 10 MB, which stay in the worktree and are named in the report.</li>
+<li><strong>The morning report:</strong> each task with its status, files and lines changed, the check's result, what it cost and how long it took, with <strong>Show Changes</strong>, <strong>Open Tab</strong> and <strong>Merge</strong>. Work is committed on the task's branch and never pushed or merged by itself; a merge with conflicts is taken back. The same report is saved as a Markdown file.</li>
+<li><strong>If Tellurion quits</strong> mid-shift, the shift is marked as cut short and what was done stays in its worktrees.</li>
+</ul>
+<h3 id="search-sessions"><a href="#search-sessions">Search sessions</a></h3>
+<p>One search box across every Claude Code and Codex session on this Mac (View → Search Sessions, or the command palette). It reads the session history the agents already keep; nothing is indexed and nothing leaves your Mac.</p>
+<ul>
+<li><strong>Find the line:</strong> where an agent decided something, which session touched a file, what that command was. Results are grouped by session, newest first, with the matching lines marked <strong>You</strong>, <strong>Agent</strong>, <strong>Ran</strong> or <strong>Edited</strong>.</li>
+<li><strong>Narrow it down:</strong> by agent, by project, by the last 7 or 30 days, and by what to search: prompts, agent messages, commands, edited files. Tool output is off until you turn it on.</li>
+<li><strong>A small search language:</strong> words must all be on the same line, <code>"quoted words"</code> stay together, <code>-word</code> leaves lines out, and <code>file:Queue.swift</code> keeps to edits and commands on that file. All lowercase ignores case; one capital makes it exact.</li>
+<li><strong>Then act on it:</strong> <strong>Resume</strong> the session in a new tab, reveal its transcript in Finder, or copy a snippet.</li>
+</ul>
+<h3 id="agent-activity"><a href="#agent-activity">Agent activity</a></h3>
+<p>⌃⌘A shows active time, prompts, files and lines changed, commands, test runs and tokens,
+per day, hour, agent and project. It reads the session history Claude Code and Codex
+already keep. <strong>Resume</strong> any recent session in a new tab, and <strong>API value</strong> shows what your
+usage would cost at API prices.</p>
+<h2 id="check-and-control-their-work">Check and control their work</h2>
+<h3 id="review-changes"><a href="#review-changes">Review changes</a></h3>
+<p class="shot">
+<img src="../assets/img/review.webp" alt="Review Changes: turns from Codex and Claude Code in two projects, with Codex's new route shown as a diff" width="1600" height="968" loading="lazy" decoding="async">
+</p>
+<p>When an agent finishes working in a git repository, its changes land in an inbox (⌃⌘I).</p>
+<ul>
+<li><strong>Read the diff</strong> file by file, and approve or undo each file.</li>
+<li><strong>Comment on lines</strong> and send the comments back as the agent's next prompt.</li>
+<li><strong>Finish up:</strong> commit, or open a pull request.</li>
+</ul>
+<h3 id="undo-an-agents-turn"><a href="#undo-an-agents-turn">Undo an agent's turn</a></h3>
+<p class="shot">
+<img src="../assets/img/undo.webp" alt="The restore dialog listing the file an undo will change, with Cancel and Restore" width="1600" height="899" loading="lazy" decoding="async">
+</p>
+<p>Every agent turn starts with a snapshot of your project. <strong>Undo last turn</strong> (or an earlier
+one) from the tab's ⋮ menu, or <strong>Restore to before this</strong> on any of your prompts in the
+agent timeline. It lists every file it will change and asks first, and your current files
+are saved too, so the undo can be undone, and the review inbox updates to match. Snapshots are git objects only: no commits,
+branches or stash entries, and your staged changes stay as they are. Folders that aren't
+repositories work too.</p>
+<p>In a <a href="https://jj-vcs.github.io/jj/">jj</a> repository, the snapshot also remembers jj's own
+state, so if the agent ran jj commands during the turn, <strong>Restore with jj</strong> puts jj's
+history back along with the files.</p>
+<h3 id="done-means-verified"><a href="#done-means-verified">Done means verified</a></h3>
+<ul>
+<li><strong>Give a project its check:</strong> <code>npm test</code>, <code>swift build</code>, <code>make lint</code>, whatever proves the work. When an agent finishes a turn that changed files, Tellurion runs it in the project's root and the agent's card says <strong>Checking…</strong>, <strong>Verified</strong> or <strong>Check failed</strong> beside Done, in the sidebar and in Mission Control.</li>
+<li><strong>Only what you saved runs.</strong> The command is set in the Checks window and kept in Tellurion's own folder; nothing in a repository can set or change it. Tellurion suggests commands it finds (package.json scripts, Makefile targets, Cargo, Swift packages, Go, pytest) as one-click fills, and nothing runs until you save.</li>
+<li><strong>Click a failed check for its log,</strong> then <strong>Send to agent</strong> to queue the command, how it ended and its last 80 lines for the agent's next turn, or <strong>Run again</strong>.</li>
+<li><strong>Send failures back automatically</strong> (per project, off by default) does that for you, at most three times in a row; your next prompt starts the count again.</li>
+<li>Open it from the tools panel, the command palette (<strong>Checks</strong>) or a card's menu (<strong>Project check…</strong>).</li>
+</ul>
+<h3 id="conflict-radar"><a href="#conflict-radar">Conflict radar</a></h3>
+<ul>
+<li><strong>Two agents, one file:</strong> when two agents change the same file in the same folder, both get an amber line on their sidebar card and in Mission Control: "2 files also edited by Otto".</li>
+<li><strong>See which files:</strong> click the line for the list; click a file to open it. One notification the first time two agents meet on a file, and no repeats.</li>
+<li><strong>Tell Both Agents</strong> sends each a one-line heads-up naming the files and the other agent, typed in once they're between turns. Only when you click it.</li>
+<li><strong>Knows what's apart:</strong> agents in separate worktrees never conflict, and a file stops counting once it's committed or nobody has touched it for half an hour.</li>
+<li><strong>It only watches.</strong> Nothing is blocked.</li>
+</ul>
+<h3 id="budgets"><a href="#budgets">Budgets</a></h3>
+<p>Give an agent session a cap, and Tellurion stops it there.</p>
+<ul>
+<li><strong>A cap per session:</strong> dollars, tokens, or both. Dollars are what the session's usage would cost at API prices, the same API value the Activity window shows; on a subscription plan you aren't billed them.</li>
+<li><strong>Three places to set one:</strong> a default for every new session, a default per project, and <strong>Budget…</strong> on an agent's own card, which wins over both.</li>
+<li><strong>A meter on the card:</strong> "$1.20 of $5" in the sidebar and Mission Control, with a note once it passes 80%.</li>
+<li><strong>At the cap</strong> the agent is paused, frozen mid-turn, never killed, or Tellurion just tells you, if you'd rather. <strong>Add $5</strong> or <strong>+50%</strong> lets it carry on; <strong>Remove budget</strong> takes the cap off.</li>
+<li><strong>Venice and local models:</strong> Venice sessions use Venice's own prices; a model on this Mac costs nothing, so only a token cap counts there.</li>
+</ul>
+<h3 id="flight-rules"><a href="#flight-rules">Flight rules</a></h3>
+<p>Your own rules for what an agent may do, written once and applied to Claude Code and Codex alike (the tools panel, or the command palette).</p>
+<ul>
+<li><strong>Written in plain words:</strong> "Never push", "Never touch migrations", "Ask before publishing", "Allow npm test". Tellurion shows what it made of each one, the commands and files it will match, and you can correct that.</li>
+<li><strong>Three things a rule can do:</strong> <strong>Stop</strong> the tool and tell the agent why, have the agent <strong>ask first</strong>, or <strong>allow</strong> it so the permission prompt never appears. The strictest rule that fits wins.</li>
+<li><strong>A Stop is hard to slip past:</strong> it's found anywhere in a chain of commands, behind <code>sudo</code>, inside <code>sh -c</code>, <code>xargs</code> and <code>$(...)</code>, and a rule about a folder also stops a command that would change it.</li>
+<li><strong>An Allow is narrow:</strong> it covers a command only when every part of it is something you allowed, with nothing substituted or sent to a file. <code>npm test &amp;&amp; rm -rf ~</code> still asks.</li>
+<li><strong>Everywhere or one project:</strong> a rule can be limited to a project folder. Rules live in Tellurion's own folder; nothing inside a repository can add or loosen one.</li>
+<li><strong>What the rules did:</strong> the window lists each time a rule stopped, asked or allowed something, with the command and the agent.</li>
+<li><strong>What it isn't:</strong> a sandbox. It catches an agent doing the wrong thing by habit; a command inside a script the agent writes and runs isn't seen. Codex can't be made to ask where it wouldn't by itself, and other agents don't let anything decide for them, so they aren't covered.</li>
+</ul>
+<h3 id="git-panel"><a href="#git-panel">Git panel</a></h3>
+<div class="scroll" tabindex="0"><table>
+<tr>
+<td width="50%" valign="top">
+<img src="../assets/img/git-panel.webp" alt="The Git panel for a branch: its pull request, branches, stashes and recent commits" width="820" height="1040" loading="lazy" decoding="async">
+</td>
+<td width="50%" valign="top">
+<img src="../assets/img/git-panel-jj.webp" alt="The Git panel in a jj repository: the working-copy change with Describe and Commit, the changes around it, bookmarks and the operation log with Undo last and Restore" width="740" height="956" loading="lazy" decoding="async">
+</td>
+</tr>
+</table></div>
+<p>Click a tab's branch for a panel with its pull request (title, review state and every
+check, failing ones first, each linked to its log), branches (switch, filter, create),
+stashes (stash, apply, pop, drop) and recent commits. Tabs show commits to push and pull
+(↑2 ↓1) and the pull request's number and checks beside the branch. Pull requests come
+from the GitHub CLI (<code>gh</code>) when it's installed and signed in.</p>
+<p>The panel also speaks the tools people use instead of plain branches:</p>
+<ul>
+<li><strong><a href="https://jj-vcs.github.io/jj/">jj (Jujutsu)</a>:</strong> the change you're on (or its nearest
+bookmark) shows in the sidebar, and the panel shows the working-copy change with
+<strong>Describe</strong>, <strong>Commit</strong>, <strong>New change</strong> and <strong>Squash</strong>, the changes around it (edit one,
+start a new change on top, abandon), bookmarks with <strong>Fetch</strong> and <strong>Push</strong>, and the
+operation log, where <strong>Undo last</strong> or <strong>Restore</strong> reverses any jj command, an agent's
+included. Works with or without a git repository beside it.</li>
+<li><strong><a href="https://gitbutler.com">GitButler</a>:</strong> the sidebar names the branches it has applied
+instead of <code>gitbutler/workspace</code>, and the panel shows them side by side with their
+commits, push state and pull requests, plus GitButler's own <strong>Commit</strong> (to the branch you
+pick), <strong>New branch</strong>, <strong>Push</strong> and <strong>Undo</strong>.</li>
+<li><strong><a href="https://graphite.dev">Graphite</a>:</strong> in a repository set up with <code>gt init</code>, the panel
+shows the stack your branch is in, trunk to top, with each pull request and a "needs
+restack" marker. <strong>Restack</strong>, <strong>Submit</strong> and <strong>Sync</strong> run <code>gt</code> in a new tab.</li>
+</ul>
+<h2 id="see-your-code">See your code</h2>
+<h3 id="a-code-editor-that-follows-the-agent"><a href="#a-code-editor-that-follows-the-agent">A code editor that follows the agent</a></h3>
+<p>Each tab has its own VS Code–style editor (Monaco, ⌃⌘E) on that tab's folder, in your
+terminal theme.</p>
+<ul>
+<li><strong>Follow mode:</strong> the editor opens each file the agent reads and animates its edits in as
+they happen. It follows even while closed, so opening it mid-task shows where the agent
+is right away.</li>
+<li><strong>Agent panel:</strong> a timeline of the session: prompts, thinking, messages, tool calls and
+results, sub-agents included. With several sub-agents, the editor splits into a pane for
+each.</li>
+<li><strong>AI POV:</strong> replay a session as if you were at the agent's keyboard: files opening, code
+being typed, commands running.</li>
+</ul>
+<h4 id="code-map"><a href="#code-map">Code map</a></h4>
+<p class="shot">
+<img src="../assets/img/guide-code-map.webp" alt="The code map: the project as a star map, with the agent's path and a file's blast radius" width="1800" height="804" loading="lazy" decoding="async">
+</p>
+<p>Your project as a star map. Folders are tinted by what they are: frontend, API, database,
+tests, config. Files light up as the agent reads (cyan) and edits (orange) them.</p>
+<ul>
+<li><strong>Zoom levels:</strong> <strong>Overview</strong> shows the project's areas and how much the agent did in
+each. <strong>Files</strong> shows every file. <strong>Symbols</strong> shows the functions and classes inside, with
+the ones changed this turn lit.</li>
+<li><strong>Details for anything you click:</strong> what the agent did there, this turn's diff, the
+file's symbols, what imports it, and the backend pieces it uses.</li>
+<li><strong>Blast radius:</strong> what imports the file is drawn on the map, with a warning when no
+test covers the change.</li>
+</ul>
+<h3 id="project-memory"><a href="#project-memory">Project memory</a></h3>
+<p class="shot">
+<img src="../assets/img/memory.webp" alt="The Project Memory window: Claude Code's saved notes for the project, Codex's memories and the instruction files" width="1600" height="899" loading="lazy" decoding="async">
+</p>
+<p>⌃⌘Y shows what Claude Code and Codex remember about the current project, in one window.</p>
+<ul>
+<li><strong>Claude Code's notes</strong> can be read, edited and deleted. Deleting one removes it from
+<code>MEMORY.md</code> too.</li>
+<li><strong>Codex's memories</strong> for the project are shown read-only, because Codex rewrites them
+itself.</li>
+<li><strong>Instruction files</strong> (<code>CLAUDE.md</code>, <code>CLAUDE.local.md</code>, <code>AGENTS.md</code>) that the agents load
+every session can be edited in place. It never overwrites a file an agent changed while
+you were editing.</li>
+</ul>
+<h4 id="shared-between-agents"><a href="#shared-between-agents">Shared between agents</a></h4>
+<p class="shot">
+<img src="../assets/img/shared-memory.webp" alt="A brand-new Codex session answering how to deploy and test the project from Claude Code's saved notes" width="1600" height="899" loading="lazy" decoding="async">
+</p>
+<p>A new Codex session starts with what Claude Code has learned about the project, and a new
+Claude Code session with what Codex has learned, labelled as notes that may be out of date.
+Above, a fresh Codex session answers "how do I deploy and test this project?" from Claude's
+notes without opening a file. Nothing leaves your Mac, and you can turn it off in Settings.</p>
+<h2 id="your-app-and-your-mac">Your app and your Mac</h2>
+<h3 id="security-test-your-own-app"><a href="#security-test-your-own-app">Security test your own app</a></h3>
+<p class="shot">
+<img src="../assets/img/finding.webp" alt="A finding in a demo store: the orders endpoint returns another customer's order, with the request and evidence, and Confirm, Dismiss and Retest" width="1500" height="938" loading="lazy" decoding="async" style="width:90%">
+</p>
+<p>The Pentest page runs <a href="https://github.com/BaaRai/ARTEX">ARTEX</a>, an open-source platform whose planner
+and workers test a target and report what they find. Only test what you own or have written permission to test.</p>
+<ul>
+<li><strong>You set the scope:</strong> the target, what else is in scope and what isn't. ARTEX may reach that and nothing else, and a scope it refuses stops the launch.</li>
+<li><strong>A model on your Mac, or on Venice.</strong> Pick one to plan and another to do the work. With local models in Ollama that can call tools, a test costs nothing. ARTEX never gets your Venice key.</li>
+<li><strong>Behind a login:</strong> up to four test accounts, and it checks whether one can read what belongs to another.</li>
+<li><strong>Your rules go with the test:</strong> what's forbidden, the request rate, documents about the target, and a recorded browser session (HAR) to start from. Rules guide the model; the scope is what's enforced.</li>
+<li><strong>Proof, not guesses:</strong> each finding comes with the request and response behind it. <strong>Confirm</strong>, <strong>Dismiss</strong> or <strong>Retest</strong> it.</li>
+<li><strong>Then fix it.</strong> Export what you confirmed as Markdown, have Claude Code or Codex read the report and fix it with a regression test, and approve the change in <a href="#review-changes">Review</a>. Tellurion never sends a report anywhere.</li>
+<li><strong>Off until you turn it on</strong> in <strong>Settings → Features</strong>. It needs Docker, and the first start builds ARTEX's images, which takes a while.</li>
+</ul>
+<p class="shot">
+<img src="../assets/img/fix-approve.webp" alt="Review Changes: both files of the fix approved, with the new regression tests" width="1600" height="1006" loading="lazy" decoding="async" style="width:90%">
+</p>
+<h3 id="see-your-backend"><a href="#see-your-backend">See your backend</a></h3>
+<p class="shot">
+<img src="../assets/img/backend.webp" alt="The Backend tab: frontend, compute, data and services, with live deploy status" width="1800" height="804" loading="lazy" decoding="async">
+</p>
+<p>The <strong>Backend</strong> tab in the code editor's agent panel shows what your project runs on,
+worked out from its own files (<code>package.json</code>, <code>wrangler.jsonc</code>, <code>supabase/</code>, <code>.vercel/</code>,
+Prisma, env variable names). It works offline and without logins.</p>
+<ul>
+<li><strong>Architecture:</strong> frontend → compute → data → services, with a line only where your
+code really connects two pieces.
+<ul>
+<li><strong>Cloudflare Workers</strong> show their environments, domains, cron schedules and every
+binding: D1, Hyperdrive, KV, R2, Queues, Durable Objects, service bindings, Workers AI
+and more.</li>
+<li><strong>Supabase, Vercel, Prisma, Firebase,</strong> and services like Stripe, OpenAI and Resend,
+show up too.</li>
+</ul></li>
+<li><strong>Live status</strong> comes from each provider's own CLI (<code>wrangler</code>, <code>supabase</code>, <code>vercel</code>),
+using the logins you already have and only read-only commands. It shows deploys per
+environment, project health, migrations not applied yet, and commits newer than the
+last deploy.</li>
+<li><strong>Code links:</strong> click any piece to see every file that uses it, and open the provider's
+dashboard or your live site.</li>
+<li><strong>Agent awareness:</strong> when the agent edits something that belongs to a piece of your
+backend, that piece lights up.</li>
+</ul>
+<h4 id="database"><a href="#database">Database</a></h4>
+<p class="shot">
+<img src="../assets/img/database.webp" alt="The Database view: tables, columns and relations" width="1800" height="804" loading="lazy" decoding="async">
+</p>
+<p>The <strong>Database</strong> view draws your schema: tables, columns and relations for Supabase,
+Cloudflare D1, Postgres behind Hyperdrive (read from your migrations) and Prisma.</p>
+<ul>
+<li><strong>Click a table</strong> to see its columns, what references it and where your code queries it.</li>
+<li><strong>Row-level security</strong> is checked on every Postgres table.</li>
+<li><strong>Large schemas</strong> can be searched, and unrelated tables fade back.</li>
+</ul>
+<h3 id="visual-fix"><a href="#visual-fix">Visual Fix</a></h3>
+<p class="shot">
+<img src="../assets/img/visual-fix.webp" alt="Visual Fix beside Claude Code: the shop's product grid picked in the running app, with &quot;Show an Add to cart button under each price&quot; typed in and ready to send to Claude Code" width="2000" height="1124" loading="lazy" decoding="async">
+</p>
+<p>⌃⌘V previews your running dev server beside the terminal, at desktop, tablet or phone size.</p>
+<ul>
+<li><strong>Pick an element:</strong> hover any element and click it, then say what should change.</li>
+<li><strong>What the agent gets:</strong> the element's HTML and CSS selector, the component and source
+file that render it (React, Vue and Svelte), its computed styles, and a screenshot.</li>
+<li><strong>Where it goes:</strong> the request goes to the agent working in that project, pinned to the
+element, and its card shows "Visual fix:" with what you asked for. When the change lands,
+the preview reloads where you were.</li>
+</ul>
+<p class="shot">
+<img src="../assets/img/visual-fix-done.webp" alt="The same page after Claude Code made the change: an Add to cart button on every product, and the request marked done, page reloaded" width="2000" height="1124" loading="lazy" decoding="async">
+</p>
+<h3 id="localhost-sessions"><a href="#localhost-sessions">Localhost sessions</a></h3>
+<p class="shot">
+<img src="../assets/img/localhost.webp" alt="The Localhost manager: acme-shop's Next.js dev server, live on localhost:3000, with its CPU, memory and ports, and Open, Preview, Logs and Fix" width="2000" height="1124" loading="lazy" decoding="async">
+</p>
+<p>When an agent starts a dev server (<code>npm run dev</code>, <code>vite</code>, <code>rails s</code>, <code>make dev</code>, …), an
+SSH tunnel, <code>kubectl port-forward</code>, <code>ngrok</code> or <code>cloudflared</code>, it opens in its own tab
+instead, so it keeps running after the agent is done. The agent is told the URL and how to
+read the logs.</p>
+<ul>
+<li><strong>Sidebar cards:</strong> each server gets a card with live status, its <code>localhost</code> URL,
+framework, uptime, restart and stop.</li>
+<li><strong>The Localhost manager</strong> (⌃⌘L) groups servers by project and shows their CPU and memory.
+It previews pages in a built-in browser and finds dev servers running elsewhere on your
+Mac, with <strong>Keep alive</strong> to move one into its own tab.</li>
+<li><strong>Start one yourself</strong> from <strong>New → Localhost Server…</strong>, which offers your
+<code>package.json</code> scripts.</li>
+</ul>
+<p class="shot">
+<img src="../assets/img/localhost-preview.webp" alt="The built-in preview of the running shop at localhost:3000, opened from the Localhost manager" width="1800" height="1012" loading="lazy" decoding="async">
+</p>
+<h3 id="ports"><a href="#ports">Ports</a></h3>
+<p>The sidebar lists what's listening, which project it belongs to (Next.js, Vite, Django and
+more get their own badge) and what started it. Open it in the browser or Visual Fix, jump
+to its tab, or stop it. When a command fails because its port is taken ("EADDRINUSE",
+"address already in use"), the sidebar names what holds the port and offers to stop it.</p>
+<h3 id="isolated-sessions"><a href="#isolated-sessions">Isolated sessions</a></h3>
+<p class="shot">
+<img src="../assets/img/docker.webp" alt="An isolated Node.js session: the project is shared at /workspace and /Users doesn't exist inside the container" width="1600" height="287" loading="lazy" decoding="async">
+</p>
+<p><strong>+ New → Isolated Session (Docker)</strong> opens Ubuntu 24.04, Python 3.13, Node 22, or a
+sandboxed Claude Code or Codex in a throwaway container. Only the tab's folder is mounted,
+at <code>/workspace</code>; your home folder is not, and the container is deleted when you exit.
+Sandboxed agents keep their own login in a Docker volume, so your Mac's credentials are
+never shared. Needs Docker Desktop, OrbStack or Colima; if Docker isn't running and Colima
+is installed, it starts Colima and stops it again afterwards.</p>
+<h3 id="background-processes"><a href="#background-processes">Background processes</a></h3>
+<p class="shot">
+<img src="../assets/img/background.webp" alt="The Background window: a Colima VM, a Postgres container, an idle Codex session and a log follower, each with a staleness rating, when it was last used, its memory, and Stop or Close" width="2000" height="1375" loading="lazy" decoding="async">
+</p>
+<p>⌃⌘K finds everything left running: dev servers, Colima VMs and containers, agent sessions,
+browser automation, databases, watchers, log followers and login services.</p>
+<ul>
+<li><strong>Last really used:</strong> the last typing or output in its terminal, its agent transcript
+being written, a live connection to its port, or a busy container.</li>
+<li><strong>A staleness rating</strong> (Active, Idle, Stale or Ready to close), with the reasons.</li>
+<li><strong>Cleanup in one click,</strong> always with a confirmation first. Login services are never
+marked ready to close.</li>
+</ul>
+<h3 id="command-history"><a href="#command-history">Command history</a></h3>
+<p>Every command becomes a block with its output, exit code and duration (⌃⌘B). When one
+fails, a chip offers <strong>Fix with Claude</strong> or <strong>Fix with Codex</strong>, or sends it to the agent
+already working on the project, with the command and its output.</p>
+<h3 id="environment"><a href="#environment">Environment</a></h3>
+<p class="shot">
+<img src="../assets/img/environment.webp" alt="The Environment window for a folder: node 22 and python 3.13 asked for by mise.toml but not installed, and the environment variables mise adds, names only" width="1800" height="1290" loading="lazy" decoding="async">
+</p>
+<p>⌃⌘N (or Environment in the command palette) shows what's around your agents:</p>
+<ul>
+<li><strong>This Folder:</strong> the tool versions the folder asks for (mise, asdf, <code>.nvmrc</code>,
+<code>.python-version</code> and friends), which aren't installed, when the terminal's own copy
+differs, and the environment variables mise and direnv add. Only their names are shown;
+values are never read. Install missing versions, trust a mise config, and allow or block
+an <code>.envrc</code> after seeing what it runs.</li>
+<li><strong>Containers:</strong> everything Docker runs (Docker Desktop, OrbStack or Colima), grouped by
+Compose project, with CPU, memory and published ports, and <strong>Start</strong>, <strong>Stop</strong>,
+<strong>Restart</strong>, <strong>Logs</strong>, a shell inside, and <strong>Remove</strong>.</li>
+<li><strong>Local Models:</strong> the models in Ollama and LM Studio, which are loaded and how much memory
+and GPU they take, with <strong>Unload</strong>, <strong>Run</strong>, <strong>Pull</strong> and <strong>Remove</strong>.</li>
+</ul>
+<p class="shot">
+<img src="../assets/img/guide-local-models.webp" alt="Local Models: Ollama running with three models, one loaded and using 885.7 MB, all on the GPU, with Unload, Run and Remove" width="1800" height="1290" loading="lazy" decoding="async">
+</p>
+<h2 id="models">Models on your Mac</h2>
+<h3 id="local-models"><a href="#local-models">Local models</a></h3>
+<p>Chat with a model that runs on your Mac: nothing leaves it, and it works offline.</p>
+<ul>
+<li><strong>Every model you already have:</strong> a Local models section in the sidebar lists models from
+Ollama, LM Studio, a llama.cpp or MLX server, and Apple's on-device model (no download
+needed on Macs with Apple Intelligence). Click one to open a chat below the one you're in.</li>
+<li><strong>A chat that stays out of the way:</strong> replies stream in, a reasoning model shows a one-line
+"Thinking… 12s", and <code>/think</code>, <code>/clear</code> and <code>/exit</code> do what they say. Closing the chat
+frees the model's memory right away.</li>
+<li><strong>Find and download:</strong> Tools → Local models lists the most popular models on Ollama in five
+sizes, Tiny to Huge, opens on the size that suits your Mac and marks the ones too big for
+it. A Hugging Face section adds the most downloaded models Ollama can run.</li>
+<li><strong>Codex on them.</strong> Each Ollama or LM Studio model has <strong>Open in Codex</strong>: Codex with its usual
+tools and your own setup (config, <code>AGENTS.md</code>, skills, MCP servers, hooks, sessions) on a model
+that runs on your Mac, so nothing leaves it. Models that can't call tools say so. Codex is told
+the context the model is really served with, and the pane says if that's too small. The sidebar
+marks these panes <strong>Local</strong>, and their sessions come back on the same model after an update.
+<strong>Search the web</strong> is a separate switch for them, off by default: the one thing that would leave
+your Mac.</li>
+<li><strong>Small jobs on this Mac.</strong> Turn on <strong>Small jobs on this Mac</strong> in Settings and the short texts Tellurion asks a model for, starting with <strong>Suggest</strong> for a commit message in Review, are written by a model on your Mac when one can. A job that doesn't fit, takes too long or comes back wrong goes on to Claude Code or Codex without you doing anything. Automatic never loads a big model by surprise.</li>
+<li><strong>From a terminal:</strong> <code>tellurion local &lt;model&gt;</code>, and <code>tellurion local codex [-m &lt;model&gt;] [--provider ollama|lmstudio]</code>.</li>
+</ul>
+<p><strong>Abliterated models on Venice, with Codex's tools.</strong> Connect a <a href="https://venice.ai/">Venice</a>
+account with an API key in Tools → Local models, and its models are a click away, read live from
+Venice: filter to Uncensored or Private, and see each one's privacy tier, context, price and
+whether it can call tools. <strong>Open in Codex</strong> runs Codex on that model with your own setup: config,
+<code>AGENTS.md</code>, skills, MCP servers, hooks and sessions all stay as they are, and its sandbox and
+approvals still apply, since commands run on your Mac. <strong>Chat</strong> opens a plain chat. It's billed to
+your Venice account, not your ChatGPT plan. From a terminal, while Tellurion is running:
+<code>tellurion venice codex [options]</code> and <code>tellurion local --provider venice &lt;model&gt;</code>.</p>
+<p>What's different from a model on your Mac: your prompts, and what an agent reads while it works
+(your code, and the output of its commands), go to Venice's servers. For models marked Private,
+Venice and its partners say nothing is stored, which can't be verified from here. Models marked
+Anonymized hide who you are, but their own provider sees what's sent and may store it, and
+Tellurion warns each time you pick one. Compared with Codex on its own models: Venice serves
+other models through a translation layer that drops reasoning between turns, so they think again
+each turn, and its web search only works on some of them.</p>
+<h3 id="model-lab"><a href="#model-lab">Model lab</a></h3>
+<p>Teach an open model your own examples, or train a new one from nothing, on your Mac (the tools panel, or the command palette). Four steps, and nothing leaves the machine.</p>
+<ul>
+<li><strong>Pick a model.</strong> The MLX models already on your Mac are listed, with a short list of small ones to download. Each says whether it fits this Mac's memory before you start.</li>
+<li><strong>See what's inside it.</strong> The lab reads a model's own files, without loading its weights, and shows it top to bottom: the embedding, the layers (alike ones as one block, repeated), the output, with what each part does, its shapes and how many numbers it holds.</li>
+<li><strong>Give it examples.</strong> Something a person might ask, and the answer you'd want. Add a file (JSON lines or a CSV), paste them, type them in, or use what you asked Claude Code in this project and what it answered. Repeats and over-long ones are left out, and a tenth is held back to check the model against.</li>
+<li><strong>Train.</strong> Quick try, Balanced or Thorough work the numbers out from your examples; Your own sets each one, with a line on what it does. A chart shows the model's error falling step by step, with the time left, speed and memory. Pause, stop, or carry a stopped run on from its last checkpoint.</li>
+<li><strong>What the chart means is said in words:</strong> that it learned well, barely moved, or has started to memorise your examples instead of learning from them.</li>
+<li><strong>Try it.</strong> Ask the original model and the trained one the same thing and read the two answers side by side. <strong>Chat in a Tab</strong> opens a chat with the trained model; <strong>Show Its Files</strong> is the adapter, which any MLX tool can use with the same base model.</li>
+<li><strong>Its own Python.</strong> Training runs on MLX, Apple's machine-learning library. The lab installs it into a Python of its own in Tellurion's folder (about 400 MB, a minute or two, once), so it can't disturb a Python you already use and is removed by deleting one folder.</li>
+<li><strong>Or start from nothing.</strong> Under the model you pick, choose <strong>Start from nothing</strong>: the lab makes a new model with that model's design and none of what it knows, at the size you choose (Tiny, Small, Medium, or the model's own), and says how many numbers that is and whether it fits this Mac. It learns by reading: point it at text files or a whole folder, and add examples if it should answer questions. Pictures, archives and files that look like secrets are passed over. What comes out is a whole model in MLX's format, which joins the list so you can teach it or have it read more.</li>
+<li><strong>What to expect from a model made from nothing:</strong> on a Mac it learns the language and style of what it reads. It won't answer like a model trained on the whole internet; for a model that's useful at a task, teaching an existing one is the way.</li>
+<li><strong>What it isn't:</strong> a way to retrain a large model in full. Teaching adds a small adapter beside an existing model, and the model itself isn't changed. Apple silicon only.</li>
+</ul>
+<h2 id="away-from-your-mac">Away from your Mac</h2>
+<h3 id="your-terminal-on-your-phone"><a href="#your-terminal-on-your-phone">Your terminal on your phone</a></h3>
+<p>Open your Mac's address in your phone's browser and you get every terminal tab, grouped by
+project, with agents that need you at the top.</p>
+<ul>
+<li><strong>Live and in color:</strong> tap a tab to see its screen and type to it, with a key row (Esc,
+Tab, Ctrl, arrows, Ctrl-C) and <strong>1 / 2 / 3 / Esc</strong> buttons while an agent asks for
+permission. Typing arrives as keystrokes, so vim, shells and agents behave as on the Mac.</li>
+<li><strong>Feels like an app:</strong> add it to your Home Screen; tabs slide in and out, swipe back to the
+list, and a banner says when another agent needs you.</li>
+<li><strong>Private by design:</strong> it runs over your own Tailscale network, nothing goes through a
+server of ours, and Funnel is never turned on. Each phone pairs once with a QR code or a
+one-time code, and only devices on your own Tailscale account can connect.</li>
+<li><strong>Setting it up:</strong> the Phone window walks through each Tailscale step with one button per
+step. A small phone in the corner of the terminal shows whether phone access is live.</li>
+</ul>
+<h3 id="glasses"><a href="#glasses">Glasses</a></h3>
+<p>With phone access on, Tellurion also runs on Even G2 glasses: your Mac's window through the lens.</p>
+<ul>
+<li><strong>Browse like the sidebar.</strong> Your projects and their tabs down the left, grouped by project, with a short look at the chosen one on the right. Tap a project to fold it.</li>
+<li><strong>A tab takes the whole display.</strong> Tap a tab and its terminal fills the lens, cleaned up for reading: what the agent said and did, without its input box and status bars. Swipe to read back; double-tap always goes back.</li>
+<li><strong>Answer where it's asked.</strong> A permission prompt shows in the tab it belongs to, with the command: tap to allow, double-tap to deny, swipe to leave it for later.</li>
+<li><strong>An orchestrator screen per project:</strong> status, goal, the team and what each agent is doing, its latest word and log, with Stop, Carry on, Wire all and Clear a tap away. Hold to give it a command.</li>
+<li><strong>Tools, in the Mac's order.</strong> Mission Control, Review (send feedback by voice), Checks (run now), Budgets, Localhost, Ports, Usage, Activity, Conflicts, Worktrees and session search by voice have a page on the glasses; the rest open on your Mac for when you sit down.</li>
+<li><strong>Hold to talk from anywhere.</strong> What you say is turned into text on your Mac and shown back to you. Nothing is sent, and nothing on the Mac is changed, without a confirming tap.</li>
+<li><strong>Pair them in Phone → Glasses.</strong> Scan the QR from the Even app (Even Hub → Scan QR) to try it. To keep it on the glasses' menu, build the app for your Mac's address with the command shown there and upload it to your own Even Hub account as a beta build; the glasses then ask to pair, and your Mac shows the same four digits to approve.</li>
+<li><strong>Private.</strong> Everything goes over your own Tailscale network to your own Mac, and nothing the glasses hear leaves it. When your Mac is asleep or offline the glasses say so and reconnect by themselves. Turn it off in <strong>Settings → Features → Glasses</strong>.</li>
+</ul>
+<h2 id="make-it-yours">Make it yours</h2>
+<h3 id="skills"><a href="#skills">Skills</a></h3>
+<p class="shot">
+<img src="../assets/img/skills.webp" alt="The Skills window's Discover tab: trending skills from skills.sh with install counts, security reviews, and the agents and projects to install for" width="1800" height="1206" loading="lazy" decoding="async">
+</p>
+<p>⌃⌘U shows every skill your agents have in one place: Claude Code, Codex, Cursor, Hermes,
+the shared <code>~/.agents/skills</code> folder, Claude Code plugins, Claude.ai's synced skills and the
+current project's own.</p>
+<ul>
+<li><strong>Updates:</strong> skills installed with <code>npx skills</code> or cloned with git are checked against
+their source, with <strong>Update</strong> on each and <strong>Update All</strong>.</li>
+<li><strong>Discover:</strong> what's trending, hot and most installed on <a href="https://skills.sh">skills.sh</a>,
+with search, install counts and security reviews. Official company skills can be hidden.</li>
+<li><strong>Install</strong> for the agents you pick, in every project or just this one. It shows the
+exact command and runs it in a new tab.</li>
+</ul>
+<h3 id="layout"><a href="#layout">Layout</a></h3>
+<p><strong>Tools → Layout</strong> shows your window as boxes: the tabs, the terminal, the code editor,
+Visual Fix and command history. Drag a box to a new spot and the others slide aside; let go
+and every window rearranges. Start from <strong>Classic</strong>, <strong>Editor first</strong>, <strong>Tabs on the right</strong>
+or <strong>Mirrored</strong>; <strong>Reset</strong> goes back to Classic.</p>
+<h3 id="board"><a href="#board">Board</a></h3>
+<p>With <strong>Settings → Edition</strong> on <strong>Board</strong>, every terminal is a tile on a canvas you pan and zoom,
+with your agents listed beside it. <strong>Classic</strong>, with tabs and splits, is the default. When you switch with
+terminals open, it asks whether to move them; agents keep running either way.</p>
+<ul>
+<li><strong>Auto Layout,</strong> in the toolbar and the right-click menu, arranges the terminals without closing or
+restarting any: Grid, Columns, Rows, Main and Stack, Equalize Sizes and Fit to Window, on ⌥⌘1 to ⌥⌘6. Undo puts them back.</li>
+<li><strong>Keep Arranged,</strong> in the same menu, lays out a grid, columns, rows or main and stack again whenever a
+terminal opens or closes or the window changes size. Moving a terminal by hand turns it off.</li>
+<li><strong>More than terminals:</strong> the toolbar's <strong>Add</strong> menu has notes, checklists, kanban, sketches,
+web pages and media, and an Agent Map (⌥⌘M) that shows where in a project your agents are working.</li>
+<li><strong>Groups and presets:</strong> start up to 12 agents together as a group, and save the setup as a preset. An
+orchestrator card directs the terminals and groups you wire to it.</li>
+<li><strong>The same pages:</strong> the Inbox, Teams, Agents and the sidebar's other pages open over the board, and
+Review and the Simulator open beside it. The code editor is for windows of tabs.</li>
+<li><strong>At launch</strong> only the board you had in front starts. The others keep their place, and their terminals
+and agents start when you go to them.</li>
+</ul>
+<h3 id="design"><a href="#design">Design</a></h3>
+<p class="shot">
+<img src="../assets/img/design-templates.webp" alt="The Design window: twenty template cards, each a small Tellurion window in that design's colors, with Tellurion marked in use" width="1600" height="1108" loading="lazy" decoding="async">
+</p>
+<p>Tellurion ships in ink and bronze around whatever terminal colors you already use. <strong>Design</strong>
+(Tools → Design, or "Design…" in the command palette) changes that, live.</p>
+<ul>
+<li><strong>Twenty templates,</strong> each a vibe: Catppuccin Mocha and Latte, Dracula, Nord, Gruvbox dark
+and light, Tokyo Night, Rosé Pine and Dawn, Kanagawa, Everforest, Solarized, Synthwave,
+Matrix, Cyberpunk, Monokai Pro, GitHub Dark, Oxocarbon and Flexoki. Click one and the
+terminal's colors, the sidebar and panels, the window and the cursor change at once.</li>
+<li><strong>Customize:</strong> keep your own terminal colors, pick any of Ghostty's built-in themes (with
+search), or set the background, text, cursor, selection and sixteen ANSI colors by hand.
+The chrome around the terminal follows those colors on its own, with an accent and an AI
+color of your choosing, or every chrome color set one by one. Then the font and size, the
+window's opacity, blur and padding, and the cursor's shape and blink.</li>
+<li><strong>Draw your own logo:</strong> a 32×32 pixel editor with mirror painting, undo and starting
+shapes. Pixels are color roles, so the logo recolors with the design. It replaces the T in
+the new-tab splash and the tool windows, and can be the Dock icon while Tellurion runs.</li>
+<li><strong>Save it</strong> under Templates → Yours. <strong>Reset</strong> returns to Tellurion as shipped.</li>
+<li>Your Ghostty config stays yours. The terminal's part of a design goes into
+<code>tellurion-design.ghostty</code> beside it, included by one <code>config-file</code> line; delete that line
+to stop using it.</li>
+</ul>
+<p class="shot">
+<img src="../assets/img/guide-design-looks.webp" alt="Four Tellurion windows in four templates: Catppuccin Mocha, Gruvbox, Nord and Rosé Pine Dawn" width="1800" height="1079" loading="lazy" decoding="async">
+</p>
+<p class="shot">
+<img src="../assets/img/design-customize.webp" alt="Customize: the live preview and logo on the left; terminal colors from a theme list, the chrome's accent and AI colors, font, and window settings on the right" width="1600" height="1108" loading="lazy" decoding="async">
+</p>
+<p class="shot">
+<img src="../assets/img/design-logo.webp" alt="The logo editor: a 32 by 32 pixel canvas with the Tellurion mark, color roles to paint with, mirror and eraser, and previews at three sizes plus the Dock icon" width="1600" height="1108" loading="lazy" decoding="async">
+</p>
+<h3 id="everything-ghostty-already-does"><a href="#everything-ghostty-already-does">Everything Ghostty already does</a></h3>
+<p>GPU-accelerated rendering, native tabs and splits, the quick terminal, hundreds of themes,
+ligatures, shell integration, AppleScript and Shortcuts. Your Ghostty config works as-is.</p>
+<h2 id="reference">Reference</h2>
+<h3 id="light-on-your-mac"><a href="#light-on-your-mac">Light on your Mac</a></h3>
+<p>All of the sidebar's animations run in Core Animation, so the app does almost no work per
+frame. Anything you can't see pauses: background tabs, hidden and minimized windows. With
+six agents working at once, Tellurion uses about <strong>1–3% CPU</strong> (measured on an
+Apple silicon MacBook).</p>
+<h3 id="security-and-privacy"><a href="#security-and-privacy">Security and privacy</a></h3>
+<ul>
+<li><strong>Nothing leaves your Mac unless you ask.</strong> There's no account of ours, telemetry or server.
+What goes elsewhere is what your agents send through their own sign-ins, and what a feature
+you turned on sends to the service you chose for it: chats and Codex sessions on a Venice
+account you connected, web searches (to Exa, or to a SearXNG of your own), downloads of
+local models, the skills directory when you browse it, and your phone over your own
+Tailscale network if you set that up. The app also checks this project's releases on
+GitHub for updates.</li>
+<li><strong>Agent activity stays in files on your Mac.</strong> Tracking and shared memory read the files
+Claude Code and Codex already write, and Tellurion keeps its own record of each session's
+activity (prompts, tool calls) in <code>~/.ghostty-extreme/</code>, readable only by you and removed
+after two weeks without use.</li>
+<li><strong>Your Venice key stays in the keychain.</strong> It isn't in any terminal's environment, command line
+or file. Agents and chats reach Venice through a small server inside the app, on 127.0.0.1 with a
+token made each launch, which only passes on model requests and the model list. It leaves out
+the folder paths and install id Codex attaches to each request's metadata; the working folder
+Codex tells its model about is still part of the prompt. A program running as you could read that
+token and use your account while Tellurion runs, but it can't learn the key or reach anything
+else the key can do. Disconnect removes the key and stops the server.</li>
+<li><strong>Only your own hooks can talk to it.</strong> Agent status arrives as terminal escape
+sequences, which any printed text could imitate. Each launch creates a secret that only
+its own terminals and hooks know, and events without it are ignored.</li>
+<li><strong>The Backend view never stores credentials.</strong> It runs your providers' own CLIs with
+their existing logins, read-only commands only. It reads only the <em>names</em> of your env
+variables, never their values, and so does the Environment window.</li>
+<li><strong>Agent hooks only observe,</strong> with one exception. They report status and never approve or
+block what an agent does. The exception is localhost sessions: a command that starts a known
+dev server inside the project is changed to start it in a localhost session instead (switch
+Localhost off in Settings → Features to stop that). Any agent settings file is backed up
+before it's changed.</li>
+<li><strong>The editor stays local.</strong> It can only show its own pages, and Visual Fix only talks
+to your local dev server.</li>
+</ul>
+<details>
+<summary>
+<b>Every file Tellurion writes outside itself, and how to undo each</b>
+</summary>
+<p><br></p>
+<p>Nothing below happens on its own: each file is only touched when you click the button that
+names it (the welcome window's <strong>Set up</strong>, <strong>Check Setup → Connect</strong>, Tools → Design).
+Before a file you already had is rewritten, a copy is made beside it as
+<code>&lt;name&gt;.ghostty-extreme-backup-&lt;date&gt;</code>, a new one every time, so the previous version is
+always one rename away.</p>
+<div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th>What</th>
+<th>Where</th>
+<th>Undo</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Tellurion's own folder: the hooks and the <code>localhost</code> and <code>tellurion</code> commands (<code>agent-hooks/</code>, <code>bin/</code>), designs, localhost session records, review snapshots, Codex tracking, the orchestrators' images and the feature flags the hooks read; managers and saved teams, and your boards with their sketches, documents and presets</td>
+<td><code>~/.ghostty-extreme/</code></td>
+<td>Remove the hooks first (Settings → Agents → <strong>Remove…</strong>, so no agent still points at them), then delete the folder</td>
+</tr>
+<tr>
+<td>Venice, once connected: the API key in your login keychain, and in Tellurion's folder the server's address and token (<code>venice-proxy.json</code>, owner-only) and Codex's list of Venice models (<code>venice/</code>). Codex's own files aren't changed</td>
+<td>Keychain, <code>~/.ghostty-extreme/</code></td>
+<td><strong>Disconnect</strong> in Tools → Local models removes the key and the address; <code>venice/</code> can be deleted</td>
+</tr>
+<tr>
+<td>Claude Code hooks: entries whose command ends in <code>agent-hook.sh claude &lt;event&gt;</code></td>
+<td><code>~/.claude/settings.json</code></td>
+<td>Settings → Agents → <strong>Remove…</strong> takes out only those entries. Or delete them yourself, or put a backup back</td>
+</tr>
+<tr>
+<td>Codex hooks: entries whose command ends in <code>agent-hook.sh codex &lt;event&gt;</code></td>
+<td><code>~/.codex/hooks.json</code></td>
+<td>Same</td>
+</tr>
+<tr>
+<td>Shell integration: a comment and a <code>source</code> line at the end</td>
+<td><code>~/.zshrc</code></td>
+<td><strong>Remove…</strong> deletes those two lines, even if you re-spaced them, and tells you if it finds a line it didn't write. Or delete them yourself</td>
+</tr>
+<tr>
+<td>Other agents, each connected from <strong>Check Setup → Connect</strong>: Copilot CLI <code>~/.copilot/hooks/ghostty-extreme.json</code>, Kiro <code>~/.kiro/hooks/ghostty-extreme.json</code>, Goose <code>~/.agents/plugins/tellurion/hooks/hooks.json</code>, OpenCode <code>~/.config/opencode/plugins/ghostty-extreme.js</code> and Amp <code>~/.config/amp/plugins/tellurion.ts</code> are files of Tellurion's own; Droid <code>~/.factory/settings.json</code> (or <code>hooks.json</code>), Gemini CLI <code>~/.gemini/settings.json</code>, Antigravity <code>~/.gemini/config/hooks.json</code>, Cursor CLI <code>~/.cursor/hooks.json</code>, Qwen Code <code>~/.qwen/settings.json</code>, Kimi Code <code>~/.kimi-code/config.toml</code> and Mistral Vibe <code>~/.vibe/hooks.toml</code> get entries running <code>agent-event.py</code></td>
+<td>the agent's own settings</td>
+<td><strong>Check Setup → Disconnect</strong> (or <strong>Remove…</strong> for all at once) deletes the files that are Tellurion's and takes only its entries out of the shared ones</td>
+</tr>
+<tr>
+<td>Design: the look you build in Tools → Design, as a Ghostty config fragment plus a marker comment and a <code>config-file = ?tellurion-design.ghostty</code> line in your Ghostty config</td>
+<td><code>tellurion-design.ghostty</code> next to your Ghostty config (<code>~/.config/ghostty/</code> or <code>~/Library/Application Support/com.mitchellh.ghostty/</code>)</td>
+<td>Delete the two lines from your config and the fragment file</td>
+</tr>
+<tr>
+<td>Claude Code's memory notes, only when you edit or delete a note in the Memory view</td>
+<td><code>~/.claude/projects/&lt;project&gt;/memory/</code></td>
+<td>They're Claude Code's own files; edit them back or delete them</td>
+</tr>
+<tr>
+<td>Preferences, paired phones, Docker session files, Supabase probe caches, and the in-app browsers' cookies and cache</td>
+<td><code>~/Library/Preferences/com.steventsvik.ghostty-extreme.plist</code>, <code>~/Library/Application Support/GhosttyEXTREME/</code>, <code>~/Library/WebKit/com.steventsvik.ghostty-extreme/</code></td>
+<td><code>defaults delete com.steventsvik.ghostty-extreme</code> and delete the folders</td>
+</tr>
+</tbody>
+</table></div>
+<p>Everything else the app reads (agents' session logs, your Ghostty config, git repositories)
+is read only. The <code>ghostty-extreme</code> names are from the app's earlier name and stay so that
+existing setups keep working.</p>
+</details>
+<h3 id="agent-status-setup"><a href="#agent-status-setup">Agent status setup</a></h3>
+<details>
+<summary>
+<b>Connect Claude Code, Codex and your shell by hand</b>
+</summary>
+<p><br></p>
+<p>The welcome window and <strong>Check Setup</strong> do all of this for you. The steps below are what
+they do.</p>
+<p>Tellurion sets <code>GHOSTTY_EXTREME_AGENT_EVENTS=1</code> in its terminals. The hook
+scripts in <code>agent-hooks/</code> do nothing anywhere else.</p>
+<pre class="sh"><code>./agent-hooks/install.sh</code></pre>
+<p>This copies the hooks to <code>~/.ghostty-extreme/agent-hooks/</code> and the <code>localhost</code> command
+to <code>~/.ghostty-extreme/bin/</code>. Point your agents there rather than at the repo: macOS
+privacy protection can block terminal processes from reading <code>~/Desktop</code> or
+<code>~/Documents</code>, which silently breaks the hooks.</p>
+<p><strong>Shell detection.</strong> Add this to <code>~/.zshrc</code>:</p>
+<pre class="sh"><code>[[ -n &quot;$GHOSTTY_EXTREME_AGENT_EVENTS&quot; ]] &amp;&amp; source ~/.ghostty-extreme/agent-hooks/ghostty-extreme.zsh</code></pre>
+<p><strong>Claude Code.</strong> In <code>~/.claude/settings.json</code>, run
+<code>~/.ghostty-extreme/agent-hooks/agent-hook.sh claude &lt;event&gt;</code> for these hooks:</p>
+<div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th>Hook</th>
+<th>Event</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>SessionStart</code></td>
+<td><code>session_start</code></td>
+</tr>
+<tr>
+<td><code>UserPromptSubmit</code></td>
+<td><code>prompt_submit</code></td>
+</tr>
+<tr>
+<td><code>PostToolUse</code></td>
+<td><code>tool_complete</code></td>
+</tr>
+<tr>
+<td><code>PermissionRequest</code></td>
+<td><code>permission_request</code></td>
+</tr>
+<tr>
+<td><code>Notification</code></td>
+<td><code>notification</code></td>
+</tr>
+<tr>
+<td><code>Stop</code></td>
+<td><code>stop</code></td>
+</tr>
+<tr>
+<td><code>StopFailure</code></td>
+<td><code>stop_failure</code></td>
+</tr>
+<tr>
+<td><code>SessionEnd</code></td>
+<td><code>session_end</code></td>
+</tr>
+<tr>
+<td><code>PreToolUse</code> (matcher <code>Bash</code>)</td>
+<td><code>pre_tool_use</code> (moves dev servers into localhost sessions)</td>
+</tr>
+</tbody>
+</table></div>
+<pre class="json"><code>{ &quot;type&quot;: &quot;command&quot;, &quot;command&quot;: &quot;~/.ghostty-extreme/agent-hooks/agent-hook.sh claude stop&quot; }</code></pre>
+<p><strong>Codex.</strong> Run <code>python3 agent-hooks/install-codex.py</code>. It registers Codex's hooks without
+touching Claude's settings or saved hook approvals, and backs up the config first.
+Restart Codex and approve the new registrations through its normal hook review.</p>
+<p><strong>Other agents.</strong> The <a href="#watch-your-agents-work-live">others</a> are connected from
+<strong>Check Setup → Connect</strong>. Each gets a small hook (<code>agent-event.py</code>) or plugin in that agent's
+own settings; the table under <a href="#security-and-privacy">Security and privacy</a> lists every file.</p>
+<p><strong>Claude usage meter</strong> (optional). Have your Claude Code status line script save
+<code>rate_limits</code> to <code>~/.claude/ghostty-extreme/claude-usage.json</code> as
+<code>{"updated": &lt;unix time&gt;, "rate_limits": &lt;rate_limits&gt;}</code>.</p>
+</details>
+<h3 id="build-from-source"><a href="#build-from-source">Build from source</a></h3>
+<details>
+<summary>
+<b>Requirements and build steps</b>
+</summary>
+<p><br></p>
+<ul>
+<li>macOS 13 or newer (developed and tested on macOS 26, Apple silicon)</li>
+<li>Xcode 26 or newer</li>
+<li>Zig 0.17: <code>brew install zig</code></li>
+<li><code>jq</code> for the agent hooks: <code>brew install jq</code></li>
+</ul>
+<pre class="sh"><code>git clone https://github.com/steventsvik/Tellurion.git
+cd Tellurion
+/opt/homebrew/opt/zig/bin/zig build -Doptimize=ReleaseFast -Dxcframework-target=native
+ditto macos/build/ReleaseLocal/Ghostty.app /Applications/Tellurion.app</code></pre>
+<p>The app you build has to be in an Applications folder (<code>/Applications</code>, or the one in your home
+folder) to open. Opened from the build folder it says so and quits, so a build you're trying out never changes the
+files of the Tellurion you use.</p>
+<p>If the repo is in an iCloud-synced folder (like Desktop or Documents), codesign fails on
+iCloud's extended attributes. Point <code>macos/build</code> at a folder outside iCloud first.</p>
+<p><code>./update-ghostty.sh</code> merges the newest official Ghostty release into a new branch off
+<code>dev</code> (it needs an <code>upstream</code> remote pointing at <code>ghostty-org/ghostty</code>), for you to build,
+test and open as a pull request. <code>--check</code> only reports whether a new release exists.</p>
+</details>
+
+  </main>
+</div>
+
+<footer class="site">
+  <div class="wrap">
+    <p>Tellurion is an unofficial fork of <a href="https://ghostty.org">Ghostty</a>, not affiliated with or
+    endorsed by the Ghostty project. MIT licensed; credits and trademark notes are in
+    <a href="https://github.com/steventsvik/Tellurion/blob/custom/NOTICE.md">NOTICE.md</a>.</p>
+    <p>For the terminal itself (configuration, themes, keybindings), see the
+    <a href="https://ghostty.org/docs">Ghostty documentation</a>.</p>
+  </div>
+</footer>
+
+<script>
+// On a phone the contents start folded, so the page opens on the guide itself.
+if (matchMedia('(max-width: 900px)').matches) document.querySelector('.toc details').open = false;
+</script>
+</body>
+</html>

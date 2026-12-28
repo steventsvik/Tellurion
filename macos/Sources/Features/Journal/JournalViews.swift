@@ -96,7 +96,7 @@ private struct JournalView: View {
             Text(loaded && entries.isEmpty ? "Nothing yet" : loaded ? "Nothing matches" : "Reading…")
                 .font(Tellurion.font(.heading, weight: .semibold)).foregroundColor(Tellurion.text)
             if loaded && entries.isEmpty {
-                Text("From now on Tellurion writes a line here when an agent is asked something or finishes, when you command an orchestrator, when a standing agent runs, and when an agent leaves a note or you answer one.")
+                Text("From now on Tellurion writes a line here when an agent is asked something or finishes, when you message a manager, when a standing agent runs, and when an agent leaves a note or you answer one.")
                     .font(Tellurion.font(.label)).foregroundColor(Tellurion.muted).multilineTextAlignment(.center)
                     .fixedSize(horizontal: false, vertical: true).frame(maxWidth: 420)
             }

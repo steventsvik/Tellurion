@@ -22,6 +22,10 @@ pub const Message = union(enum) {
     /// and still have focus.
     visible: bool,
 
+    /// Render at a low rate while the surface isn't focused, because it's
+    /// shown too small to read. Off unless the apprt asks for it.
+    throttled: bool,
+
     /// Reset the cursor blink by immediately showing the cursor then
     /// restarting the timer.
     reset_cursor_blink,

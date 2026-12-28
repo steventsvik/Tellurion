@@ -5,7 +5,7 @@ import SwiftUI
 /// The sessions waiting on the user, gathered at the top of the sidebar whichever tab or
 /// project they are in: each says what it asks and can be answered or opened from here.
 struct NeedsYouSection: View {
-    let owner: TerminalController
+    let owner: BaseTerminalController
 
     @State private var items: [Item] = []
     @ObservedObject private var control = AgentControl.shared
@@ -18,7 +18,7 @@ struct NeedsYouSection: View {
         let asks: String
         let permission: Bool
         let surface: Weak<Ghostty.SurfaceView>
-        let controller: Weak<TerminalController>
+        let controller: Weak<BaseTerminalController>
 
         static func == (lhs: Self, rhs: Self) -> Bool {
             lhs.id == rhs.id && lhs.agent == rhs.agent && lhs.project == rhs.project
@@ -76,7 +76,9 @@ struct NeedsYouSection: View {
     /// Every open session whose agent waits for permission or for an answer, oldest first.
     static func waiting() -> [Item] {
         var found: [(Date, Item)] = []
-        for controller in VerticalTabsProjects.openControllers {
+        // Tabs and boards alike: an agent in a tile waits as one in a tab does.
+        let controllers: [BaseTerminalController] = VerticalTabsProjects.openControllers + BoardController.all
+        for controller in controllers {
             for surface in controller.surfaceTree {
                 guard let info = VerticalTabsAgents.shared.info(for: surface),
                       info.activity == .needsPermission || info.activity == .needsInput else { continue }
@@ -247,6 +249,8 @@ private struct NeedsYouCard: View {
     private func open() {
         SidebarPages.shared.close()
         guard let window = item.controller.value?.window else { return }
+        // On a board the terminal is a tile: the board goes to it.
+        if item.controller.value is BoardController, let surface = item.surface.value { return TerminalWindows.show(surface) }
         window.showAsSelectedTab()
         if let surface = item.surface.value { Ghostty.moveFocus(to: surface) }
     }

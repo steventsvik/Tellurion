@@ -63,7 +63,8 @@ The maintainer runs Tellurion all day with live agent sessions.
   maintainer's go-ahead first; they may be using the Mac. Screenshots and recordings
   capture a single window (`screencapture -l <window id>`), never the whole screen.
 - Test-only switches: `TELLURION_TEST_TABS=N`, `TELLURION_DEMO=<script>`
-  (see `DemoDirector.swift`),
+  (see `DemoDirector.swift`), `TELLURION_TEST_BOARD=<script>` (see `BoardTest.swift`),
+  `TELLURION_TEST_BENCH=<script>` (what the board costs, see `BoardBench.swift`),
   `TELLURION_TEST_LOG=<file>`, `TELLURION_TEST_VENICE=<url>` (a mock in place of Venice),
   `TELLURION_TEST_LINEAR=<url>` (a mock in place of Linear, asked without a key),
   `TELLURION_TEST_ARTEX=<url>` (a stand-in for ARTEX's API: the Pentest window asks it with a fixed session and never runs Docker),
@@ -72,16 +73,40 @@ The maintainer runs Tellurion all day with live agent sessions.
   `TELLURION_TEST_HEALTH=critical|stall` (the health monitor sees critical memory, or one main-thread stall),
   `TELLURION_PHONE_DEV=1` (phone access on this Mac only, without Tailscale; `TELLURION_PHONE_DEV_PORT=<port>` moves it off the installed app's port, and `TELLURION_PHONE_DEV_KIND=glasses` makes `TELLURION_PHONE_DEV_CODE` a code for glasses),
   `TELLURION_TEST_DRAW_HIDDEN=1` (terminals keep drawing, and the sidebar keeps refreshing, in a window nobody can see) and
-  `TELLURION_DEMO_BACKGROUND=1` (the demo script doesn't bring the app to the front); with
-  those two and `open -g`, a script's `scroll` and `shot` lines test the terminal without
-  showing anything on screen. They're read through `TestHooks.swift` and exist only
+  `TELLURION_DEMO_BACKGROUND=1` (the copy stays behind the user's work: see the next point). They're read through `TestHooks.swift` and exist only
   in builds made with the `TELLURION_TEST_HOOKS` flag: Debug, and ReleaseLocal as built
   above. `release.sh` builds without it and checks that the shipped app has none of them.
+- The one way to run a test copy while the maintainer uses the Mac: a Debug or ReleaseLocal build
+  with a bundle id that starts with `com.steventsvik.ghostty-extreme.` and ends in `.test`,
+  ad-hoc signed, with its program started directly. Not `open`, the Finder or Xcode's Run, which
+  bring an app to the front before it can say no:
+
+  ```sh
+  lsappinfo info -only pid "$(lsappinfo front)"   # before, during and after: never the copy's
+  env -i HOME=$HOME USER=$USER PATH=/usr/bin:/bin:/usr/sbin:/sbin TELLURION_TEST_HOME=<empty folder> \
+    TELLURION_DEMO_BACKGROUND=1 TELLURION_TEST_DRAW_HIDDEN=1 TELLURION_TEST_LOG=<file> TELLURION_DEMO=<script> \
+    <copy>.app/Contents/MacOS/ghostty --window-save-state=never & echo $!
+  ```
+
+  With `TELLURION_DEMO_BACKGROUND=1` (`StayBehind.swift`) nothing brings the copy forward or gives
+  it the keyboard, and its windows are clear and let the pointer through, so look at it with the
+  scripts' `shot`, `snap` and `snapshot`, not with a picture of the screen. It has no key window
+  (the board script's `keys` does nothing), no full screen, and a modal question is cancelled. If
+  the front app is ever the copy, kill it by its pid and report it. The app's unit tests take the
+  switch as `TEST_RUNNER_TELLURION_DEMO_BACKGROUND=1`; UI tests always take the screen.
 - Always set `TELLURION_TEST_HOME=<empty folder>` on a test copy: it moves
-  `~/.ghostty-extreme` (prompts, hooks) there. It works in every build, the release
-  included. Setting `HOME` alone does nothing,
+  `~/.ghostty-extreme` (boards, prompts, hooks) there. It works in every build, the release
+  included. Without it, or with one that leads to the real folder, the app refuses to host its
+  tests, and a Debug or ReleaseLocal build refuses to start if its bundle id goes on from the
+  installed app's (as a test copy's must), if a test switch is set, or outside an Applications
+  folder (`DataHome.swift`, exit code 78). A release build is only refused for hosting tests: a
+  test copy made from one needs the variable all the more. `zig build test`, `zig build run`, the
+  Xcode scheme and the test plan set one (an optimized `zig build run` still shares the installed
+  app's preferences). Find the app's files through `AgentTools.root`, never by joining the home
+  folder and the name. Setting `HOME` alone does nothing,
   since an app's `NSHomeDirectory()` ignores it, and the copy would then write into the
-  maintainer's files. The copy's preferences are its own bundle id's domain.
+  maintainer's boards. The copy's preferences are its own bundle id's domain:
+  `defaults write com.steventsvik.ghostty-extreme.test ExtremeEdition board` picks its edition.
 
 ## Performance rules
 
@@ -121,6 +146,9 @@ The sidebar and chrome are in every tab's window, so small costs multiply.
   paths never leave the repository, and its `setup` command runs only after the user allowed
   that exact command (`ProjectSetupApprovals`). Never run it, or anything else from the file, unasked.
 - The editor's web view only loads its own `ghostty-editor://` pages.
+- Board web tiles may load any http(s) site, sandboxed (`BoardWebTile.swift`): their own website
+  data store, no script message handlers, downloads refused, new windows kept in the tile,
+  camera and microphone denied. Keep it that way; never add a bridge into the app there.
 - The Backend view runs providers' own CLIs, read-only, and never reads credentials or
   env values (names only).
 - Never commit paths into the maintainer's home folder, tokens or personal data;

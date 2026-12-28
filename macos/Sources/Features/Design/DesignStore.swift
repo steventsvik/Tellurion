@@ -38,12 +38,7 @@ final class DesignStore: ObservableObject {
 
     /// Where `design.json` and `designs/` live. Test-only: `TELLURION_TEST_HOME`
     /// moves them, so a test copy never changes the maintainer's design.
-    static var folder: URL {
-        if let home = TestHooks.home {
-            return URL(fileURLWithPath: home).appendingPathComponent(".ghostty-extreme", isDirectory: true)
-        }
-        return AgentTools.root
-    }
+    static var folder: URL { AgentTools.root }
     static var file: URL { folder.appendingPathComponent("design.json") }
     static var mineFolder: URL { folder.appendingPathComponent("designs", isDirectory: true) }
 
@@ -291,15 +286,22 @@ enum GhosttyDesignConfig {
     /// The config file Ghostty reads: the default files in Ghostty's order of
     /// preference (created if there is none); in debug builds `GHOSTTY_CONFIG_PATH`,
     /// which is the only build where the app itself honors it.
-    static var configFile: URL {
+    static var configFile: URL { configFile(environment: ProcessInfo.processInfo.environment, testHome: TestHooks.home) }
+
+    /// A test copy's designs go in a config of its own, read after the user's (see `loadConfig`).
+    static func testConfigFile(_ testHome: String) -> URL {
+        URL(fileURLWithPath: testHome).appendingPathComponent(".config/ghostty/config.ghostty")
+    }
+
+    static func configFile(environment env: [String: String], testHome: String?) -> URL {
 #if DEBUG
-        if let path = ProcessInfo.processInfo.environment["GHOSTTY_CONFIG_PATH"], !path.isEmpty {
+        if let path = env["GHOSTTY_CONFIG_PATH"], !path.isEmpty {
             return URL(fileURLWithPath: path)
         }
 #endif
+        if let testHome { return testConfigFile(testHome) }
         // Ghostty finds the XDG file from `$HOME` and the Application Support one from
         // the account's home, so this does the same.
-        let env = ProcessInfo.processInfo.environment
         let home = URL(fileURLWithPath: env["HOME"].flatMap { $0.isEmpty ? nil : $0 } ?? NSHomeDirectory())
         let xdg = env["XDG_CONFIG_HOME"].flatMap { $0.isEmpty ? nil : URL(fileURLWithPath: $0) }
             ?? home.appendingPathComponent(".config", isDirectory: true)

@@ -211,7 +211,7 @@ final class GlassesServer {
 
     // MARK: Agents
 
-    /// Open terminal windows with each window's tabs in their own order.
+    /// Open classic windows and boards with each window's tabs in their own order.
     private func orderedControllers() -> [BaseTerminalController] {
         let open = PhoneServer.shared.openControllers
         var byWindow: [ObjectIdentifier: BaseTerminalController] = [:]
@@ -227,12 +227,13 @@ final class GlassesServer {
         return GlassesOrder.tabOrder(windows) { groups[$0] }.compactMap { byWindow[$0] }
     }
 
-    /// Every pane in an open terminal window, in the app's own order: one with an
+    /// Every pane in an open classic window or board, in the app's own order: one with an
     /// agent, or a plain terminal.
     func panes() -> [(agent: GlassesAgent, surface: Ghostty.SurfaceView)] {
         var found: [(GlassesAgent, Ghostty.SurfaceView)] = []
         let home = NSHomeDirectory()
         for controller in orderedControllers() {
+            let board = controller as? BoardController
             for surface in controller.surfaceTree {
                 let info = VerticalTabsAgents.shared.info(for: surface)
                 let title = TerminalWindows.title(of: surface, in: controller)
@@ -276,6 +277,7 @@ final class GlassesServer {
                 }
                 agent.conflicts = AgentConflicts.shared.conflicts(for: surface).count
                 agent.wired = ClassicOrchestrators.shared.wired.contains(surface.id)
+                    || board?.orchestrators(of: surface.id).isEmpty == false
                 found.append((agent, surface))
             }
         }
@@ -451,7 +453,7 @@ final class GlassesServer {
 
     /// Stop, carry on, wire all, clear: what the orchestrator's window has buttons for.
     private func orchestrate(_ action: GlassesOrchestratorAction, project id: String, for session: Session) {
-        var message = "That project has no orchestrator or agents now."
+        var message = "That project has no manager or agents now."
         var done = false
         if let root = projectRoots().first(where: { PhoneDevices.equal(Self.projectID($0), id) }) {
             let existing = ClassicOrchestrators.shared.orchestrator(root: root)
@@ -478,7 +480,7 @@ final class GlassesServer {
                 let fresh = agents.filter { !orchestrator.isWired($0) }
                 if !fresh.isEmpty { orchestrator.wire(fresh) }
                 done = !fresh.isEmpty
-                message = fresh.isEmpty ? "Everyone is wired already." : "Wired \(fresh.count)"
+                message = fresh.isEmpty ? "Everyone is on the team already." : "Added \(fresh.count)"
             }
         }
         Self.log.info("Orchestrator \(action.rawValue, privacy: .public) from \(session.peer.device.id, privacy: .public): done \(done)")
@@ -493,9 +495,9 @@ final class GlassesServer {
         } else if let root = projectRoots().first(where: { PhoneDevices.equal(Self.projectID($0), id) }) {
             ClassicOrchestrators.shared.open(root: root).command(text)
             sent = true
-            message = "Sent to the orchestrator"
+            message = "Sent to the manager"
         } else {
-            message = "That project has no orchestrator or agents now."
+            message = "That project has no manager or agents now."
         }
         Self.log.info("Orchestrator command from \(session.peer.device.id, privacy: .public): sent \(sent)")
         session.peer.send(GlassesRoutes.json(["t": "orchsent", "id": id, "ok": sent, "message": message]))

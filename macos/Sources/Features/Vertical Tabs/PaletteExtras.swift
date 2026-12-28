@@ -74,7 +74,7 @@ enum PaletteExtras {
 
     /// The tools a jump can open, each under its own name.
     private static func toolOptions(from current: Ghostty.SurfaceView) -> [CommandOption] {
-        struct Tool { let title: String; let icon: String; let keys: [String]?; let feature: TellurionFeature?; let open: () -> Void }
+        struct Tool { let title: String; var words: String?; let icon: String; let keys: [String]?; let feature: TellurionFeature?; let open: () -> Void }
         let owner = TerminalWindows.controller(of: current.window)
         let tools: [Tool] = [
             Tool(title: "Review Changes", icon: "checklist", keys: ["⌃", "⌘", "I"], feature: .review) { ReviewInbox.toggle() },
@@ -85,12 +85,12 @@ enum PaletteExtras {
             Tool(title: "Search Sessions", icon: "magnifyingglass", keys: nil, feature: .sessionSearch) { SessionSearch.toggle() },
             Tool(title: "Agent Activity", icon: "chart.bar", keys: ["⌃", "⌘", "A"], feature: .activity) { ActivityDashboard.toggle() },
             Tool(title: "Localhost Manager", icon: "globe", keys: ["⌃", "⌘", "L"], feature: .localhost) { LocalhostManager.toggle() },
-            Tool(title: "Orchestrator", icon: "point.3.connected.trianglepath.dotted", keys: ["⌃", "⌘", "O"], feature: .orchestrator) {
+            Tool(title: "Teams", words: "Managers (orchestrators) and the agents they run", icon: "point.3.connected.trianglepath.dotted", keys: ["⌃", "⌘", "O"], feature: .orchestrator) {
                 ClassicOrchestrators.toggleForFrontTab()
             },
         ]
         return tools.filter { $0.feature.map(TellurionSettings.isOn) ?? true }.map { tool in
-            CommandOption(title: tool.title, subtitle: "Tool", symbols: tool.keys, leadingIcon: tool.icon, action: tool.open)
+            CommandOption(title: tool.title, subtitle: "Tool", description: tool.words, symbols: tool.keys, leadingIcon: tool.icon, action: tool.open)
         }
     }
 
@@ -101,7 +101,7 @@ enum PaletteExtras {
             for kind in NewSessionKind.allCases {
                 options.append(CommandOption(
                     title: "New Session: \(kind.title)",
-                    description: "Open a new tab running \(kind.title)",
+                    description: owner is BoardController ? "Open a new tile running \(kind.title)" : "Open a new tab running \(kind.title)",
                     leadingIcon: kind == .terminal ? "terminal" : "plus.bubble",
                     leadingColor: kind.agent?.brandColor
                 ) {
@@ -112,7 +112,7 @@ enum PaletteExtras {
                 options.append(CommandOption(
                     title: "New Isolated Session: \(kind.title)",
                     subtitle: "Docker · \(kind.detail)",
-                    description: "Open a new tab in a throwaway Docker container",
+                    description: owner is BoardController ? "Open a new tile in a throwaway Docker container" : "Open a new tab in a throwaway Docker container",
                     leadingIcon: "shippingbox",
                     leadingColor: kind.agent?.brandColor
                 ) {
@@ -205,7 +205,7 @@ enum PaletteExtras {
                     EnvironmentWindow.show(folder: surfaceView.pwd)
                 })
             }
-            if !HermesSessions.shared.isHermes(owner), TellurionSettings.isOn(.editor) {
+            if !HermesSessions.shared.isHermes(owner), !(owner is BoardController), TellurionSettings.isOn(.editor) {
                 options.append(CommandOption(
                     title: "Toggle Code Editor",
                     description: "Show or hide this tab's code editor",
@@ -246,18 +246,34 @@ enum PaletteExtras {
             HousekeepingWindow.show()
         }) }
         if let worktrees = AgentWorktreesWindow.paletteOption() { options.append(worktrees) }
+        if let board = TerminalWindows.controller(of: surfaceView.window) as? BoardController {
+            options.append(CommandOption(
+                title: "Agent Map",
+                description: "Where this project's agents are working, file by file",
+                symbols: ["⌥", "⌘", "M"],
+                leadingIcon: "map"
+            ) { [weak board] in
+                board?.showAgentMap()
+            })
+            if TellurionSettings.isOn(.orchestrator) { options.append(CommandOption(
+                title: "Teams",
+                description: BoardOrchestratorsPage.summary,
+                symbols: ["⌃", "⌘", "O"],
+                leadingIcon: "point.3.connected.trianglepath.dotted"
+            ) { ClassicOrchestrators.toggleForFrontTab() }) }
+        }
         if TellurionSettings.isOn(.missionControl) { options.append(CommandOption(
             title: "Mission Control",
             description: "Every agent at a glance",
             symbols: ["⌃", "⌘", "M"],
             leadingIcon: "square.grid.2x2"
         ) {
-            MissionControl.show()
+            MissionControl.toggle()
         }) }
         if TellurionSettings.isOn(.orchestrator),
            let tab = TerminalWindows.controller(of: surfaceView.window) as? TerminalController { options.append(CommandOption(
-            title: "Orchestrator",
-            description: "Give this project's agents one command; your own Claude Code or Codex splits the work and follows up",
+            title: "Teams",
+            description: "Your managers (orchestrators): tell one what you want, and it splits the work between its agents and follows up",
             symbols: ["⌃", "⌘", "O"],
             leadingIcon: "point.3.connected.trianglepath.dotted"
         ) { [weak tab] in
@@ -271,13 +287,14 @@ enum PaletteExtras {
         ) {
             VerticalTabsMenu.shared.toggle(nil)
         })
-        options.append(CommandOption(
+        // Layout arranges a window of tabs; a board has Auto Layout on the board itself.
+        if !(TerminalWindows.controller(of: surfaceView.window) is BoardController) { options.append(CommandOption(
             title: "Layout…",
             description: "Arrange the window: drag the tabs, terminal, editor and panels into place",
             leadingIcon: PixelIcon.layout.symbol
         ) {
             LayoutWindow.show()
-        })
+        }) }
         options.append(CommandOption(
             title: "Design…",
             description: "Terminal colors, chrome, font, window and logo: twenty templates or your own",

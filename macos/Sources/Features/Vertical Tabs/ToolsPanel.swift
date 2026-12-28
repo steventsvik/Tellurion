@@ -125,8 +125,9 @@ private struct ToolsPanel: View {
         let owner = owner
         let pwd = owner.focusedSurface?.pwd
         let hermes = HermesSessions.shared.isHermes(owner)
+        let board = owner as? BoardController
         let tab = [
-            hermes ? nil : tool(.editor, PixelIcon.code.symbol, "Code editor", "Watch the agent edit, live") {
+            hermes || board != nil ? nil : tool(.editor, PixelIcon.code.symbol, "Code editor", "Watch the agent edit, live") {
                 SidebarPages.besideTerminal(isOpen: EditorPanel.shared.isVisible(owner)) { EditorPanel.shared.toggle(from: owner) }
             },
             hermes ? nil : tool(.visualFix, PixelIcon.target.symbol, "Visual Fix", "Point at your app, have it changed") {
@@ -153,15 +154,17 @@ private struct ToolsPanel: View {
             tool(.background, "gauge.with.dots.needle.67percent", "Background processes", "Servers and agents left running", HousekeepingWindow.show),
         ]
         let window: [Tool?] = [
-            Tool(feature: nil, symbol: PixelIcon.layout.symbol, title: "Layout",
+            // Layout arranges a window of tabs; a board is arranged on the board (Auto Layout).
+            board != nil ? nil : Tool(feature: nil, symbol: PixelIcon.layout.symbol, title: "Layout",
                  detail: "Move the tabs, terminal and panels around", action: LayoutWindow.show),
             Tool(feature: nil, symbol: PixelIcon.design.symbol, title: "Design",
                  detail: "Templates, your own colors and logo", action: DesignWindow.show),
-            Tool(feature: nil, symbol: (condensed ? PixelIcon.expand : .condense).symbol,
+            // A board lists its tiles one line each already.
+            board != nil ? nil : Tool(feature: nil, symbol: (condensed ? PixelIcon.expand : .condense).symbol,
                  title: condensed ? "Expand view" : "Condense view",
                  detail: condensed ? "Show agent details on each tab" : "One line per tab") { condensed.toggle() },
         ]
-        return [Section(title: "This tab", tools: tab.compactMap { $0 }, tint: ToolsTint.tab),
+        return [Section(title: board == nil ? "This tab" : "This tile", tools: tab.compactMap { $0 }, tint: ToolsTint.tab),
                 Section(title: "This project", tools: project.compactMap { $0 }, tint: ToolsTint.project),
                 Section(title: "This Mac", tools: mac.compactMap { $0 }, tint: ToolsTint.mac),
                 Section(title: "This window", tools: window.compactMap { $0 }, tint: ToolsTint.window)].filter { !$0.tools.isEmpty }
@@ -173,11 +176,13 @@ private struct ToolsPanel: View {
         let pwd = owner.focusedSurface?.pwd
         /// Its page, over this window; a window of its own from one that has no pages.
         func page(_ page: SidebarPage, _ section: String? = nil, or window: @escaping () -> Void) -> () -> Void {
-            { if owner is TerminalController { SidebarPages.shared.open(page, section: section, over: owner.window) } else { window() } }
+            { if TerminalWindows.controller(of: owner.window) != nil { SidebarPages.shared.open(page, section: section, over: owner.window) } else { window() } }
         }
+        let board = owner as? BoardController
         let sidebar = "Sidebar", inSettings = "Settings"
         var tools = [
-            tool(.orchestrator, "point.3.connected.trianglepath.dotted", "Orchestrator", "One command for this project's agents", in: sidebar,
+            tool(.orchestrator, "point.3.connected.trianglepath.dotted", "Teams",
+                 board == nil ? "Managers (orchestrators) and the agents they run" : BoardOrchestratorsPage.summary, in: sidebar,
                  page(.orchestrator, "map") { ClassicOrchestrators.show(from: owner) }),
             tool(.missionControl, PixelIcon.grid.symbol, "Mission Control", "Every agent as a live card", in: sidebar, page(.orchestrator, "all") { MissionControl.show() }),
             tool(.scheduled, "person.2", "Agents", "Standing agents with a purpose and a memory", in: sidebar,

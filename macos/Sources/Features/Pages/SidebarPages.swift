@@ -17,7 +17,7 @@ enum SidebarPage: String, CaseIterable, Identifiable {
 
     var title: String {
         switch self {
-        case .orchestrator: return "Orchestrator"
+        case .orchestrator: return "Teams"
         case .agents: return "Agents"
         case .inbox: return "Inbox"
         case .artex: return "ARTEX Pentest"
@@ -34,7 +34,7 @@ enum SidebarPage: String, CaseIterable, Identifiable {
 
     var detail: String {
         switch self {
-        case .orchestrator: return "Each project's orchestrator and the agents it manages"
+        case .orchestrator: return "Your managers and the agents on their teams"
         case .agents: return "Standing agents, scheduled tasks, the night shift and races"
         case .inbox: return "Issues, pull requests and agents' finished changes waiting on you"
         case .artex: return "Autonomous security tests of your own targets"
@@ -95,7 +95,7 @@ enum SidebarPage: String, CaseIterable, Identifiable {
     var sections: [Section] {
         switch self {
         case .orchestrator:
-            return [Section(id: "map", title: "Projects", feature: .orchestrator),
+            return [Section(id: "map", title: "Teams", feature: .orchestrator),
                     Section(id: "all", title: "Every agent", feature: .missionControl)]
         case .agents:
             return [Section(id: "standing", title: "Agents", feature: .scheduled),
@@ -119,7 +119,7 @@ enum SidebarPage: String, CaseIterable, Identifiable {
         switch self {
         case .history: return section == "activity" ? CGSize(width: 900, height: 600) : CGSize(width: 680, height: 440)
         case .artex: return CGSize(width: 900, height: 600)
-        case .orchestrator: return CGSize(width: 900, height: 520)
+        case .orchestrator: return section == "all" ? CGSize(width: 900, height: 520) : CGSize(width: 380, height: 400)
         case .modelLab: return CGSize(width: 760, height: 520)
         case .experiments: return CGSize(width: 640, height: 480)
         case .studio: return CGSize(width: 860, height: 520)
@@ -143,6 +143,20 @@ final class SidebarPages: ObservableObject {
     @Published private var chosen: [SidebarPage: String] = [:]
     /// The terminal window the page was opened over.
     private var home: ObjectIdentifier?
+    /// That window is a board. Its page is its own: a window of tabs beside it doesn't show it.
+    @Published private(set) var overBoard = false
+    /// What a page does with Esc before it's closed; true when it used it. Every tab has a page
+    /// of its own, so each is kept under the window's controller it's shown over.
+    private var escapes: [ObjectIdentifier: () -> Bool] = [:]
+
+    func takesEscape(over owner: AnyObject, _ use: @escaping () -> Bool) { escapes[ObjectIdentifier(owner)] = use }
+
+    func leavesEscape(over owner: AnyObject) { escapes[ObjectIdentifier(owner)] = nil }
+
+    /// Esc, however it arrived: that window's page first, and then it closes the page.
+    func escapePressed(over owner: AnyObject) {
+        if escapes[ObjectIdentifier(owner)]?() != true { close() }
+    }
     private var observer: NSObjectProtocol?
     private var presenting: NSObjectProtocol?
     private var switched: NSObjectProtocol?
@@ -166,6 +180,8 @@ final class SidebarPages: ObservableObject {
                   TerminalWindows.controller(of: window) != nil else { return }
             if let home = self.home, home != ObjectIdentifier(window) { self.close() }
             self.home = ObjectIdentifier(window)
+            let board = TerminalWindows.controller(of: window) is BoardController
+            if self.overBoard != board { self.overBoard = board }
         }
     }
 
@@ -189,6 +205,7 @@ final class SidebarPages: ObservableObject {
     func open(_ page: SidebarPage, section: String? = nil, over window: NSWindow?) {
         guard Self.isOffered(page) else { return }
         home = window.map(ObjectIdentifier.init)
+        overBoard = TerminalWindows.controller(of: window) is BoardController
         if let section { chosen[page] = section }
         withAnimation(Motion.quick) { self.page = page }
     }
@@ -231,11 +248,22 @@ final class SidebarPages: ObservableObject {
         TerminalWindows.controller(of: NSApp.keyWindow ?? NSApp.mainWindow) as? TerminalController
     }
 
-    /// Shows `page` in the window of tabs in front; `window` opens the tool on its own when
-    /// there is none, as from a tool's window or the phone.
+    /// The window a shortcut or menu item would show a page in: the front window, when it's a
+    /// window of tabs or a board.
+    static var frontHost: BaseTerminalController? {
+        TerminalWindows.controller(of: NSApp.keyWindow ?? NSApp.mainWindow)
+    }
+
+    /// Whether `window` is where the page is showing.
+    func isShown(over window: NSWindow?) -> Bool {
+        page != nil && window.map(ObjectIdentifier.init) == home
+    }
+
+    /// Shows `page` in the window of tabs or the board in front; `window` opens the tool on its
+    /// own when there is none, as from a tool's window or the phone.
     static func show(_ page: SidebarPage, section: String? = nil, or window: () -> Void) {
-        if let tabs = frontTabs, isOffered(page) {
-            shared.open(page, section: section, over: tabs.window)
+        if let host = frontHost, isOffered(page) {
+            shared.open(page, section: section, over: host.window)
         } else {
             window()
         }

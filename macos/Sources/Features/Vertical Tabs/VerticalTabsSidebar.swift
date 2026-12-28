@@ -92,7 +92,7 @@ struct VerticalTabsLayout<Content: View>: View {
         }
         // A page takes everything but the sidebar. Only the window on screen builds it.
         .overlay {
-            if let page = pages.page, ghostty.readiness == .ready, motion.active || TestHooks.drawsHidden {
+            if let page = pages.page, !pages.overBoard, ghostty.readiness == .ready, motion.active || TestHooks.drawsHidden {
                 GeometryReader { geometry in
                     let shown = visible && sidebarFrame.width > 0
                     let left = layout.isLeftOfTerminal(.tabs)
@@ -701,9 +701,9 @@ private struct VerticalTabGroup: View {
 
     @ViewBuilder
     private var contextMenu: some View {
-        if let project = VerticalTabsProjects.project(of: controller),
+        if let project = VerticalTabsProjects.tab(controller)?.place,
            UserDefaults.standard.verticalTabsUngroupedProjects.contains(project.id) {
-            Button("Group \(ProjectPath.displayName(project.root)) Tabs Again") {
+            Button("Group \(ProjectPath.title(project.root)) Tabs Again") {
                 VerticalTabsProjects.shared.regroup(project.id)
             }
             Divider()

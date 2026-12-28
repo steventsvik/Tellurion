@@ -1181,6 +1181,13 @@ pub const Surface = struct {
         };
     }
 
+    pub fn throttleCallback(self: *Surface, throttled: bool) void {
+        self.core_surface.throttleCallback(throttled) catch |err| {
+            log.err("error in throttle callback err={}", .{err});
+            return;
+        };
+    }
+
     fn queueInspectorRender(self: *Surface) void {
         _ = self.app.performAction(
             .{ .surface = &self.core_surface },
@@ -2203,6 +2210,12 @@ pub const CAPI = struct {
     /// Update the occlusion state of a surface.
     export fn ghostty_surface_set_occlusion(surface: *Surface, visible: bool) void {
         surface.occlusionCallback(visible);
+    }
+
+    /// Render a surface at a low rate while it isn't focused, for one shown
+    /// too small to read. Off by default.
+    export fn ghostty_surface_set_throttled(surface: *Surface, throttled: bool) void {
+        surface.throttleCallback(throttled);
     }
 
     /// Filter the mods if necessary. This handles settings such as
