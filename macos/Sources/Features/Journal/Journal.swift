@@ -19,7 +19,7 @@ enum Journal {
             case .asked: return "Asked"
             case .finished: return "Finished"
             case .failed: return "Error"
-            case .orchestrator: return "Orchestrator"
+            case .orchestrator: return "Managers"
             case .run: return "Agent run"
             case .chat: return "Agent chat"
             case .note: return "Note"

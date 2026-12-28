@@ -85,7 +85,7 @@ enum PaletteExtras {
             Tool(title: "Search Sessions", icon: "magnifyingglass", keys: nil, feature: .sessionSearch) { SessionSearch.toggle() },
             Tool(title: "Agent Activity", icon: "chart.bar", keys: ["⌃", "⌘", "A"], feature: .activity) { ActivityDashboard.toggle() },
             Tool(title: "Localhost Manager", icon: "globe", keys: ["⌃", "⌘", "L"], feature: .localhost) { LocalhostManager.toggle() },
-            Tool(title: "Orchestrator", icon: "point.3.connected.trianglepath.dotted", keys: ["⌃", "⌘", "O"], feature: .orchestrator) {
+            Tool(title: owner is BoardController ? "Orchestrator" : "Teams", icon: "point.3.connected.trianglepath.dotted", keys: ["⌃", "⌘", "O"], feature: .orchestrator) {
                 ClassicOrchestrators.toggleForFrontTab()
             },
         ]
@@ -272,8 +272,8 @@ enum PaletteExtras {
         }) }
         if TellurionSettings.isOn(.orchestrator),
            let tab = TerminalWindows.controller(of: surfaceView.window) as? TerminalController { options.append(CommandOption(
-            title: "Orchestrator",
-            description: "Give this project's agents one command; your own Claude Code or Codex splits the work and follows up",
+            title: "Teams",
+            description: "Your managers (orchestrators): tell one what you want, and it splits the work between its agents and follows up",
             symbols: ["⌃", "⌘", "O"],
             leadingIcon: "point.3.connected.trianglepath.dotted"
         ) { [weak tab] in

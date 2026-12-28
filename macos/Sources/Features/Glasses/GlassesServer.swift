@@ -453,7 +453,7 @@ final class GlassesServer {
 
     /// Stop, carry on, wire all, clear: what the orchestrator's window has buttons for.
     private func orchestrate(_ action: GlassesOrchestratorAction, project id: String, for session: Session) {
-        var message = "That project has no orchestrator or agents now."
+        var message = "That project has no manager or agents now."
         var done = false
         if let root = projectRoots().first(where: { PhoneDevices.equal(Self.projectID($0), id) }) {
             let existing = ClassicOrchestrators.shared.orchestrator(root: root)
@@ -480,7 +480,7 @@ final class GlassesServer {
                 let fresh = agents.filter { !orchestrator.isWired($0) }
                 if !fresh.isEmpty { orchestrator.wire(fresh) }
                 done = !fresh.isEmpty
-                message = fresh.isEmpty ? "Everyone is wired already." : "Wired \(fresh.count)"
+                message = fresh.isEmpty ? "Everyone is on the team already." : "Added \(fresh.count)"
             }
         }
         Self.log.info("Orchestrator \(action.rawValue, privacy: .public) from \(session.peer.device.id, privacy: .public): done \(done)")
@@ -495,9 +495,9 @@ final class GlassesServer {
         } else if let root = projectRoots().first(where: { PhoneDevices.equal(Self.projectID($0), id) }) {
             ClassicOrchestrators.shared.open(root: root).command(text)
             sent = true
-            message = "Sent to the orchestrator"
+            message = "Sent to the manager"
         } else {
-            message = "That project has no orchestrator or agents now."
+            message = "That project has no manager or agents now."
         }
         Self.log.info("Orchestrator command from \(session.peer.device.id, privacy: .public): sent \(sent)")
         session.peer.send(GlassesRoutes.json(["t": "orchsent", "id": id, "ok": sent, "message": message]))

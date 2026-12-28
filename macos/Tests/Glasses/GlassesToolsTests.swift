@@ -16,7 +16,7 @@ struct GlassesToolsTests {
         let tools = GlassesTool.listed { _ in true }
         #expect(tools.map(\.title) == [
             "Code editor", "Visual Fix", "Command history",
-            "Mission Control", "Orchestrator", "Standing agents", "Agent races", "Race scoreboard", "Review changes", "Inbox", "Checks",
+            "Mission Control", "Teams", "Standing agents", "Agent races", "Race scoreboard", "Review changes", "Inbox", "Checks",
             "Agent activity", "Journal", "Search sessions", "Budgets", "Conflicts", "Worktrees",
             "Localhost", "Ports", "Skills", "Project memory", "Environment",
             "Usage", "Background processes", "Phone", "Local models",
