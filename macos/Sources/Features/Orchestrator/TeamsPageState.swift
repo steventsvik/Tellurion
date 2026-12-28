@@ -180,7 +180,11 @@ final class TeamsPageState: ObservableObject {
 
     private static func question(moving busy: [TeamMember], to manager: String) -> (title: String, detail: String)? {
         guard let first = busy.first else { return nil }
-        return (busy.count == 1 ? "\(first.name) is working. Move it to \(manager)'s team?" : "\(busy.count) agents are working. Move them to \(manager)'s team?",
+        if busy.count == 1 {
+            return ("\(first.name) is working. Move it to \(manager)'s team?",
+                    "It keeps running. \(manager) hears when it finishes, instead of the manager that gave it the work.")
+        }
+        return ("\(busy.count) agents are working. Move them to \(manager)'s team?",
                 "They keep running. \(manager) hears when they finish, instead of the manager that gave them the work.")
     }
 
@@ -230,15 +234,12 @@ final class TeamsPageState: ObservableObject {
         }
         let working = busy(leaving)
         guard leaving.count > 1 || !working.isEmpty else { return go() }
-        let title: String
         if leaving.count == 1, let one = working.first, let manager = team(of: one.id)?.name {
-            title = "\(one.name) is working. Remove it from \(manager)'s team?"
-        } else {
-            title = "Remove \(leaving.count) agents from their teams?"
+            return ask("\(one.name) is working. Remove it from \(manager)'s team?", "It keeps running, and its terminal stays open. \(manager) no longer hears from it.", "Remove", go)
         }
         let detail = "They keep running, and no terminal is closed. Their managers no longer hear from them"
-            + (leaving.count == 1 || working.isEmpty ? "." : ": \(working.count) \(working.count == 1 ? "is" : "are") working now.")
-        ask(title, detail, "Remove", go)
+            + (working.isEmpty ? "." : ": \(working.count) \(working.count == 1 ? "is" : "are") working now.")
+        ask("Remove \(leaving.count) agents from their teams?", detail, "Remove", go)
     }
 
     func setRole(_ role: String?, for panes: [UUID]) {
