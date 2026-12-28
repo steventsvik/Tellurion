@@ -626,6 +626,8 @@ final class ClassicOrchestrators: ObservableObject {
         return made
     }
 
+    /// The terminals, in the order they were first seen.
+    var paneOrder: [UUID] = []
     /// Which agent started a session, for the sessions an agent started.
     private(set) var starters: [UUID: ClassicOrchestratorRecord.Starter] = [:]
 

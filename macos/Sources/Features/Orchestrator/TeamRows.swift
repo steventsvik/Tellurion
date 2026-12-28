@@ -44,6 +44,17 @@ struct TeamMemberActions {
     var drag: () -> TeamDrag = { TeamDrag(panes: []) }
 }
 
+/// How long it's been at it. It keeps its own time, so the seconds redraw this and not the page.
+struct TeamElapsed: View {
+    let since: Date
+    @State private var now = Date()
+
+    var body: some View {
+        Text(TeamMember.elapsed(max(now, since).timeIntervalSince(since))).font(Tellurion.font(.micro)).monospacedDigit().foregroundColor(Tellurion.dim)
+            .onReceive(VerticalTabsTicker.shared.publisher) { if Int(now.timeIntervalSince(since)) != Int(-since.timeIntervalSinceNow) { now = Date() } }
+    }
+}
+
 /// An agent on one line: who it is, its role, where it works and what it's at. Its menu has a
 /// place of its own at the end, always shown.
 struct TeamMemberRow: View {
@@ -112,7 +123,7 @@ struct TeamMemberRow: View {
                         .foregroundColor(member.needsYou ? Tellurion.gold : Tellurion.muted).lineLimit(1)
                 }
                 if width == .wide, let since = member.since {
-                    Text(TeamMember.elapsed(Date().timeIntervalSince(since))).font(Tellurion.font(.micro)).monospacedDigit().foregroundColor(Tellurion.dim)
+                    TeamElapsed(since: since)
                 }
             }
         }

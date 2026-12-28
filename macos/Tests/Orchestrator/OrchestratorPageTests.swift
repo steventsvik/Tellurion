@@ -111,6 +111,15 @@ struct TeamsListTests {
         #expect(find("/w/shop-2", [shop, copy]).manager == "Nova" && find("/w/shop-2", [shop]).manager == "Vega")
     }
 
+    @Test func rowsKeepTheirPlaceWhenWindowsChangeTheirs() {
+        let a = UUID(), b = UUID(), c = UUID(), d = UUID()
+        var seen: [UUID] = []
+        #expect(TeamsList.steady([a, b, c], seen: &seen) == [a, b, c])
+        #expect(TeamsList.steady([c, a, b], seen: &seen) == [a, b, c])
+        // One closed, one opened: the new one goes last.
+        #expect(TeamsList.steady([d, c, a], seen: &seen) == [a, c, d])
+    }
+
     @Test func aSessionIsListedUnderTheAgentThatStartedIt() {
         func started(_ name: String, by parent: TeamMember?) -> TeamMember {
             var it = member(name)

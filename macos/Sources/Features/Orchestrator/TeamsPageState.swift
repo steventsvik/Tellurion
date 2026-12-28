@@ -300,7 +300,8 @@ enum TeamQuestion {
 extension ClassicOrchestrators {
     /// Every team, open or saved in the file, and the agents in none, by folder.
     func teams() -> (teams: [Team], loose: [LooseFolder]) {
-        let panes = ClassicPanes.all
+        let found = Dictionary(ClassicPanes.all.map { ($0.surface.id, $0) }, uniquingKeysWith: { first, _ in first })
+        let panes = TeamsList.steady(ClassicPanes.all.map(\.surface.id), seen: &paneOrder).compactMap { found[$0] }
         var seen: [String: Int] = [:]
         var described: [UUID: (member: TeamMember, root: String?)] = [:]
         for (controller, surface) in panes {

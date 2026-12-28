@@ -150,6 +150,14 @@ enum TeamsList {
         return held.compactMap { root in sorted.first { $0.root == root } } + sorted.filter { !held.contains($0.root) }
     }
 
+    /// `open` in the order they were first seen. The app lists its windows front to back, which
+    /// changes with every click, and a row mustn't move from under the pointer.
+    static func steady(_ open: [UUID], seen: inout [UUID]) -> [UUID] {
+        let here = Set(open), known = Set(seen)
+        seen = seen.filter(here.contains) + open.filter { !known.contains($0) }
+        return seen
+    }
+
     /// Each session an agent started goes right under that agent, when both are on the team.
     static func nested(_ members: [TeamMember]) -> [TeamMember] {
         let here = Set(members.map(\.id))
