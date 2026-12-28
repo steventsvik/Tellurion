@@ -79,8 +79,8 @@ enum TestHooks {
     /// so a test copy behind other work (or on another desktop) can have its frames checked
     /// with the demo script's `shot`.
     static let drawsHidden = flag("TELLURION_TEST_DRAW_HIDDEN")
-    /// `TELLURION_DEMO_BACKGROUND=1`: a script leaves the app where it is, and a test copy started
-    /// from its binary opens its boards behind every other window.
+    /// `TELLURION_DEMO_BACKGROUND=1`: a test copy started from its binary stays behind the user's
+    /// work, and can't become the front app or take the keyboard (see `StayBehind`).
     static let staysBehind = flag("TELLURION_DEMO_BACKGROUND")
 
     /// `TELLURION_PHONE_DEV=1`: the phone server serves on this Mac only, without Tailscale,
