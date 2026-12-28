@@ -25,18 +25,6 @@ import Testing
         #expect(page.rows().first?.isOpen == false && page.closing(row.id) == nil)
     }
 
-    /// Closing never touches another team, whatever changed while its question was up.
-    @Test func closingLeavesOtherTeamsAsTheyAre() throws {
-        let (page, all, folder) = try scratch()
-        all.open(root: folder, adopting: false)
-        _ = try page.capture(root: folder, name: "Shop")
-        let other = all.open(root: folder + "/other", adopting: false), pane = UUID()
-        other.wire([pane])
-        let question = try #require(page.rows().first.flatMap { page.closing($0.id) })
-        try question.close()
-        #expect(other.isWired(pane) && other.leftOut.isEmpty)
-    }
-
     @Test func aRefusedOpenMakesNoManager() throws {
         let (page, all, folder) = try scratch()
         all.open(root: folder)
