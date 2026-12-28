@@ -376,6 +376,43 @@ struct TeamsPageTidyTests {
         #expect(ClassicOrchestrators(store: store).record(root: "/tmp/web")?.members?.map(\.pane) == [b, c, a].map(\.uuidString))
     }
 
+    @Test func severalMoveTogetherByTheKeyboardAndGoOutToUnassigned() throws {
+        let (all, store, folder) = try scratch()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let web = all.open(root: "/tmp/web", adopting: false), a = UUID(), b = UUID(), c = UUID(), d = UUID()
+        web.wire([a, b, c, d])
+        let world = World()
+        func read() {
+            world.teams = [Team(root: "/tmp/web", name: "web", folder: "web", isOpen: true, lastActive: now,
+                                members: web.team.members.map { TeamMember(id: $0.tile, name: "x", kind: .claude, activity: .ready) })]
+        }
+        read()
+        let state = page(world, all: all)
+        // Two picked with ⌘, then ⌥↑ on one of them: both go up, in their order.
+        state.selection.click(c, in: state.order)
+        state.selection.click(d, command: true, in: state.order)
+        state.cursor = .member(d)
+        #expect(state.key(.moveUp) && web.team.members.map(\.tile) == [a, c, d, b])
+        read()
+        state.refresh()
+        #expect(state.key(.moveUp) && web.team.members.map(\.tile) == [c, d, a, b])
+        #expect(store.load()["/tmp/web"]?.members?.map(\.pane) == [c, d, a, b].map(\.uuidString))
+        read()
+        state.refresh()
+        // Delete takes the picked one out of the team, to Unassigned: nothing is closed, the rest keep their order.
+        state.selection.click(c, in: state.order)
+        #expect(state.key(.remove) && web.team.members.map(\.tile) == [d, a, b] && web.leftOut == [c])
+        read()
+        state.refresh()
+        // Several at once, as the menu's Unassigned does: it asks first, and a yes takes them all.
+        let answers = Answers()
+        state.remove([d, a], ask: answers.ask)
+        #expect(answers.titles == ["Remove 2 agents from their teams?"] && web.team.members.map(\.tile) == [d, a, b])
+        answers.yes?()
+        #expect(web.team.members.map(\.tile) == [b] && web.leftOut == [c, d, a])
+        #expect(store.load()["/tmp/web"]?.members?.map(\.pane) == [b.uuidString])
+    }
+
     @Test func aDropFromAnotherTeamJoinsAtThatPlace() throws {
         let (all, _, folder) = try scratch()
         defer { try? FileManager.default.removeItem(at: folder) }
