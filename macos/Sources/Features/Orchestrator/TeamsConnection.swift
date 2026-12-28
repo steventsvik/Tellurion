@@ -45,26 +45,12 @@ final class TeamsConnection: SavedTeamsSource {
         let before = setups.team(id)
         var manager: ClassicOrchestrator?
         if try library.plan(id).refusal == nil, let before { manager = all.open(root: before.folder, from: tab, adopting: false) }
-        let own = manager.map { (settings: SavedTeamActions.settings(of: $0), name: $0.name) }
+        let own = manager?.own
         let lines = try library.open(id, from: tab)
-        if keeping, let manager, let own { Self.putBack(own.settings, name: own.name, on: manager, in: all) }
+        if keeping, let manager, let own { manager.putBack(own) }
         // Its members have their tabs again: the ones they had before a relaunch aren't agents to wait for.
         if let before { all.forget(Self.replaced(all.away(root: before.folder), by: before.members), root: before.folder) }
         return lines
-    }
-
-    /// Gives the manager its own goal, settings and name again, each only where it had one and
-    /// it was changed. Your latest choices, which a new manager starts with, stay what they were.
-    static func putBack(_ own: SavedTeam.Settings, name: String?, on manager: ClassicOrchestrator, in all: ClassicOrchestrators) {
-        let now = SavedTeamActions.settings(of: manager), last = all.lastChoices
-        if let name, name != manager.name { manager.setName(name) }
-        if let goal = own.goal, goal != now.goal { manager.setGoal(goal, for: manager.id) }
-        if let turns = own.turns, turns != now.turns { manager.setTurns(turns) }
-        if let engine = own.engine.flatMap(HeadlessAgent.Engine.init(rawValue:)), engine.rawValue != now.engine { manager.setEngine(engine) }
-        if let controls = own.controls, controls != now.controls { manager.setControls { $0 = controls } }
-        guard SavedTeamActions.settings(of: manager) != now else { return }
-        let kept = ClassicOrchestratorRecord(turns: last?.turns, engine: last?.engine, controls: last?.controls)
-        all.choicesChanged(ClassicOrchestrator(root: manager.root, record: kept))
     }
 
     /// Which agents without a terminal are these members as they were: in the terminal a member
@@ -78,7 +64,17 @@ final class TeamsConnection: SavedTeamsSource {
         guard let setup = setups.team(id), let plan = try? library.plan(id), plan.refusal == nil else { return [] }
         let name = all.orchestrator(root: setup.folder)?.name ?? all.record(root: setup.folder)?.name
         let renamed = setup.manager != nil && name != nil && name != setup.manager && name != ManagerName.standard(folder: setup.folder)
-        return plan.replaces + (renamed ? ["manager's name"] : [])
+        // Also what's on its usual setting now and isn't in the saved team.
+        var differing = Set(plan.replaces + (renamed ? ["manager's name"] : []))
+        let open = all.orchestrator(root: setup.folder)
+        if let now = open.map(SavedTeamActions.settings(of:)) ?? all.record(root: setup.folder).map({
+            SavedTeam.Settings(goal: $0.goal, turns: $0.turns, engine: $0.engine, controls: $0.controls)
+        }) {
+            if now.turns == nil, let turns = setup.turns, turns != OrchestratorTeams.turns { differing.insert("turn limit") }
+            if now.engine == nil, let engine = setup.engine, engine != open?.brain.engine?.rawValue { differing.insert("engine") }
+            if now.controls == nil, setup.controls?.isEmpty == false { differing.insert("setup") }
+        }
+        return ["goal", "turn limit", "engine", "setup", "manager's name"].filter(differing.contains)
     }
 
     func closing(_ id: UUID) -> SavedTeamQuestion? {

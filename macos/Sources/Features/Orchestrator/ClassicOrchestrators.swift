@@ -248,6 +248,28 @@ final class ClassicOrchestrator: ObservableObject, Identifiable, OrchestratorHos
 
     func orchestrator(_ id: UUID) -> OrchestratorTeam? { id == self.id ? team : nil }
 
+    /// What you set for this manager, with nil where it's on its usual one.
+    struct Own {
+        var name: String?, goal: String?, turns: Int?, controls: OrchestratorControls?
+        var chosen: HeadlessAgent.Engine?
+        var seat: OrchestratorBrain.Seat
+    }
+
+    var own: Own {
+        Own(name: name, goal: team.goal, turns: team.turns, controls: team.controls, chosen: chosenEngine, seat: brain.seat)
+    }
+
+    /// Everything as it was, unset ones included. Not a choice of yours, so what a new manager
+    /// starts with stays the same.
+    func putBack(_ own: Own) {
+        name = own.name
+        (team.goal, team.turns, team.controls) = (own.goal, own.turns, own.controls)
+        chosenEngine = own.chosen
+        brain.preferredEngine = own.chosen
+        brain.seat = own.seat
+        changed()
+    }
+
     func ensureTeam(_ id: UUID) -> OrchestratorTeam? {
         guard id == self.id, owner == nil || owner?.list.contains(where: { $0 === self }) == true else { return nil }
         return team
