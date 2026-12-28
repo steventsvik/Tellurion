@@ -167,10 +167,11 @@ enum SavedTeamActions {
         all.choicesChanged(ClassicOrchestrator(root: orchestrator.root, record: kept))
     }
 
-    /// Gives a new tab the member's saved name, unless another tab goes by it.
-    private static func name(_ pane: UUID, _ name: String?) {
+    /// Gives a new tab the member's saved name, unless another open tab goes by it. A tab closed a
+    /// moment ago doesn't count: its window can linger, and it may be the same member's.
+    static func name(_ pane: UUID, _ name: String?, open: [TerminalController] = VerticalTabsProjects.openControllers) {
         guard let name, let controller = ClassicPanes.find(pane)?.controller else { return }
-        let taken = Set(TerminalController.all.filter { $0 !== controller }.compactMap(\.titleOverride))
+        let taken = Set(open.filter { $0 !== controller }.compactMap(\.titleOverride))
         if !taken.contains(name) { controller.titleOverride = name }
     }
 
