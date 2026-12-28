@@ -73,7 +73,7 @@ enum SavedTeamActions {
         }
         let existing = all.orchestrator(root: setup.folder)
         var facts = SavedTeamOpening.Facts()
-        facts.busy = existing?.brain.running == true
+        facts.busy = existing?.mind.running == true
         facts.settings = existing.map(settings(of:)) ?? all.record(root: setup.folder).map {
             SavedTeam.Settings(goal: $0.goal, turns: $0.turns, engine: $0.engine, controls: $0.controls)
         }
@@ -185,7 +185,7 @@ enum SavedTeamActions {
             return SavedTeamClosing.Item(pane: pane.id, label: labels[pane.id] ?? kind, kind: kind, working: pane.working)
         }
         return SavedTeamClosing(team: setups.current(for: orchestrator.root)?.name ?? orchestrator.projectName,
-                                        items: items, managerWorking: orchestrator.brain.running)
+                                        items: items, managerWorking: orchestrator.mind.running)
     }
 
     /// Asks before a team is closed, listing every tab that will be, and closes it on a yes.
@@ -219,7 +219,7 @@ enum SavedTeamActions {
     /// `closeTab`: what closes one; tests watch it.
     static func close(_ plan: SavedTeamClosing, of orchestrator: ClassicOrchestrator, setups: SavedTeamList = .shared,
                       closeTab: (UUID) -> Void = { ClassicPanes.find($0).map { TerminalWindows.close($0.surface) } }) {
-        orchestrator.brain.stop(quietly: true)
+        orchestrator.mind.stop(quietly: true)
         for item in plan.items where orchestrator.isWired(item.pane) { closeTab(item.pane) }
         orchestrator.owner?.prune()
         // Its manager is still the folder's, but no saved team is open there any more.
