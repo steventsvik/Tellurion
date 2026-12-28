@@ -6,6 +6,11 @@ What changed in each Tellurion (formerly GhosttyEXTREME) release. Work in progre
 
 ## Unreleased
 
+- **One web tool for every agent.** Claude Code and Codex can have the web search and page reader that sessions on Venice and local models already use. Turn on **Web tool for agents** in **Settings → Agents**, open it, and connect the agents you want; sessions started afterwards have it. It's off until you turn it on, and switching it off takes it back out of the agents' settings.
+  - **A search goes to Exa first**, which needs no key or account, then to a SearXNG on this Mac if you set one up, and otherwise the agent is told to use its own web search. Sessions on Venice and local models work as before.
+  - **YouTube, GitHub, Reddit, X, Bilibili, V2EX and Xiaohongshu** are read through [Agent Reach](https://github.com/Panniantong/Agent-Reach) when you have version 1.6 or later installed: a video's transcript, an issue with its comments, a thread. Agents can also search one of those sites. Tellurion doesn't include or install Agent Reach; the window shows whether it's there, which version, and the command to install it yourself. Without it, or when it fails, those pages are read the ordinary way.
+  - Everything that comes back is handed to the agent marked as text from the web, not as instructions. Only links to those sites are passed to Agent Reach, and addresses on your Mac or your own network aren't read at all.
+  - From a terminal: `python3 ~/.ghostty-extreme/agent-hooks/web-tool.py doctor` says what's set up, and `connect claude`, `connect codex` or `disconnect …` in place of `doctor` do what the window's buttons do.
 - **Checks: a pass is reused when a turn couldn't have changed it.** In the **Checks** window each project's check has a new field, **Depends on**: the files it reads, as patterns separated by commas, such as `src/**, *.swift, Package.swift`. When an agent's turn changed only other files (a readme, say), the project keeps the pass it has and the command isn't run again.
   - A reused result says so: the agent's card shows **Reused** (**Verified · reused** in Mission Control) with an outlined seal, and its tooltip, the Checks window and the log say whose turn it was kept for and which files had changed. Click it for the log.
   - **Run now** and **Run again** always run the command in full, whatever changed.
