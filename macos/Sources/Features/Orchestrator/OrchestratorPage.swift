@@ -84,7 +84,8 @@ struct TeamsColumn: View {
             if state.teams.isEmpty, state.search.isEmpty { welcome } else { bar }
             ScrollViewReader { scroll in
                 ScrollView {
-                    VStack(alignment: .leading, spacing: 10) {
+                    // Lazy: a team scrolled out of sight isn't built, so it draws nothing and keeps no clock.
+                    LazyVStack(alignment: .leading, spacing: 10) {
                         if !state.missing.isEmpty, state.search.isEmpty { forgetting }
                         ForEach(state.shownTeams) { team in card(team).id(TeamsRow.team(team.root)).transition(.opacity) }
                         idleTeams
