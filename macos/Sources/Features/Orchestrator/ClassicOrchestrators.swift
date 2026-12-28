@@ -504,6 +504,7 @@ final class ClassicOrchestrators: ObservableObject {
 
     /// Called once the first window is up: wires what came back with the windows.
     static func start() {
+        TeamsConnection.connect()
         guard TellurionSettings.isOn(.orchestrator), !shared.started else { return }
         shared.started = true
         if !shared.returning.isEmpty { shared.restoreWires(attempt: 0) }
