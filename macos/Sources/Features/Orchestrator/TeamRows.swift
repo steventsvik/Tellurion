@@ -50,7 +50,7 @@ struct TeamElapsed: View {
     @State private var now = Date()
 
     var body: some View {
-        Text(TeamMember.elapsed(max(now, since).timeIntervalSince(since))).font(Tellurion.font(.micro)).monospacedDigit().foregroundColor(Tellurion.dim)
+        Text(TeamMember.elapsed(max(now, since).timeIntervalSince(since))).font(Tellurion.font(.micro)).monospacedDigit().foregroundColor(Tellurion.dim).fixedSize()
             .onReceive(VerticalTabsTicker.shared.publisher) { if Int(now.timeIntervalSince(since)) != Int(-since.timeIntervalSinceNow) { now = Date() } }
     }
 }

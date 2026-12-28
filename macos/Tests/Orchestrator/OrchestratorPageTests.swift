@@ -143,6 +143,11 @@ struct TeamsListTests {
         #expect(TeamMember.elapsed(0) == "1s" && TeamMember.elapsed(125) == "2m" && TeamMember.elapsed(3700) == "1h 1m")
     }
 
+    @Test func aLongManagerNameIsCutInTheReason() {
+        let long = TeamMember.Loose(root: "/w", manager: String(repeating: "n", count: 40))
+        #expect(long.why.count < 65 && long.why.hasSuffix("so not on the team"))
+    }
+
     @Test func whatASavedTeamLeftOutIsOneNotice() {
         #expect(SavedTeamsSection.notice([]) == nil)
         #expect(SavedTeamsSection.notice(["Started 2.", "Otto wasn't started."]) == "Started 2.\nOtto wasn't started.")

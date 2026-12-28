@@ -36,9 +36,11 @@ struct TeamMember: Identifiable, Equatable {
 
         var why: String {
             guard let manager else { return starter.map { "Started by \($0). No manager in this folder" } ?? "No manager in this folder" }
-            if wasRemoved { return "You removed it from \(manager)'s team" }
-            if let starter { return isFull ? "Started by \(starter). \(manager)'s team is full" : "Started by \(starter), which wasn't on a team" }
-            return "Not started by \(manager), so not on the team"
+            // A long name mustn't push what the agent is waiting for off its line.
+            let name = OrchestratorTeams.clip(manager, 18)
+            if wasRemoved { return "You removed it from \(name)'s team" }
+            if let starter { return isFull ? "Started by \(starter). \(name)'s team is full" : "Started by \(starter), which wasn't on a team" }
+            return "Not started by \(name), so not on the team"
         }
     }
 
