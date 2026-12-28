@@ -137,7 +137,7 @@ footer.site p { margin: 0 0 8px; max-width: 72ch; }
       <ul>
         <li><a href="#every-agent-at-a-glance">Every agent, at a glance</a></li>
         <li><a href="#mission-control">Mission Control</a></li>
-        <li><a href="#orchestrator">Orchestrator</a></li>
+        <li><a href="#orchestrator">Teams</a></li>
         <li><a href="#standing-agents">Standing agents</a></li>
         <li><a href="#scheduled-tasks">Scheduled tasks</a></li>
         <li><a href="#inbox">Inbox</a></li>
@@ -339,7 +339,7 @@ the update your windows, tabs, splits, agent sessions and localhost servers come
 </tr>
 <tr>
 <td>⌃⌘O</td>
-<td>Orchestrator</td>
+<td>Teams</td>
 </tr>
 <tr>
 <td>⌃⌘E</td>
@@ -426,19 +426,19 @@ action, time in that state and the last lines of its terminal. Agents waiting on
 first. Click a card to jump to it, or hand its work off from there.</p>
 <p>The <strong>command palette</strong> (⌘P) puts waiting agents at the top too, so you can answer one in
 two keystrokes. It also starts new sessions and opens every tool.</p>
-<h3 id="orchestrator"><a href="#orchestrator">Orchestrator</a></h3>
-<p>One command for a project's agents, from the sidebar. Your own Claude Code (or Codex) splits the work, sends each agent its part, reads what they answer and hands out the next steps until the command is done, its turn limit is reached, or you stop it.</p>
+<h3 id="orchestrator"><a href="#orchestrator">Teams</a></h3>
+<p>You talk to a manager, and it runs a team of agents. Your own Claude Code (or Codex) splits the work, sends each agent its part, reads what they answer and hands out the next steps until the command is done, its turn limit is reached, or you stop it.</p>
 <ul>
-<li><strong>In the sidebar:</strong> the Orchestrator section shows the goal and where it's at ("Turn 3 of 12 · 2 working", or who is waiting on you) and takes a command. The window button, or ⌃⌘O, opens it in full: the wired agents, everything it said and did, and its settings.</li>
-<li><strong>It starts with the agents you have:</strong> every agent already running in the project is wired to it, and agents that start later join by themselves. Wired panes wear a small link.</li>
-<li><strong>Wire anything else by hand:</strong> <strong>Wire…</strong> lists every other pane by project (plain terminals, agents elsewhere), or use <strong>Wire to orchestrator</strong> in a pane's ⋮ menu. An agent you unwire stays out until you wire it back.</li>
+<li><strong>The Teams page</strong> (⌃⌘O) has a card for every manager: its name, folder, goal, how it stands, its agents and a box to message it. Double-click a manager's name to change it. Its conversation, and its settings, open beside the list.</li>
+<li><strong>Putting a team together:</strong> <strong>New Team</strong> asks for a folder, a name and which open agents to start with. Drag agents between teams or use <strong>Move To</strong> in their menu; ⌘-click or ⇧-click to pick several. Agents no manager has are listed under <strong>Unassigned</strong>, and plain terminals can be added from a team's own menu.</li>
+<li><strong>In the sidebar:</strong> the manager's section shows the goal and where it's at ("Turn 3 of 12 · 2 working", or who is waiting on you) and takes a message. Agents on a team wear a small link.</li>
 <li><strong>New agents open as tabs</strong> in the project's folder, with a short name (Ada, Otto…), and you stay in the tab you're in.</li>
-<li><strong>It only messages agents.</strong> A wired terminal with no agent is never typed into, and permission prompts still come to you. When an agent's project check fails, the orchestrator hears about it and can send it back to fix it.</li>
-<li><strong>It survives a quit:</strong> each command is written down as it's worked on. After quitting, an update or a crash the orchestrator comes back with its log, and <strong>Carry On</strong> picks the run up where it stopped, with the lead agent told where every agent stands now. After an update's restart it carries on by itself.</li>
-<li><strong>Plan first:</strong> with <strong>Show me the plan first</strong> on in its controls, a command starts with a plan you can edit: reword, reassign, reorder, remove or add steps. Nothing is sent to an agent until you approve it.</li>
+<li><strong>It only messages agents.</strong> A terminal with no agent is never typed into, and permission prompts still come to you. When an agent's project check fails, its manager hears about it and can send it back to fix it.</li>
+<li><strong>It survives a quit:</strong> each command is written down as it's worked on. After quitting, an update or a crash the manager comes back with its log, and <strong>Carry On</strong> picks the run up where it stopped, with the lead agent told where every agent stands now. After an update's restart it carries on by itself.</li>
+<li><strong>Plan first:</strong> with <strong>Show me the plan first</strong> on in its settings, a command starts with a plan you can edit: reword, reassign, reorder, remove or add steps. Nothing is sent to an agent until you approve it.</li>
 <li><strong>Timeline:</strong> a run turn by turn: what was decided, who was sent what, how long the lead agent thought, what that cost, and what each agent used on the work. Earlier runs are kept for a month to read back.</li>
-<li><strong>Controls:</strong> the button with the engine's name at the top of its window sets what it thinks with (Claude Code or Codex), on which model, and which agents it may start by itself: only Anthropic's, only OpenAI's, both, others you have installed, or none. Anything else it tries to start is refused.</li>
-<li>One orchestrator per project.</li>
+<li><strong>Settings:</strong> the button with the engine's name at the top of its conversation sets what it thinks with (Claude Code or Codex), on which model, and which agents it may start by itself: only Anthropic's, only OpenAI's, both, others you have installed, or none. Anything else it tries to start is refused.</li>
+<li>One manager per folder. On a board, a manager is a card of its own and is called an orchestrator.</li>
 </ul>
 <h3 id="standing-agents"><a href="#standing-agents">Standing agents</a></h3>
 <p class="shot">

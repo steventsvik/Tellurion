@@ -316,7 +316,7 @@ private struct VerticalTabsMenuPanel: View {
                 PipelineSetup.show(writer: surface, in: controller)
             }
             if TellurionSettings.isOn(.orchestrator), let surface = pane.surface {
-                item(ClassicOrchestrators.shared.wired.contains(surface.id) ? "Unwire from orchestrator" : "Wire to orchestrator") {
+                item(ClassicOrchestrators.shared.teamAction(for: surface)) {
                     ClassicOrchestrators.shared.toggleWire(surface, in: controller)
                 }
             }

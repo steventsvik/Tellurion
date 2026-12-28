@@ -45,7 +45,7 @@ struct SidebarStatusLine: View {
         return HStack(spacing: 2) {
             if settings.isOn(.orchestrator) {
                 item(.orchestrator, symbol: "point.3.connected.trianglepath.dotted", count: nil,
-                     help: "Orchestrator: one command for this project's agents") {
+                     help: "Manager: one message for this project's agents") {
                     OrchestratorSidebarSection(owner: owner, embedded: true)
                 }
             }

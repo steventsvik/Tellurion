@@ -26,9 +26,9 @@ What changed in each Tellurion (formerly GhosttyEXTREME) release. Work in progre
 - **Board: one place for each thing.** The board had grown several controls for the same job. They're sorted out, and what the tabs layout has now works on a board too.
   - **Adding:** the toolbar has one button for a terminal (**⌘T**), one for agents (launch several, a group, a preset, an orchestrator, pause all) and one **Add** menu for everything else. The chips over the agent bar are gone; what they did is in the toolbar.
   - **Right-click** on the board opens an ordinary menu with the same things to add, placed where you clicked, and Auto Layout below. The ring of quick actions is still there with **⌥-right-click**.
-  - **The sidebar's pages:** a board has the same strip of pages as a window of tabs, so the Inbox, Orchestrator, Agents and the others open over the board. **Needs you** lists agents waiting in a board's tiles, and a click goes to the tile. Esc closes a page (with Caps Lock on, too), and the keyboard goes back to your terminal.
+  - **The sidebar's pages:** a board has the same strip of pages as a window of tabs, so the Inbox, Teams, Agents and the others open over the board. **Needs you** lists agents waiting in a board's tiles, and a click goes to the tile. Esc closes a page (with Caps Lock on, too), and the keyboard goes back to your terminal.
   - **Review and Simulator** open beside a board. When both don't fit, the one opened last stays. In a window too narrow for the sidebar as well, the sidebar closes to make room; open it again and the pane does.
-  - **Shortcuts:** Mission Control's shortcut opens Mission Control on a board, and the Agent Map has its own, **⌥⌘M**. **Orchestrator** in the Tools search and the View menu works there. Condense view and Layout, which only arrange tabs, aren't offered.
+  - **Shortcuts:** Mission Control's shortcut opens Mission Control on a board, and the Agent Map has its own, **⌥⌘M**. **Teams** in the Tools search and the View menu works there. Condense view and Layout, which only arrange tabs, aren't offered.
   - **Boards in one order:** the top bar shows this project's boards (right-click one to open it in a new window or delete it), Home shows every project, and the menu bar lists them by project the same way. The second list at the foot of the sidebar is gone.
   - **The top bar** no longer disappears in a narrow window: it drops the usage and close pills first, then folds the boards into one menu.
   - **The Agent tool asks which agent** when you have more than one installed, and says so when none is. A feature switched off in Settings is missing from the right-click menu too.
@@ -42,6 +42,22 @@ What changed in each Tellurion (formerly GhosttyEXTREME) release. Work in progre
 - **Board: agents resume after a quick quit.** Quitting right after opening Tellurion, or a crash then, lost which agents and sessions a board's terminals had, so they came back as plain shells. What was saved is now kept until each agent has reported in.
 - **Board: a web tile says when a page didn't load.** An address that doesn't answer left a blank white tile and an empty address bar. The tile now gives the reason and a link to try again, and keeps the address for you to correct.
 - **Board: Show Everything,** and a terminal opened or shown while you're zoomed in, keep clear of the tool palettes and the top bar. Show Everything no longer shares an icon with **Fit to Window**.
+- **Sidebar: agents in the home folder are together.** Agents in the home folder were listed one by one between the projects. Two or more are now gathered under **Home** (plain shells there stay where they are), and agents on a team are listed with its manager's project, wherever each of them works.
+- **Teams: your managers and their agents on one page.** The Orchestrator page is now **Teams** (⌃⌘O, as before), and a folder's orchestrator is its **manager**. On a board, too, the sidebar and Settings say Teams; the orchestrator cards on it keep their name.
+  - Every manager has a card: its name, folder, goal, how it stands, its agents and a box to message it. **Name a manager** by double-clicking its name. Its conversation opens beside the list, or over it in a narrow window.
+  - Agents move between teams by dragging, or with **Move To** in their menu, and keep their role. Pick several with ⌘ or ⇧ to move them, give them a role or remove them together. Moving one that's working asks first, and so does removing it, or removing several at once.
+  - Agents with no team are listed under **Unassigned** by folder. A project's worktrees are listed with the project instead of each as a project of its own, folders with nothing but plain terminals aren't listed, and any folder can be hidden.
+  - Agents whose terminals didn't come back stay on their team as **No terminal**, with a button to forget them.
+  - **Remove Manager…** takes a manager away for good, in any folder, the home folder included, and also when its agents' tabs are long closed. Its agents keep running.
+  - **Remove From Team** no longer opens a terminal by mistake. **Stop managing** showed only under the pointer, and a second click could land in another agent's terminal. An agent you remove also stays out after Tellurion restarts, where it used to be taken on again.
+  - Opening the page no longer makes a manager or opens a saved one by itself.
+  - Search, fold a team to one line, change the teams' order, and use the arrow keys, Return, Delete, ⌘A and Esc.
+- **Teams: save a team and open it again.** **Save Team…** in a manager's menu keeps the team under a name: its manager, goal and settings, and each agent with its role and folder. It's listed on the Teams page under **Saved teams**.
+  - **Open** starts the agents that aren't running in new tabs and puts them on the team. The goal is filled in, not sent.
+  - **Close…** names every tab it will close and asks first. Only those close, and the team stays saved.
+  - Rename, duplicate or delete a saved team from its menu. Saving over one asks first if that drops someone.
+  - Accounts and models aren't restored yet: agents start on your usual sign-in and model, and the page says so when that differs from what was saved.
+- **Agents you start yourself no longer join a team by themselves.** An agent you started in a manager's folder used to join its team. It's now listed under Unassigned, which says why and has a button to add it to that manager. Agents a manager starts, the members of a team you open, and sessions a member starts with the `tellurion` command are on the team at once; the last are listed under the agent that started them. Making a team asks which open agents to start with.
 
 ## 2.7.1
 

@@ -51,7 +51,7 @@ struct PageHost: View {
                 Ghostty.moveFocus(to: surface)
             }
         }
-        .onExitCommand { pages.close() }
+        .onExitCommand { pages.escapePressed(over: owner) }
     }
 
     /// Esc closes the page when none of its fields has the cursor: the window itself has the
@@ -62,7 +62,7 @@ struct PageHost: View {
             guard event.keyCode == 53, event.modifierFlags.isDisjoint(with: [.command, .option, .control, .shift]),
                   let window = owner?.window, event.window === window, window.isKeyWindow,
                   window.firstResponder === window, SidebarPages.shared.isShown(over: window) else { return event }
-            SidebarPages.shared.close()
+            if let owner { SidebarPages.shared.escapePressed(over: owner) }
             return nil
         }
     }
@@ -89,7 +89,7 @@ struct PageHost: View {
             }
             .buttonStyle(.plain)
             .help(owner is BoardController ? "Back to the board (Esc)" : "Back to the terminal (Esc)")
-            Text(page.title)
+            Text(owner is BoardController && page == .orchestrator ? "Orchestrator" : page.title)
                 .font(Tellurion.font(.label, weight: .semibold))
                 .foregroundColor(Tellurion.text)
             let sections = SidebarPages.sections(of: page)

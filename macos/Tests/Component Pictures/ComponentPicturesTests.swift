@@ -111,6 +111,12 @@ enum ComponentPictures {
                 }
             },
             Component("proof-page", width: 860) { proofPage },
+            Component("teams-wide", width: 820) { teams(.wide) },
+            Component("teams-narrow", width: 400) { teams(.narrow) },
+            Component("teams-welcome", width: 460) { TeamsWelcome(waiting: 3) {} },
+            Component("teams-picked", width: 620) {
+                TeamSelectionBar(count: 3, anyInTeam: true, actions: TeamMemberActions(), clear: {})
+            },
         ]
     }
 
@@ -139,6 +145,35 @@ enum ComponentPictures {
             writing: .written(.init(text: "- Renames the pricing heading and restyles its main button.\n- Look at package.json: a new icon library was added.",
                                     model: "Apple's model")),
             agent: "Claude Code", path: .constant("/pricing"), autoWrite: .constant(false))
+    }
+
+    private static func teams(_ width: TeamsWidth) -> some View {
+        func row(_ member: TeamMember, picked: Bool = false) -> TeamMemberRow {
+            TeamMemberRow(member: member, width: width, picked: picked, actions: TeamMemberActions())
+        }
+        func agent(_ name: String, _ kind: VerticalTabAgentKind, _ role: String?, _ activity: VerticalTabAgentActivity, _ now: String, worktree: String? = nil) -> TeamMember {
+            TeamMember(id: UUID(), name: name, kind: kind, role: role, activity: activity, now: now, worktree: worktree)
+        }
+        var shop = Team(root: "/work/shop", name: "Vega", folder: "shop", goal: "Ship the new checkout by Friday",
+                        says: "Ada has the form working. I've asked Otto to review it before the payment step.", members: [
+                            agent("Ada", .claude, "Coder", .working, "Editing Checkout.tsx"),
+                            agent("Otto", .codex, "Reviewer", .needsPermission, "Wants to run npm test", worktree: "shop-review"),
+                            TeamMember(id: UUID(), name: "Claude Code", kind: .claude, activity: .working, now: "Running the tests",
+                                       starter: .init(pane: UUID().uuidString, name: "Otto"), isNested: true),
+                            TeamMember(id: UUID(), name: "Iris", role: "Tester", isMissing: true),
+                        ])
+        shop.status = OrchestratorStatus(running: true, turn: 3, working: 1, needPermission: ["Otto"], wired: 2)
+        let docs = Team(root: "/work/docs", name: "docs manager", folder: "docs", members: [agent("Max", .claude, nil, .done, "Finished")])
+        var loose = agent("Claude Code", .claude, nil, .ready, "Waiting for a prompt")
+        loose.loose = TeamMember.Loose(root: "/work/shop", manager: "Vega")
+        let new = Team(root: "/work/api", name: "Nova", folder: "api")
+        return VStack(alignment: .leading, spacing: 10) {
+            TeamCard(team: shop, showing: true, width: width, actions: TeamCardActions()) { row($0, picked: $0.name == "Ada") }
+            TeamCard(team: docs, folded: true, width: width, actions: TeamCardActions()) { row($0) }
+            TeamCard(team: new, width: width, actions: TeamCardActions()) { row($0) }
+            LooseFolderSection(folder: LooseFolder(root: "/work/shop", name: "shop", agents: [loose]), manager: "Vega") { row($0) }
+        }
+        .padding(16)
     }
 
     private static func planCard(measured: Bool) -> some View {

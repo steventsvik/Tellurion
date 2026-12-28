@@ -34,12 +34,18 @@ final class ClassicOrchestrator: ObservableObject, Identifiable, OrchestratorHos
     weak var owner: ClassicOrchestrators?
     /// Where the tabs it opened were started, until their shells say.
     private var launchFolders: [UUID: String] = [:]
-    /// Agents you unwired by hand: they aren't wired again by themselves.
-    private(set) var leftOut: Set<UUID> = []
+    /// Agents you unwired by hand: they aren't wired again by themselves, after a relaunch either.
+    var leftOut: Set<UUID> { Set(leftOutOrder) }
+    /// The same, the latest last.
+    private var leftOutOrder: [UUID] = []
     /// The engine chosen for this project, if one was.
     private var chosenEngine: HeadlessAgent.Engine?
     /// The run it's on, kept so the next launch can put it back.
     private var runID: UUID?
+    /// What you call it (nil: named after its folder).
+    @Published private(set) var name: String?
+    /// The agents it had whose terminals didn't come back, until you forget them.
+    @Published private(set) var missing: [ClassicOrchestratorRecord.Member] = []
 
     init(root: String, record: ClassicOrchestratorRecord? = nil, owner: ClassicOrchestrators? = nil) {
         let id = UUID()
@@ -52,6 +58,8 @@ final class ClassicOrchestrator: ObservableObject, Identifiable, OrchestratorHos
         brain.remembersEngine = false
         brain.preferredEngine = chosenEngine
         runID = record?.run.flatMap(UUID.init(uuidString:))
+        leftOutOrder = (record?.leftOut ?? []).compactMap(UUID.init(uuidString:))
+        name = record?.name
         putBackRun()
     }
 
@@ -79,7 +87,35 @@ final class ClassicOrchestrator: ObservableObject, Identifiable, OrchestratorHos
         changed()
     }
 
-    var projectName: String { ProjectPath.displayName(root) }
+    var projectName: String { ProjectPath.title(root) }
+    /// What the interface calls it.
+    var displayName: String { name ?? ManagerName.standard(folder: root) }
+
+    /// Cleared, it goes back to the plain name: a team with nothing else to it is kept by its name.
+    func setName(_ text: String?) {
+        let next = ManagerName.clean(text) ?? ManagerName.standard(folder: root)
+        guard next != name else { return }
+        name = next
+        changed()
+    }
+
+    // MARK: Agents without a terminal
+
+    func keepMissing(_ members: [ClassicOrchestratorRecord.Member]) {
+        let known = Set(missing.map(\.pane)).union(team.members.map(\.tile.uuidString))
+        let fresh = members.filter { !known.contains($0.pane) }
+        guard !fresh.isEmpty else { return }
+        missing += fresh
+        changed()
+    }
+
+    func forget(_ panes: Set<UUID>) {
+        let gone = Set(panes.map(\.uuidString))
+        guard missing.contains(where: { gone.contains($0.pane) }) else { return }
+        missing.removeAll { gone.contains($0.pane) }
+        name = displayName
+        changed()
+    }
 
     // MARK: Wiring
 
@@ -91,7 +127,8 @@ final class ClassicOrchestrator: ObservableObject, Identifiable, OrchestratorHos
         let fresh = panes.filter { !isWired($0) }
         guard !fresh.isEmpty else { return }
         team.members += fresh.map { OrchestratorTeam.Member(tile: $0, role: role) }
-        leftOut.subtract(fresh)
+        leftOutOrder.removeAll { fresh.contains($0) }
+        missing.removeAll { member in fresh.contains { $0.uuidString == member.pane } }
         for pane in fresh { owner?.wiredPane(pane) }
         changed()
     }
@@ -101,7 +138,8 @@ final class ClassicOrchestrator: ObservableObject, Identifiable, OrchestratorHos
         guard isWired(pane) else { return }
         team.members.removeAll { $0.tile == pane }
         launchFolders[pane] = nil
-        leftOut.insert(pane)
+        leftOutOrder.removeAll { $0 == pane }
+        leftOutOrder.append(pane)
         changed()
     }
 
@@ -136,20 +174,30 @@ final class ClassicOrchestrator: ObservableObject, Identifiable, OrchestratorHos
         owner?.choicesChanged(self)
     }
 
-    /// Closed panes come unwired.
-    func prune(keeping open: Set<UUID>) {
-        guard team.members.contains(where: { !open.contains($0.tile) }) else { return }
+    /// Closed panes come unwired. While windows are still coming back after a launch (not
+    /// `settled`), a pane you took off that isn't here yet stays off.
+    func prune(keeping open: Set<UUID>, settled: Bool = true) {
+        guard team.members.contains(where: { !open.contains($0.tile) })
+            || (settled && !leftOut.isSubset(of: open)) else { return }
         team.members.removeAll { !open.contains($0.tile) }
         launchFolders = launchFolders.filter { open.contains($0.key) }
-        leftOut.formIntersection(open)
+        if settled { leftOutOrder.removeAll { !open.contains($0) } }
         changed()
     }
 
     /// What's kept between launches.
     var record: ClassicOrchestratorRecord {
-        let members = team.members.map { ClassicOrchestratorRecord.Member(pane: $0.tile.uuidString, role: $0.role) }
+        // Named, so that one whose terminal doesn't come back can still be told from the others.
+        let open = team.members.isEmpty ? [] : ClassicPanes.all
+        let members = team.members.map { member in
+            let found = open.first { $0.surface.id == member.tile }
+            return ClassicOrchestratorRecord.Member(pane: member.tile.uuidString, role: member.role,
+                                                    name: found.map { ClassicPanes.name($0.surface, in: $0.controller) },
+                                                    startedBy: owner?.starters[member.tile])
+        } + missing
         return ClassicOrchestratorRecord(goal: team.goal, turns: team.turns, engine: chosenEngine?.rawValue,
-                                         members: members.isEmpty ? nil : members, controls: team.controls, run: runID?.uuidString)
+                                         members: members.isEmpty ? nil : members, controls: team.controls, run: runID?.uuidString,
+                                         leftOut: leftOutOrder.isEmpty ? nil : leftOutOrder.map(\.uuidString), name: name)
     }
 
     private func changed() {
@@ -211,7 +259,8 @@ final class ClassicOrchestrator: ObservableObject, Identifiable, OrchestratorHos
         changed()
     }
 
-    func orchestratorName(_ id: UUID) -> String { "Orchestrator" }
+    /// For what agents read; the interface uses `displayName`.
+    func orchestratorName(_ id: UUID) -> String { ManagerName.forAgents(name) }
 
     func orchestratorProject(_ id: UUID) -> String { root }
 
@@ -271,18 +320,24 @@ final class ClassicOrchestrator: ObservableObject, Identifiable, OrchestratorHos
             if window.tabGroup === selected.tabGroup { selected.tabGroup?.selectedWindow = selected }
             if let key, key !== window { key.makeKeyAndOrderFront(nil) }
         }
-        if let folder = config.workingDirectory { launchFolders[surface.id] = folder }
-        wire([surface.id], role: role)
+        started(surface.id, role: role, folder: config.workingDirectory)
         DemoDirector.note("orchestrator tab \(name ?? "Terminal") in \(ProjectPath.displayName(config.workingDirectory ?? root))")
         return surface.id
+    }
+
+    /// An agent this team opened itself (its manager, you from its menu, or a saved team being
+    /// opened) is on the team from the moment its tab exists, before the agent has said a word.
+    /// Only the ones started outside it wait in Unassigned for you.
+    func started(_ pane: UUID, role: String?, folder: String?) {
+        if let folder { launchFolders[pane] = folder }
+        wire([pane], role: role)
     }
 
     // MARK: Commands, updates and status
 
     /// Your command, once your CLIs have been found (the first one may come before that).
     func command(_ text: String) {
-        Journal.record(.orchestrator, project: projectName, "You told the orchestrator: \(text)")
-        owner?.adopt(for: self)
+        Journal.record(.orchestrator, project: projectName, "You told \(displayName): \(text)")
         guard brain.engines == nil else { return brain.command(text) }
         // Finding them can take a few seconds the first time: say so instead of sitting silent.
         brain.add(.event, "Looking for Claude Code and Codex on this Mac…")
@@ -365,6 +420,8 @@ struct OrchestratorGlance: Equatable {
     /// The project's root, or nil when the tab has no folder yet.
     var root: String?
     var project = ""
+    /// Its manager's name, once it has one.
+    var manager: String?
     var goal: String?
     /// The latest error, while it's the last thing that happened.
     var problem: String?
@@ -414,6 +471,7 @@ final class ClassicOrchestrators: ObservableObject {
     private var observers: [NSObjectProtocol] = []
     private var roots = BoundedCache<String, (root: String, found: Date)>(limit: 512)
     private var started = false
+    private let begun = Date()
     private let live: Bool
     /// Where the settings you chose last are kept, for projects that have none of their own.
     private let choices: UserDefaults?
@@ -425,6 +483,9 @@ final class ClassicOrchestrators: ObservableObject {
         self.live = live
         self.choices = choices
         records = store.load()
+        for member in records.values.flatMap({ $0.members ?? [] }) {
+            if let pane = UUID(uuidString: member.pane), let starter = member.startedBy { starters[pane] = starter }
+        }
         guard live else { return }
         returning = records.compactMapValues(\.members)
         let center = NotificationCenter.default
@@ -445,6 +506,7 @@ final class ClassicOrchestrators: ObservableObject {
 
     /// Called once the first window is up: wires what came back with the windows.
     static func start() {
+        TeamsConnection.connect()
         guard TellurionSettings.isOn(.orchestrator), !shared.started else { return }
         shared.started = true
         if !shared.returning.isEmpty { shared.restoreWires(attempt: 0) }
@@ -475,18 +537,23 @@ final class ClassicOrchestrators: ObservableObject {
     func record(root: String) -> ClassicOrchestratorRecord? { records[root] }
 
     /// The project's orchestrator, made if it has none yet (with what was kept about it).
-    /// It starts stopped, whatever it was doing before.
+    /// It starts stopped, whatever it was doing before. A new one takes on the agents already in
+    /// its folder, since that's what making it asks for, unless `adopting` says not to; a saved
+    /// one has its own.
     @discardableResult
-    func open(root: String, from origin: TerminalController? = nil) -> ClassicOrchestrator {
+    func open(root: String, from origin: TerminalController? = nil, adopting: Bool = true) -> ClassicOrchestrator {
         if let existing = orchestrator(root: root) {
             // Its new tabs open in the window it was last reached from.
             if let origin { existing.origin = origin }
             return existing
         }
+        let fresh = !has(root: root)
         let orchestrator = ClassicOrchestrator(root: root, record: Self.starting(records[root], last: lastChoices), owner: self)
         orchestrator.origin = origin
         list.append(orchestrator)
-        adopt(for: orchestrator)
+        if fresh, adopting { adopt(for: orchestrator) }
+        // While windows are still coming back after a launch, its agents may yet.
+        if returning[root] == nil, let members = records[root]?.members { bringBack(members, to: orchestrator) }
         // After the brain's change has landed, not while it's being made.
         watching[orchestrator.id] = orchestrator.brain.objectWillChange.sink { [weak self] _ in
             DispatchQueue.main.async { self?.pulse.send() }
@@ -530,9 +597,18 @@ final class ClassicOrchestrators: ObservableObject {
 
     /// Something to keep changed: the marks follow, and the file.
     func changed(_ orchestrator: ClassicOrchestrator) {
+        // One you removed can still hear from its brain: it doesn't write itself back.
+        guard list.contains(where: { $0 === orchestrator }) else { return }
+        var record = orchestrator.record
+        // Its agents whose windows aren't back yet after a launch are still its own.
+        if let coming = returning[orchestrator.root] {
+            let here = Set((record.members ?? []).map(\.pane))
+            record.members = (record.members ?? []) + coming.filter { !here.contains($0.pane) }
+        }
+        records[orchestrator.root] = record.checked
+        guard !changingMany else { return }
         let now = Set(list.flatMap { $0.team.members.map(\.tile) })
         if now != wired { wired = now }
-        records[orchestrator.root] = orchestrator.record.checked
         save()
         pulse.send()
     }
@@ -541,6 +617,129 @@ final class ClassicOrchestrators: ObservableObject {
     func wiredPane(_ pane: UUID) {
         guard let surface = ClassicPanes.find(pane)?.surface else { return }
         relay.last[pane] = VerticalTabsAgents.shared.info(for: surface)?.activity
+    }
+
+    /// Makes a folder's team because you asked for one: it's kept from then on, whether or not it
+    /// has anything to do yet, which its name sees to.
+    @discardableResult
+    func make(root: String, name: String? = nil, from tab: TerminalController?, adopting: Bool) -> ClassicOrchestrator {
+        let fresh = !has(root: root)
+        let made = open(root: root, from: tab, adopting: adopting)
+        if fresh { made.setName(ManagerName.clean(name) ?? ManagerName.standard(folder: root)) }
+        return made
+    }
+
+    /// The terminals, in the order they were first seen.
+    var paneOrder: [UUID] = []
+    /// Which agent started a session, for the sessions an agent started.
+    private(set) var starters: [UUID: ClassicOrchestratorRecord.Starter] = [:]
+
+    /// An agent started a session with the `tellurion` command. That's the team's own work, so it
+    /// goes on the team its starter is on, at once. The starter is the terminal the request came
+    /// from, which its token vouches for, so this is never a guess. With no team, or a full one,
+    /// the session waits in Unassigned and says who started it.
+    func agentStarted(_ pane: UUID, by starter: UUID, folder: String?) {
+        guard pane != starter else { return }
+        let found = ClassicPanes.find(starter)
+        let name = orchestrator(wiring: starter)?.labels().first { $0.pane == starter }?.label
+            ?? found.map { ClassicPanes.name($0.surface, in: $0.controller) } ?? "an agent"
+        starters[pane] = ClassicOrchestratorRecord.Starter(pane: starter.uuidString, name: name).checked
+        guard let team = orchestrator(wiring: starter), team.team.members.count < OrchestratorTeams.maxAgents else { return }
+        team.started(pane, role: nil, folder: folder)
+    }
+
+    /// Several changes that are one: the marks and the file follow once, at the end, so an agent
+    /// on its way from one team to another is never saved in both or in neither.
+    private var changingMany = false
+    private func changeMany(_ change: () -> Void) {
+        guard !changingMany else { return change() }
+        changingMany = true
+        change()
+        changingMany = false
+        let now = Set(list.flatMap { $0.team.members.map(\.tile) })
+        if now != wired { wired = now }
+        save()
+        pulse.send()
+    }
+
+    /// Puts agents in a team, out of the one they were in, with the roles they had. Returns the
+    /// ones it took: a team holds `OrchestratorTeams.maxAgents`. No terminal is touched.
+    @discardableResult
+    func move(_ panes: [UUID], to root: String) -> [UUID] {
+        guard let target = orchestrator(root: root) else { return [] }
+        let room = OrchestratorTeams.maxAgents - target.team.members.count
+        let going = Array(panes.filter { !target.isWired($0) }.prefix(max(0, room)))
+        guard !going.isEmpty else { return [] }
+        changeMany {
+            for pane in going {
+                let current = list.first { $0.isWired(pane) }
+                let role = current?.role(of: pane)
+                // As when you stop managing it: the old team doesn't take it back by itself.
+                current?.unwire(pane)
+                target.wire([pane], role: role)
+            }
+        }
+        return going
+    }
+
+    /// Takes agents out of whichever teams they're in. They keep running.
+    func release(_ panes: [UUID]) {
+        changeMany { for pane in panes { orchestrator(wiring: pane)?.unwire(pane) } }
+    }
+
+    /// Forgets agents whose terminals are gone, also from a team that isn't open. The team stays,
+    /// by its name when it has nothing else.
+    func forget(_ panes: Set<UUID>, root: String) {
+        if let orchestrator = orchestrator(root: root) { return orchestrator.forget(panes) }
+        let gone = Set(panes.map(\.uuidString))
+        returning[root]?.removeAll { gone.contains($0.pane) }
+        if returning[root]?.isEmpty == true { returning[root] = nil }
+        records[root]?.members?.removeAll { gone.contains($0.pane) }
+        if records[root] != nil, records[root]?.name == nil { records[root]?.name = ManagerName.standard(folder: root) }
+        records[root] = records[root]?.checked
+        save()
+        pulse.send()
+    }
+
+    func rename(root: String, to name: String?) {
+        if let orchestrator = orchestrator(root: root) { return orchestrator.setName(name) }
+        guard records[root] != nil else { return }
+        records[root]?.name = ManagerName.clean(name) ?? ManagerName.standard(folder: root)
+        save()
+        pulse.send()
+    }
+
+    /// A saved team opened again: the agents still here are its own, the rest are kept as missing.
+    private func bringBack(_ members: [ClassicOrchestratorRecord.Member], to orchestrator: ClassicOrchestrator) {
+        let open = Set(ClassicPanes.all.map(\.surface.id.uuidString))
+        for member in members where open.contains(member.pane) {
+            if let pane = UUID(uuidString: member.pane), !wired.contains(pane) { orchestrator.wire([pane], role: member.role) }
+        }
+        orchestrator.keepMissing(members.filter { !open.contains($0.pane) })
+    }
+
+    /// Whether the project has an orchestrator, open or only in the file.
+    func has(root: String) -> Bool { orchestrator(root: root) != nil || records[root] != nil || returning[root] != nil }
+
+    /// Takes a project's orchestrator away: what it's doing stops, its wires and everything kept
+    /// about it go, and its window closes. The terminals aren't touched. It goes by the root
+    /// alone, so the home folder's, and one whose terminals are gone, are removed the same way.
+    func remove(root: String) {
+        let gone = list.filter { $0.root == root }
+        // Out of the list first: nothing it still says is written down again.
+        list.removeAll { $0.root == root }
+        records[root] = nil
+        returning[root] = nil
+        for orchestrator in gone {
+            watching[orchestrator.id] = nil
+            orchestrator.brain.stop(quietly: true)
+            relay.forget(orchestrator: orchestrator.id)
+            for member in orchestrator.team.members { relay.forget(pane: member.tile) }
+            if live { AgentToolWindows.close(id: Self.windowID(root)) }
+        }
+        wired = Set(list.flatMap { $0.team.members.map(\.tile) })
+        save()
+        pulse.send()
     }
 
     private func save() {
@@ -562,16 +761,22 @@ final class ClassicOrchestrators: ObservableObject {
             return
         }
         guard TellurionSettings.isOn(.orchestrator) else { return }
-        open(root: root(of: surface.pwd ?? NSHomeDirectory()), from: controller).wire([surface.id])
+        open(root: root(of: surface.pwd ?? NSHomeDirectory()), from: controller, adopting: false).wire([surface.id])
     }
 
-    /// Panes that closed come unwired.
+    /// Every folder with an orchestrator, open or only in the file (its terminals long closed).
+    var knownRoots: Set<String> { Set(list.map(\.root)).union(records.keys).union(returning.keys) }
+
+    /// Panes that closed come unwired, and the ones you took off that closed are forgotten,
+    /// once the windows of the last launch have had their time to come back.
     func prune() {
-        guard !wired.isEmpty else { return }
+        let settled = returning.isEmpty && Date().timeIntervalSince(begun) > 30
+        let known = settled ? list.reduce(into: wired) { $0.formUnion($1.leftOut) } : wired
+        guard !known.isEmpty else { return }
         let open = Set(ClassicPanes.all.map(\.surface.id))
-        guard !wired.isSubset(of: open) else { return }
+        guard !known.isSubset(of: open) else { return }
         for pane in wired.subtracting(open) { relay.forget(pane: pane) }
-        for orchestrator in list { orchestrator.prune(keeping: open) }
+        for orchestrator in list { orchestrator.prune(keeping: open, settled: settled) }
     }
 
     /// The feature was turned off: nothing keeps running, and its windows close.
@@ -579,7 +784,7 @@ final class ClassicOrchestrators: ObservableObject {
         for orchestrator in list {
             orchestrator.brain.stop(quietly: true)
             relay.forget(orchestrator: orchestrator.id)
-            AgentToolWindows.close(id: Self.windowID(orchestrator))
+            AgentToolWindows.close(id: Self.windowID(orchestrator.root))
         }
     }
 
@@ -617,11 +822,6 @@ final class ClassicOrchestrators: ObservableObject {
 
     private func agentChanged(_ surface: Ghostty.SurfaceView) {
         guard TellurionSettings.isOn(.orchestrator) else { return }
-        // An agent that starts in a project with an orchestrator joins it.
-        if !wired.contains(surface.id), VerticalTabsAgents.shared.info(for: surface) != nil,
-           let folder = surface.pwd, let orchestrator = orchestrator(root: root(of: folder)) {
-            adopt(for: orchestrator)
-        }
         guard wired.contains(surface.id) else { return }
         guard let event = relay.note(surface.id, info: VerticalTabsAgents.shared.info(for: surface)) else { return }
         for orchestrator in list where orchestrator.isWired(surface.id) {
@@ -690,7 +890,6 @@ final class ClassicOrchestrators: ObservableObject {
             return
         }
         guard brain.ending == .interrupted, brain.canResume else { return }
-        adopt(for: orchestrator)
         brain.add(.event, "Tellurion restarted for an update.")
         brain.resume()
     }
@@ -719,9 +918,10 @@ final class ClassicOrchestrators: ObservableObject {
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in self?.restoreWires(attempt: attempt + 1) }
             return
         }
-        // The rest didn't come back: their wires are forgotten, the goals and settings stay.
-        for root in returning.keys where orchestrator(root: root) == nil { records[root]?.members = nil }
+        // The rest didn't come back: each team keeps them as agents without a terminal, for you to forget.
+        let gone = returning
         returning = [:]
+        for (root, members) in gone { orchestrator(root: root)?.keepMissing(members) }
         save()
     }
 
@@ -729,13 +929,16 @@ final class ClassicOrchestrators: ObservableObject {
 
     func glance(for controller: BaseTerminalController) -> OrchestratorGlance {
         let root = root(for: controller)
-        var glance = OrchestratorGlance(root: root, project: ProjectPath.displayName(root))
+        var glance = OrchestratorGlance(root: root, project: ProjectPath.title(root))
         guard let orchestrator = orchestrator(root: root) else {
             glance.goal = records[root]?.goal
+            glance.manager = records[root]?.name
             // The agents it would start with, so the field says how many a command reaches.
-            if live { glance.status.wired = Self.adoptable(adoptablePanes(), root: root, wired: wired, leftOut: []).count }
+            let leftOut = Set((records[root]?.leftOut ?? []).compactMap(UUID.init(uuidString:)))
+            if live, !has(root: root) { glance.status.wired = Self.adoptable(adoptablePanes(), root: root, wired: wired, leftOut: leftOut).count }
             return glance
         }
+        glance.manager = orchestrator.name
         glance.goal = orchestrator.team.goal
         glance.status = orchestrator.status
         if let last = orchestrator.brain.log.last, last.kind == .error { glance.problem = last.text }
@@ -759,7 +962,7 @@ final class ClassicOrchestrators: ObservableObject {
                 OrchestratorWireChoice(id: surface.id, label: name, detail: detail.isEmpty ? nil : detail, isAgent: info != nil))
         }
         return groups.map { root, choices in
-            OrchestratorWireGroup(id: root, name: root.isEmpty ? "No folder" : ProjectPath.displayName(root),
+            OrchestratorWireGroup(id: root, name: root.isEmpty ? "No folder" : ProjectPath.title(root),
                                   choices: choices.filter(\.isAgent) + choices.filter { !$0.isAgent })
         }
         .sorted { a, b in
@@ -768,26 +971,31 @@ final class ClassicOrchestrators: ObservableObject {
         }
     }
 
-    // MARK: Windows
-
-    static func windowID(_ orchestrator: ClassicOrchestrator) -> String { "orchestrator-" + orchestrator.root }
-
-    /// The project's orchestrator in its own window.
-    static func show(_ orchestrator: ClassicOrchestrator) {
-        guard TellurionSettings.isOn(.orchestrator) else { return }
-        AgentToolWindows.show(id: windowID(orchestrator), title: "Orchestrator · \(orchestrator.projectName)",
-                              size: NSSize(width: 980, height: 660)) {
-            ClassicOrchestratorView(orchestrator: orchestrator, brain: orchestrator.brain)
-        }
+    /// What `toggleWire` would do with a tab, for its menu.
+    func teamAction(for surface: Ghostty.SurfaceView) -> String {
+        if let team = orchestrator(wiring: surface.id) { return "Remove from \(team.displayName)'s team" }
+        let root = root(of: surface.pwd ?? NSHomeDirectory())
+        guard has(root: root) else { return "Start a team with this tab" }
+        return "Add to \(orchestrator(root: root)?.displayName ?? record(root: root)?.name ?? ManagerName.standard(folder: root))'s team"
     }
 
-    /// The orchestrator of the project of a window's front tab, made if needed.
+    // MARK: Windows
+
+    static func windowID(_ root: String) -> String { "orchestrator-" + root }
+
+    /// The orchestrator of a window's front tab's project, in a window of its own. Showing
+    /// it neither makes one nor opens a saved one, since both take on the agents there: the
+    /// window offers that instead. False when there's nothing to show.
     @discardableResult
-    static func show(from controller: BaseTerminalController?) -> ClassicOrchestrator? {
-        guard TellurionSettings.isOn(.orchestrator), let tab = controller as? TerminalController else { return nil }
-        let orchestrator = shared.open(root: shared.root(for: tab), from: tab)
-        show(orchestrator)
-        return orchestrator
+    static func show(from controller: BaseTerminalController?) -> Bool {
+        guard TellurionSettings.isOn(.orchestrator), let tab = controller as? TerminalController else { return false }
+        let root = shared.root(for: tab)
+        shared.orchestrator(root: root)?.origin = tab
+        AgentToolWindows.show(id: windowID(root), title: "Team · \(shared.orchestrator(root: root)?.displayName ?? ProjectPath.title(root))",
+                              size: NSSize(width: 980, height: 660)) {
+            OrchestratorWindowView(root: root, tab: tab)
+        }
+        return true
     }
 
     /// The View menu's item and ⌃⌘O: the front classic window's project.
@@ -803,8 +1011,9 @@ final class ClassicOrchestrators: ObservableObject {
         }
         // Read before anything opens: the front tab is the one behind the window.
         guard let tab = TerminalWindows.front as? TerminalController ?? TerminalController.preferredParent else { return }
-        if let existing = shared.orchestrator(root: shared.root(for: tab)), AgentToolWindows.isOpen(windowID(existing)) {
-            AgentToolWindows.close(id: windowID(existing))
+        let window = windowID(shared.root(for: tab))
+        if AgentToolWindows.isOpen(window) {
+            AgentToolWindows.close(id: window)
         } else if SidebarPages.frontTabs === tab, TellurionSettings.isOn(.orchestrator) {
             // In a window of tabs it's a page.
             SidebarPages.shared.toggle(.orchestrator, section: "map", over: tab.window)
