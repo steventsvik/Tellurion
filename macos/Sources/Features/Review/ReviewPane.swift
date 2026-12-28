@@ -100,8 +100,14 @@ private struct ReviewPaneView: View {
                 .labelsHidden().pickerStyle(.segmented).fixedSize()
                 Spacer(minLength: 4)
                 if let item {
-                    Button("Open in Review") { ReviewInbox.show(selecting: item) }.buttonStyle(TellurionButtonStyle())
-                        .help("Comment, accept, undo and commit in the Review window")
+                    // The first to give way in a narrow pane, so the close button never does.
+                    ViewThatFits(in: .horizontal) {
+                        Button("Open in Review") { ReviewInbox.show(selecting: item) }.buttonStyle(TellurionButtonStyle()).fixedSize()
+                        TellurionIconButtonLite(symbol: "arrow.up.forward.square", help: "Open in Review") { ReviewInbox.show(selecting: item) }
+                        Color.clear.frame(width: 0, height: 0)
+                    }
+                    .help("Comment, accept, undo and commit in the Review window")
+                    .layoutPriority(1)
                 }
                 TellurionIconButtonLite(symbol: "xmark", help: "Close the Review pane") { ReviewPane.shared.toggle(controller) }
             }

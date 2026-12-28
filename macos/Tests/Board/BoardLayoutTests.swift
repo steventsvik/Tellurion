@@ -288,6 +288,26 @@ struct BoardLayoutTests {
         #expect(BoardWindowView.cramped(window: list + 225 + BoardWindowView.leastBoard - 1, list: true, panes: 225))
     }
 
+    /// Seen at 900 points: the Review pane's close button was past the window's edge, with the
+    /// list open and, for its wider toolbar, with the list closed.
+    @Test func theListGivesWayAndThePaneFitsBesideTheToolbar() {
+        let list = BoardWindowView.sidebarWidth + 1, least = BoardWindowView.leastPane
+        #expect(BoardWindowView.cramped(window: 900, list: true, panes: least + 5))
+        // From 806 on there's room for the toolbar and a pane, however wide the pane was made.
+        for window in stride(from: CGFloat(806), through: 1600, by: 1) {
+            for wanted in [CGFloat(300), 420, 760] {
+                func pane(_ open: Bool) -> CGFloat {
+                    max(least, min(wanted, BoardWindowView.paneRoom(window: window, list: open, history: false) - 5)) + 5
+                }
+                let open = !BoardWindowView.cramped(window: window, list: true, panes: pane(true))
+                #expect((open ? list + 407 : 546) + pane(open) <= window, "\(wanted) points of pane are cut off at \(window)")
+            }
+        }
+        // A pane sized to leave the board exactly its least doesn't close the list.
+        let exact = BoardWindowView.paneRoom(window: 1100.3, list: true, history: false)
+        #expect(!BoardWindowView.cramped(window: 1100.3, list: true, panes: exact))
+    }
+
     @Test func equalizeGivesEveryTileTheAverageSizeInReadingOrder() {
         let tiles = BoardLayout.reading(tiles(5))
         let frames = BoardLayout.equalize.frames(tiles, window: window, gap: gap)

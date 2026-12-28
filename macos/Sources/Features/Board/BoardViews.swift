@@ -47,6 +47,9 @@ struct BoardWindowView: View {
                     if aurora { AgentAurora(controller: controller) }
                     BoardCanvasRepresentable(controller: controller)
                     BoardToolbar(controller: controller, model: model)
+                        // Wider than what's left for the board, it goes under the pane instead of
+                        // making everything here wider than the window.
+                        .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
                         .padding(.top, 8)
                         // Under a page its buttons and their shortcuts (the zoom keys) rest.
                         .disabled(pages.isShown(over: controller.window))
@@ -94,6 +97,8 @@ struct BoardWindowView: View {
                 }
                 .padding(.leading, model.showSidebar ? Self.sidebarWidth + 1 : 0)
                 .padding(.trailing, panels.total)
+                // As wide as the window whatever is on it, so the panes and pages end at its edge.
+                .frame(width: geometry.size.width, alignment: .topLeading)
                 if model.showSidebar {
                     HStack(spacing: 0) {
                         BoardSidebar(controller: controller, model: model)
@@ -221,16 +226,16 @@ struct BoardWindowView: View {
         var maxSimulator: CGFloat
     }
 
-    /// The board keeps at least 420 points.
+    /// The board keeps the width its toolbar needs (`paneRoom`).
     private func panelWidth(in total: CGFloat) -> Panels {
         let showFix = visualFix.isVisible(controller)
         let showHistory = history.isVisible(controller)
         var showReview = settings.isOn(.review) && reviewPane.isVisible(controller)
         var showSimulator = settings.isOn(.simulator) && simulatorPane.isVisible(controller)
-        // What is left for the columns once the list, the board's 420 points and the history
+        // What is left for the columns once the list, the board's own points and the history
         // column are taken. Each column gets what it asks for while there's room, then less,
         // down to a width it can still be read at; each adds its 5-point resize handle.
-        var room = max(0, total - (model.showSidebar ? Self.sidebarWidth + 1 : 0) - 420 - (showHistory ? 400 : 0))
+        var room = Self.paneRoom(window: total, list: model.showSidebar, history: showHistory)
         let maxFix = room
         // Both panes need more than is left: the one opened last stays and the other closes.
         // One pane always shows, at its least width if need be.
@@ -254,17 +259,26 @@ struct BoardWindowView: View {
                       total: used, maxVisualFix: maxFix, maxReview: review, maxSimulator: simulator)
     }
 
-    /// The least of the board that the list and the side panes leave showing between them.
-    static let leastBoard: CGFloat = 300
+    /// The least of the board that the list and the side panes leave showing between them: what
+    /// its toolbar needs, a little over 400 points.
+    static let leastBoard: CGFloat = 420
+    /// The same with the list closed: the toolbar then also starts with the window's buttons and
+    /// the one that shows the list.
+    static let leastBoardAlone: CGFloat = 560
 
-    /// Whether the list and `panes` points of side panes leave a `window` that wide less
-    /// board than that.
-    static func cramped(window: CGFloat, list: Bool, panes: CGFloat) -> Bool {
-        list && panes > 0 && window - (sidebarWidth + 1) - panes < leastBoard
+    /// What a `window` that wide has left for the review, simulator and Visual Fix columns.
+    static func paneRoom(window: CGFloat, list: Bool, history: Bool) -> CGFloat {
+        max(0, window - (list ? sidebarWidth + 1 + leastBoard : leastBoardAlone) - (history ? 400 : 0))
     }
 
-    /// The narrowest a review or simulator column is drawn.
-    private static let leastPane: CGFloat = 220
+    /// Whether the list and `panes` points of side panes leave a `window` that wide less
+    /// board than that. The panes are sized to leave exactly that much, so a rounding error isn't less.
+    static func cramped(window: CGFloat, list: Bool, panes: CGFloat) -> Bool {
+        list && panes > 0 && window - (sidebarWidth + 1) - panes < leastBoard - 0.5
+    }
+
+    /// The narrowest a review or simulator column is drawn: the Review pane's own buttons just fit.
+    static let leastPane: CGFloat = 255
 }
 
 /// The command palette over the board, for the tile with the cursor.
