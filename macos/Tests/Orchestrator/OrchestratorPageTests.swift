@@ -143,10 +143,9 @@ struct TeamsListTests {
         #expect(TeamMember.elapsed(0) == "1s" && TeamMember.elapsed(125) == "2m" && TeamMember.elapsed(3700) == "1h 1m")
     }
 
-    @Test func closingASavedTeamSaysWhoIsStopped() {
-        #expect(SavedTeamsSection.closing(members: 1, working: []) == "Its terminal is closed. The saved team stays, to open again.")
-        #expect(SavedTeamsSection.closing(members: 3, working: ["Ada"]) == "Its 3 terminals are closed. Ada is still working and is stopped. The saved team stays, to open again.")
-        #expect(SavedTeamsSection.closing(members: 3, working: ["Ada", "Bo"]).contains("2 agents are still working"))
+    @Test func whatASavedTeamLeftOutIsOneNotice() {
+        #expect(SavedTeamsSection.notice([]) == nil)
+        #expect(SavedTeamsSection.notice(["Started 2.", "Otto wasn't started."]) == "Started 2.\nOtto wasn't started.")
     }
 }
 

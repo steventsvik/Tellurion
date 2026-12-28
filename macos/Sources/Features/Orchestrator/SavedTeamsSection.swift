@@ -6,7 +6,7 @@ struct SavedTeamsSection: View {
     let rows: [SavedTeamRow]
     let source: SavedTeamsSource
     weak var tab: TerminalController?
-    /// Told what went wrong, or nil once something went right.
+    /// Told what went wrong or was left out, or nil once all went right.
     let report: (String?) -> Void
 
     var body: some View {
@@ -22,7 +22,7 @@ struct SavedTeamsSection: View {
                     if row.isOpen {
                         Button("Close…") { close(row) }.buttonStyle(TellurionButtonStyle()).help("Close this team's terminals")
                     } else {
-                        Button("Open") { attempt { try source.open(row.id, from: tab) } }.buttonStyle(TellurionButtonStyle())
+                        Button("Open") { open(row) }.buttonStyle(TellurionButtonStyle())
                             .help("Start this team's agents in new tabs")
                     }
                     Menu {
@@ -52,17 +52,16 @@ struct SavedTeamsSection: View {
     }
 
     private func close(_ row: SavedTeamRow) {
-        TeamQuestion.ask("Close \(row.name)?", Self.closing(members: row.members, working: source.working(in: row.id)), button: "Close Terminals") {
-            attempt { try source.close(row.id) }
-        }
+        guard let question = source.closing(row.id) else { return report(nil) }
+        TeamQuestion.ask(question.title, question.message, button: question.button) { attempt(question.close) }
     }
 
-    static func closing(members: Int, working: [String]) -> String {
-        let terminals = members == 1 ? "Its terminal is closed." : "Its \(members) terminals are closed."
-        guard !working.isEmpty else { return terminals + " The saved team stays, to open again." }
-        let who = working.count == 1 ? "\(working[0]) is still working and is stopped." : "\(working.count) agents are still working and are stopped."
-        return "\(terminals) \(who) The saved team stays, to open again."
+    private func open(_ row: SavedTeamRow) {
+        do { report(Self.notice(try source.open(row.id, from: tab))) } catch { report(error.localizedDescription) }
     }
+
+    /// The lines an action answered with, as one notice; nil when it had nothing to say.
+    static func notice(_ lines: [String]) -> String? { lines.isEmpty ? nil : lines.joined(separator: "\n") }
 
     private func attempt(_ action: () throws -> Void) {
         do {

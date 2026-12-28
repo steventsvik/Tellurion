@@ -131,7 +131,8 @@ struct TeamMemberRow: View {
         .frame(maxWidth: .infinity, minHeight: 34, alignment: .leading)
         .contentShape(Rectangle())
         .onTapGesture {
-            let event = NSApp.currentEvent
+            // Only a mouse event may be asked how many clicks it was.
+            let event = NSApp.currentEvent.flatMap { [.leftMouseDown, .leftMouseUp].contains($0.type) ? $0 : nil }
             if (event?.clickCount ?? 1) >= 2, !member.isMissing { return actions.goTo() }
             // Takes the cursor out of any field, so the page's own keys work on what was picked.
             event?.window?.makeFirstResponder(nil)

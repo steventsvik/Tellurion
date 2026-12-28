@@ -145,8 +145,18 @@ final class SidebarPages: ObservableObject {
     private var home: ObjectIdentifier?
     /// That window is a board. Its page is its own: a window of tabs beside it doesn't show it.
     @Published private(set) var overBoard = false
-    /// What the page showing does with Esc before it's closed; true when it used it.
-    var escape: (() -> Bool)?
+    /// What a page does with Esc before it's closed; true when it used it. Every tab has a page
+    /// of its own, so each is kept under the window's controller it's shown over.
+    private var escapes: [ObjectIdentifier: () -> Bool] = [:]
+
+    func takesEscape(over owner: AnyObject, _ use: @escaping () -> Bool) { escapes[ObjectIdentifier(owner)] = use }
+
+    func leavesEscape(over owner: AnyObject) { escapes[ObjectIdentifier(owner)] = nil }
+
+    /// Esc, however it arrived: that window's page first, and then it closes the page.
+    func escapePressed(over owner: AnyObject) {
+        if escapes[ObjectIdentifier(owner)]?() != true { close() }
+    }
     private var observer: NSObjectProtocol?
     private var presenting: NSObjectProtocol?
     private var switched: NSObjectProtocol?

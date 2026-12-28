@@ -88,7 +88,7 @@ final class TeamsPageState: ObservableObject {
     func toggleFold(_ root: String) { fold(root, !folded.contains(root)) }
 
     func fold(_ root: String, _ closed: Bool) {
-        withAnimation(Motion.standard) {
+        withAnimation(Motion.settle) {
             if closed { folded.insert(root) } else { folded.remove(root) }
             selection.keep(order)
         }
@@ -96,7 +96,7 @@ final class TeamsPageState: ObservableObject {
     }
 
     func hide(_ root: String, _ away: Bool) {
-        withAnimation(Motion.standard) {
+        withAnimation(Motion.settle) {
             if away { hidden.insert(root) } else { hidden.remove(root) }
             selection.keep(order)
         }
@@ -112,7 +112,7 @@ final class TeamsPageState: ObservableObject {
     func shift(_ root: String, by step: Int) {
         ownOrder = TeamsList.order(teams.map(\.root), moving: root, by: step)
         defaults.set(ownOrder, forKey: Key.order)
-        withAnimation(Motion.standard) { teams = TeamsList.arranged(teams, order: ownOrder) }
+        withAnimation(Motion.settle) { teams = TeamsList.arranged(teams, order: ownOrder) }
     }
 
     // MARK: Teams

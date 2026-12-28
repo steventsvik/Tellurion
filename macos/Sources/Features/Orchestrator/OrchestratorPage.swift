@@ -41,7 +41,7 @@ struct OrchestratorPage: View {
         .onDisappear {
             if let keys { NSEvent.removeMonitor(keys) }
             keys = nil
-            SidebarPages.shared.escape = nil
+            SidebarPages.shared.leavesEscape(over: owner)
         }
         .onReceive(VerticalTabsTicker.shared.publisher) {
             guard TestHooks.drawsHidden || owner.window?.occlusionState.contains(.visible) == true else { return }
@@ -55,7 +55,7 @@ struct OrchestratorPage: View {
     /// The page's keys, while no field has the cursor: the window itself has the keyboard then.
     /// Esc reaches it through the page's host, which closes the page when there's nothing to undo.
     private func watchKeys() {
-        SidebarPages.shared.escape = { [weak state] in state?.key(.escape) ?? false }
+        SidebarPages.shared.takesEscape(over: owner) { [weak state] in state?.key(.escape) ?? false }
         guard keys == nil else { return }
         keys = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak owner, weak state] event in
             guard let state, let key = TeamsKey(event), key != .escape, let window = owner?.window, event.window === window, window.isKeyWindow,
@@ -166,7 +166,7 @@ struct TeamsColumn: View {
         if let source = SavedTeams.source {
             actions.save = {
                 TeamQuestion.text("Save \(team.name)'s team", "What to call it. Opening it later starts the same agents again.", current: team.folder, button: "Save") { name in
-                    do { try source.capture(root: root, name: name) } catch { state.notice = error.localizedDescription }
+                    do { state.notice = SavedTeamsSection.notice(try source.capture(root: root, name: name)) } catch { state.notice = error.localizedDescription }
                     state.refresh()
                 }
             }
