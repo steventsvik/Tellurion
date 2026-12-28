@@ -27,10 +27,11 @@ enum TestHooks {
         }
     }
 
-    /// The switches that are set, for `DataHome`: any of them makes the launch a test.
+    /// The switches that are set, for `DataHome`: any of them makes the launch a test. The last is
+    /// how the UI tests, which start the app as a process of its own, give it separate settings.
     static var switchesSet: [String] {
         ProcessInfo.processInfo.environment.keys.filter { name in
-            ["TELLURION_TEST_", "TELLURION_DEMO", "TELLURION_PHONE_"].contains { name.hasPrefix($0) }
+            ["TELLURION_TEST_", "TELLURION_DEMO", "TELLURION_PHONE_", "GHOSTTY_USER_DEFAULTS_SUITE"].contains { name.hasPrefix($0) }
         }
     }
 

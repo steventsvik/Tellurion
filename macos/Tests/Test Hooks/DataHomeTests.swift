@@ -34,6 +34,8 @@ struct DataHomeTests {
         #expect(refuses(nil, .init(bundleID: DataHome.installedID + ".debug")))
         #expect(refuses(nil, .init(bundleID: DataHome.installedID + ".test20")))
         #expect(refuses(nil, .init(bundleID: DataHome.installedID, switches: ["TELLURION_TEST_BOARD"])))
+        // The app a UI test starts: XCTest is in the test's process, not in this one.
+        #expect(refuses(nil, .init(bundleID: DataHome.installedID, switches: ["GHOSTTY_USER_DEFAULTS_SUITE"])))
     }
 
     @Test func aTestWithAFolderOfItsOwnUsesIt() {
