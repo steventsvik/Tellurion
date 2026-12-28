@@ -82,6 +82,8 @@ struct BoardWorkspace: Codable, Identifiable, Equatable {
     var released: [BoardTile]?
     /// The layout the board keeps its terminals in (a `BoardLayout`), when it keeps one.
     var layout: String?
+    /// The layout picked last, which Keep Arranged starts with.
+    var lastLayout: String?
     /// Open when Tellurion last quit; reopened at launch.
     var open = true
     var updated = Date()
