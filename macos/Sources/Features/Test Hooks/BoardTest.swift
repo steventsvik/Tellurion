@@ -32,6 +32,8 @@ import GhosttyKit
 ///     layout <name>              an Auto Layout (grid, columns, rows, main, equalize, fit)
 ///     windowsize <w> <h>         resize the window, as at the end of a resize by hand
 ///     keeplayout [hand <n>]      Keep Arranged on or off; hand: as if tile n was moved by hand
+///     pane review|simulator|history | panes   a side pane, open or closed; log which are open, and the list
+///     orchlaunch <n>             an orchestrator with n plain shells as its agents
 ///     state                      log the boards, tiles and windows to TELLURION_TEST_LOG
 ///     tool <name> [n]            open a tool for tile n (editor, visualfix, history, palette,
 ///                                mission, race, handoff, loop, localhost, review, activity, memory)
@@ -359,6 +361,22 @@ enum BoardTest {
             frame.size = CGSize(width: width, height: height)
             window.setFrame(frame, display: true)
             controller.windowDidEndLiveResize(Notification(name: NSWindow.didEndLiveResizeNotification, object: window))
+        case "pane":
+            // pane review|simulator|history: that side pane, open or closed, on this board.
+            switch args.first {
+            case "review": ReviewPane.shared.toggle(controller)
+            case "simulator": SimulatorPane.shared.toggle(controller)
+            case "history": CommandBlocksPanel.shared.toggle(controller)
+            default: break
+            }
+        case "panes":
+            DemoDirector.note("panes list=\(controller.model.showSidebar) review=\(ReviewPane.shared.isVisible(controller)) "
+                              + "simulator=\(SimulatorPane.shared.isVisible(controller)) history=\(CommandBlocksPanel.shared.isVisible(controller)) "
+                              + "window=\(Int(controller.window?.frame.width ?? 0))")
+        case "orchlaunch":
+            // orchlaunch <n>: an orchestrator with n plain shells as its agents, as the composer starts one.
+            let count = max(1, Int(args.first ?? "") ?? 2)
+            controller.launchOrchestrator(members: (0..<count).map { _ in (agent: nil, role: "Coder") }, folder: nil, goal: nil)
         case "keeplayout":
             // keeplayout: Keep Arranged, on or off. keeplayout hand <tile number>: as if that tile was dragged.
             if args.first == "hand", args.count > 1, let surface = tile(args[1], of: controller) {
@@ -1054,6 +1072,9 @@ enum BoardTest {
                              + "grid=\(surface.surfaceSize.map { "\($0.columns)x\($0.rows)" } ?? "-") "
                              + "agent=\(info.map { "\($0.kind.rawValue)/\($0.activity.label)" } ?? "-") "
                              + "session=\(info.flatMap(ResumeAfterUpdate.session(for:)) ?? "-") title=\"\(surface.title)\"")
+            }
+            for card in controller.model.cards {
+                lines.append("  card \(card.kind.rawValue) frame=\(controller.model.frames[card.id] ?? .zero)")
             }
         }
         for line in lines { DemoDirector.note(line) }

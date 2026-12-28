@@ -265,6 +265,7 @@ final class BoardController: BaseTerminalController {
         model.name = workspace.name
         model.colors = workspace.colors ?? [:]
         model.keptLayout = workspace.layout.flatMap(BoardLayout.init(rawValue:)).flatMap { $0.keeps ? $0 : nil }
+        model.lastLayout = workspace.lastLayout.flatMap(BoardLayout.init(rawValue:)).flatMap { $0.keeps ? $0 : nil } ?? model.keptLayout
         self.model = model
         self.commands = commands
         self.workspace = workspace
@@ -729,6 +730,14 @@ final class BoardController: BaseTerminalController {
         guard model.keptLayout != layout else { return }
         model.keptLayout = layout
         workspace.layout = layout?.rawValue
+        scheduleSave()
+    }
+
+    /// The layout Keep Arranged starts with: the one picked last, on this board.
+    func setLastLayout(_ layout: BoardLayout) {
+        guard model.lastLayout != layout else { return }
+        model.lastLayout = layout
+        workspace.lastLayout = layout.rawValue
         scheduleSave()
     }
 

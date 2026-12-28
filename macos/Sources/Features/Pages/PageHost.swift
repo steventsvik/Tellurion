@@ -59,7 +59,7 @@ struct PageHost: View {
     private func watchEscape() {
         guard escape == nil else { return }
         escape = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak owner] event in
-            guard event.keyCode == 53, event.modifierFlags.intersection(.deviceIndependentFlagsMask).isEmpty,
+            guard event.keyCode == 53, event.modifierFlags.isDisjoint(with: [.command, .option, .control, .shift]),
                   let window = owner?.window, event.window === window, window.isKeyWindow,
                   window.firstResponder === window, SidebarPages.shared.isShown(over: window) else { return event }
             SidebarPages.shared.close()

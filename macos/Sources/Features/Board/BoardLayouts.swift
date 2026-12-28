@@ -267,6 +267,33 @@ enum BoardLayout: String, CaseIterable, Identifiable {
         return abs(fitted.zoom - camera.zoom) < 0.005 && abs(fitted.origin.x - camera.origin.x) < 2 && abs(fitted.origin.y - camera.origin.y) < 2
     }
 
+    /// An orchestrator's card and where its agents are going.
+    struct Lead {
+        let id: UUID
+        let size: CGSize
+        let over: CGRect
+    }
+
+    /// Whether a card stands over those tiles: above them, and over their width or within a
+    /// card's width of it (where a second orchestrator's card had to make room for the first).
+    static func stands(_ card: CGRect, over tiles: CGRect) -> Bool {
+        card.maxY <= tiles.minY + 1 && card.minX < tiles.maxX + card.width && card.maxX > tiles.minX - card.width
+    }
+
+    /// Where orchestrators' cards go for an arrangement in `all`: in a line above it, each over
+    /// its own agents as nearly as the others and the arrangement's width allow.
+    static func leads(_ leads: [Lead], above all: CGRect, gap: CGFloat) -> [UUID: CGRect] {
+        var placed: [UUID: CGRect] = [:]
+        var next = -CGFloat.greatestFiniteMagnitude
+        for lead in leads.sorted(by: { ($0.over.midX, $0.id.uuidString) < ($1.over.midX, $1.id.uuidString) }) {
+            let most = max(all.minX, all.maxX - lead.size.width)
+            let x = max(min(max(lead.over.midX - lead.size.width / 2, all.minX), most), next).rounded()
+            placed[lead.id] = CGRect(x: x, y: all.minY - gap * 4 - lead.size.height, width: lead.size.width, height: lead.size.height)
+            next = x + lead.size.width + gap
+        }
+        return placed
+    }
+
     /// How far to move `rect` down for it to cover none of `obstacles`.
     static func clearance(of rect: CGRect, from obstacles: [CGRect], gap: CGFloat) -> CGFloat {
         var moved = rect
@@ -282,8 +309,8 @@ extension BoardController {
     /// Arranges the board's terminals and shows them. Sketches, notes and labels stay where
     /// they are, and the arrangement goes below any it would cover. Undo puts the tiles back.
     func autoLayout(_ layout: BoardLayout) {
-        arrange(layout, mainIsFocused: true, undoable: true)
-        if layout.keeps { model.lastLayout = layout }
+        arrange(layout, mainIsFocused: true, undoable: true, kept: layout.keeps && model.keptLayout != nil)
+        if layout.keeps { setLastLayout(layout) }
         // A board that keeps a layout keeps the one picked last; one that can't be kept ends it.
         if model.keptLayout != nil { keepLayout(layout.keeps ? layout : nil, undoable: true) }
     }
@@ -293,7 +320,7 @@ extension BoardController {
     func toggleKeptLayout() {
         if model.keptLayout != nil { return keepLayout(nil, undoable: false) }
         let layout = model.lastLayout ?? .grid
-        arrange(layout, mainIsFocused: true, undoable: true)
+        arrange(layout, mainIsFocused: true, undoable: true, kept: true)
         keepLayout(layout, undoable: true)
     }
 
@@ -311,9 +338,11 @@ extension BoardController {
     /// The kept layout again, after terminals opened (`added`, which go last) or closed, or
     /// the window changed size. Nothing while a change is being undone: undo puts the tiles
     /// back where they were by itself.
-    func keepArranged(added: Set<UUID>, removed: Set<UUID> = [], undoable: Bool = true) {
+    /// `placing`: an orchestrator's card that goes above the arrangement wherever it is now
+    /// (a new one, whose agents the layout has just taken), and is shown with it.
+    func keepArranged(added: Set<UUID>, removed: Set<UUID> = [], undoable: Bool = true, placing: Set<UUID> = []) {
         guard let layout = model.keptLayout, !closed, undoManager?.isUndoing != true, undoManager?.isRedoing != true else { return }
-        arrange(layout, last: added, gone: removed, mainIsFocused: false, undoable: undoable, unasked: true)
+        arrange(layout, last: added, gone: removed, mainIsFocused: false, undoable: undoable, unasked: true, kept: true, placing: placing)
     }
 
     /// A terminal moved or resized by hand ends the kept layout: the board is the user's to
@@ -331,9 +360,13 @@ extension BoardController {
     /// `mainIsFocused` makes the terminal you're in the main one; without it the one that is stays.
     /// `unasked`: nobody picked a layout just now, so the view only follows if it was still
     /// showing the whole arrangement (zoomed in on one terminal, you stay there).
-    private func arrange(_ layout: BoardLayout, last: Set<UUID> = [], gone: Set<UUID> = [], mainIsFocused: Bool, undoable: Bool, unasked: Bool = false) {
+    /// `kept`: the board keeps this layout, so a collapsed group's terminals have their places
+    /// in it too. Hidden, they hold them: the main terminal is still the main one when its
+    /// group opens again, and nothing has to move then. (A layout applied once leaves them be.)
+    private func arrange(_ layout: BoardLayout, last: Set<UUID> = [], gone: Set<UUID> = [], mainIsFocused: Bool, undoable: Bool,
+                         unasked: Bool = false, kept: Bool = false, placing: Set<UUID> = []) {
         guard let canvas else { return }
-        let collapsed = collapsedTiles
+        let collapsed = kept ? [] : collapsedTiles
         let open = model.surfaces.filter { !collapsed.contains($0.id) }.compactMap { view in
             model.frames[view.id].map { BoardLayout.Tile(id: view.id, frame: $0) }
         }
@@ -351,13 +384,27 @@ extension BoardController {
         let was = tiles.filter { !last.contains($0.id) }.map(\.frame) + gone.compactMap { model.frames[$0] }
         var frames = layout.frames(tiles, window: window, gap: Self.gap, from: last.isEmpty && gone.isEmpty ? nil : was.boundingRect?.origin)
         guard var all = frames.values.boundingRect else { return }
-        let moving = Set(tiles.map(\.id)), nodes = Set(model.nodeIDs)
+        // An orchestrator's card that stood over its agents goes with them.
+        let teams = model.teams.compactMap { team -> BoardLayout.Lead? in
+            guard let card = model.frames[team.id] else { return nil }
+            let agents = team.members.map(\.tile).filter { frames[$0] != nil }
+            guard let were = agents.compactMap({ model.frames[$0] }).boundingRect, let now = agents.compactMap({ frames[$0] }).boundingRect,
+                  placing.contains(team.id) || BoardLayout.stands(card, over: were) else { return nil }
+            return BoardLayout.Lead(id: team.id, size: card.size, over: now)
+        }
+        let cards = BoardLayout.leads(teams, above: all, gap: Self.gap)
+        let moving = Set(tiles.map(\.id)).union(cards.keys), nodes = Set(model.nodeIDs)
         let others = model.frames.filter { nodes.contains($0.key) && !moving.contains($0.key) }.values.map { $0.insetBy(dx: -Self.gap / 2, dy: -Self.gap / 2) }
-        let down = BoardLayout.clearance(of: all, from: Array(others), gap: Self.gap)
+        let whole = cards.values.reduce(all) { $0.union($1) }
+        let down = BoardLayout.clearance(of: whole, from: Array(others), gap: Self.gap)
+        frames.merge(cards) { tile, _ in tile }
         if down > 0 {
             frames = frames.mapValues { $0.offsetBy(dx: 0, dy: down) }
             all = all.offsetBy(dx: 0, dy: down)
         }
+        // A card just put there is shown with the terminals; one that was there already is
+        // a scroll away, and the terminals keep the window.
+        let shown = cards.filter { placing.contains($0.key) }.values.reduce(all) { $0.union($1.offsetBy(dx: 0, dy: down)) }
         let before = camera
         let follows = !unasked || showsEverything
         let focused = focusedSurface, focusedWas = focused.flatMap { model.frames[$0.id] }
@@ -380,7 +427,7 @@ extension BoardController {
             guard let self else { return }
             // Undone already (or moved since): the view has gone back with the tiles.
             guard self.model.frames.filter({ placed[$0.key] != nil }) == placed else { return self.model.fitsPending -= 1 }
-            self.zoom(toShow: all, animated: true)
+            self.zoom(toShow: shown, animated: true)
             // Once it has settled, that's where the view shows everything from.
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { [weak self] in
                 guard let self else { return }
@@ -452,7 +499,8 @@ extension BoardController {
              animated: animated)
     }
 
-    /// How many terminals a layout would move: the open ones (a collapsed tile stays put).
+    /// How many terminals a layout would move: the open ones (a collapsed tile stays put,
+    /// unless the board keeps the layout).
     var layoutCount: Int {
         let collapsed = collapsedTiles
         return model.surfaces.filter { !collapsed.contains($0.id) }.count

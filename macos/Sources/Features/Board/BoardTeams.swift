@@ -353,10 +353,12 @@ extension BoardController {
         changeTeam(id, action: "New Orchestrator") { team in
             team.members = wired.map { OrchestratorTeam.Member(tile: $0.tile, role: $0.role) }
         }
+        // A kept layout has taken the agents: the card goes to stand over them there.
+        keepArranged(added: [], placing: [id])
         undoManager?.endUndoGrouping()
         undoManager?.setActionName("New Orchestrator")
-        // The card, and its agents wherever a kept layout put them.
-        let cardArea = CGRect(x: area.midX - card.width / 2, y: area.minY, width: card.width, height: card.height)
+        // The card, and its agents, wherever a kept layout put them.
+        let cardArea = model.frames[id] ?? CGRect(x: area.midX - card.width / 2, y: area.minY, width: card.width, height: card.height)
         zoom(toFit: (model.keptLayout == nil ? area : placed(views, in: cardArea).union(cardArea)).insetBy(dx: -40, dy: -40), animated: true)
         // The agents need a moment to start before they can take work.
         if let goal, !goal.isEmpty {
