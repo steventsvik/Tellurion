@@ -296,12 +296,23 @@ enum BoardLayout: String, CaseIterable, Identifiable {
 
     /// How far to move `rect` down for it to cover none of `obstacles`.
     static func clearance(of rect: CGRect, from obstacles: [CGRect], gap: CGFloat) -> CGFloat {
-        var moved = rect
-        for _ in 0..<obstacles.count {
-            guard let hit = obstacles.filter({ $0.intersects(moved) }).map(\.maxY).max() else { break }
-            moved.origin.y = hit + gap
+        clearance(of: [rect], from: obstacles, gap: gap)
+    }
+
+    /// How far to move `rects` down, together, for none of them to cover any of `obstacles`.
+    /// Only where one of them is counts: the room between and beside them is free.
+    static func clearance(of rects: [CGRect], from obstacles: [CGRect], gap: CGFloat) -> CGFloat {
+        var down: CGFloat = 0
+        for _ in 0..<obstacles.count * max(rects.count, 1) {
+            let moved = rects.map { $0.offsetBy(dx: 0, dy: down) }
+            // The most any one of them has to move to be below what it covers.
+            let more = moved.compactMap { rect in
+                obstacles.filter { $0.intersects(rect) }.map(\.maxY).max().map { $0 + gap - rect.minY }
+            }.max()
+            guard let more, more > 0 else { break }
+            down += more
         }
-        return moved.minY - rect.minY
+        return down
     }
 }
 
@@ -395,8 +406,8 @@ extension BoardController {
         let cards = BoardLayout.leads(teams, above: all, gap: Self.gap)
         let moving = Set(tiles.map(\.id)).union(cards.keys), nodes = Set(model.nodeIDs)
         let others = model.frames.filter { nodes.contains($0.key) && !moving.contains($0.key) }.values.map { $0.insetBy(dx: -Self.gap / 2, dy: -Self.gap / 2) }
-        let whole = cards.values.reduce(all) { $0.union($1) }
-        let down = BoardLayout.clearance(of: whole, from: Array(others), gap: Self.gap)
+        // The arrangement and each card by itself: a note beside a card is in nobody's way.
+        let down = BoardLayout.clearance(of: [all] + cards.values, from: Array(others), gap: Self.gap)
         frames.merge(cards) { tile, _ in tile }
         if down > 0 {
             frames = frames.mapValues { $0.offsetBy(dx: 0, dy: down) }

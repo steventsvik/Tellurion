@@ -244,6 +244,22 @@ struct BoardLayoutTests {
         #expect(BoardLayout.leads([BoardLayout.Lead(id: first, size: card, over: CGRect(x: 1300, y: 200, width: 400, height: 900))], above: all, gap: gap)[first] == right)
     }
 
+    /// A note in the empty room beside an orchestrator's card, above the terminals, touches
+    /// neither: the arrangement stays. Under the card or over the terminals, it goes below.
+    @Test func aNoteBesideAnOrchestratorCardMovesNothing() {
+        let all = CGRect(x: 11461, y: 8195, width: 1400, height: 800), card = CGRect(x: 12150, y: 7563, width: 380, height: 520)
+        let beside = CGRect(x: 12722, y: 7867, width: 340, height: 300)
+        #expect(BoardLayout.clearance(of: [all, card], from: [beside], gap: gap) == 0)
+        // As one rectangle around both, it would have counted.
+        #expect(BoardLayout.clearance(of: all.union(card), from: [beside], gap: gap) > 0)
+        let underTheCard = CGRect(x: 12200, y: 7700, width: 340, height: 300)
+        #expect(BoardLayout.clearance(of: [all, card], from: [underTheCard], gap: gap) == underTheCard.maxY + gap - card.minY)
+        let onTheTerminals = CGRect(x: 11500, y: 8300, width: 340, height: 300)
+        let down = BoardLayout.clearance(of: [all, card], from: [onTheTerminals, beside], gap: gap)
+        #expect(down >= onTheTerminals.maxY + gap - all.minY)
+        #expect(![all, card].contains { $0.offsetBy(dx: 0, dy: down).intersects(onTheTerminals) || $0.offsetBy(dx: 0, dy: down).intersects(beside) })
+    }
+
     @Test func twoOrchestratorCardsOverTheSameAgentsStandSideBySide() throws {
         let all = CGRect(x: 0, y: 0, width: 1600, height: 900), card = CGSize(width: 380, height: 520)
         let over = CGRect(x: 600, y: 0, width: 400, height: 400)
