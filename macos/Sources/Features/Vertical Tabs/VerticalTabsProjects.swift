@@ -293,6 +293,10 @@ struct VerticalTabsProjectGroupView<Content: View>: View {
                     .help(group.agents == 1 ? "1 agent" : "\(group.agents) agents")
                     .fixedSize()
             }
+            if let manager = ClassicOrchestrators.shared.orchestrator(root: group.root)?.name, TellurionSettings.isOn(.orchestrator) {
+                Text(verbatim: manager).font(Tellurion.font(.micro)).foregroundColor(Tellurion.dim).lineLimit(1)
+                    .help("This folder's manager")
+            }
             Spacer(minLength: 2)
             if let server = projectServer, let url = server.url {
                 Button {

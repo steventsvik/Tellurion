@@ -297,7 +297,7 @@ enum DreamWords {
     static func manager(_ text: String) -> String? {
         let start = String(text.prefix(300))
         // To a session you started and wired to it later.
-        if let label = start.range(of: #"^From [^\n:]{1,60}?(?=, to you as the )|^From Orchestrator(?=:)"#, options: .regularExpression) {
+        if let label = start.range(of: #"^From [^\n:]{1,60}?(?=, to you as the )|^From (?:Orchestrator|Manager(?: \([^\n()]{1,40}\))?)(?=:)"#, options: .regularExpression) {
             return String(start[label].dropFirst("From ".count))
         }
         guard start.contains("agents in the user's Tellurion terminal") || start.contains("agents on the user's Tellurion board"),

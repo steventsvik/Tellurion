@@ -295,15 +295,12 @@ struct OrchestratorRemovalTests {
         let orchestrators = ClassicOrchestrators(store: ClassicOrchestratorStore(file: file))
         #expect(orchestrators.list.isEmpty && orchestrators.has(root: root) && orchestrators.has(root: "/tmp/other"))
         // With no tab open in either, the page still lists both, each with one to remove.
-        let listed = OrchestratorProject.list(orchestrators, open: ["/tmp/tab"], including: nil)
-        #expect(Set(listed.filter(\.hasOrchestrator).map(\.root)) == [root, "/tmp/other"] && listed.count == 3)
-        #expect(listed.filter(\.hasOrchestrator).allSatisfy { $0.line == "Saved, no terminals open" })
+        #expect(Set(orchestrators.teams().teams.map(\.root)) == [root, "/tmp/other"])
+        #expect(orchestrators.teams().teams.allSatisfy { !$0.isOpen && $0.line == "Not open" })
         // Listing them opened neither.
         #expect(orchestrators.list.isEmpty)
-        #expect(OrchestratorProject.list(orchestrators, open: [root], including: nil).first { $0.root == root }?.line == "Saved, not open")
-        #expect(listed.first { $0.root == "/tmp/tab" }?.line == "No orchestrator yet")
         orchestrators.remove(root: root)
-        #expect(!OrchestratorProject.list(orchestrators, open: [], including: nil).contains { $0.root == root })
+        #expect(orchestrators.teams().teams.map(\.root) == ["/tmp/other"])
         #expect(Set(ClassicOrchestratorStore(file: file).load().keys) == ["/tmp/other"])
         // Opened, with no agents: removed the same way.
         orchestrators.open(root: "/tmp/other")
