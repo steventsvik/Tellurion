@@ -24,13 +24,23 @@ enum BoardCamera {
     }
 
     /// Where to scroll, at the current zoom, so `rect` is in the uncovered part of `visible`
-    /// (both in board coordinates); nil when it already is.
-    static func reveal(_ rect: CGRect, visible: CGRect, zoom: CGFloat, covered: CGFloat, board: CGSize) -> CGPoint? {
+    /// (both in board coordinates); nil when it already is. `sides` and `top`: points of the
+    /// view that the board's own controls cover there (the tool palettes, the top bar); the
+    /// rect is kept clear of them too when what's left has room for it.
+    static func reveal(_ rect: CGRect, visible: CGRect, zoom: CGFloat, covered: CGFloat, board: CGSize,
+                       sides: CGFloat = 0, top: CGFloat = 0) -> CGPoint? {
         guard zoom > 0 else { return nil }
         let free = freeHeight(of: visible.height, covered: covered / zoom)
-        let uncovered = CGRect(x: visible.minX, y: visible.minY, width: visible.width, height: free)
+        var uncovered = CGRect(x: visible.minX, y: visible.minY, width: visible.width, height: free)
+        var above = CGFloat(0)
+        let clear = CGRect(x: uncovered.minX + sides / zoom, y: uncovered.minY + top / zoom,
+                           width: uncovered.width - sides * 2 / zoom, height: uncovered.height - top / zoom)
+        if clear.width >= rect.width, clear.height >= rect.height {
+            uncovered = clear
+            above = top / zoom
+        }
         guard !uncovered.contains(rect) else { return nil }
-        let origin = CGPoint(x: rect.midX - visible.width / 2, y: rect.midY - free / 2)
+        let origin = CGPoint(x: rect.midX - visible.width / 2, y: rect.midY - above - (free - above) / 2)
         return clamp(origin, visible: visible.size, board: board)
     }
 

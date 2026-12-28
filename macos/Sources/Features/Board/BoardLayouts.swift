@@ -405,7 +405,7 @@ extension BoardController {
         // A card just put there is shown with the terminals; one that was there already is
         // a scroll away, and the terminals keep the window.
         let shown = cards.filter { placing.contains($0.key) }.values.reduce(all) { $0.union($1.offsetBy(dx: 0, dy: down)) }
-        let before = camera
+        let before = viewRect
         let follows = !unasked || showsEverything
         let focused = focusedSurface, focusedWas = focused.flatMap { model.frames[$0.id] }
         setFrames(frames, animated: true, undoAction: undoable ? layout.title : nil)
@@ -428,13 +428,28 @@ extension BoardController {
             // Undone already (or moved since): the view has gone back with the tiles.
             guard self.model.frames.filter({ placed[$0.key] != nil }) == placed else { return self.model.fitsPending -= 1 }
             self.zoom(toShow: shown, animated: true)
-            // Once it has settled, that's where the view shows everything from.
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { [weak self] in
-                guard let self else { return }
-                self.model.fitsPending -= 1
-                if self.model.fitsPending == 0 { self.model.fittedCamera = self.camera }
-            }
+            self.fitDidStart(settling: 0.4)
+            self.model.fitsPending -= 1
         }
+    }
+
+    /// The view is on its way to showing everything: once it has settled, that's where it
+    /// shows everything from, until the user moves it.
+    func fitDidStart(settling: TimeInterval) {
+        model.fitsPending += 1
+        DispatchQueue.main.asyncAfter(deadline: .now() + settling) { [weak self] in
+            guard let self else { return }
+            self.model.fitsPending -= 1
+            if self.model.fitsPending == 0 { self.model.fittedCamera = self.camera }
+        }
+    }
+
+    /// A board opened again with every terminal in view counts as showing everything, so a
+    /// kept layout's next arrangement is followed (the window made smaller, a terminal opened).
+    func viewDidRestore() {
+        guard model.keptLayout != nil, let visible = viewRect,
+              let tiles = model.surfaces.compactMap({ model.frames[$0.id] }).boundingRect, visible.contains(tiles) else { return }
+        model.fittedCamera = camera
     }
 
     /// Whether the view is where a fit to the arrangement left it, or one is on its way: the
@@ -456,22 +471,25 @@ extension BoardController {
         canvas.map { ($0.magnification, $0.contentView.bounds.origin) }
     }
 
-    /// Part of the same undo step as the change it follows: undoing goes back to `camera`,
-    /// and redoing to where the view was when it was undone.
-    private func registerCameraUndo(_ camera: (zoom: CGFloat, origin: CGPoint), action: String) {
+    /// The part of the board the view shows.
+    var viewRect: CGRect? { canvas?.contentView.bounds }
+
+    /// Part of the same undo step as the change it follows: undoing goes back to showing
+    /// `view`, and redoing to what the view showed when it was undone. It is the part of the
+    /// board that comes back, not the zoom: in a window made smaller since, the same zoom
+    /// would leave tiles that were in view outside it.
+    private func registerCameraUndo(_ view: CGRect, action: String) {
         guard let undoManager else { return }
         undoManager.registerUndo(withTarget: self) { target in
-            let now = target.camera
-            target.show(camera)
+            let now = target.viewRect
+            target.show(view)
             if let now { target.registerCameraUndo(now, action: action) }
         }
         undoManager.setActionName(action)
     }
 
-    private func show(_ camera: (zoom: CGFloat, origin: CGPoint)) {
-        guard let canvas, camera.zoom > 0 else { return }
-        let size = canvas.contentView.frame.size
-        let target = CGRect(origin: camera.origin, size: CGSize(width: size.width / camera.zoom, height: size.height / camera.zoom))
+    private func show(_ target: CGRect) {
+        guard let canvas, target.width > 0, target.height > 0 else { return }
         NSAnimationContext.runAnimationGroup { context in
             context.duration = 0.3
             context.allowsImplicitAnimation = true
