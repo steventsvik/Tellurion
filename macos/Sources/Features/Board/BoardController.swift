@@ -265,6 +265,7 @@ final class BoardController: BaseTerminalController {
         model.name = workspace.name
         model.colors = workspace.colors ?? [:]
         model.keptLayout = workspace.layout.flatMap(BoardLayout.init(rawValue:)).flatMap { $0.keeps ? $0 : nil }
+        model.lastLayout = workspace.lastLayout.flatMap(BoardLayout.init(rawValue:)).flatMap { $0.keeps ? $0 : nil } ?? model.keptLayout
         self.model = model
         self.commands = commands
         self.workspace = workspace
@@ -371,6 +372,7 @@ final class BoardController: BaseTerminalController {
                 canvas.contentView.scroll(to: camera.origin)
                 canvas.reflectScrolledClipView(canvas.contentView)
                 self?.updateVisibility()
+                self?.viewDidRestore()
             }
         } else if model.frames.isEmpty {
             let size = canvas.contentView.bounds.size
@@ -732,6 +734,14 @@ final class BoardController: BaseTerminalController {
         scheduleSave()
     }
 
+    /// The layout Keep Arranged starts with: the one picked last, on this board.
+    func setLastLayout(_ layout: BoardLayout) {
+        guard model.lastLayout != layout else { return }
+        model.lastLayout = layout
+        workspace.lastLayout = layout.rawValue
+        scheduleSave()
+    }
+
     /// The line a tile is started with again after a relaunch.
     func setCommand(_ line: String, for id: UUID) { commands[id] = line }
 
@@ -1063,7 +1073,8 @@ final class BoardController: BaseTerminalController {
     func revealRect(_ frame: CGRect) {
         guard let canvas,
               let origin = BoardCamera.reveal(frame, visible: canvas.documentVisibleRect, zoom: canvas.magnification,
-                                              covered: assistantBarHeight, board: Self.boardSize) else { return }
+                                              covered: assistantBarHeight, board: Self.boardSize,
+                                              sides: Self.chrome.side, top: Self.chrome.top) else { return }
         NSAnimationContext.runAnimationGroup { context in
             context.duration = 0.25
             canvas.contentView.animator().setBoundsOrigin(origin)
@@ -1099,6 +1110,7 @@ final class BoardController: BaseTerminalController {
         guard let all = model.frames.filter({ ids.contains($0.key) }).values.boundingRect else { return }
         // Clear of the palettes and the top bar, as Auto Layout leaves it.
         zoom(toShow: all, animated: animated)
+        fitDidStart(settling: animated ? 0.4 : 0)
     }
 
     func zoom(by factor: CGFloat) {
