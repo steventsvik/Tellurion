@@ -4,7 +4,8 @@ import Combine
 import SwiftUI
 
 /// The Teams page: every manager with its agents, then the agents in no team and the teams you
-/// saved, in one column. A manager's conversation opens beside it, or over it in a narrow window.
+/// saved, in one column. What's been quiet for a day is folded into an Idle line of its own.
+/// A manager's conversation opens beside it, or over it in a narrow window.
 struct OrchestratorPage: View {
     let owner: TerminalController
     @StateObject private var state = TeamsPageState()
@@ -36,6 +37,10 @@ struct OrchestratorPage: View {
         }
         .onAppear {
             state.tab = owner
+            state.chooseTeam = { [weak state] panes in
+                guard let state else { return }
+                TeamMovePopUp.show(panes, state: state) { draft = $0 }
+            }
             state.refresh()
             watchKeys()
         }
@@ -44,15 +49,18 @@ struct OrchestratorPage: View {
             keys = nil
             SidebarPages.shared.leavesEscape(over: owner)
         }
-        .onReceive(VerticalTabsTicker.shared.publisher) {
-            guard TestHooks.drawsHidden || owner.window?.occlusionState.contains(.visible) == true else { return }
-            state.refresh()
+        // A page nobody can see reads nothing, whatever happens; it reads once when it's seen again.
+        .onReceive(VerticalTabsTicker.shared.publisher) { if seen { state.refresh() } }
+        .onReceive(state.all.pulses) { if seen { state.refresh() } }
+        .onReceive(SavedTeams.source?.changes ?? Empty().eraseToAnyPublisher()) { if seen { state.refresh() } }
+        .onReceive(NotificationCenter.default.publisher(for: VerticalTabsAgents.didChange)) { _ in if seen { state.refresh() } }
+        .onReceive(NotificationCenter.default.publisher(for: NSWindow.didChangeOcclusionStateNotification)) { note in
+            if note.object as? NSWindow === owner.window, seen { state.refresh() }
         }
-        .onReceive(state.all.pulses) { state.refresh() }
-        .onReceive(SavedTeams.source?.changes ?? Empty().eraseToAnyPublisher()) { state.refresh() }
-        .onReceive(NotificationCenter.default.publisher(for: VerticalTabsAgents.didChange)) { _ in state.refresh() }
         .sheet(item: $draft) { draft in NewTeamSheet(state: state, draft: draft) { self.draft = nil } }
     }
+
+    private var seen: Bool { TestHooks.drawsHidden || owner.window?.occlusionState.contains(.visible) == true }
 
     /// The page's keys, while no field has the cursor: the window itself has the keyboard then.
     /// Esc reaches it through the page's host, which closes the page when there's nothing to undo.
@@ -79,8 +87,11 @@ struct TeamsColumn: View {
             if state.teams.isEmpty, state.search.isEmpty { welcome } else { bar }
             ScrollViewReader { scroll in
                 ScrollView {
-                    VStack(alignment: .leading, spacing: 10) {
+                    // Lazy: a team scrolled out of sight isn't built, so it draws nothing and keeps no clock.
+                    LazyVStack(alignment: .leading, spacing: 10) {
+                        if !state.missing.isEmpty, state.search.isEmpty { forgetting }
                         ForEach(state.shownTeams) { team in card(team).id(TeamsRow.team(team.root)).transition(.opacity) }
+                        idleTeams
                         unassigned
                         savedTeams
                         if nothingFound { quiet("Nothing matches “\(state.search)”.").padding(.top, 20) }
@@ -105,7 +116,9 @@ struct TeamsColumn: View {
         .animation(Motion.standard, value: state.selection.isEmpty)
     }
 
-    private var nothingFound: Bool { !state.search.isEmpty && state.shownTeams.isEmpty && state.shownFolders.isEmpty }
+    private var nothingFound: Bool {
+        !state.search.isEmpty && state.shownTeams.isEmpty && state.shownFolders.isEmpty && state.idleTeams.isEmpty && state.idleFolders.isEmpty
+    }
 
     private func quiet(_ text: String) -> some View {
         Text(verbatim: text).font(Tellurion.font(.label)).foregroundColor(Tellurion.muted).frame(maxWidth: .infinity)
@@ -146,10 +159,42 @@ struct TeamsColumn: View {
 
     // MARK: The list
 
+    /// Agents without a terminal go by themselves after a week; this is the way to have it sooner.
+    private var forgetting: some View {
+        let count = state.missing.count
+        return HStack(spacing: 8) {
+            Text(verbatim: count == 1 ? "1 agent has no terminal. It's forgotten a week after its terminal went."
+                 : "\(count) agents have no terminal. Each is forgotten a week after its terminal went.")
+                .font(Tellurion.font(.caption)).foregroundColor(Tellurion.muted).fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 4)
+            Button("Forget all") { state.forgetAllMissing() }.buttonStyle(TellurionButtonStyle())
+                .help("Take them off their teams now. No terminal is closed: theirs are gone already")
+        }
+        .padding(.horizontal, 8)
+    }
+
+    /// The teams nothing was said or done in for a day, behind one line.
+    @ViewBuilder
+    private var idleTeams: some View {
+        let teams = state.idleTeams
+        if !teams.isEmpty {
+            let open = state.isOpen(.idleTeams), members = teams.flatMap(\.members)
+            TeamsIdleLine(title: "Idle teams", count: teams.count, detail: "Nothing said or done for a day", open: open, focused: state.cursor == .idleTeams,
+                          toggle: { state.open(.idleTeams, !open) },
+                          closeIdle: TeamsTidy.closable(members).isEmpty ? nil : { state.closeIdle(members, in: "the idle teams") })
+                .id(TeamsRow.idleTeams)
+            if open { ForEach(teams) { team in card(team).id(TeamsRow.team(team.root)).transition(.opacity) } }
+        }
+    }
+
     private func card(_ team: Team) -> some View {
-        let root = team.root
-        return TeamCard(team: team, folded: state.shownFolded.contains(root), showing: state.showing == root, focused: state.cursor == .team(root),
+        let root = team.root, folded = state.shownFolded.contains(root)
+        // Its manager's last run is read back when the team is open in front of you, and not before.
+        let wake = { state.all.orchestrator(root: root)?.wake(later: true) }
+        return TeamCard(team: team, folded: folded, showing: state.showing == root, focused: state.cursor == .team(root),
                         renaming: state.renaming == root, width: width, actions: actions(team)) { row($0, in: team) }
+            .onAppear { if !folded { wake() } }
+            .onChange(of: folded) { closed in if !closed { wake() } }
     }
 
     private func actions(_ team: Team) -> TeamCardActions {
@@ -160,7 +205,7 @@ struct TeamsColumn: View {
         actions.startRename = { state.renaming = root }
         actions.rename = { name in if let name { state.rename(root, to: name) } else { state.renaming = nil } }
         actions.send = { state.send($0, to: root) }
-        actions.stop = { state.all.orchestrator(root: root)?.brain.stop() }
+        actions.stop = { state.all.orchestrator(root: root)?.mind.stop() }
         actions.add = { TeamAddMenu.popUp(root: root, state: state) }
         if state.canShift(root, by: -1) { actions.up = { state.shift(root, by: -1) } }
         if state.canShift(root, by: 1) { actions.down = { state.shift(root, by: 1) } }
@@ -177,6 +222,8 @@ struct TeamsColumn: View {
         }
         actions.remove = { OrchestratorRemoval.ask(root: root, wired: team.present.count) }
         actions.drop = { state.move($0, to: root) }
+        actions.dropTeam = { state.drop(team: $0, on: root) }
+        if !TeamsTidy.closable(team.members).isEmpty { actions.closeIdle = { state.closeIdle(team.members, in: "\(team.name)'s team") } }
         return actions
     }
 
@@ -187,6 +234,20 @@ struct TeamsColumn: View {
         actions.goTo = { state.goTo(member.id) }
         actions.otherRole = { askRole(member.role, for: acting) }
         actions.click = { state.click(member.id, modifiers: $0) }
+        if let team {
+            if state.canShift(member: member.id, by: -1) { actions.up = { state.shift(member: member.id, by: -1) } }
+            if state.canShift(member: member.id, by: 1) { actions.down = { state.shift(member: member.id, by: 1) } }
+            actions.drop = { items in
+                if let moved = items.compactMap(\.team).first {
+                    state.drop(team: moved, on: team.root)
+                    return true
+                }
+                let panes = items.flatMap(\.panes)
+                guard !panes.isEmpty else { return false }
+                state.drop(panes, on: member.id, in: team.root)
+                return true
+            }
+        }
         return TeamMemberRow(member: member, width: width, picked: state.selection.picked.contains(member.id), focused: state.cursor == .member(member.id), actions: actions)
     }
 
@@ -216,8 +277,8 @@ struct TeamsColumn: View {
     /// The agents in no team. Dropping one here takes it out of its team.
     @ViewBuilder
     private var unassigned: some View {
-        let folders = state.shownFolders, hidden = state.hiddenFolders
-        if !folders.isEmpty || !hidden.isEmpty {
+        let folders = state.shownFolders, hidden = state.hiddenFolders, idle = state.idleFolders
+        if !folders.isEmpty || !hidden.isEmpty || !idle.isEmpty {
             VStack(alignment: .leading, spacing: 6) {
                 HStack {
                     heading("Unassigned")
@@ -241,6 +302,7 @@ struct TeamsColumn: View {
                         .id(TeamsRow.folder(folder.root))
                         .transition(.opacity)
                 }
+                if !idle.isEmpty { idleSessions(idle) }
             }
             .padding(.top, 8)
             .background(RoundedRectangle(cornerRadius: Tellurion.Radius.card, style: .continuous).fill(overUnassigned ? Tellurion.raised : .clear))
@@ -251,6 +313,26 @@ struct TeamsColumn: View {
                 state.remove(panes)
                 return true
             } isTargeted: { over in withAnimation(Motion.quick) { overUnassigned = over } }
+        }
+    }
+
+    /// The sessions in no team that did nothing for a day, behind one line, by folder under it.
+    @ViewBuilder
+    private func idleSessions(_ idle: [LooseFolder]) -> some View {
+        let open = state.isOpen(.idleSessions), agents = idle.flatMap(\.agents)
+        TeamsIdleLine(title: "Idle", count: agents.count, detail: "No activity for a day", open: open, focused: state.cursor == .idleSessions,
+                      toggle: { state.open(.idleSessions, !open) },
+                      closeIdle: TeamsTidy.closable(agents).isEmpty ? nil : { state.closeIdle(agents, in: "Unassigned") })
+            .id(TeamsRow.idleSessions)
+        if open {
+            ForEach(idle) { folder in
+                VStack(alignment: .leading, spacing: 0) {
+                    Text(verbatim: folder.name).font(Tellurion.font(.micro, weight: .semibold)).foregroundColor(Tellurion.dim).padding(.leading, 28).padding(.top, 4)
+                    ForEach(folder.agents) { row($0, in: nil).id(TeamsRow.member($0.id)) }
+                }
+                .padding(.leading, 12)
+                .transition(.opacity)
+            }
         }
     }
 
@@ -351,7 +433,7 @@ enum TeamAddMenu {
             return
         }
         menu.addItem(heading("Start in a new tab"))
-        for agent in team.brain.installed { menu.addItem(ClosureMenuItem(agent.kind.displayName, image: nil) { start(agent) }) }
+        for agent in team.mind.installed { menu.addItem(ClosureMenuItem(agent.kind.displayName, image: nil) { start(agent) }) }
         menu.addItem(ClosureMenuItem("Terminal", image: nil) { start(nil) })
         for group in state.all.wireChoices(for: team) {
             menu.addItem(.separator())
@@ -371,6 +453,25 @@ enum TeamAddMenu {
         let item = NSMenuItem(title: title, action: nil, keyEquivalent: "")
         item.isEnabled = false
         return item
+    }
+}
+
+/// Where the picked agents go, asked from the keyboard (M): what Move To offers, as a menu the
+/// arrow keys and Return work in.
+enum TeamMovePopUp {
+    static func show(_ panes: [UUID], state: TeamsPageState, newTeam: @escaping (TeamDraft) -> Void) {
+        let menu = NSMenu()
+        menu.autoenablesItems = false
+        let open = panes.filter { state.member($0)?.isMissing == false }
+        for team in state.teams where !open.allSatisfy({ state.team(of: $0)?.root == team.root }) {
+            menu.addItem(ClosureMenuItem(team.name, image: nil) { state.move(open, to: team.root) })
+        }
+        if !menu.items.isEmpty { menu.addItem(.separator()) }
+        let inTeams = panes.filter { state.team(of: $0) != nil }
+        if !inTeams.isEmpty { menu.addItem(ClosureMenuItem("Unassigned", image: nil) { state.remove(inTeams) }) }
+        menu.addItem(ClosureMenuItem("New Team…", image: nil) { newTeam(TeamDraft(agents: Set(open))) })
+        let view = state.tab?.window?.contentView
+        menu.popUp(positioning: menu.items.first, at: view.map { NSPoint(x: $0.bounds.midX - 90, y: $0.bounds.midY) } ?? NSEvent.mouseLocation, in: view)
     }
 }
 

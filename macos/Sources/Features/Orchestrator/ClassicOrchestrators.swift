@@ -5,7 +5,18 @@ import Combine
 /// The panes of classic windows (tabs and their splits): what a classic orchestrator wires.
 enum ClassicPanes {
     static var all: [(controller: TerminalController, surface: Ghostty.SurfaceView)] {
-        TerminalController.all.flatMap { controller in controller.surfaceTree.map { (controller, $0) } }
+        held ?? TerminalController.all.flatMap { controller in controller.surfaceTree.map { (controller, $0) } }
+    }
+
+    private static var held: [(controller: TerminalController, surface: Ghostty.SurfaceView)]?
+
+    /// One look at every window for the whole of `work` (the list asks about each team in turn).
+    /// Main thread; nothing in `work` may open or close a pane.
+    static func once<T>(_ work: () -> T) -> T {
+        guard held == nil else { return work() }
+        held = all
+        defer { held = nil }
+        return work()
     }
 
     static func find(_ pane: UUID) -> (controller: TerminalController, surface: Ghostty.SurfaceView)? {
@@ -28,7 +39,20 @@ final class ClassicOrchestrator: ObservableObject, Identifiable, OrchestratorHos
     let root: String
     /// Who is wired, their roles, the goal and the turn limit.
     @Published private(set) var team: OrchestratorTeam
-    private(set) lazy var brain = OrchestratorBrain(host: self, id: id)
+    /// The manager as it stands, without reading anything: what the list and the checks look at.
+    private(set) lazy var mind = OrchestratorBrain(host: self, id: id)
+    /// The manager, for showing its conversation or asking something of it: its last run is read
+    /// back first if that hasn't been done since the launch.
+    var brain: OrchestratorBrain {
+        wake()
+        return mind
+    }
+    /// The run still to be read back.
+    private var asleep: UUID?
+    private var waking = false
+    /// What the file said of that run, shown until it's read.
+    private var kept: ClassicOrchestratorRecord.Last?
+    private var noted: ClassicOrchestratorRecord.Last?
     /// The window it was started from: new agents open as tabs there.
     weak var origin: TerminalController?
     weak var owner: ClassicOrchestrators?
@@ -44,46 +68,104 @@ final class ClassicOrchestrator: ObservableObject, Identifiable, OrchestratorHos
     private var runID: UUID?
     /// What you call it (nil: named after its folder).
     @Published private(set) var name: String?
-    /// The agents it had whose terminals didn't come back, until you forget them.
+    /// The agents it had whose terminals didn't come back, until they're forgotten.
     @Published private(set) var missing: [ClassicOrchestratorRecord.Member] = []
+    /// When you or it last said or did something here. Kept, so a team that's been quiet for a
+    /// day is known as that after a relaunch too.
+    private(set) var lastActive: Date
 
     init(root: String, record: ClassicOrchestratorRecord? = nil, owner: ClassicOrchestrators? = nil) {
         let id = UUID()
         self.id = id
         self.root = root
         self.owner = owner
+        lastActive = record?.active.map(Date.init(timeIntervalSince1970:)) ?? Date()
         team = OrchestratorTeam(id: id, goal: record?.goal, turns: record?.turns, controls: record?.controls)
         // Its own engine, kept with the project; choosing one here doesn't change the default.
         chosenEngine = record?.engine.flatMap(HeadlessAgent.Engine.init(rawValue:))
-        brain.remembersEngine = false
-        brain.preferredEngine = chosenEngine
+        mind.remembersEngine = false
+        mind.preferredEngine = chosenEngine
         runID = record?.run.flatMap(UUID.init(uuidString:))
         leftOutOrder = (record?.leftOut ?? []).compactMap(UUID.init(uuidString:))
         name = record?.name
-        putBackRun()
+        asleep = runID
+        kept = record?.last.flatMap { $0.run == runID?.uuidString ? $0 : nil }
+        noted = kept
+        // A file from before there was a summary: the run says where it stood.
+        if kept == nil { wake(later: true) }
     }
 
-    /// The run it was on last time, read back off the main thread: it comes back with its
-    /// log and, if it was cut short, the offer to carry on.
-    private func putBackRun() {
-        guard let runID else { return }
+    /// Reads the run it was on last time back, if that's still to do: it comes back with its log
+    /// and, if it was cut short, the offer to carry on. Until then the list shows what the file
+    /// kept about it (`kept`), so a team nobody is looking at reads nothing. `later`: off the
+    /// main thread, for a card that just came into view.
+    func wake(later: Bool = false) {
+        guard let run = asleep else { return }
+        guard later else { return woke(run, OrchestratorJournal.load(run)) }
+        guard !waking else { return }
+        waking = true
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
-            let run = OrchestratorJournal.load(runID)
-            DispatchQueue.main.async {
-                guard let self, self.runID == runID else { return }
-                // A run filed under another project isn't this one's, whatever the record says.
-                guard let run, run.header.project == self.root else {
-                    self.runID = nil
-                    return
-                }
-                self.brain.restore(run)
-            }
+            let read = OrchestratorJournal.load(run)
+            DispatchQueue.main.async { self?.woke(run, read) }
         }
+    }
+
+    private func woke(_ id: UUID, _ run: OrchestratorRun?) {
+        guard asleep == id else { return }
+        asleep = nil
+        waking = false
+        guard runID == id else { return }
+        // A run filed under another project isn't this one's, whatever the record says.
+        guard let run, run.header.project == root else {
+            runID = nil
+            return
+        }
+        mind.restore(run)
+    }
+
+    /// Its last run hasn't been read back since the launch.
+    var isAsleep: Bool { asleep != nil }
+
+    /// Where its run stands, for the file.
+    private var summary: ClassicOrchestratorRecord.Last? {
+        if asleep != nil { return kept }
+        guard let runID, mind.record?.id == runID else { return nil }
+        let ending: String?
+        switch mind.running ? nil : mind.ending {
+        case .done: ending = "done"
+        case .stopped: ending = "stopped"
+        case .interrupted, nil: ending = nil
+        }
+        return .init(run: runID.uuidString, ending: ending, turn: mind.turn, plan: mind.proposed != nil ? true : nil, says: says)
+    }
+
+    /// The manager's last words, in a line.
+    var says: String? {
+        if asleep != nil { return kept?.says }
+        return mind.log.last { $0.kind == .say }.map { OrchestratorTeams.clip($0.text.replacingOccurrences(of: "\n", with: " "), 200) }
+    }
+
+    /// The manager did something: the file is told when its run started, ended, went a turn on
+    /// or got a plan, and not for every line it says.
+    func noteRun() {
+        guard asleep == nil else { return }
+        let now = summary
+        guard now?.run != noted?.run || now?.ending != noted?.ending || now?.turn != noted?.turn || now?.plan != noted?.plan else { return }
+        noted = now
+        changed()
     }
 
     func orchestratorRun(_ run: UUID?, for id: UUID) {
         guard run != runID else { return }
+        asleep = nil
         runID = run
+        if run != nil { lastActive = Date() }
+        changed()
+    }
+
+    /// Something was asked of it or done with it just now.
+    func touch() {
+        lastActive = Date()
         changed()
     }
 
@@ -105,7 +187,16 @@ final class ClassicOrchestrator: ObservableObject, Identifiable, OrchestratorHos
         let known = Set(missing.map(\.pane)).union(team.members.map(\.tile.uuidString))
         let fresh = members.filter { !known.contains($0.pane) }
         guard !fresh.isEmpty else { return }
-        missing += fresh
+        missing += TeamsTidy.kept(fresh, open: [], now: Date())
+        changed()
+    }
+
+    /// Forgets the ones whose terminal has been gone for `TeamsTidy.forgetAfter`.
+    func tidyMissing(now: Date) {
+        let kept = TeamsTidy.kept(missing, open: [], now: now)
+        guard kept != missing else { return }
+        missing = kept
+        name = displayName
         changed()
     }
 
@@ -130,6 +221,18 @@ final class ClassicOrchestrator: ObservableObject, Identifiable, OrchestratorHos
         leftOutOrder.removeAll { fresh.contains($0) }
         missing.removeAll { member in fresh.contains { $0.uuidString == member.pane } }
         for pane in fresh { owner?.wiredPane(pane) }
+        changed()
+    }
+
+    /// Puts its agents in the order given; any that aren't named follow, as they were.
+    func arrange(_ order: [UUID]) {
+        let place = Dictionary(order.enumerated().map { ($1, $0) }, uniquingKeysWith: min)
+        let next = team.members.enumerated().sorted { a, b in
+            let (x, y) = (place[a.element.tile] ?? .max, place[b.element.tile] ?? .max)
+            return x == y ? a.offset < b.offset : x < y
+        }.map(\.element)
+        guard next != team.members else { return }
+        team.members = next
         changed()
     }
 
@@ -159,8 +262,8 @@ final class ClassicOrchestrator: ObservableObject, Identifiable, OrchestratorHos
     /// Which of your CLIs its brain runs on, kept with the project.
     func setEngine(_ engine: HeadlessAgent.Engine) {
         chosenEngine = engine
-        brain.preferredEngine = engine
-        brain.engine = engine
+        mind.preferredEngine = engine
+        mind.engine = engine
         changed()
         owner?.choicesChanged(self)
     }
@@ -197,7 +300,8 @@ final class ClassicOrchestrator: ObservableObject, Identifiable, OrchestratorHos
         } + missing
         return ClassicOrchestratorRecord(goal: team.goal, turns: team.turns, engine: chosenEngine?.rawValue,
                                          members: members.isEmpty ? nil : members, controls: team.controls, run: runID?.uuidString,
-                                         leftOut: leftOutOrder.isEmpty ? nil : leftOutOrder.map(\.uuidString), name: name)
+                                         leftOut: leftOutOrder.isEmpty ? nil : leftOutOrder.map(\.uuidString), name: name,
+                                         active: lastActive.timeIntervalSince1970, last: summary)
     }
 
     private func changed() {
@@ -256,7 +360,7 @@ final class ClassicOrchestrator: ObservableObject, Identifiable, OrchestratorHos
     }
 
     var own: Own {
-        Own(name: name, goal: team.goal, turns: team.turns, controls: team.controls, chosen: chosenEngine, seat: brain.seat)
+        Own(name: name, goal: team.goal, turns: team.turns, controls: team.controls, chosen: chosenEngine, seat: mind.seat)
     }
 
     /// Everything as it was, unset ones included. Not a choice of yours, so what a new manager
@@ -265,8 +369,8 @@ final class ClassicOrchestrator: ObservableObject, Identifiable, OrchestratorHos
         name = own.name
         (team.goal, team.turns, team.controls) = (own.goal, own.turns, own.controls)
         chosenEngine = own.chosen
-        brain.preferredEngine = own.chosen
-        brain.seat = own.seat
+        mind.preferredEngine = own.chosen
+        mind.seat = own.seat
         changed()
     }
 
@@ -278,7 +382,7 @@ final class ClassicOrchestrator: ObservableObject, Identifiable, OrchestratorHos
     func setGoal(_ goal: String, for id: UUID) {
         guard id == self.id else { return }
         team.goal = goal
-        changed()
+        touch()
     }
 
     /// For what agents read; the interface uses `displayName`.
@@ -352,6 +456,7 @@ final class ClassicOrchestrator: ObservableObject, Identifiable, OrchestratorHos
     /// Only the ones started outside it wait in Unassigned for you.
     func started(_ pane: UUID, role: String?, folder: String?) {
         if let folder { launchFolders[pane] = folder }
+        lastActive = Date()
         wire([pane], role: role)
     }
 
@@ -360,6 +465,7 @@ final class ClassicOrchestrator: ObservableObject, Identifiable, OrchestratorHos
     /// Your command, once your CLIs have been found (the first one may come before that).
     func command(_ text: String) {
         Journal.record(.orchestrator, project: projectName, "You told \(displayName): \(text)")
+        touch()
         guard brain.engines == nil else { return brain.command(text) }
         // Finding them can take a few seconds the first time: say so instead of sitting silent.
         brain.add(.event, "Looking for Claude Code and Codex on this Mac…")
@@ -374,7 +480,7 @@ final class ClassicOrchestrator: ObservableObject, Identifiable, OrchestratorHos
     func agentsChanged(_ events: [OrchestratorRelay.Event]) {
         let updates = orchestratorUpdates(id, events: events)
         guard !updates.isEmpty else { return }
-        brain.agentsChanged(updates)
+        mind.agentsChanged(updates)
     }
 
     var status: OrchestratorStatus {
@@ -382,89 +488,17 @@ final class ClassicOrchestrator: ObservableObject, Identifiable, OrchestratorHos
         let activities = agents.map { ($0.pane, agentInfo($0.pane)?.activity) }
         let asking = activities.filter { $0.1 == .needsPermission }.map(\.0)
         let names = asking.isEmpty ? [] : labels().filter { asking.contains($0.pane) }.map(\.label)
-        return OrchestratorStatus(running: brain.running, busy: brain.busy, turn: brain.turn, limit: brain.limit,
-                                  working: activities.filter { $0.1 == .working }.count, needPermission: names,
-                                  ending: brain.ending, wired: agents.count, reviewing: brain.proposed != nil)
-    }
-}
-
-/// An orchestrator's state in one line, for the sidebar and the window's header.
-struct OrchestratorStatus: Equatable {
-    enum Tone { case idle, working, needsYou, stopped, done }
-
-    var running = false
-    /// Its brain is thinking.
-    var busy = false
-    var turn = 0
-    var limit = OrchestratorTeams.turns
-    /// How many wired agents are working.
-    var working = 0
-    /// The wired agents waiting for your permission, by name.
-    var needPermission: [String] = []
-    var ending: OrchestratorBrain.Ending?
-    var wired = 0
-    /// Its plan is waiting for you to look it over.
-    var reviewing = false
-
-    var tone: Tone {
-        if reviewing { return .needsYou }
-        if running { return needPermission.isEmpty ? .working : .needsYou }
-        switch ending {
-        case .stopped, .interrupted: return .stopped
-        case .done: return .done
-        case nil: return .idle
+        let working = activities.filter { $0.1 == .working }.count
+        // Not read back yet: as the file had it. A run that wasn't ended was cut short.
+        if asleep != nil, let kept {
+            let ending: OrchestratorBrain.Ending = kept.ending == "done" ? .done : kept.ending == "stopped" ? .stopped : .interrupted
+            return OrchestratorStatus(turn: kept.turn, limit: mind.limit, working: working, needPermission: names, ending: ending,
+                                      wired: agents.count, reviewing: kept.plan == true && ending == .interrupted)
         }
+        return OrchestratorStatus(running: mind.running, busy: mind.busy, turn: mind.turn, limit: mind.limit,
+                                  working: working, needPermission: names,
+                                  ending: mind.ending, wired: agents.count, reviewing: mind.proposed != nil)
     }
-
-    /// "Turn 3 of 12 · 2 working", "Waiting on you: Ada needs permission", "Stopped", "Idle".
-    var line: String {
-        switch tone {
-        case .idle: return "Idle"
-        case .stopped: return ending == .interrupted ? "Cut short at turn \(max(turn, 1))" : "Stopped"
-        case .done: return "Done"
-        case .needsYou:
-            if reviewing { return "Waiting on you: look over its plan" }
-            switch needPermission.count {
-            case 1: return "Waiting on you: \(needPermission[0]) needs permission"
-            case 2: return "Waiting on you: \(needPermission[0]) and \(needPermission[1]) need permission"
-            default: return "Waiting on you: \(needPermission.count) agents need permission"
-            }
-        case .working:
-            let turns = "Turn \(max(turn, 1)) of \(limit)"
-            if busy { return turns + " · thinking" }
-            return turns + (working > 0 ? " · \(working) working" : " · waiting")
-        }
-    }
-}
-
-/// What the sidebar's Orchestrator section shows for the project of the tab it's in.
-struct OrchestratorGlance: Equatable {
-    /// The project's root, or nil when the tab has no folder yet.
-    var root: String?
-    var project = ""
-    /// Its manager's name, once it has one.
-    var manager: String?
-    var goal: String?
-    /// The latest error, while it's the last thing that happened.
-    var problem: String?
-    var status = OrchestratorStatus()
-}
-
-/// A pane the Wire menu offers.
-struct OrchestratorWireChoice: Identifiable, Equatable {
-    let id: UUID
-    let label: String
-    let detail: String?
-    let isAgent: Bool
-}
-
-/// A project's panes in the Wire menu.
-struct OrchestratorWireGroup: Identifiable, Equatable {
-    /// The project's root.
-    let id: String
-    let name: String
-    let choices: [OrchestratorWireChoice]
-    var agents: [UUID] { choices.filter(\.isAgent).map(\.id) }
 }
 
 /// Every project's classic orchestrator: one per project root, made when you first open or
@@ -492,6 +526,7 @@ final class ClassicOrchestrators: ObservableObject {
     private let relay = OrchestratorRelay()
     private var observers: [NSObjectProtocol] = []
     private var roots = BoundedCache<String, (root: String, found: Date)>(limit: 512)
+    private var titles = BoundedCache<String, (title: String, manager: String, found: Date)>(limit: 512)
     private var started = false
     private let begun = Date()
     private let live: Bool
@@ -536,6 +571,15 @@ final class ClassicOrchestrators: ObservableObject {
 
     // MARK: Looking up
 
+    /// What a folder is called and what its manager is called when you haven't named it. Both ask
+    /// the disk, and the list asks for every team each time it reads, so they're kept for half a minute.
+    func named(_ root: String) -> (title: String, manager: String) {
+        if let cached = titles.peek(root), Date().timeIntervalSince(cached.found) < 30 { return (cached.title, cached.manager) }
+        let found = (ProjectPath.title(root), ManagerName.standard(folder: root))
+        titles[root] = (found.0, found.1, Date())
+        return found
+    }
+
     /// The project a folder is in: its git root, or the folder itself.
     func root(of folder: String) -> String {
         if let cached = roots.peek(folder), Date().timeIntervalSince(cached.found) < 15 { return cached.root }
@@ -577,11 +621,14 @@ final class ClassicOrchestrators: ObservableObject {
         // While windows are still coming back after a launch, its agents may yet.
         if returning[root] == nil, let members = records[root]?.members { bringBack(members, to: orchestrator) }
         // After the brain's change has landed, not while it's being made.
-        watching[orchestrator.id] = orchestrator.brain.objectWillChange.sink { [weak self] _ in
-            DispatchQueue.main.async { self?.pulse.send() }
+        watching[orchestrator.id] = orchestrator.mind.objectWillChange.sink { [weak self, weak orchestrator] _ in
+            DispatchQueue.main.async {
+                self?.pulse.send()
+                orchestrator?.noteRun()
+            }
         }
         // Finds your CLIs (off the main thread, once for the app).
-        if live { orchestrator.brain.lookUp() }
+        if live { orchestrator.mind.lookUp() }
         return orchestrator
     }
 
@@ -700,6 +747,7 @@ final class ClassicOrchestrators: ObservableObject {
                 current?.unwire(pane)
                 target.wire([pane], role: role)
             }
+            target.touch()
         }
         return going
     }
@@ -726,6 +774,31 @@ final class ClassicOrchestrators: ObservableObject {
         records[root]?.members?.removeAll { gone.contains($0.pane) }
         if records[root] != nil, records[root]?.name == nil { records[root]?.name = ManagerName.standard(folder: root) }
         records[root] = records[root]?.checked
+        save()
+        pulse.send()
+    }
+
+    private var tidied = Date.distantPast
+
+    /// Agents without a terminal: notes when each was first found so, and forgets the ones found
+    /// so a week ago. A minute apart at most, and not while windows may still be coming back
+    /// after a launch (`settled` says otherwise, for tests).
+    func tidyMissing(now: Date = Date(), settled: Bool? = nil) {
+        guard now.timeIntervalSince(tidied) >= 60, settled ?? (returning.isEmpty && now.timeIntervalSince(begun) > 30) else { return }
+        tidied = now
+        for orchestrator in list { orchestrator.tidyMissing(now: now) }
+        let open = Set(ClassicPanes.all.map(\.surface.id.uuidString))
+        var fewer = false
+        for (root, record) in records where orchestrator(root: root) == nil {
+            guard let members = record.members else { continue }
+            let kept = TeamsTidy.kept(members, open: open, now: now)
+            guard kept != members else { continue }
+            records[root]?.members = kept.isEmpty ? nil : kept
+            // The team stays, by its name when it has nothing else.
+            if record.name == nil { records[root]?.name = ManagerName.standard(folder: root) }
+            fewer = true
+        }
+        guard fewer else { return }
         save()
         pulse.send()
     }
@@ -767,7 +840,7 @@ final class ClassicOrchestrators: ObservableObject {
         returning[root] = nil
         for orchestrator in gone {
             watching[orchestrator.id] = nil
-            orchestrator.brain.stop(quietly: true)
+            orchestrator.mind.stop(quietly: true)
             relay.forget(orchestrator: orchestrator.id)
             for member in orchestrator.team.members { relay.forget(pane: member.tile) }
             if live { AgentToolWindows.close(id: Self.windowID(root)) }
@@ -817,7 +890,7 @@ final class ClassicOrchestrators: ObservableObject {
     /// The feature was turned off: nothing keeps running, and its windows close.
     func turnedOff() {
         for orchestrator in list {
-            orchestrator.brain.stop(quietly: true)
+            orchestrator.mind.stop(quietly: true)
             relay.forget(orchestrator: orchestrator.id)
             AgentToolWindows.close(id: Self.windowID(orchestrator.root))
         }
@@ -891,7 +964,7 @@ final class ClassicOrchestrators: ObservableObject {
     /// One whose plan is waiting for you isn't working: it comes back still waiting.
     var workingRuns: [(root: String, run: UUID)] {
         list.compactMap { orchestrator in
-            let brain = orchestrator.brain
+            let brain = orchestrator.mind
             guard brain.running, brain.proposed == nil, let run = brain.record?.id else { return nil }
             return (orchestrator.root, run)
         }
@@ -976,7 +1049,9 @@ final class ClassicOrchestrators: ObservableObject {
         glance.manager = orchestrator.name
         glance.goal = orchestrator.team.goal
         glance.status = orchestrator.status
-        if let last = orchestrator.brain.log.last, last.kind == .error { glance.problem = last.text }
+        // The tab in front of you has its manager's run read back; the others wait until they're looked at.
+        if orchestrator.isAsleep, controller.window?.occlusionState.contains(.visible) == true { orchestrator.wake(later: true) }
+        if let last = orchestrator.mind.log.last, last.kind == .error { glance.problem = last.text }
         return glance
     }
 

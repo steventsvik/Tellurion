@@ -13,6 +13,8 @@ struct ClassicOrchestratorRecord: Codable, Equatable {
         var name: String?
         /// The agent that started it, if one did.
         var startedBy: Starter?
+        /// When its terminal was first found gone (seconds since 1970): it's forgotten a week on.
+        var missingSince: Double?
     }
 
     /// An agent that started another: its pane, and what it was called then.
@@ -39,6 +41,34 @@ struct ClassicOrchestratorRecord: Codable, Equatable {
     var leftOut: [String]?
     /// What you call it.
     var name: String?
+    /// When you or the manager last said or did something here (seconds since 1970).
+    var active: Double?
+    /// Where its run stood when that was last written, so the list can say so without reading the run.
+    var last: Last?
+
+    struct Last: Codable, Equatable {
+        /// The run this is about.
+        var run: String
+        /// "done" or "stopped"; nil for a run that was still going, or was cut short.
+        var ending: String?
+        var turn: Int
+        /// A plan was waiting for you.
+        var plan: Bool?
+        /// The manager's last words.
+        var says: String?
+
+        var checked: Last? {
+            guard let id = UUID(uuidString: run) else { return nil }
+            return Last(run: id.uuidString, ending: ending.flatMap { ["done", "stopped"].contains($0) ? $0 : nil }, turn: min(max(turn, 0), 10_000),
+                        plan: plan == true ? true : nil, says: says.map { OrchestratorTeams.clip($0, 200) })
+        }
+    }
+
+    /// A time from the file, unless it's no time at all or one that hasn't come yet.
+    static func time(_ seconds: Double?, now: Date = Date()) -> Double? {
+        guard let seconds, seconds.isFinite, seconds > 0 else { return nil }
+        return min(seconds, now.timeIntervalSince1970)
+    }
 
     /// The turn limits on offer.
     static let turnChoices = [4, 8, 12, 20, 40]
@@ -57,7 +87,7 @@ struct ClassicOrchestratorRecord: Codable, Equatable {
             guard let id = UUID(uuidString: member.pane), seen.insert(id.uuidString).inserted else { return nil }
             let role = member.role.map { OrchestratorTeams.clip($0.trimmingCharacters(in: .whitespacesAndNewlines), 60) }
             return Member(pane: id.uuidString, role: role?.isEmpty == false ? role : nil, name: ManagerName.clean(member.name),
-                          startedBy: member.startedBy?.checked)
+                          startedBy: member.startedBy?.checked, missingSince: Self.time(member.missingSince))
         }
         if record.members?.isEmpty == true { record.members = nil }
         record.controls = controls.map(\.checked).flatMap { $0.isEmpty ? nil : $0 }
@@ -69,9 +99,13 @@ struct ClassicOrchestratorRecord: Codable, Equatable {
         }
         if record.leftOut?.isEmpty == true { record.leftOut = nil }
         record.name = ManagerName.clean(name)
+        record.active = Self.time(active)
+        // Only about the run it's on.
+        record.last = last?.checked.flatMap { $0.run == record.run ? $0 : nil }
         return record
     }
 
+    /// A date alone keeps nothing: there's a team only while there's something else to it.
     var isEmpty: Bool { goal == nil && turns == nil && engine == nil && members == nil && controls == nil && run == nil && leftOut == nil && name == nil }
 }
 
