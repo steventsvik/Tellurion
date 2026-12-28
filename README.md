@@ -121,7 +121,8 @@ Run a security test on what you build, with a model on your own Mac. See the req
 **And when you want more:**
 
 - **[Your terminal on your phone](https://steventsvik.github.io/Tellurion/guide/#your-terminal-on-your-phone):** every tab, live, over your own Tailscale network.
-- **[An orchestrator](https://steventsvik.github.io/Tellurion/guide/#orchestrator):** one command, and a lead agent splits the work between the others.
+- **[Teams](https://steventsvik.github.io/Tellurion/guide/#orchestrator):** give a manager one command and it splits the work between its agents. Save a team, and open it again when you need it.
+- **[Boards](https://steventsvik.github.io/Tellurion/guide/#board):** every terminal as a tile on a canvas, arranged in one click.
 - **[Standing agents](https://steventsvik.github.io/Tellurion/guide/#standing-agents) and [scheduled tasks](https://steventsvik.github.io/Tellurion/guide/#scheduled-tasks):** agents with a job, started by the clock or by GitHub.
 - **[Budgets](https://steventsvik.github.io/Tellurion/guide/#budgets) and [flight rules](https://steventsvik.github.io/Tellurion/guide/#flight-rules):** cap what an agent may spend, and write down what it may never do.
 - **[Local models](https://steventsvik.github.io/Tellurion/guide/#local-models):** chat with a model on your Mac, or run Codex on one, offline.
