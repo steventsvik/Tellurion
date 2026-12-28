@@ -130,9 +130,9 @@ final class Housekeeping: ObservableObject {
         var idleSince: Double?
     }
 
-    private static var historyURL: URL {
-        URL(fileURLWithPath: NSHomeDirectory()).appendingPathComponent(".ghostty-extreme/background-activity.json")
-    }
+    static var historyURL: URL { AgentTools.root.appendingPathComponent("background-activity.json") }
+    /// Left by a Docker session that started Colima (see DockerSession), so it can be stopped again.
+    static var startedColima: URL { AgentTools.root.appendingPathComponent("colima-started") }
 
     private init() {
         // A light scan every five minutes keeps "last used" honest while nobody's looking.
@@ -459,7 +459,7 @@ final class Housekeeping: ObservableObject {
             }
             history[item.id] = seen
             item.detail = "\(cpus) CPUs · \(Self.bytes(item.reserved)) memory reserved · \(containers.count) container\(containers.count == 1 ? "" : "s")"
-            if profile == "default" && FileManager.default.fileExists(atPath: NSHomeDirectory() + "/.ghostty-extreme/colima-started") {
+            if profile == "default" && FileManager.default.fileExists(atPath: Self.startedColima.path) {
                 item.reasons.append("Started by a Tellurion Docker session")
             }
             items.append(item)
@@ -533,7 +533,7 @@ final class Housekeeping: ObservableObject {
                 }
             case .colimaStop(let profile):
                 if let colima = Self.which("colima") { _ = Self.run(colima, ["stop", "-p", profile], timeout: 120) }
-                if profile == "default" { try? FileManager.default.removeItem(atPath: NSHomeDirectory() + "/.ghostty-extreme/colima-started") }
+                if profile == "default" { try? FileManager.default.removeItem(at: Self.startedColima) }
             case .dockerStop(let context, let id):
                 if let docker = Self.which("docker") { _ = Self.run(docker, ["--context", context, "stop", id], timeout: 60) }
             case .launchdStop(let label):

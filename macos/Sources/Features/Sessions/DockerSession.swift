@@ -84,7 +84,7 @@ enum DockerSessions {
         // The home folder, anything above it, and the folders in it that hold keys and
         // app data: sharing any of those shares nearly everything.
         if path == "/" || path == home || home.hasPrefix(path.hasSuffix("/") ? path : path + "/") { return "-home" }
-        let kept = [".ssh", ".aws", ".gnupg", ".config", ".kube", ".docker", "Library", ".ghostty-extreme"]
+        let kept = [".ssh", ".aws", ".gnupg", ".config", ".kube", ".docker", "Library", DataHome.folderName]
         if kept.contains(where: { path == home + "/" + $0 || path.hasPrefix(home + "/" + $0 + "/") }) { return "-home" }
         return shellQuote(path)
     }
@@ -147,7 +147,7 @@ enum DockerSessions {
         colima start || back_to_mac
         # Remember that this session started it, so it's stopped again afterwards.
         started_colima=1
-        mkdir -p "$HOME/.ghostty-extreme" && date +%s > "$HOME/.ghostty-extreme/colima-started"
+        mkdir -p "${TELLURION_TEST_HOME:-$HOME}/.ghostty-extreme" && date +%s > "${TELLURION_TEST_HOME:-$HOME}/.ghostty-extreme/colima-started"
       else
         echo "Docker isn't running. Start Docker Desktop, OrbStack or Colima, then try again."
         back_to_mac
@@ -193,9 +193,9 @@ enum DockerSessions {
     docker run "${args[@]}" "$image" "${cmd[@]}"
     # The VM uses gigabytes of memory: if a Tellurion session started it and no
     # containers are left running, stop it.
-    if [ -f "$HOME/.ghostty-extreme/colima-started" ] && [ -z "$(docker ps -q 2>/dev/null)" ]; then
+    if [ -f "${TELLURION_TEST_HOME:-$HOME}/.ghostty-extreme/colima-started" ] && [ -z "$(docker ps -q 2>/dev/null)" ]; then
       echo "Stopping Docker (Colima); nothing else is using it…"
-      colima stop >/dev/null 2>&1 && rm -f "$HOME/.ghostty-extreme/colima-started"
+      colima stop >/dev/null 2>&1 && rm -f "${TELLURION_TEST_HOME:-$HOME}/.ghostty-extreme/colima-started"
     fi
     back_to_mac
     """

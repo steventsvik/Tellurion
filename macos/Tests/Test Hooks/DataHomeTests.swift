@@ -1,0 +1,122 @@
+import Foundation
+import Testing
+@testable import Ghostty
+
+/// The guard that keeps tests out of the user's own `~/.ghostty-extreme`. "The user" here is a
+/// folder made for the test; the real one is only ever named, to deny it to the app started below.
+struct DataHomeTests {
+    private let scratch: URL
+    private let user: String
+
+    init() throws {
+        scratch = FileManager.default.temporaryDirectory.appendingPathComponent("data-home-\(UUID().uuidString)", isDirectory: true)
+        user = scratch.appendingPathComponent("user").path
+        try FileManager.default.createDirectory(atPath: user + "/.ghostty-extreme/boards", withIntermediateDirectories: true)
+    }
+
+    private let installed = DataHome.Launch(bundleID: DataHome.installedID)
+
+    private func refuses(_ testHome: String?, _ launch: DataHome.Launch) -> Bool {
+        if case .refuse = DataHome.choose(testHome: testHome, userHome: user, launch: launch) { return true }
+        return false
+    }
+
+    @Test func theInstalledAppOpenedAsUsualUsesTheHomeFolder() {
+        defer { try? FileManager.default.removeItem(at: scratch) }
+        #expect(DataHome.choose(testHome: nil, userHome: user, launch: installed) == .use(user))
+        // Its program started through a link has no bundle, and is no test either.
+        #expect(DataHome.choose(testHome: nil, userHome: user, launch: .init(bundleID: nil)) == .use(user))
+    }
+
+    @Test func everyKindOfTestIsRefusedWithoutAFolderOfItsOwn() {
+        defer { try? FileManager.default.removeItem(at: scratch) }
+        #expect(refuses(nil, .init(bundleID: DataHome.installedID, hostsTests: true)))
+        #expect(refuses(nil, .init(bundleID: DataHome.installedID + ".debug")))
+        #expect(refuses(nil, .init(bundleID: DataHome.installedID + ".test20")))
+        #expect(refuses(nil, .init(bundleID: DataHome.installedID, switches: ["TELLURION_TEST_BOARD"])))
+    }
+
+    @Test func aTestWithAFolderOfItsOwnUsesIt() {
+        defer { try? FileManager.default.removeItem(at: scratch) }
+        let own = scratch.appendingPathComponent("own").path
+        // Whether or not it's there yet.
+        #expect(DataHome.choose(testHome: own, userHome: user, launch: .init(hostsTests: true)) == .use(own))
+        try? FileManager.default.createDirectory(atPath: own + "/.ghostty-extreme", withIntermediateDirectories: true)
+        #expect(DataHome.choose(testHome: own, userHome: user, launch: .init(hostsTests: true)) == .use(own))
+    }
+
+    @Test func aFolderThatLeadsBackToTheUsersIsRefused() throws {
+        defer { try? FileManager.default.removeItem(at: scratch) }
+        let files = FileManager.default
+        let link = scratch.appendingPathComponent("link").path
+        try files.createSymbolicLink(atPath: link, withDestinationPath: user)
+        let linkedInside = scratch.appendingPathComponent("linked-inside").path
+        try files.createDirectory(atPath: linkedInside, withIntermediateDirectories: true)
+        try files.createSymbolicLink(atPath: linkedInside + "/.ghostty-extreme", withDestinationPath: user + "/.ghostty-extreme")
+        for home in [user, user + "/", user + "/../user", link, linkedInside, user + "/.ghostty-extreme",
+                     user + "/.ghostty-extreme/boards", user + "/.ghostty-extreme/not-there-yet", "relative/folder"] {
+            #expect(refuses(home, .init(hostsTests: true)), "\(home)")
+            #expect(refuses(home, installed), "\(home)")
+        }
+    }
+
+    /// This run, and everything the app tidies, prunes or saves over as it launches.
+    @Test func whatALaunchTidiesIsUnderTheTestHome() throws {
+        defer { try? FileManager.default.removeItem(at: scratch) }
+        let home = try #require(TestHooks.home)
+        #expect(DataHome.Launch.current.hostsTests)
+        #expect(DataHome.path == home)
+        let places = [
+            AgentTools.root.path, AgentTools.supportFolder.path, HookInstaller.hooksFolder.path, HookInstaller.binFolder.path,
+            // Runs past the newest fifty, and older than a month.
+            OrchestratorJournal.folder.path,
+            // Saved without the terminals that didn't come back.
+            ClassicOrchestratorStore.standard.file.path,
+            // Status files, restart notes and old logs; requests nobody waited for.
+            LocalhostSessions.directory.path, AgentControl.directory.path,
+            // The note that the app is running, and its reports.
+            AppHealth.folder.path, AppHealth.runningFile.path,
+            // Addresses of servers that are gone.
+            AppleModelServer.infoFile.path, VeniceAccount.proxyInfoFile.path,
+            BoardStore.folder.path, DesignStore.folder.path, Journal.folder.path, StandingAgents.root.path, ScheduledStore.folder.path,
+            // These three were put together by hand and went to the real folder whatever the test home.
+            Housekeeping.historyURL.path, Housekeeping.startedColima.path,
+        ] + AgentTools.promptFolders.map { AgentTools.root.appendingPathComponent($0).path }
+        for place in places { #expect(place.hasPrefix(home + "/"), "\(place)") }
+
+        let project = scratch.appendingPathComponent("project")
+        try FileManager.default.createDirectory(at: project, withIntermediateDirectories: true)
+        let shadow = try #require(ReviewInbox.shadowRepo(for: project.path))
+        #expect(shadow.hasPrefix(home + "/"))
+    }
+
+    /// The app itself, started as a test copy whose test home was forgotten, says so and quits.
+    /// The system denies it the real folder all the while, so a broken guard can't do harm here:
+    /// the app would keep running, and fail this by still being there.
+    @Test func theAppQuitsRatherThanUseTheRealFolder() throws {
+        defer { try? FileManager.default.removeItem(at: scratch) }
+        let program = try #require(Bundle.main.executablePath)
+        let real = NSHomeDirectory() + "/.ghostty-extreme"
+        let support = NSHomeDirectory() + "/Library/Application Support/GhosttyEXTREME"
+        for home in [nil, NSHomeDirectory()] {
+            let app = Process()
+            app.executableURL = URL(fileURLWithPath: "/usr/bin/sandbox-exec")
+            app.arguments = ["-p", "(version 1)(allow default)(deny file-write* (subpath \"\(real)\") (subpath \"\(support)\"))"
+                + "(deny file-read-data (subpath \"\(real)\") (subpath \"\(support)\"))", program]
+            app.environment = ["PATH": "/usr/bin:/bin", "HOME": scratch.path].merging(home.map { ["TELLURION_TEST_HOME": $0] } ?? [:]) { $1 }
+            let errors = Pipe()
+            app.standardError = errors
+            app.standardOutput = FileHandle.nullDevice
+            try app.run()
+            let end = Date().addingTimeInterval(20)
+            while app.isRunning, Date() < end { usleep(50_000) }
+            let quit = !app.isRunning
+            if !quit { kill(app.processIdentifier, SIGKILL) }
+            app.waitUntilExit()
+            #expect(quit, "the app kept running on the real folder")
+            #expect(app.terminationReason == .exit && app.terminationStatus == DataHome.refused)
+            let said = String(data: errors.fileHandleForReading.readDataToEndOfFile(), encoding: .utf8) ?? ""
+            #expect(said.contains("Tellurion won't start") && said.contains("TELLURION_TEST_HOME"))
+        }
+    }
+}

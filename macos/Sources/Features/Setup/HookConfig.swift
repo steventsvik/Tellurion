@@ -52,7 +52,7 @@ enum HookConfig {
     /// Where the hooks are installed. Agents run them from here rather than from the repo:
     /// macOS privacy protection can block terminal processes from reading ~/Desktop or
     /// ~/Documents, which silently breaks every hook.
-    static func hooksFolder(home: String) -> String { home + "/.ghostty-extreme/agent-hooks" }
+    static func hooksFolder(home: String) -> String { home + "/\(DataHome.folderName)/agent-hooks" }
 
     /// Before the rebrand the hooks lived here. Codex ties its hook approvals to the exact
     /// command, so a working legacy path is kept rather than replaced.
