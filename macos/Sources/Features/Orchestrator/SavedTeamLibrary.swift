@@ -106,7 +106,7 @@ final class SavedTeamLibrary {
 
     static func notes(leftOut: [String], onOtherModel: [String], plain: [String] = [], team: String) -> [String] {
         var lines: [String] = []
-        if !leftOut.isEmpty { lines.append("Not in \(team) any more, since they have no tab: \(leftOut.joined(separator: ", ")).") }
+        if !leftOut.isEmpty { lines.append("Not in \(team) any more, since they aren't on the team now: \(leftOut.joined(separator: ", ")).") }
         if !onOtherModel.isEmpty {
             lines.append("On Venice or a local model, which isn't saved: \(onOtherModel.joined(separator: ", ")). Opened again, they use your usual sign-in and model.")
         }
@@ -115,7 +115,7 @@ final class SavedTeamLibrary {
     }
 
     /// Who saving under this name would drop from the saved team it writes over, for a question
-    /// before: its members that have no tab now.
+    /// before: its members that aren't on the team now.
     func leftOut(root: String, name: String) -> [String] {
         guard let old = setups.team(named: name, in: root), let orchestrator = all.orchestrator(root: root) else { return [] }
         return old.membersLeftOut(of: SavedTeamActions.panes(of: orchestrator)).map(\.title)

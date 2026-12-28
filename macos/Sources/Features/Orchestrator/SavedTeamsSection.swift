@@ -80,7 +80,7 @@ struct SavedTeamsSection: View {
         }
         let dropped = source.leftOut(root: root, name: name)
         guard !dropped.isEmpty else { return go() }
-        ask("Save over \(name)?", "No tab is open for these, so they won't be in the saved team any more: \(dropped.joined(separator: ", ")).", "Save", go)
+        ask("Save over \(name)?", "These aren't on the team now, so they won't be in the saved one any more: \(dropped.joined(separator: ", ")).", "Save", go)
     }
 
     /// Asked once the question for the name is out of the way.
