@@ -24,7 +24,9 @@ struct OrchestratorPage: View {
                     ClassicOrchestratorView(orchestrator: orchestrator, brain: orchestrator.brain, embedded: true)
                         .frame(width: 340)
                 }
-                .id(orchestrator.root)
+                .id(orchestrator.id)
+            } else if let selected {
+                OrchestratorNone(root: selected, saved: all.has(root: selected)) { setUp(selected) }
             } else {
                 Color.clear.frame(maxWidth: .infinity, maxHeight: .infinity)
             }
@@ -45,7 +47,9 @@ struct OrchestratorPage: View {
             ScrollView {
                 VStack(spacing: 2) {
                     ForEach(projects) { project in
-                        OrchestratorProjectRow(project: project, selected: project.root == selected) { pick(project.root) }
+                        OrchestratorProjectRow(project: project, selected: project.root == selected,
+                                               remove: { OrchestratorRemoval.ask(root: project.root, wired: project.wired) },
+                                               action: { pick(project.root) })
                     }
                 }
                 .padding(.horizontal, 6)
@@ -55,9 +59,18 @@ struct OrchestratorPage: View {
         .background(Tellurion.panel.opacity(0.4))
     }
 
-    /// Opens the project's orchestrator (it's made the first time, as its window makes it).
+    /// Shows the project's orchestrator, if one is open. Looking at a project neither makes one
+    /// nor opens a saved one, since both take on every agent there: that takes a button.
     private func pick(_ root: String) {
         selected = root
+        if let orchestrator = all.orchestrator(root: root) {
+            orchestrator.origin = OrchestratorProject.tabs(in: root, of: all).first ?? owner
+        }
+        refresh()
+    }
+
+    /// Opens the project's orchestrator as it was saved, or makes one. Asked for by a button.
+    private func setUp(_ root: String) {
         let tab = OrchestratorProject.tabs(in: root, of: all).first ?? owner
         orchestrator = all.open(root: root, from: tab)
         refresh()
@@ -66,6 +79,9 @@ struct OrchestratorPage: View {
     private func refresh() {
         let next = OrchestratorProject.all(all, including: selected)
         if next != projects { projects = next }
+        // Removed, or made by a command from the sidebar, while its project is on show.
+        let now = selected.flatMap { all.orchestrator(root: $0) }
+        if now !== orchestrator { orchestrator = now }
     }
 }
 
@@ -77,6 +93,8 @@ struct OrchestratorProject: Identifiable, Equatable {
     let wired: Int
     let line: String
     let tone: OrchestratorStatus.Tone
+    /// It has an orchestrator, so there's one to remove.
+    var hasOrchestrator = false
     var id: String { root }
 
     /// The open tabs working in `root`.
@@ -87,13 +105,21 @@ struct OrchestratorProject: Identifiable, Equatable {
     /// Every project with an open tab or an orchestrator, by name; `keep` stays listed even
     /// after its last tab closes, while it's the one on show.
     static func all(_ all: ClassicOrchestrators, including keep: String?) -> [OrchestratorProject] {
-        var roots = Set(TerminalWindows.all.compactMap { $0 as? TerminalController }.map { all.root(for: $0) })
-        roots.formUnion(all.list.map(\.root))
+        let open = TerminalWindows.all.compactMap { $0 as? TerminalController }.map { all.root(for: $0) }
+        return list(all, open: open, including: keep)
+    }
+
+    /// The same for the folders with an open tab (`open`). An orchestrator that's only in the
+    /// file is listed too: this is where it's opened again, or removed.
+    static func list(_ all: ClassicOrchestrators, open: [String], including keep: String?) -> [OrchestratorProject] {
+        var roots = all.knownRoots.union(open)
         if let keep { roots.insert(keep) }
         return roots.map { root in
             let status = all.orchestrator(root: root)?.status
-            return OrchestratorProject(root: root, name: ProjectPath.displayName(root), wired: status?.wired ?? 0,
-                                       line: line(status), tone: needsYou(status) ? .needsYou : status?.tone ?? .idle)
+            let kept = status == nil && all.has(root: root)
+            return OrchestratorProject(root: root, name: ProjectPath.title(root), wired: status?.wired ?? 0,
+                                       line: kept ? (open.contains(root) ? "Saved, not open" : "Saved, no terminals open") : line(status), tone: needsYou(status) ? .needsYou : status?.tone ?? .idle,
+                                       hasOrchestrator: kept || status != nil)
         }
         .sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
     }
@@ -119,6 +145,7 @@ struct OrchestratorProject: Identifiable, Equatable {
 private struct OrchestratorProjectRow: View {
     let project: OrchestratorProject
     let selected: Bool
+    let remove: () -> Void
     let action: () -> Void
     @State private var hovering = false
 
@@ -155,6 +182,77 @@ private struct OrchestratorProjectRow: View {
         .buttonStyle(.plain)
         .onHover { hovering = $0 }
         .help((project.root as NSString).abbreviatingWithTildeInPath)
+        .contextMenu {
+            Button("Remove Orchestrator…", action: remove).disabled(!project.hasOrchestrator)
+        }
+    }
+}
+
+/// A project whose orchestrator isn't open: what one would do and the way to have one, or for a
+/// saved one, the ways to open it again or remove it.
+private struct OrchestratorNone: View {
+    let root: String
+    let saved: Bool
+    let setUp: () -> Void
+
+    var body: some View {
+        VStack(spacing: 10) {
+            Text(verbatim: saved ? "The orchestrator for \(ProjectPath.title(root)) isn't open" : "No orchestrator for \(ProjectPath.title(root))").font(Tellurion.font(.body, weight: .semibold)).foregroundColor(Tellurion.text)
+            Text(saved ? "Its goal and settings are saved from before. Opening it takes on the agents already in this folder."
+                 : "It hands work to the agents in this folder and reads their answers. Setting one up takes on the agents already here.")
+                .font(Tellurion.font(.label)).foregroundColor(Tellurion.muted).multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: 320)
+            HStack(spacing: 8) {
+                Button(saved ? "Open Orchestrator" : "Set Up Orchestrator", action: setUp).buttonStyle(TellurionButtonStyle())
+                if saved {
+                    Button("Remove…") { OrchestratorRemoval.ask(root: root, wired: 0) }.buttonStyle(TellurionButtonStyle())
+                }
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+}
+
+/// A project's orchestrator in a window of its own, or the way to set one up.
+struct OrchestratorWindowView: View {
+    let root: String
+    weak var tab: TerminalController?
+    @ObservedObject private var all = ClassicOrchestrators.shared
+
+    var body: some View {
+        if let orchestrator = all.orchestrator(root: root) {
+            ClassicOrchestratorView(orchestrator: orchestrator, brain: orchestrator.brain).id(orchestrator.id)
+        } else {
+            OrchestratorNone(root: root, saved: all.has(root: root)) { all.open(root: root, from: tab) }
+        }
+    }
+}
+
+/// Asks before a project's orchestrator is removed.
+enum OrchestratorRemoval {
+    /// What the question says will happen to the terminals.
+    static func explanation(wired: Int) -> String {
+        let agents = wired == 0 ? "No terminal is closed."
+            : wired == 1 ? "Its agent keeps running in its tab." : "Its \(wired) agents keep running in their tabs."
+        return agents + " The orchestrator stops, and its goal, roles and settings for this folder are forgotten."
+    }
+
+    static func ask(root: String, wired: Int) {
+        let alert = NSAlert()
+        alert.messageText = "Remove the orchestrator for \(ProjectPath.title(root))?"
+        alert.informativeText = explanation(wired: wired)
+        alert.addButton(withTitle: "Remove")
+        alert.addButton(withTitle: "Cancel")
+        let finish: (NSApplication.ModalResponse) -> Void = { response in
+            guard response == .alertFirstButtonReturn else { return }
+            ClassicOrchestrators.shared.remove(root: root)
+        }
+        if let window = NSApp.keyWindow {
+            alert.beginSheetModal(for: window, completionHandler: finish)
+        } else {
+            finish(alert.runModal())
+        }
     }
 }
 
@@ -207,6 +305,9 @@ struct OrchestratorMap: View {
     @State private var choices: [OrchestratorWireGroup] = []
     @State private var status = OrchestratorStatus()
     @State private var showsControls = false
+    /// When an agent was last let go here. Its Manage button can come up right where Stop
+    /// managing was, and a double-click mustn't take it straight on again.
+    @State private var letGo = Date.distantPast
 
     /// The project's own tabs that aren't managed.
     private var loose: [OrchestratorWireChoice] { choices.first { $0.id == orchestrator.root }?.choices ?? [] }
@@ -225,12 +326,18 @@ struct OrchestratorMap: View {
                         OrchestratorAgentRow(agent: agent,
                                              focus: { focus(agent.id) },
                                              role: { OrchestratorRoleMenu.popUp(current: agent.role) { orchestrator.setRole($0, for: agent.id) } },
-                                             unwire: { orchestrator.unwire(agent.id) })
+                                             unwire: {
+                                                 letGo = Date()
+                                                 orchestrator.unwire(agent.id)
+                                             })
                     }
                 }
                 ForEach(loose) { choice in
                     OrchestratorBranch(last: false, dashed: true, lit: false) {
-                        OrchestratorLooseRow(choice: choice) { orchestrator.wire([choice.id]) }
+                        OrchestratorLooseRow(choice: choice) {
+                            guard Date().timeIntervalSince(letGo) > max(0.5, NSEvent.doubleClickInterval) else { return }
+                            orchestrator.wire([choice.id])
+                        }
                     }
                 }
                 OrchestratorBranch(last: true, dashed: true, lit: false) { addRow }
@@ -285,7 +392,7 @@ struct OrchestratorMap: View {
                 OrchestratorOrb(busy: brain.busy, listening: false).frame(width: 28, height: 28)
                 VStack(alignment: .leading, spacing: 1) {
                     Text("Orchestrator").font(Tellurion.font(.body, weight: .semibold)).foregroundColor(Tellurion.text)
-                    Text(verbatim: orchestrator.projectName).font(Tellurion.font(.caption)).foregroundColor(Tellurion.muted).lineLimit(1)
+                    Text(verbatim: ProjectPath.title(orchestrator.root)).font(Tellurion.font(.caption)).foregroundColor(Tellurion.muted).lineLimit(1)
                 }
                 Spacer(minLength: 8)
                 HStack(spacing: 5) {
@@ -321,6 +428,9 @@ struct OrchestratorMap: View {
                 }
                 .fixedSize()
                 .help("How many turns it takes on its own per command")
+                Button("Remove…") { OrchestratorRemoval.ask(root: orchestrator.root, wired: agents.count) }
+                    .buttonStyle(TellurionButtonStyle())
+                    .help("Remove this orchestrator. Its agents keep running")
             }
         }
         .padding(12)
@@ -468,7 +578,10 @@ private struct OrchestratorBranch<Content: View>: View {
     }
 }
 
-/// A managed agent: who it is and its role, what it's for, what it's at. Click to go to it.
+/// A managed agent: who it is and its role, what it's for, what it's at. Clicking that goes to
+/// its terminal. The button to stop managing it has a side of its own, always there: when a row
+/// goes, the next one moves up under the pointer, and a click meant for its button must never
+/// open its terminal instead.
 private struct OrchestratorAgentRow: View {
     let agent: OrchestratorMapAgent
     let focus: () -> Void
@@ -478,6 +591,40 @@ private struct OrchestratorAgentRow: View {
 
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: Tellurion.Radius.card, style: .continuous)
+        HStack(alignment: .top, spacing: 0) {
+            about
+                .padding([.vertical, .leading], 10)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .contentShape(Rectangle())
+                .onTapGesture(perform: focus)
+                .help("Go to \(agent.name)'s terminal")
+            VStack(alignment: .trailing, spacing: 4) {
+                Button(action: unwire) {
+                    Text("Stop managing").font(Tellurion.font(.micro))
+                        .foregroundColor(hovering ? Tellurion.text : Tellurion.muted)
+                        .padding(.horizontal, 8).frame(height: 24)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .help("It keeps running; the orchestrator stops sending it work")
+                if let since = agent.since {
+                    Text(OrchestratorAgentRow.elapsed(since)).font(Tellurion.font(.micro)).monospacedDigit()
+                        .foregroundColor(Tellurion.muted).padding(.horizontal, 8)
+                }
+            }
+            .padding(.vertical, 6).padding(.trailing, 4)
+        }
+        .background(shape.fill(hovering ? Tellurion.raised : Tellurion.panel))
+        .overlay(shape.strokeBorder(agent.needsYou ? Tellurion.gold.opacity(0.7) : Tellurion.lineStrong, lineWidth: 1))
+        .onHover { hovering = $0 }
+        .contextMenu {
+            Button("Go to Terminal", action: focus)
+            Button("Stop Managing", action: unwire)
+        }
+        .accessibilityElement(children: .contain)
+    }
+
+    private var about: some View {
         VStack(alignment: .leading, spacing: 5) {
             HStack(spacing: 8) {
                 AgentSprite(kind: agent.kind, pixel: 1.5).frame(width: 20, height: 16)
@@ -492,16 +639,6 @@ private struct OrchestratorAgentRow: View {
                 }
                 .buttonStyle(.plain)
                 .help("What this agent does for the orchestrator. Click to change.")
-                Spacer(minLength: 4)
-                if hovering {
-                    Button(action: unwire) {
-                        Text("Stop managing").font(Tellurion.font(.micro)).foregroundColor(Tellurion.muted)
-                    }
-                    .buttonStyle(.plain)
-                    .help("It keeps running; the orchestrator stops sending it work")
-                } else if let since = agent.since {
-                    Text(OrchestratorAgentRow.elapsed(since)).font(Tellurion.font(.micro)).monospacedDigit().foregroundColor(Tellurion.muted)
-                }
             }
             Text(verbatim: agent.task ?? "No task yet")
                 .font(Tellurion.font(.label))
@@ -515,15 +652,6 @@ private struct OrchestratorAgentRow: View {
                     .lineLimit(1)
             }
         }
-        .padding(10)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(shape.fill(hovering ? Tellurion.raised : Tellurion.panel))
-        .overlay(shape.strokeBorder(agent.needsYou ? Tellurion.gold.opacity(0.7) : Tellurion.lineStrong, lineWidth: 1))
-        .contentShape(Rectangle())
-        .onTapGesture(perform: focus)
-        .onHover { hovering = $0 }
-        .help("Go to \(agent.name)'s terminal")
-        .accessibilityElement(children: .contain)
     }
 
     static func elapsed(_ date: Date) -> String {

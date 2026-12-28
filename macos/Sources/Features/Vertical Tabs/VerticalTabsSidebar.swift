@@ -701,9 +701,9 @@ private struct VerticalTabGroup: View {
 
     @ViewBuilder
     private var contextMenu: some View {
-        if let project = VerticalTabsProjects.project(of: controller),
+        if let project = VerticalTabsProjects.tab(controller)?.place,
            UserDefaults.standard.verticalTabsUngroupedProjects.contains(project.id) {
-            Button("Group \(ProjectPath.displayName(project.root)) Tabs Again") {
+            Button("Group \(ProjectPath.title(project.root)) Tabs Again") {
                 VerticalTabsProjects.shared.regroup(project.id)
             }
             Divider()

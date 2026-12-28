@@ -49,6 +49,9 @@ What changed in each Tellurion (formerly GhosttyEXTREME) release. Work in progre
   - A board nobody can see no longer redraws each time an agent does something.
   - Terminals too small to read, with the board zoomed out below 45%, refresh ten times a second. Zooming in or clicking into one brings back its full speed at once.
 - **Board: agents resume after a quick quit.** Quitting right after opening Tellurion, or a crash then, lost which agents and sessions a board's terminals had, so they came back as plain shells. What was saved is now kept until each agent has reported in.
+- **Orchestrator: remove one for good.** **Remove…** on the Orchestrator page, or a right-click on a project there, takes its orchestrator away, in any folder, the home folder included, and also when its agents' tabs are long closed: those are listed as saved, with no terminals open. Its agents keep running. Opening the page or the orchestrator's window no longer sets one up, or opens a saved one, by itself: there's a button for each.
+- **Orchestrator: Stop managing no longer opens a terminal.** The button showed only while the pointer was over an agent's card, and the rest of the card opened that agent's tab. When one card went, the next moved up under the pointer, so a second click could land you in another agent's terminal. The button now has a place of its own, always there. An agent you stop managing also stays out after Tellurion restarts, where it used to be taken on again.
+- **Sidebar: agents in the home folder are together.** Agents in the home folder were listed one by one between the projects. Two or more are now gathered under **Home** (plain shells there stay where they are), and agents that an orchestrator manages are listed with its project, wherever each of them works.
 
 ## 2.7.1
 
