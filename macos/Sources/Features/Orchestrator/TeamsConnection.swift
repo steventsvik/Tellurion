@@ -66,11 +66,13 @@ final class TeamsConnection: SavedTeamsSource {
 
     func closing(_ id: UUID) -> SavedTeamQuestion? {
         library.closing(id).map { asked in
-            SavedTeamQuestion(title: asked.title, tabs: asked.items.map(\.label), message: asked.message, button: asked.button) { [library, all] in
+            SavedTeamQuestion(title: asked.title, tabs: asked.items.map(\.label), message: asked.message, button: asked.button) { [library, setups, all] in
+                let manager = setups.team(id).flatMap { all.orchestrator(root: $0.folder) }
+                let mine = asked.items.map(\.pane).filter { manager?.isWired($0) == true }
                 try library.close(id, asked: asked)
                 // At once, not when the tabs are seen to be gone: opened again or quit right
-                // after, the team would still count them.
-                all.release(asked.items.map(\.pane))
+                // after, the team would still count them. One that moved to another team since stays there.
+                all.release(mine)
             }
         }
     }
