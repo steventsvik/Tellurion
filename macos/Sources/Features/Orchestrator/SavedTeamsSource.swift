@@ -48,6 +48,8 @@ protocol SavedTeamsSource: AnyObject {
     func rows() -> [SavedTeamRow]
     /// Saves the open team in this folder under a name. Answers with lines to show, such as what
     /// couldn't be saved; empty when all of it was.
+    /// Who saving under this name would drop from the saved team it writes over, by name.
+    func leftOut(root: String, name: String) -> [String]
     func capture(root: String, name: String) throws -> [String]
     /// Lines to show, such as who wasn't started; empty when everyone was.
     func open(_ id: UUID, from tab: TerminalController?) throws -> [String]

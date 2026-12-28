@@ -92,7 +92,7 @@ struct TeamsColumn: View {
                 .onHover { state.pointerInside = $0 }
                 .onChange(of: state.cursor) { row in
                     guard let row else { return }
-                    withAnimation(Motion.quick) { scroll.scrollTo(row) }
+                    withAnimation(TeamsPageState.moving(Motion.quick)) { scroll.scrollTo(row) }
                 }
             }
             if let notice = state.notice { noticeBar(notice) }
@@ -168,8 +168,10 @@ struct TeamsColumn: View {
         if let source = SavedTeams.source {
             actions.save = {
                 TeamQuestion.text("Save \(team.name)'s team", "What to call it. Opening it later starts the same agents again.", current: team.folder, button: "Save") { name in
-                    do { state.notice = SavedTeamsSection.notice(try source.capture(root: root, name: name)) } catch { state.notice = error.localizedDescription }
-                    state.refresh()
+                    SavedTeamsSection.save(root: root, name: name, in: source) {
+                        state.notice = $0
+                        state.refresh()
+                    }
                 }
             }
         }

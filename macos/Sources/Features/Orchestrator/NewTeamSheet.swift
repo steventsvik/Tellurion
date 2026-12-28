@@ -33,11 +33,16 @@ struct NewTeamSheet: View {
         brought = draft.agents
         _folders = State(initialValue: folders)
         _root = State(initialValue: root)
-        _picked = State(initialValue: draft.agents.isEmpty ? Set(Self.agents(in: root, of: state).map(\.id)) : draft.agents)
+        _picked = State(initialValue: draft.agents.isEmpty ? Self.ticked(in: root, of: state) : draft.agents)
     }
 
     private static func agents(in root: String, of state: TeamsPageState) -> [TeamMember] {
         state.folders.first { $0.root == root }?.agents ?? []
+    }
+
+    /// The ones ticked to begin with: as many of the folder's as a team holds.
+    private static func ticked(in root: String, of state: TeamsPageState) -> Set<UUID> {
+        Set(agents(in: root, of: state).prefix(OrchestratorTeams.maxAgents).map(\.id))
     }
 
     private var agents: [TeamMember] {
@@ -86,6 +91,10 @@ struct NewTeamSheet: View {
                     .frame(maxHeight: 180).fixedSize(horizontal: false, vertical: true)
                 }
             }
+            if picked.count > OrchestratorTeams.maxAgents {
+                Text("A team holds \(OrchestratorTeams.maxAgents) agents, and \(picked.count) are ticked.")
+                    .font(Tellurion.font(.caption)).foregroundColor(Tellurion.warn).fixedSize(horizontal: false, vertical: true)
+            }
             if let problem { Text(problem).font(Tellurion.font(.caption)).foregroundColor(Tellurion.warn).fixedSize(horizontal: false, vertical: true) }
             HStack(spacing: 8) {
                 Spacer()
@@ -96,7 +105,7 @@ struct NewTeamSheet: View {
         }
         .padding(20).frame(width: 380)
         .tellurionWindow()
-        .onChange(of: root) { next in picked = brought.isEmpty ? Set(Self.agents(in: next, of: state).map(\.id)) : brought }
+        .onChange(of: root) { next in picked = brought.isEmpty ? Self.ticked(in: next, of: state) : brought }
     }
 
     private func choose() {
@@ -118,9 +127,7 @@ struct NewTeamSheet: View {
     }
 
     private func create() {
-        if state.create(root: root, name: name, agents: agents.map(\.id).filter(picked.contains)) {
-            close()
-        } else {
+        if !state.create(root: root, name: name, agents: agents.map(\.id).filter(picked.contains), made: close) {
             problem = "\(ProjectPath.title(root)) already has a team. A folder has one."
         }
     }
