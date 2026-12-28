@@ -463,7 +463,8 @@ struct TeamsPageStateTests {
         var question: SavedTeamQuestion?
         var opened = 0
         func rows() -> [SavedTeamRow] { [row] }
-        var dropped: [String] = [], captured = 0
+        var dropped: [String] = [], replaced: [String] = [], captured = 0
+        func replacing(_ id: UUID) -> [String] { replaced }
         func leftOut(root: String, name: String) -> [String] { dropped }
         func capture(root: String, name: String) throws -> [String] {
             captured += 1
@@ -523,13 +524,23 @@ struct TeamsPageStateTests {
 
     @Test func openingWaitsForTheAgentsAndGoesByWhatIsOpenNow() {
         let fake = Fake()
-        var stale = fake.row
+        var stale = fake.row, said: String?, asked: String?, yes: (() -> Void)?
         stale.isOpen = false
-        #expect(SavedTeamsSection.open(stale, in: fake, from: nil) == "Shop is open already." && fake.opened == 0)
+        func open() { SavedTeamsSection.open(stale, in: fake, from: nil, report: { said = $0 }, ask: { _, detail, _, act in (asked, yes) = (detail, act) }) }
+        open()
+        #expect(said == "Shop is open already." && fake.opened == 0)
         fake.row.isOpen = false
         fake.isReady = false
-        #expect(SavedTeamsSection.open(stale, in: fake, from: nil) != nil && fake.opened == 0)
+        open()
+        #expect(said?.contains("finding") == true && fake.opened == 0)
         fake.isReady = true
-        #expect(SavedTeamsSection.open(stale, in: fake, from: nil) == "Otto wasn't started." && fake.opened == 1)
+        open()
+        #expect(said == "Otto wasn't started." && fake.opened == 1 && asked == nil)
+        // What its manager has now is never replaced without asking.
+        fake.replaced = ["goal", "turn limit"]
+        open()
+        #expect(fake.opened == 1 && asked?.contains("goal and turn limit") == true)
+        yes?()
+        #expect(fake.opened == 2)
     }
 }

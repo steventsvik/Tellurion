@@ -690,15 +690,28 @@ final class ClassicOrchestrators: ObservableObject {
     /// Forgets agents whose terminals are gone, also from a team that isn't open. The team stays,
     /// by its name when it has nothing else.
     func forget(_ panes: Set<UUID>, root: String) {
-        if let orchestrator = orchestrator(root: root) { return orchestrator.forget(panes) }
+        guard !panes.isEmpty else { return }
         let gone = Set(panes.map(\.uuidString))
+        let expected = returning[root]?.count
         returning[root]?.removeAll { gone.contains($0.pane) }
+        let fewer = returning[root]?.count != expected
         if returning[root]?.isEmpty == true { returning[root] = nil }
+        if let orchestrator = orchestrator(root: root) {
+            orchestrator.forget(panes)
+            if fewer { changed(orchestrator) }
+            return
+        }
         records[root]?.members?.removeAll { gone.contains($0.pane) }
         if records[root] != nil, records[root]?.name == nil { records[root]?.name = ManagerName.standard(folder: root) }
         records[root] = records[root]?.checked
         save()
         pulse.send()
+    }
+
+    /// A team's agents that have no terminal now, the ones that may still come back included.
+    func away(root: String) -> [ClassicOrchestratorRecord.Member] {
+        let open = Set(ClassicPanes.all.map(\.surface.id.uuidString))
+        return ((orchestrator(root: root)?.missing ?? []) + (returning[root] ?? [])).filter { !open.contains($0.pane) }
     }
 
     func rename(root: String, to name: String?) {

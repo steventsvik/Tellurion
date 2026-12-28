@@ -9,7 +9,7 @@ import Testing
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         let setups = SavedTeamList(store: SavedTeamStore(file: folder.appendingPathComponent("teams.json")))
         let all = ClassicOrchestrators(store: ClassicOrchestratorStore(file: folder.appendingPathComponent("orchestrators.json")))
-        return (TeamsConnection(library: SavedTeamLibrary(setups: setups, all: all, installed: ["claude"]), all: all), all, folder.path)
+        return (TeamsConnection(library: SavedTeamLibrary(setups: setups, all: all, installed: ["claude"]), setups: setups, all: all), all, folder.path)
     }
 
     @Test func theQuestionNamesTheTabsAndNothingClosesUntilItsClose() throws {
@@ -41,5 +41,41 @@ import Testing
         let asked = SavedTeamClosing(team: "Shop", items: items)
         let question = SavedTeamQuestion(title: asked.title, tabs: items.map(\.label), message: asked.message, button: asked.button, close: {})
         #expect(question.detail == asked.message)
+    }
+
+    @Test func whatOpeningReplacesIsKnownBefore() throws {
+        TeamsConnection.connectNames()
+        let (page, all, folder) = try scratch()
+        let manager = all.make(root: folder, name: "Vega", from: nil, adopting: false)
+        manager.setGoal("Ship", for: manager.id)
+        _ = try page.capture(root: folder, name: "Shop")
+        let id = try #require(page.rows().first?.id)
+        #expect(page.replacing(id).isEmpty)
+        try #require(page.closing(id)).close()
+        manager.setGoal("Something new", for: manager.id)
+        manager.setName("Nova")
+        #expect(page.replacing(id) == ["goal", "manager's name"])
+        manager.setName("")
+        #expect(page.replacing(id) == ["goal"])
+    }
+
+    /// After a relaunch that didn't bring its tabs back, a team opened again has each member once.
+    @Test func theTabsAMemberHadBeforeAreForgotten() throws {
+        let (_, _, folder) = try scratch()
+        let old = ClassicOrchestratorRecord.Member(pane: UUID().uuidString, role: nil, name: "Ada")
+        let stranger = ClassicOrchestratorRecord.Member(pane: UUID().uuidString, role: nil, name: "Cy")
+        let file = URL(fileURLWithPath: folder).appendingPathComponent("later.json")
+        ClassicOrchestratorStore(file: file).save([folder: .init(goal: "Ship", members: [old, stranger])])
+        let later = ClassicOrchestrators(store: ClassicOrchestratorStore(file: file))
+        later.open(root: folder, adopting: false)
+        #expect(Set(later.away(root: folder).map(\.pane)) == [old.pane, stranger.pane])
+        let gone = TeamsConnection.replaced(later.away(root: folder), by: [SavedTeam.Member(program: "claude", name: "Ada")])
+        later.forget(gone, root: folder)
+        #expect(Set(later.away(root: folder).map(\.pane)) == [stranger.pane])
+        #expect(ClassicOrchestratorStore(file: file).load()[folder]?.members?.map(\.pane) == [stranger.pane])
+        // By the terminal it was last in, whatever it was called.
+        var renamed = SavedTeam.Member(program: "claude", name: "Dax")
+        renamed.tab = old.pane
+        #expect(TeamsConnection.replaced([old, stranger], by: [renamed]).map(\.uuidString) == [old.pane])
     }
 }

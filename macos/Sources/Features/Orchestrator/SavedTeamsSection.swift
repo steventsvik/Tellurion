@@ -57,7 +57,7 @@ struct SavedTeamsSection: View {
         Self.close(row, in: source, report: report, ask: TeamQuestion.ask)
     }
 
-    private func open(_ row: SavedTeamRow) { report(Self.open(row, in: source, from: tab)) }
+    private func open(_ row: SavedTeamRow) { Self.open(row, in: source, from: tab, report: report) }
 
     /// Asks, naming every tab, and closes only once you've said yes.
     static func close(_ row: SavedTeamRow, in source: SavedTeamsSource, report: @escaping (String?) -> Void,
@@ -88,11 +88,19 @@ struct SavedTeamsSection: View {
         DispatchQueue.main.async { TeamQuestion.ask(title, detail, button: button, then: act) }
     }
 
-    /// Opens one that isn't open by now, whatever its row said. Returns what there is to say.
-    static func open(_ row: SavedTeamRow, in source: SavedTeamsSource, from tab: TerminalController?) -> String? {
-        guard source.isReady else { return "Still finding the agents on this Mac." }
-        guard source.rows().first(where: { $0.id == row.id })?.isOpen != true else { return "\(row.name) is open already." }
-        do { return notice(try source.open(row.id, from: tab)) } catch { return error.localizedDescription }
+    /// Opens one that isn't open by now, whatever its row said. Asks first when its folder's
+    /// manager has a goal or settings of its own that this would replace.
+    static func open(_ row: SavedTeamRow, in source: SavedTeamsSource, from tab: TerminalController?, report: @escaping (String?) -> Void,
+                     ask: TeamsPageState.Ask = TeamQuestion.ask) {
+        guard source.isReady else { return report("Still finding the agents on this Mac.") }
+        guard source.rows().first(where: { $0.id == row.id })?.isOpen != true else { return report("\(row.name) is open already.") }
+        let go = { [weak tab] in
+            do { report(notice(try source.open(row.id, from: tab))) } catch { report(error.localizedDescription) }
+        }
+        let replaced = source.replacing(row.id)
+        guard !replaced.isEmpty else { return go() }
+        ask("Open \(row.name)?", "The manager in \(ProjectPath.title(row.folder)) has changed since. Opening this team puts back the saved \(replaced.formatted(.list(type: .and))).",
+            "Open", go)
     }
 
     /// The lines an action answered with, as one notice; nil when it had nothing to say.
