@@ -693,21 +693,24 @@ struct SavedTeamLibraryTests {
         #expect(closed == [listed])
     }
 
-    @Test func itSaysWhenTheAgentsOnThisMacAreKnown() async throws {
+    @Test(.timeLimit(.minutes(1))) @MainActor func itSaysWhenTheAgentsOnThisMacAreKnown() async throws {
         let fixture = try fixture()
         #expect(fixture.source.isReady)
-        let source = SavedTeamLibrary(setups: fixture.setups, all: fixture.all, find: { ["claude"] })
+        // The looking ends only once this test is listening, so its one signal can't be missed.
+        let listening = DispatchSemaphore(value: 0)
+        let source = SavedTeamLibrary(setups: fixture.setups, all: fixture.all, find: {
+            _ = listening.wait(timeout: .now() + 30)
+            return ["claude"]
+        })
         #expect(!source.isReady)
         let saved = try #require(fixture.setups.save(team(folder: fixture.folder)))
+        // Saving is a change too: it's been and gone before the listening starts.
         #expect(throws: SavedTeamError.self) { try source.plan(saved.id) }
-        await withCheckedContinuation { (done: CheckedContinuation<Void, Never>) in
-            var once: AnyCancellable?
-            once = source.changes.first().sink { _ in
-                done.resume()
-                once?.cancel()
-            }
-            source.lookUp()
-        }
+        let (signals, signal) = AsyncStream.makeStream(of: Void.self)
+        let watch = source.changes.sink { signal.yield() }
+        listening.signal()
+        for await _ in signals { break }
+        watch.cancel()
         #expect(source.isReady)
         #expect(try source.plan(saved.id).refusal == nil)
     }
