@@ -6,67 +6,55 @@ What changed in each Tellurion (formerly GhosttyEXTREME) release. Work in progre
 
 ## Unreleased
 
-- **The Board is back.** 2.7.0 took the Board layout out; it returns as it was: terminals as tiles on a zoomable canvas, groups and presets, notes, checklists, kanban and sketches, web and media tiles, the Agent Map and Mission Map, the board's agent bar and orchestrator cards. Pick it in **Settings → Edition**. Boards you had before 2.7.0 were never deleted and open again as you left them.
-- **Board: Auto Layout.** A new button in the board's toolbar, and **Auto Layout** in the board's right-click menu, arranges the terminals in one click, without closing or restarting any of them:
-  - **Grid:** equal tiles that fill the window.
-  - **Columns** and **Rows:** side by side at full height, or one above the other at full width.
-  - **Main and Stack:** the terminal you're in, large, with the others stacked beside it.
-  - **Equalize Sizes:** every terminal the same size, in the order they're in.
-  - **Fit to Window:** the arrangement you have, scaled to fill the window.
-  - With more terminals than fit at a usable size, the arrangement is made larger and the board zooms out to show all of it. Notes, sketches and labels stay where they are, and Undo puts the tiles back.
-  - **⌥⌘1** to **⌥⌘6** pick a layout from the keyboard, in the order of the menu. With no open terminal the layouts are greyed out and say why.
-- **Board: a layout that stays.** **Keep Arranged**, in the Auto Layout menu, keeps the board's terminals in the layout you picked (Grid, Columns, Rows or Main and Stack): opening or closing a terminal, or resizing the window, arranges them again, and a new terminal goes last. The toolbar button shows the layout being kept. Picking another layout keeps that one; moving or resizing a terminal by hand, dragging a group, Tidy Group or Arrange by Project turns it off, and so does choosing Keep Arranged again. When it arranges them by itself, the view follows only if it was still showing everything: zoomed in on one terminal, you stay there, and that terminal stays in view. It's saved with the board, Undo takes back the arrangement together with what caused it, and no terminal is closed or restarted. Notes, sketches and other tiles stay where they are.
-- **Board: Columns and Rows stay readable.** With more terminals than fit side by side, Columns wraps into a second row of columns (and Rows into a second column of rows) where it used to put them all in one line and zoom far out: six terminals in an ordinary window now show at about three quarters size, not a third. Layouts that are larger than the window are also no larger than they need to be. In Grid, a last row with fewer terminals keeps them the same size as the rest; one left over used to be stretched across the whole window.
-- **Board: Keep Arranged, tidied up.** An orchestrator's card that stands over its agents goes with them when a layout arranges them, and a new orchestrator's card is put above the arrangement its agents joined, where it used to be left behind. A collapsed group's terminals keep their places in a kept layout, so the main terminal is still the main one when the group opens again. Keep Arranged starts with the layout you picked last on that board, after a relaunch too.
-- **Board: the view keeps up with a kept layout.** After a relaunch, or after Show Everything, making the window smaller left most terminals outside the view; a board showing all its terminals now keeps showing them. Undo in a window made smaller since brings back the same part of the board, not the old zoom. A terminal opened or shown while you're zoomed in lands clear of the tool palettes and the top bar.
-- **Board: narrow windows.** In a window too narrow for the list, the board and a side pane, the list closes to make room (or, if you open the list after the pane, the pane does), where the board used to be squeezed to a sliver.
-- **Esc closes a page with Caps Lock on.**
-- **Board: four fixes.** A web tile whose address doesn't answer says so, keeps the address
-  in its bar to correct, and offers to try again, where it used to stay blank. Undo after an
-  Auto Layout puts the view back along with the terminals. Main and Stack with many terminals
-  wraps the stack into more columns and stops growing the main terminal, so the board no
-  longer zooms out until nothing is readable; in a small window the main terminal stays the
-  widest. Show Everything keeps tiles clear of the tool palettes and the top bar. Picking a
-  note, checklist or sketch in the list while a page is open leaves your typing in it. When
-  the Review and Simulator panes don't both fit beside the board, the one opened last stays and the other closes.
-  Coming back to a window with a page open keeps the keyboard on the page, and closing a
-  page hands it back to your terminal. Esc closes a page such as the Inbox, where it only
-  worked while one of the page's fields had the cursor.
-- **Board: one place for each thing.** The board had grown several controls for the same job; they're sorted out, and what the tabs layout has now works on a board too.
-  - **Adding:** the toolbar has one button for a terminal (**⌘T**), one for agents (launch several, a group, a preset, an orchestrator, pause all) and one **Add** menu for everything else. A right-click on the board opens an ordinary menu with the same list under the same names, placed where you clicked (a document and an orchestrator, which open a panel first, are listed apart), with Auto Layout below it. The ring of quick actions is still there with **⌥-right-click**. The chips over the board's agent bar are gone: what they did is in the toolbar, which is there when the bar is hidden.
-  - **The sidebar's rail and pages:** a board's sidebar has the same rail as a window of tabs, so the Inbox, Orchestrator, Agents and the other pages open over the board, and **Needs you** lists agents waiting in a board's tiles (a click goes to the tile). The Orchestrator page lists the board's orchestrator cards.
-  - **Fixed, on a board:** the Review pane and the Simulator pane open; **Orchestrator** in the Tools search and the View menu work; Mission Control's shortcut opens Mission Control, and the Agent Map has its own (**⌥⌘M**); picking Mission Control in the command palette now shows or hides it the way its shortcut does. Condense view and Layout, which only arrange a window of tabs, are no longer offered there.
-  - **Boards in one order:** the top bar shows this project's boards (right-click one to open it in a new window or delete it), Home shows every project, and the menu bar lists them by project the same way. The second list at the foot of the sidebar is gone.
-  - **The top bar no longer disappears** in a narrow window: it drops the usage and close pills first, then folds the boards into one menu. Picking a terminal in the list, or opening a new one, closes a page that was covering the board, and the Review and Simulator panes give way so the board keeps its room.
-  - The toolbar and the agent bar are no longer redrawn each time an agent does something.
-  - **The Agent tool asks which agent** when you have more than one installed, instead of picking for you, and says so when none is.
-  - A feature switched off in Settings is missing from the right-click menu too. **Fit to Window** and **Show everything** no longer share an icon.
+## 2.8.0
+
+- **The Board is back.** 2.7.0 took the Board layout out; it returns with everything it had: terminals as tiles on a zoomable canvas, groups and presets, notes, checklists, kanban and sketches, web and media tiles, the Agent Map and Mission Map, the agent bar and orchestrator cards. Pick it in **Settings → Edition**.
+  - If you used the Board before, pick it once more: 2.7.0 switched you to tabs, and updating doesn't switch you back.
+  - Boards you had before 2.7.0 were never deleted and open again as you left them.
+- **Only the board in front starts at launch.** Other boards you left open keep their place, but their terminals and agents start only when you go to them. Until then those agents aren't running, and don't show in Mission Control, the menu bar or on your phone.
+- **Board: Auto Layout.** One click arranges the board's terminals, without closing or restarting any of them. It's a button in the board's toolbar and in the right-click menu.
+  - **Grid** fills the window with equal tiles. **Columns** and **Rows** put them side by side or one above the other, and wrap when there are too many to read. **Main and Stack** makes the terminal you're in large, with the others stacked beside it.
+  - **Equalize Sizes** makes every terminal the same size, and **Fit to Window** scales the arrangement you have to fill the window.
+  - **⌥⌘1** to **⌥⌘6** pick one from the keyboard, in the order of the menu. Undo puts the terminals and the view back. Notes and sketches stay where they are; an orchestrator's card that stands over its agents moves with them.
+  - With more terminals than fit at a readable size, the board zooms out to show them all.
+- **Board: Keep Arranged.** Turn it on in the Auto Layout menu and the board stays in Grid, Columns, Rows or Main and Stack, whichever you picked: opening or closing a terminal, or resizing the window, arranges it again. The toolbar button shows which layout is kept.
+  - If you're zoomed in on one terminal, you stay there.
+  - Moving or resizing a terminal by hand turns it off, and so does choosing it again. It's saved with the board.
 - **Board: lighter on your Mac.**
   - Dragging a tile takes about half the processor time it did.
-  - Saving a board no longer holds up the app, and a board with nothing new isn't written again. While agents keep working, changes are saved at least every five seconds.
-  - Opening Tellurion starts only the board that was in front. The other boards you had open keep their place, and their terminals and agents start when you go to them, so they don't show in Mission Control, the menu bar or on your phone until then. After a crash, too, the board that was in front is the one that opens.
-  - A web tile loads a tab when you first look at it, rather than every tab at once, and rests while it's scrolled out of view.
-  - A board nobody can see no longer redraws each time an agent does something.
-  - Terminals too small to read, with the board zoomed out below 45%, refresh ten times a second. Zooming in or clicking into one brings back its full speed at once.
-- **Board: agents resume after a quick quit.** Quitting right after opening Tellurion, or a crash then, lost which agents and sessions a board's terminals had, so they came back as plain shells. What was saved is now kept until each agent has reported in.
-- **Building from source:** the app you build opens only from an Applications folder, as the guide's
-  steps set it up. Opened from the build folder it says why and quits, so that trying out a build
-  never changes the files of the Tellurion you use. Downloaded releases open from anywhere, as before.
-- **Orchestrator: remove one for good.** **Remove…** on the Orchestrator page, or a right-click on a project there, takes its orchestrator away, in any folder, the home folder included, and also when its agents' tabs are long closed: those are listed as saved, with no terminals open. Its agents keep running. Opening the page or the orchestrator's window no longer sets one up, or opens a saved one, by itself: there's a button for each.
-- **Orchestrator: Stop managing no longer opens a terminal.** The button showed only while the pointer was over an agent's card, and the rest of the card opened that agent's tab. When one card went, the next moved up under the pointer, so a second click could land you in another agent's terminal. The button now has a place of its own, always there. An agent you stop managing also stays out after Tellurion restarts, where it used to be taken on again.
-- **Sidebar: agents in the home folder are together.** Agents in the home folder were listed one by one between the projects. Two or more are now gathered under **Home** (plain shells there stay where they are), and agents that an orchestrator manages are listed with its project, wherever each of them works.
-- **Teams: your managers and their agents on one page.** The Orchestrator page is now **Teams** (⌃⌘O, as before), and a folder's orchestrator is its **manager**. On a board, too, the sidebar and Settings say Teams; the orchestrator cards on it keep their name.
-  - Every manager has a card: its name, folder, goal, how it stands, its agents and a box to message it. **Name a manager** by double-clicking its name. Its conversation opens beside the list, or over it in a narrow window.
-  - Agents move between teams by dragging, or with **Move To** in their menu, and keep their role. Pick several with ⌘ or ⇧ to move them, give them a role or remove them together. Moving one that's working asks first, and so does removing it, or removing several at once.
-  - Agents with no team are listed under **Unassigned** by folder. A project's worktrees are listed with the project instead of each as a project of its own, folders with nothing but plain terminals aren't listed, and any folder can be hidden.
-  - Agents whose terminals didn't come back stay on their team as **No terminal**, with a button to forget them.
-  - Search, fold a team to one line, change the teams' order, and use the arrow keys, Return, Delete, ⌘A and Esc.
-- **Teams: save a team and open it again.** **Save Team…** in a manager's menu keeps the team under a name: its manager, goal and settings, and each agent with its role and folder. It's listed on the Teams page under **Saved teams**.
-  - **Open** starts the agents that aren't running in new tabs and puts them on the team. The goal is filled in, not sent. If the manager has a goal or settings of its own by then, it asks whether to keep them or use the saved ones.
+  - Saving a board no longer holds up the app, and a board nobody can see no longer redraws each time an agent does something.
+  - Opening Tellurion with three boards of eight terminals took 295 MB of memory where it took 590 to 800, since only the front board starts.
+  - A web tile loads a tab when you first look at it, and rests while it's scrolled out of view. Terminals too small to read refresh less often until you zoom in or click into one: twelve busy ones took 10–11% of a processor core, down from 20–26%.
+- **Board: one place for each thing.** The board had several controls for the same job.
+  - The toolbar has one button for a terminal (**⌘T**), one for agents and one **Add** menu for everything else. A right-click on the board opens an ordinary menu with the same list; the ring of quick actions is still there with **⌥-right-click**. The chips over the agent bar are gone; what they did is in the toolbar.
+  - The sidebar has the same rail as a window of tabs, so the Inbox, Teams, Agents and the other pages open over the board, and **Needs you** lists agents waiting in its tiles. The Review and Simulator panes open there too.
+  - The top bar shows this project's boards, and Home shows every project's; the second list at the foot of the sidebar is gone. The top bar no longer disappears in a narrow window.
+  - The Agent tool asks which agent when you have more than one installed. Mission Control's shortcut opens Mission Control, and the Agent Map has its own (**⌥⌘M**).
+- **Board: fixes.**
+  - Quitting right after opening Tellurion, or a crash then, no longer loses which agents and sessions a board's terminals had.
+  - A web tile whose address doesn't answer says so and offers to try again, where it used to stay blank.
+  - Show Everything keeps tiles clear of the tool palettes and the top bar.
+  - In a narrow window the list and the side panes make room for the board, where it used to be squeezed to a sliver.
+- **Teams: your managers and their agents on one page.** The Orchestrator page is now **Teams** (**⌃⌘O**, as before), and a folder's orchestrator is its **manager**. The orchestrator cards on a board keep their name.
+  - **Name your managers:** double-click a manager's name to change it.
+  - Every manager has a card with its folder, goal, how it stands, its agents and a box to message it. Its conversation opens beside the list.
+  - **Move agents between teams** by dragging, or with **Move To** in their menu; they keep their role. Pick several with ⌘ or ⇧. Moving or removing one that's working asks first, and so does removing several at once.
+  - Agents with no team are listed under **Unassigned**, by folder. A project's worktrees are listed with the project, and any folder can be hidden. Agents whose terminals didn't come back stay on their team as **No terminal**, until you forget them.
+  - Search, fold a team to one line, change the teams' order, and get around with the keyboard.
+- **Saved teams.** **Save Team…** in a manager's menu keeps the team under a name: its manager, goal and settings, and each agent with its role and folder. It's listed on the Teams page under **Saved teams**.
+  - **Open** starts the agents that aren't running, in new tabs, and puts them on the team. The goal is filled in, not sent.
+  - If the manager has a goal or settings of its own by then, you choose: **Keep Current** opens the team and leaves the manager as it is, **Use Saved** puts back the saved ones.
   - **Close…** names every tab it will close and asks first. Only those close, and the team stays saved.
   - Rename, duplicate or delete a saved team from its menu. Saving over one asks first if that drops someone.
   - Accounts and models aren't restored yet: agents start on your usual sign-in and model, and the page says so when that differs from what was saved.
-- **Agents you start yourself no longer join a team by themselves.** An agent you started in a manager's folder used to join its team. It's now listed under Unassigned, which says why and has a button to add it to that manager. Agents a manager starts, the members of a team you open, and sessions a member starts with the `tellurion` command are on the team at once; the last are listed under the agent that started them. Making a team asks which open agents to start with.
+- **Agents you start yourself no longer join a team by themselves.** An agent you started in a manager's folder used to join its team. It's now listed under Unassigned, with a button to add it to that manager. Making a team asks which open agents to start with. Agents that a manager or a member starts are on the team at once.
+- **Orchestrators in the home folder, and removing one for good.**
+  - **Remove Manager…** in a manager's menu takes a folder's orchestrator away, the home folder's included, also when its agents' tabs are long closed. Its agents keep running.
+  - Opening the page no longer sets an orchestrator up by itself.
+  - Taking an agent off its orchestrator is now **Remove From Team** in its menu. The button it replaces could land you in another agent's terminal on a second click. An agent you took off stays off after a relaunch.
+  - In the sidebar, two or more agents in the home folder are together under **Home**, and a manager's agents are listed with its project, wherever each of them works.
+- **Esc closes a page** such as the Inbox wherever the cursor is, with Caps Lock on too.
+- **If you build Tellurion yourself:** tests and test copies can no longer touch your own boards, prompts and settings in `~/.ghostty-extreme`. A build you made opens your data only from an Applications folder; anywhere else it says why it won't start. To try a build out apart from your own files, start it with `TELLURION_TEST_HOME` set to an empty folder. Downloaded releases open as before.
 
 ## 2.7.1
 
