@@ -91,8 +91,9 @@ final class ClassicOrchestrator: ObservableObject, Identifiable, OrchestratorHos
     /// What the interface calls it.
     var displayName: String { name ?? ManagerName.standard(folder: root) }
 
+    /// Cleared, it goes back to the plain name: a team with nothing else to it is kept by its name.
     func setName(_ text: String?) {
-        let next = ManagerName.clean(text)
+        let next = ManagerName.clean(text) ?? ManagerName.standard(folder: root)
         guard next != name else { return }
         name = next
         changed()
@@ -112,6 +113,7 @@ final class ClassicOrchestrator: ObservableObject, Identifiable, OrchestratorHos
         let gone = Set(panes.map(\.uuidString))
         guard missing.contains(where: { gone.contains($0.pane) }) else { return }
         missing.removeAll { gone.contains($0.pane) }
+        name = displayName
         changed()
     }
 
@@ -685,14 +687,16 @@ final class ClassicOrchestrators: ObservableObject {
         changeMany { for pane in panes { orchestrator(wiring: pane)?.unwire(pane) } }
     }
 
-    /// Forgets agents whose terminals are gone, also from a team that isn't open.
+    /// Forgets agents whose terminals are gone, also from a team that isn't open. The team stays,
+    /// by its name when it has nothing else.
     func forget(_ panes: Set<UUID>, root: String) {
         if let orchestrator = orchestrator(root: root) { return orchestrator.forget(panes) }
         let gone = Set(panes.map(\.uuidString))
         returning[root]?.removeAll { gone.contains($0.pane) }
         if returning[root]?.isEmpty == true { returning[root] = nil }
         records[root]?.members?.removeAll { gone.contains($0.pane) }
-        records[root] = records[root].map(\.checked).flatMap { $0.isEmpty ? nil : $0 }
+        if records[root] != nil, records[root]?.name == nil { records[root]?.name = ManagerName.standard(folder: root) }
+        records[root] = records[root]?.checked
         save()
         pulse.send()
     }
@@ -700,7 +704,7 @@ final class ClassicOrchestrators: ObservableObject {
     func rename(root: String, to name: String?) {
         if let orchestrator = orchestrator(root: root) { return orchestrator.setName(name) }
         guard records[root] != nil else { return }
-        records[root]?.name = ManagerName.clean(name)
+        records[root]?.name = ManagerName.clean(name) ?? ManagerName.standard(folder: root)
         save()
         pulse.send()
     }
@@ -886,7 +890,6 @@ final class ClassicOrchestrators: ObservableObject {
             return
         }
         guard brain.ending == .interrupted, brain.canResume else { return }
-        adopt(for: orchestrator)
         brain.add(.event, "Tellurion restarted for an update.")
         brain.resume()
     }

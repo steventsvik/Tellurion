@@ -163,6 +163,15 @@ struct ManagerNameTests {
         #expect(ManagerName.clean("a\u{1b}[31mb") == "a [31mb")
     }
 
+    @Test func aNameIsShortHoweverItIsMadeUp() throws {
+        let piled = try #require(ManagerName.clean("a" + String(repeating: "\u{301}", count: 20_000)))
+        #expect(piled.unicodeScalars.count <= 160 && ManagerName.forAgents(piled).unicodeScalars.count <= 170)
+        // An emoji made of two stays one; what joins them is dropped anywhere else.
+        #expect(ManagerName.clean("👩\u{200D}💻 Vega") == "👩\u{200D}💻 Vega")
+        #expect(ManagerName.clean("👩🏽\u{200D}💻")?.count == 1)
+        #expect(ManagerName.clean("Ve\u{200D}ga") == "Ve ga" && ManagerName.clean("\u{200D}") == nil)
+    }
+
     @Test func anAgentReadsTheNameAsALabelOnly() {
         #expect(ManagerName.forAgents(nil) == "Manager")
         #expect(ManagerName.forAgents("Vega") == "Manager (Vega)")
@@ -307,6 +316,106 @@ struct TeamsPageStateTests {
         #expect(web.missing.isEmpty && store.load()["/tmp/web"]?.members == nil)
     }
 
+    /// A page over teams whose agents work where `working` says, with no terminals behind them.
+    private func page(_ all: ClassicOrchestrators, working: Set<UUID> = []) -> TeamsPageState {
+        TeamsPageState(all: all, defaults: defaults()) {
+            (all.list.map { open in
+                Team(root: open.root, name: open.displayName, folder: open.root, isOpen: true, members: open.team.members.map {
+                    TeamMember(id: $0.tile, name: "Ada", kind: .claude, activity: working.contains($0.tile) ? .working : .ready)
+                })
+            }, [])
+        }
+    }
+
+    /// Answers a page's questions, keeping what was asked.
+    private final class Answers {
+        var titles: [String] = [], details: [String] = []
+        var yes = false
+        func ask(_ title: String, _ detail: String, _ button: String, _ act: () -> Void) {
+            titles.append(title)
+            details.append(detail)
+            if yes { act() }
+        }
+    }
+
+    @Test func aNewTeamAsksBeforeTakingAWorkingAgent() throws {
+        let (all, _, folder) = try scratch()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let web = all.open(root: "/tmp/web", adopting: false), busy = UUID(), idle = UUID()
+        web.wire([busy, idle])
+        let state = page(all, working: [busy]), answers = Answers()
+        state.refresh()
+        var made = 0
+        state.create(root: "/tmp/api", name: "Nova", agents: [busy], ask: answers.ask) { made += 1 }
+        // No: no team, and the agent stays.
+        #expect(answers.titles == ["Ada is working. Move it to Nova's team?"] && made == 0 && !all.has(root: "/tmp/api") && web.isWired(busy))
+        answers.yes = true
+        state.create(root: "/tmp/api", name: "Nova", agents: [busy], ask: answers.ask) { made += 1 }
+        #expect(made == 1 && all.orchestrator(root: "/tmp/api")?.isWired(busy) == true && !web.isWired(busy))
+        // One that isn't working needs no question.
+        state.create(root: "/tmp/docs", name: "", agents: [idle], ask: answers.ask) { made += 1 }
+        #expect(answers.titles.count == 2 && made == 2)
+    }
+
+    @Test func aTeamThatIsNearlyFullSaysSoBeforeAnyoneMoves() throws {
+        let (all, _, folder) = try scratch()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let web = all.open(root: "/tmp/web", adopting: false), api = all.open(root: "/tmp/api", adopting: false), going = [UUID(), UUID()]
+        web.wire(going)
+        api.wire((1..<OrchestratorTeams.maxAgents).map { _ in UUID() })
+        let state = page(all), answers = Answers()
+        state.refresh()
+        state.move(going, to: "/tmp/api", ask: answers.ask)
+        #expect(answers.titles == ["Only 1 of 2 fit in api manager's team"] && web.team.members.count == 2)
+        answers.yes = true
+        state.move(going, to: "/tmp/api", ask: answers.ask)
+        #expect(web.team.members.map(\.tile) == [going[1]] && api.isWired(going[0]))
+        // Full: said, with nothing to ask.
+        state.move([going[1]], to: "/tmp/api", ask: answers.ask)
+        #expect(answers.titles.count == 2 && web.isWired(going[1]) && state.notice?.contains("is full") == true)
+    }
+
+    @Test func removingSeveralOrAWorkingOneAsksFirst() throws {
+        let (all, _, folder) = try scratch()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let web = all.open(root: "/tmp/web", adopting: false), busy = UUID(), one = UUID(), two = UUID()
+        web.wire([busy, one, two])
+        let state = page(all, working: [busy]), answers = Answers()
+        state.refresh()
+        state.remove([busy], ask: answers.ask)
+        state.remove([busy, one, two], ask: answers.ask)
+        #expect(answers.titles == ["Ada is working. Remove it from web manager's team?", "Remove 3 agents from their teams?"])
+        #expect(answers.details.last?.hasSuffix("1 is working now.") == true && web.team.members.count == 3)
+        state.remove([one], ask: answers.ask)
+        #expect(answers.titles.count == 2 && !web.isWired(one))
+        answers.yes = true
+        state.remove([busy, two], ask: answers.ask)
+        #expect(web.team.members.isEmpty)
+    }
+
+    /// A team with nothing but its name is still there after a relaunch.
+    @Test func aTeamStaysWhenItsNameOrLastAgentGoes() throws {
+        let (all, store, folder) = try scratch()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        all.make(root: "/tmp/web", name: "Vega", from: nil, adopting: false).setName("")
+        #expect(store.load()["/tmp/web"]?.name == "web manager")
+        let later = ClassicOrchestrators(store: store)
+        later.rename(root: "/tmp/web", to: "")
+        #expect(ClassicOrchestrators(store: store).has(root: "/tmp/web"))
+        for opened in [false, true] {
+            let gone = UUID()
+            store.save(["/tmp/api": .init(members: [.init(pane: gone.uuidString, role: nil, name: "Ada")])])
+            let all = ClassicOrchestrators(store: store)
+            if opened { all.open(root: "/tmp/api") }
+            all.forget([gone], root: "/tmp/api")
+            #expect(all.has(root: "/tmp/api") && store.load()["/tmp/api"]?.name == "api manager" && store.load()["/tmp/api"]?.members == nil)
+        }
+    }
+
+    @Test func withReduceMotionRowsDoNotSlide() {
+        #expect(TeamsPageState.moving(Motion.standard, reduced: true) == nil && TeamsPageState.moving(Motion.standard, reduced: false) != nil)
+    }
+
     @Test func aFolderGetsOneTeam() throws {
         let (all, store, folder) = try scratch()
         defer { try? FileManager.default.removeItem(at: folder) }
@@ -354,7 +463,12 @@ struct TeamsPageStateTests {
         var question: SavedTeamQuestion?
         var opened = 0
         func rows() -> [SavedTeamRow] { [row] }
-        func capture(root: String, name: String) throws -> [String] { [] }
+        var dropped: [String] = [], captured = 0
+        func leftOut(root: String, name: String) -> [String] { dropped }
+        func capture(root: String, name: String) throws -> [String] {
+            captured += 1
+            return []
+        }
         func open(_ id: UUID, from tab: TerminalController?) throws -> [String] {
             opened += 1
             return ["Otto wasn't started."]
@@ -375,6 +489,19 @@ struct TeamsPageStateTests {
         #expect(asked == "This closes:\n• Ada\n• Bo")
         yes?()
         #expect(closed == 1)
+    }
+
+    @Test func savingOverATeamAsksBeforeDroppingAnyone() {
+        let fake = Fake()
+        var detail: String?, yes: (() -> Void)?
+        func save() { SavedTeamsSection.save(root: "/w/shop", name: "Shop", in: fake, report: { _ in }, ask: { _, said, _, act in (detail, yes) = (said, act) }) }
+        save()
+        #expect(fake.captured == 1 && detail == nil)
+        fake.dropped = ["Bo"]
+        save()
+        #expect(fake.captured == 1 && detail?.contains("Bo") == true)
+        yes?()
+        #expect(fake.captured == 2)
     }
 
     @Test func aTabIsNamedOnlyByALineOfItsOwn() {

@@ -9,6 +9,8 @@ final class TeamsPageState: ObservableObject {
     /// The tab the page was opened over: new agents open beside it.
     weak var tab: TerminalController?
     private let defaults: UserDefaults
+    /// Every team and the agents in none, as they are now.
+    private let read: () -> (teams: [Team], loose: [LooseFolder])
 
     @Published private(set) var teams: [Team] = []
     @Published private(set) var folders: [LooseFolder] = []
@@ -34,8 +36,12 @@ final class TeamsPageState: ObservableObject {
         static let folded = "TeamsFolded", hidden = "TeamsHiddenFolders", order = "TeamsOrder"
     }
 
-    init(all: ClassicOrchestrators = .shared, defaults: UserDefaults = .standard) {
+    init(all: ClassicOrchestrators = .shared, defaults: UserDefaults = .standard, read: (() -> (teams: [Team], loose: [LooseFolder]))? = nil) {
         self.all = all
+        self.read = read ?? {
+            all.prune()
+            return all.teams()
+        }
         self.defaults = defaults
         folded = Set(defaults.stringArray(forKey: Key.folded) ?? [])
         hidden = Set(defaults.stringArray(forKey: Key.hidden) ?? [])
@@ -65,8 +71,7 @@ final class TeamsPageState: ObservableObject {
     func acting(on id: UUID) -> [UUID] { selection.picked.contains(id) ? order.filter(selection.picked.contains) : [id] }
 
     func refresh() {
-        all.prune()
-        let now = all.teams()
+        let now = read()
         let nextTeams = TeamsList.arranged(now.teams, order: ownOrder, held: pointerInside ? teams.map(\.root) : nil)
         let nextSaved = SavedTeams.source?.rows() ?? [], ready = SavedTeams.source?.isReady == true
         if canOpenSaved != ready { canOpenSaved = ready }
@@ -83,15 +88,18 @@ final class TeamsPageState: ObservableObject {
             if let showing, team(showing) == nil { self.showing = nil }
         }
         // Rows that come, go or change places are seen to; a new status just shows.
-        if moved { withAnimation(Motion.standard, apply) } else { apply() }
+        if moved { withAnimation(Self.moving(Motion.standard), apply) } else { apply() }
     }
 
     // MARK: Folding, hiding and order
 
+    /// How rows go to new places: with Reduce Motion they're just there.
+    static func moving(_ animation: Animation, reduced: Bool = Motion.isReduced) -> Animation? { reduced ? nil : animation }
+
     func toggleFold(_ root: String) { fold(root, !folded.contains(root)) }
 
     func fold(_ root: String, _ closed: Bool) {
-        withAnimation(Motion.settle) {
+        withAnimation(Self.moving(Motion.settle)) {
             if closed { folded.insert(root) } else { folded.remove(root) }
             selection.keep(order)
         }
@@ -99,7 +107,7 @@ final class TeamsPageState: ObservableObject {
     }
 
     func hide(_ root: String, _ away: Bool) {
-        withAnimation(Motion.settle) {
+        withAnimation(Self.moving(Motion.settle)) {
             if away { hidden.insert(root) } else { hidden.remove(root) }
             selection.keep(order)
         }
@@ -115,7 +123,7 @@ final class TeamsPageState: ObservableObject {
     func shift(_ root: String, by step: Int) {
         ownOrder = TeamsList.order(teams.map(\.root), moving: root, by: step)
         defaults.set(ownOrder, forKey: Key.order)
-        withAnimation(Motion.settle) { teams = TeamsList.arranged(teams, order: ownOrder) }
+        withAnimation(Self.moving(Motion.settle)) { teams = TeamsList.arranged(teams, order: ownOrder) }
     }
 
     // MARK: Teams
@@ -139,50 +147,98 @@ final class TeamsPageState: ObservableObject {
         refresh()
     }
 
-    /// Makes a team with just the agents you ticked. False when the folder has one already.
+    /// Makes a team with just the agents you ticked, after asking when one of them is in the
+    /// middle of something for the manager it has. False when the folder has one already.
+    /// `made` is told once there's a team: not when you say no.
     @discardableResult
-    func create(root: String, name: String, agents: [UUID]) -> Bool {
+    func create(root: String, name: String, agents: [UUID], ask: Ask = TeamQuestion.ask, made: @escaping () -> Void = {}) -> Bool {
         guard !all.has(root: root) else { return false }
-        all.make(root: root, name: name, from: tab, adopting: false)
-        all.move(agents, to: root)
-        fold(root, false)
-        refresh()
-        show(root)
+        let go = { [self] in
+            guard !all.has(root: root) else { return }
+            all.make(root: root, name: name, from: tab, adopting: false)
+            all.move(agents, to: root)
+            selection.clear()
+            fold(root, false)
+            refresh()
+            show(root)
+            made()
+        }
+        let manager = ManagerName.clean(name) ?? ManagerName.standard(folder: root)
+        if let question = Self.question(moving: busy(agents), to: manager) { ask(question.title, question.detail, "Move", go) } else { go() }
         return true
     }
 
     // MARK: Members
 
+    /// Puts a question with its title, detail and button, and acts on a yes.
+    typealias Ask = (String, String, String, @escaping () -> Void) -> Void
+
+    /// The ones working on a team: what they're doing is for its manager.
+    private func busy(_ panes: [UUID]) -> [TeamMember] {
+        panes.filter { team(of: $0) != nil }.compactMap(member).filter(\.isWorking)
+    }
+
+    private static func question(moving busy: [TeamMember], to manager: String) -> (title: String, detail: String)? {
+        guard let first = busy.first else { return nil }
+        return (busy.count == 1 ? "\(first.name) is working. Move it to \(manager)'s team?" : "\(busy.count) agents are working. Move them to \(manager)'s team?",
+                "They keep running. \(manager) hears when they finish, instead of the manager that gave them the work.")
+    }
+
     /// Puts agents in another team, after asking when one of them is in the middle of something
-    /// for the manager it has.
-    func move(_ panes: [UUID], to root: String, ask: (String, String, @escaping () -> Void) -> Void = TeamQuestion.ask) {
-        let going = panes.filter { id in member(id).map { !$0.isMissing } == true && team(of: id)?.root != root }
-        guard !going.isEmpty, let target = team(root) else { return }
+    /// for the manager it has, or when they don't all fit.
+    func move(_ panes: [UUID], to root: String, ask: Ask = TeamQuestion.ask) {
+        let coming = panes.filter { id in member(id).map { !$0.isMissing } == true && team(of: id)?.root != root }
+        guard !coming.isEmpty, let target = team(root) else { return }
+        let room = TeamsList.room(for: coming.count, in: all.orchestrator(root: root)?.team.members.count ?? target.present.count)
+        let full = "\(target.name)'s team is full. A team holds \(OrchestratorTeams.maxAgents)."
+        guard room > 0 else { return notice = full }
+        let going = Array(coming.prefix(room))
         let go = { [self] in
             // Not open yet: putting an agent in it is asking for it.
             all.open(root: root, from: tab, adopting: false)
             let took = all.move(going, to: root)
-            notice = took.count == going.count ? nil
-                : "\(target.name)'s team is full: \(took.count) of \(going.count) moved. A team holds \(OrchestratorTeams.maxAgents)."
+            notice = took.count == going.count ? nil : full
             selection.clear()
             refresh()
         }
-        let busy = going.compactMap(member).filter { $0.isWorking && team(of: $0.id) != nil }
-        guard !busy.isEmpty else { return go() }
-        ask(busy.count == 1 ? "\(busy[0].name) is working. Move it to \(target.name)'s team?" : "\(busy.count) agents are working. Move them to \(target.name)'s team?",
-            "They keep running. \(target.name) hears when they finish, instead of the manager that gave them the work.", go)
+        let working = Self.question(moving: busy(going), to: target.name)
+        if going.count < coming.count {
+            let names = going.compactMap { member($0)?.name }.joined(separator: ", ")
+            let left = "A team holds \(OrchestratorTeams.maxAgents). \(going.count == 1 ? "This one moves" : "These move"): \(names). The rest stay where they are."
+            ask("Only \(going.count) of \(coming.count) fit in \(target.name)'s team", [left, working.map { "\($0.title) \($0.detail)" }].compactMap { $0 }.joined(separator: "\n\n"),
+                "Move \(going.count)", go)
+        } else if let working {
+            ask(working.title, working.detail, "Move", go)
+        } else {
+            go()
+        }
     }
 
-    /// Takes agents out of their teams, and forgets the ones without a terminal. Those running keep running.
-    func remove(_ panes: [UUID]) {
+    /// Takes agents out of their teams, and forgets the ones without a terminal. Those running keep
+    /// running. Asks first for several, or for one that's working: there's no undo.
+    func remove(_ panes: [UUID], ask: Ask = TeamQuestion.ask) {
         let gone = panes.filter { member($0)?.isMissing == true }
-        for team in teams {
-            let mine = Set(gone).intersection(team.members.map(\.id))
-            if !mine.isEmpty { all.forget(mine, root: team.root) }
+        let leaving = panes.filter { !gone.contains($0) && team(of: $0) != nil }
+        let go = { [self] in
+            for team in teams {
+                let mine = Set(gone).intersection(team.members.map(\.id))
+                if !mine.isEmpty { all.forget(mine, root: team.root) }
+            }
+            all.release(leaving)
+            selection.clear()
+            refresh()
         }
-        all.release(panes.filter { !gone.contains($0) })
-        selection.clear()
-        refresh()
+        let working = busy(leaving)
+        guard leaving.count > 1 || !working.isEmpty else { return go() }
+        let title: String
+        if leaving.count == 1, let one = working.first, let manager = team(of: one.id)?.name {
+            title = "\(one.name) is working. Remove it from \(manager)'s team?"
+        } else {
+            title = "Remove \(leaving.count) agents from their teams?"
+        }
+        let detail = "They keep running, and no terminal is closed. Their managers no longer hear from them"
+            + (leaving.count == 1 || working.isEmpty ? "." : ": \(working.count) \(working.count == 1 ? "is" : "are") working now.")
+        ask(title, detail, "Remove", go)
     }
 
     func setRole(_ role: String?, for panes: [UUID]) {
@@ -264,8 +320,6 @@ enum TeamsKey: Equatable {
 
 /// The page's questions, as sheets on its window.
 enum TeamQuestion {
-    static func ask(_ title: String, _ detail: String, then act: @escaping () -> Void) { ask(title, detail, button: "Move", then: act) }
-
     static func ask(_ title: String, _ detail: String, button: String, then act: @escaping () -> Void) {
         let alert = NSAlert()
         alert.messageText = title

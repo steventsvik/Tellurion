@@ -54,14 +54,14 @@ struct SavedTeamsSection: View {
     }
 
     private func close(_ row: SavedTeamRow) {
-        Self.close(row, in: source, report: report) { TeamQuestion.ask($0, $1, button: $2, then: $3) }
+        Self.close(row, in: source, report: report, ask: TeamQuestion.ask)
     }
 
     private func open(_ row: SavedTeamRow) { report(Self.open(row, in: source, from: tab)) }
 
     /// Asks, naming every tab, and closes only once you've said yes.
     static func close(_ row: SavedTeamRow, in source: SavedTeamsSource, report: @escaping (String?) -> Void,
-                      ask: (String, String, String, @escaping () -> Void) -> Void) {
+                      ask: TeamsPageState.Ask) {
         guard let question = source.closing(row.id) else { return report("\(row.name) isn't open any more.") }
         ask(question.title, question.detail, question.button) {
             do {
@@ -71,6 +71,21 @@ struct SavedTeamsSection: View {
                 report(error.localizedDescription)
             }
         }
+    }
+
+    /// Saves a team, after asking when that drops someone from the saved one it writes over.
+    static func save(root: String, name: String, in source: SavedTeamsSource, report: @escaping (String?) -> Void, ask: TeamsPageState.Ask = later) {
+        let go = {
+            do { report(notice(try source.capture(root: root, name: name))) } catch { report(error.localizedDescription) }
+        }
+        let dropped = source.leftOut(root: root, name: name)
+        guard !dropped.isEmpty else { return go() }
+        ask("Save over \(name)?", "No tab is open for these, so they won't be in the saved team any more: \(dropped.joined(separator: ", ")).", "Save", go)
+    }
+
+    /// Asked once the question for the name is out of the way.
+    private static func later(_ title: String, _ detail: String, button: String, then act: @escaping () -> Void) {
+        DispatchQueue.main.async { TeamQuestion.ask(title, detail, button: button, then: act) }
     }
 
     /// Opens one that isn't open by now, whatever its row said. Returns what there is to say.
