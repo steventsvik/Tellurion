@@ -529,8 +529,8 @@ venice_codex() {
   # Commands have no network and Codex's own search runs on OpenAI's servers, so a session can only
   # search through an MCP server, which runs outside the sandbox: this one tries Exa, then SearXNG.
   if [ -e "$folder/use-web-search" ] && [ -n "$(type -P python3)" ]; then
-    local search="$root/agent-hooks/venice-search.py"
-    [ -f "$search" ] || search="$here/venice-search.py"
+    local search="$root/agent-hooks/web-tool.py"
+    [ -f "$search" ] || search="$here/web-tool.py"
     options+=(-c "mcp_servers.tellurion_search={command=\"$(venice_toml "$(type -P python3)")\",args=[\"-I\",\"$(venice_toml "$search")\",\"--folder\",\"$(venice_toml "$folder")\"],startup_timeout_sec=10}")
   fi
 
@@ -692,8 +692,8 @@ local_codex() {
   # The one thing that would leave this Mac, so it's off until switched on. The same server as
   # Venice's, and the same SearXNG if one is set up.
   if [ -e "$folder/use-web-search" ]; then
-    local search="$root/agent-hooks/venice-search.py"
-    [ -f "$search" ] || search="$here/venice-search.py"
+    local search="$root/agent-hooks/web-tool.py"
+    [ -f "$search" ] || search="$here/web-tool.py"
     options+=(-c "mcp_servers.tellurion_search={command=\"$(venice_toml "$python")\",args=[\"-I\",\"$(venice_toml "$search")\",\"--folder\",\"$(venice_toml "$root/venice")\"],startup_timeout_sec=10}")
   fi
 
