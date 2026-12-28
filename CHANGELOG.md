@@ -57,8 +57,8 @@ What changed in each Tellurion (formerly GhosttyEXTREME) release. Work in progre
   - **Close…** names every tab it will close and asks first. Only those close, and the team stays saved.
   - Rename, duplicate or delete a saved team from its menu. Saving over one asks first if that drops someone.
   - Accounts and models aren't restored yet: agents start on your usual sign-in and model, and the page says so when that differs from what was saved.
-- **Building from source:** the app you build opens only from an Applications folder, as the guide's steps set it up. Opened from the build folder it says why and quits, so that trying out a build never changes the files of the Tellurion you use. Downloaded releases open from anywhere, as before.
 - **Agents you start yourself no longer join a team by themselves.** An agent you started in a manager's folder used to join its team. It's now listed under Unassigned, which says why and has a button to add it to that manager. Agents a manager starts, the members of a team you open, and sessions a member starts with the `tellurion` command are on the team at once; the last are listed under the agent that started them. Making a team asks which open agents to start with.
+- **Building from source:** the app you build opens only from an Applications folder, as the guide's steps set it up. Opened from the build folder it says why and quits, so that trying out a build never changes the files of the Tellurion you use. Downloaded releases open from anywhere, as before.
 
 ## 2.7.1
 
