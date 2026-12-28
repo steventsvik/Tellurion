@@ -6,6 +6,12 @@ What changed in each Tellurion (formerly GhosttyEXTREME) release. Work in progre
 
 ## Unreleased
 
+- **Checks: a pass is reused when a turn couldn't have changed it.** In the **Checks** window each project's check has a new field, **Depends on**: the files it reads, as patterns separated by commas, such as `src/**, *.swift, Package.swift`. When an agent's turn changed only other files (a readme, say), the project keeps the pass it has and the command isn't run again.
+  - A reused result says so: the agent's card shows **Reused** (**Verified · reused** in Mission Control) with an outlined seal, and its tooltip, the Checks window and the log say whose turn it was kept for and which files had changed. Click it for the log.
+  - **Run now** and **Run again** always run the command in full, whatever changed.
+  - When Tellurion isn't sure, the check runs: with **Depends on** left empty (as every check you already have is), after a failure or a timeout, when the command or its patterns changed, when git can't say what changed, or with a pattern it doesn't understand. Only a pass is ever reused.
+  - `*` is any run of characters in a name, `?` one character and `**` any number of folders. A name without a slash counts at any depth, a pattern with one starts at the project's top folder, and a folder covers everything in it.
+
 ## 2.8.0
 
 - **The Board is back.** 2.7.0 took the Board layout out; it returns with everything it had: terminals as tiles on a zoomable canvas, groups and presets, notes, checklists, kanban and sketches, web and media tiles, the Agent Map and Mission Map, the agent bar and orchestrator cards. Pick it in **Settings → Edition**.

@@ -3,7 +3,8 @@ import AppKit
 import SwiftUI
 
 /// Beside an agent's "Done", on its sidebar card and its Mission Control card: whether the
-/// project's check passed. A failed one opens its log. Nothing here moves.
+/// project's check passed. A failed one opens its log, and so does a pass that was kept from
+/// an earlier run, where it can be run again. Nothing here moves.
 struct ProjectCheckMark: View {
     let surface: Ghostty.SurfaceView?
     let activity: VerticalTabAgentActivity?
@@ -17,6 +18,15 @@ struct ProjectCheckMark: View {
             switch run.result.state {
             case .running:
                 label("hourglass", "Checking…", Tellurion.muted).help(Self.help(run))
+            case .passed where run.reused != nil:
+                Button {
+                    if let root = checks.project(of: surface) { ProjectCheckLog.show(root: root, surface: surface) }
+                } label: {
+                    label("checkmark.seal", compact ? "Reused" : Self.title(run), Tellurion.live).contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .help(Self.help(run) + "\nClick for the log, where you can run it again")
+                .accessibilityLabel("\(Self.title(run)): open the log")
             case .passed:
                 label("checkmark.seal.fill", "Verified", Tellurion.live).help(Self.help(run))
             case .failed, .timedOut:
@@ -48,10 +58,21 @@ struct ProjectCheckMark: View {
         return compact ? "Failed" : "Check failed"
     }
 
-    /// The command, what it said last and whose turn set it off.
+    /// The command, what it said last and whose turn set it off; for a result that was kept,
+    /// whose turn it was kept for and why.
     static func help(_ run: ProjectChecks.Run) -> String {
-        [CheckOutput.short(run.result.command, 80), run.result.summary, "After \(run.triggeredBy)"]
+        [CheckOutput.short(run.result.command, 80), run.result.summary, "After \(run.triggeredBy)", reuse(run) ?? ""]
             .filter { !$0.isEmpty }.joined(separator: "\n")
+    }
+
+    /// "Reused after Codex's turn: fix the readme: only files it doesn't depend on changed (README.md)".
+    static func reuse(_ run: ProjectChecks.Run) -> String? {
+        run.reused.map { "Reused after \($0.by): \(CheckReuse.reason(unaffected: $0.unaffected))" }
+    }
+
+    /// A run's result in words, saying so when it was kept from an earlier run.
+    static func title(_ run: ProjectChecks.Run) -> String {
+        run.reused == nil ? title(run.result.state) : "\(title(run.result.state)) · reused"
     }
 
     /// "Verified", "Check failed"…, wherever a result is put into words.
@@ -102,7 +123,7 @@ private struct CheckLogView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack {
-                TellurionWindowTitle(icon: .bolt, title: run.map { ProjectCheckMark.title($0.result.state) } ?? "No result yet",
+                TellurionWindowTitle(icon: .bolt, title: run.map { ProjectCheckMark.title($0) } ?? "No result yet",
                                      subtitle: (root as NSString).abbreviatingWithTildeInPath)
                 Spacer()
             }
@@ -135,6 +156,10 @@ private struct CheckLogView: View {
             Text(CheckOutput.short(run.result.command, 200))
                 .font(Tellurion.mono(.label)).foregroundColor(Tellurion.text).lineLimit(2).textSelection(.enabled)
             Text(Self.facts(run)).font(Tellurion.font(.caption)).foregroundColor(Tellurion.muted).lineLimit(2)
+            if let reuse = ProjectCheckMark.reuse(run) {
+                Text("\(reuse). Run again runs it in full.")
+                    .font(Tellurion.font(.caption)).foregroundColor(Tellurion.muted).lineLimit(2)
+            }
         }
     }
 
@@ -170,6 +195,7 @@ private struct CheckLogView: View {
                   ?? "Open this from a Claude Code or Codex card to send it there")
             Button("Run again") { checks.runNow(root, from: surface.value) }
                 .disabled(checks.isRunning(root) || checks.check(forRun: root) == nil)
+                .help("Runs the command in full now, whatever changed")
             Spacer()
             Button("Show in Finder") {
                 NSWorkspace.shared.activateFileViewerSelecting([ProjectChecks.logFile(for: root)])
@@ -300,7 +326,8 @@ private struct ChecksWindowView: View {
                     Text("""
                     When an agent finishes a turn that changed files, Tellurion runs the project's command in its root, \
                     through your login shell, and the agent's card says whether it passed. Only a command you save here \
-                    ever runs; nothing in a repository can set one.
+                    ever runs; nothing in a repository can set one. Say which files a check depends on and a turn that \
+                    changed only other files keeps the pass it has, marked as reused; Run now always runs it in full.
                     """)
                     .font(Tellurion.font(.label, weight: .regular)).foregroundColor(Tellurion.muted)
                     .fixedSize(horizontal: false, vertical: true)
@@ -336,14 +363,17 @@ private struct CheckProjectRow: View {
     @State private var command = ""
     @State private var minutes = Int(ProjectCheck.defaultTimeout / 60)
     @State private var autoSend = false
+    @State private var paths = ""
     @State private var saveFailed = false
 
     private static let usualMinutes = [1, 2, 5, 10, 20, 30, 60]
 
     private var saved: ProjectCheck? { checks.store.check(for: project.root) }
     private var draft: ProjectCheck {
-        ProjectCheck(command: command.trimmingCharacters(in: .whitespacesAndNewlines), timeout: TimeInterval(minutes * 60), autoSend: autoSend)
+        ProjectCheck(command: command.trimmingCharacters(in: .whitespacesAndNewlines), timeout: TimeInterval(minutes * 60), autoSend: autoSend,
+                     paths: CheckPaths.parse(paths))
     }
+    private var oddPattern: String? { CheckPaths.parse(paths).first { !CheckPaths.understands($0) } }
     private var changed: Bool { saved.map { $0 != draft } ?? !draft.command.isEmpty }
 
     var body: some View {
@@ -378,6 +408,20 @@ private struct CheckProjectRow: View {
                     }
                 }
             }
+            TextField("Depends on (optional), such as src/**, *.swift, Package.swift", text: $paths)
+                .textFieldStyle(.roundedBorder)
+                .font(Tellurion.mono(.label))
+                .disableAutocorrection(true)
+                .accessibilityLabel("Files the check for \(project.name) depends on")
+                .help("""
+                    Patterns separated by commas, from the project's top folder. * is any run of characters in a name, \
+                    ** any number of folders; a name without a slash counts at any depth, and a folder covers everything in it. \
+                    A turn that changed none of these keeps the pass the project has. Empty: any change runs the check.
+                    """)
+            if let oddPattern {
+                Text("\(CheckOutput.short(oddPattern, 40)) isn't a pattern Tellurion understands, so the check will run after every change.")
+                    .font(Tellurion.font(.caption)).foregroundColor(Tellurion.warn)
+            }
             HStack(spacing: 14) {
                 Picker("Stop after", selection: $minutes) {
                     ForEach(minuteChoices, id: \.self) { Text(CheckOutput.duration(TimeInterval($0 * 60))).tag($0) }
@@ -396,11 +440,12 @@ private struct CheckProjectRow: View {
                 .disabled(!changed)
                 Button("Run now") { checks.runNow(project.root) }
                     .disabled(saved == nil || changed || checks.isRunning(project.root))
-                    .help(changed ? "Save first: only a saved command runs" : "Run the saved command now")
+                    .help(changed ? "Save first: only a saved command runs" : "Run the saved command in full now, whatever changed")
                 if saved != nil {
                     Button("Remove") {
                         checks.save(nil, for: project.root)
                         command = ""
+                        paths = ""
                     }
                 }
                 Spacer(minLength: 8)
@@ -425,7 +470,7 @@ private struct CheckProjectRow: View {
         if let run = checks.runs[project.root] {
             Button { ProjectCheckLog.show(root: project.root, surface: nil) } label: {
                 HStack(spacing: 5) {
-                    Text(ProjectCheckMark.title(run.result.state)).foregroundColor(ProjectCheckMark.color(run.result.state))
+                    Text(ProjectCheckMark.title(run)).foregroundColor(ProjectCheckMark.color(run.result.state))
                     if let finished = run.result.finished {
                         Text("· \(finished.formatted(date: .omitted, time: .shortened))").foregroundColor(Tellurion.dim)
                     }
@@ -444,6 +489,7 @@ private struct CheckProjectRow: View {
         command = saved.command
         minutes = max(1, Int((saved.timeout / 60).rounded()))
         autoSend = saved.autoSend
+        paths = saved.paths.joined(separator: ", ")
     }
 }
 #endif

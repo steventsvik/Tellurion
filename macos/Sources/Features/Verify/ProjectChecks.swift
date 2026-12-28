@@ -46,6 +46,21 @@ final class ProjectChecks: ObservableObject {
         var timeout: TimeInterval
         /// The pane whose agent's finished turn set it off; nil for one run by hand.
         var pane: UUID?
+        /// The paths the check was saved with when it ran.
+        var paths: [String] = []
+        /// The project's files when the command started; nil when git couldn't say.
+        var files: CheckFiles?
+        /// Set when a later turn kept this result without running the command again.
+        var reused: Reused?
+    }
+
+    /// A later turn that kept a pass (see `CheckReuse`).
+    struct Reused: Equatable {
+        var at: Date
+        /// The turn it was kept for: "Codex's turn: fix the readme".
+        var by: String
+        /// The files that had changed since the run, none of which the check depends on.
+        var unaffected: [String]
     }
 
     /// What asked for a run.
@@ -71,7 +86,7 @@ final class ProjectChecks: ObservableObject {
     private var rounds = AutoSendRounds<ObjectIdentifier>(limit: ProjectChecks.autoSendLimit)
     private var lastActivity: [ObjectIdentifier: VerticalTabAgentActivity] = [:]
     /// The project's files when a pane's current turn started.
-    private var turnStart: [ObjectIdentifier: String] = [:]
+    private var turnStart: [ObjectIdentifier: CheckFiles] = [:]
     /// Counts a pane's turn starts and ends, so a late answer about an old turn is dropped.
     private var turnSerial: [ObjectIdentifier: Int] = [:]
     /// Folders whose repository is known.
@@ -184,13 +199,14 @@ final class ProjectChecks: ObservableObject {
     @discardableResult
     func save(_ check: ProjectCheck?, for root: String) -> Bool {
         let key = ProjectCheckStore.key(root)
-        let before = store.check(for: key)?.command
+        let before = store.check(for: key).map { [$0.command] + $0.paths }
         // The worktrees whose check this is, while it still is.
         let worktrees = runs.keys.filter { $0 != key && owner(of: $0) == key }
         let saved = store.set(check, for: key)
-        let after = store.check(for: key)?.command
+        let after = store.check(for: key).map { [$0.command] + $0.paths }
         if after == nil { scheduler.dropWaiting(key) }
-        // A result is about the command that ran. (A run that's still going is left to end.)
+        // A result is about the command that ran, and the paths it was saved with. (A run
+        // that's still going is left to end.)
         if after != before, !scheduler.isRunning(key) { runs.removeValue(forKey: key) }
         announce(key)
         // The worktrees whose check this is: a result is about the command that ran there too.
@@ -240,7 +256,7 @@ final class ProjectChecks: ObservableObject {
         withRoot(of: folder) { [weak self] root in
             guard let self, let root, self.check(forRun: root) != nil else { return }
             self.queue.async {
-                let files = CheckFingerprint.take(root)
+                let files = CheckFiles.take(root)
                 DispatchQueue.main.async {
                     guard self.turnSerial[key] == turn else { return }
                     self.turnStart[key] = files
@@ -258,27 +274,53 @@ final class ProjectChecks: ObservableObject {
         withRoot(of: folder) { [weak self, weak surface] root in
             guard let self, let surface, let root, self.check(forRun: root) != nil else { return }
             let trigger = Trigger(surface: surface, label: label, automatic: true)
-            // Not known how the files were when the turn started: check.
-            guard let before else {
-                self.request(root, trigger)
-                return
-            }
+            let last = self.runs[root]
             self.queue.async { [weak surface] in
-                let after = CheckFingerprint.take(root)
+                let after = CheckFiles.take(root)
+                // Since the pass the project has, when it has one: what a kept result goes by.
+                var changed: [String]?
+                if after != before, let last, last.result.state == .passed, let then = last.files, let after {
+                    changed = CheckFiles.changed(in: root, from: then, to: after)
+                }
                 DispatchQueue.main.async {
                     guard let surface else { return }
-                    if after == before {
+                    let current = self.turnSerial[key] == turn
+                    if let before, after == before {
                         // The turn changed no files: the last result still stands.
-                        guard self.turnSerial[key] == turn, self.stale.contains(key) else { return }
+                        guard current, self.stale.contains(key) else { return }
                         self.objectWillChange.send()
                         self.stale.remove(key)
                         NotificationCenter.default.post(name: Self.didChange, object: surface)
                     } else {
-                        self.request(root, trigger)
+                        self.settle(root, trigger, last: last, changed: changed, current: current)
                     }
                 }
             }
         }
+    }
+
+    /// A turn that changed files ended: runs the check, or keeps the pass the project has
+    /// when nothing the check depends on changed since (see `CheckReuse`). `last` is the
+    /// result `changed` was worked out against; `current`, that the pane hasn't started
+    /// another turn meanwhile.
+    private func settle(_ root: String, _ trigger: Trigger, last: Run?, changed: [String]?, current: Bool) {
+        // A result that came or went while git was asked isn't the one that was compared.
+        guard let check = check(forRun: root), let last, runs[root] == last, !scheduler.isRunning(root) else {
+            request(root, trigger)
+            return
+        }
+        let known = CheckReuse.Last(state: last.result.state, command: last.result.command, paths: last.paths)
+        guard case .reuse(let unaffected) = CheckReuse.decide(forced: !trigger.automatic, last: known, check: check, changed: changed) else {
+            request(root, trigger)
+            return
+        }
+        var kept = last
+        kept.reused = Reused(at: Date(), by: trigger.label, unaffected: unaffected)
+        // The kept result covers this pane's latest turn.
+        if current, let surface = trigger.surface { stale.remove(ObjectIdentifier(surface)) }
+        runs[root] = kept
+        announce(root)
+        if let surface = trigger.surface { NotificationCenter.default.post(name: Self.didChange, object: surface) }
     }
 
     /// "Codex's turn: fix the login form".
@@ -332,6 +374,7 @@ final class ProjectChecks: ObservableObject {
     // MARK: Running
 
     /// Runs `root`'s saved check now (the Checks window's "Run now", the log's "Run again").
+    /// Always a full run: a result is never kept in place of one asked for by hand.
     func runNow(_ root: String, from surface: Ghostty.SurfaceView? = nil) {
         let key = ProjectCheckStore.key(root)
         guard TellurionSettings.isOn(.checks), check(forRun: key) != nil else { return }
@@ -367,18 +410,21 @@ final class ProjectChecks: ObservableObject {
         let started = Date()
         runs[root] = Run(result: CheckResult(state: .running, command: check.command, started: started, finished: nil,
                                              summary: "Running…"),
-                         exitStatus: nil, triggeredBy: trigger.label, timeout: check.timeout, pane: trigger.pane)
+                         exitStatus: nil, triggeredBy: trigger.label, timeout: check.timeout, pane: trigger.pane, paths: check.paths)
         announce(root)
         let log = Self.logFile(for: root)
         DispatchQueue.global(qos: .utility).async {
+            // What the command is about to see: a later turn's changes are counted from here.
+            let files = CheckFiles.take(root)
             let outcome = CheckRunner.run(command: check.command, in: root, timeout: check.timeout, log: log)
             DispatchQueue.main.async {
-                self.ended(root, check: check, trigger: trigger, started: started, outcome: outcome)
+                self.ended(root, check: check, trigger: trigger, started: started, outcome: outcome, files: files)
             }
         }
     }
 
-    private func ended(_ root: String, check: ProjectCheck, trigger: Trigger, started: Date, outcome: CheckRunner.Outcome) {
+    private func ended(_ root: String, check: ProjectCheck, trigger: Trigger, started: Date, outcome: CheckRunner.Outcome,
+                       files: CheckFiles?) {
         // Another turn finished meanwhile: only the run that follows counts.
         if let next = scheduler.finished(root) {
             begin(root, next)
@@ -391,7 +437,8 @@ final class ProjectChecks: ObservableObject {
         }
         runs[root] = Run(result: CheckResult(state: outcome.state, command: check.command, started: started, finished: Date(),
                                              summary: outcome.summary),
-                         exitStatus: outcome.status, triggeredBy: trigger.label, timeout: check.timeout, pane: trigger.pane)
+                         exitStatus: outcome.status, triggeredBy: trigger.label, timeout: check.timeout, pane: trigger.pane,
+                         paths: check.paths, files: files)
         announce(root)
         guard outcome.state == .failed || outcome.state == .timedOut, trigger.automatic,
               TellurionSettings.isOn(.checks), self.check(forRun: root)?.autoSend == true,
