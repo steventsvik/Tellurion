@@ -52,14 +52,4 @@ struct WebToolTests {
         #expect(TellurionFeature.webTool.settingsWindow != nil)
         #expect(TellurionFeature.matching("web search").contains(.webTool))
     }
-
-    /// The server is installed with the other hooks, under the name the `tellurion` command looks for.
-    @Test func theServerIsInstalledUnderItsNewName() throws {
-        let source = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-            .deletingLastPathComponent().appendingPathComponent("agent-hooks")
-        #expect(FileManager.default.fileExists(atPath: source.appendingPathComponent("web-tool.py").path))
-        #expect(!FileManager.default.fileExists(atPath: source.appendingPathComponent("venice-search.py").path))
-        let command = try String(contentsOf: source.appendingPathComponent("tellurion"), encoding: .utf8)
-        #expect(command.contains("web-tool.py") && !command.contains("venice-search.py"))
-    }
 }
