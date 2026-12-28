@@ -32,7 +32,7 @@ extension SavedTeam {
     /// A team made from a running manager: its settings, and one member per terminal it has.
     /// A member's folder is kept only when it isn't the team's. `old`: the team this is saved
     /// over. What the tabs don't say stays as it was saved: the manager's name when it has none
-    /// now, when the team was last opened, and a member's account and model. A tab of a member's
+    /// now, when the team was last opened, and a member's account, model and session. A tab of a member's
     /// whose agent isn't running right now is still that agent's.
     static func captured(id: UUID = UUID(), name: String, manager: String?, folder: String, settings: Settings,
                          panes: [SavedTeamPane], over old: SavedTeam? = nil) -> SavedTeam? {
@@ -48,6 +48,7 @@ extension SavedTeam {
             if member.program == was.program {
                 member.account = was.account
                 member.model = was.model
+                member.session = member.session ?? was.session
             }
             return member
         }
@@ -61,6 +62,20 @@ extension SavedTeam {
     func membersLeftOut(of panes: [SavedTeamPane]) -> [Member] {
         let matched = SavedTeamOpening.match(members, to: panes, team: folder)
         return members.filter { matched[$0.id] == nil }
+    }
+
+    /// Whether any of the manager's tabs is a member's: without one the team isn't open,
+    /// whatever else the manager has. A member with no name is known by its program.
+    func isOpen(in panes: [SavedTeamPane]) -> Bool {
+        if members.isEmpty || !SavedTeamOpening.recognised(members, in: panes).isEmpty { return true }
+        return !SavedTeamOpening.match(members.filter { $0.name == nil }, to: panes, team: folder).isEmpty
+    }
+
+    /// The named tabs that are saved as plain terminals because no agent runs in them now and
+    /// `old` doesn't say one did: an agent still starting, or one that ended, looks like that.
+    static func savedAsPlain(_ panes: [SavedTeamPane], over old: SavedTeam?) -> [String] {
+        let known = Set(SavedTeamOpening.recognised(old?.members ?? [], in: panes).values)
+        return panes.filter { $0.program == nil && !known.contains($0.id) }.compactMap(\.name)
     }
 }
 
@@ -81,6 +96,8 @@ struct SavedTeamOpening: Equatable {
         let member: UUID
         let pane: UUID
         let role: String?
+        /// Whose tab it is, when its agent isn't running there as far as we know.
+        var quiet: String?
     }
 
     struct Start: Equatable {
@@ -138,7 +155,8 @@ struct SavedTeamOpening: Equatable {
         let room = OrchestratorTeams.maxAgents - facts.panes.count
         for member in setup.members {
             if let pane = matched[member.id] {
-                opening.wires.append(Wire(member: member.id, pane: pane, role: member.role))
+                let silent = member.program != OrchestratorControls.shell && facts.panes.first { $0.id == pane }?.program == nil
+                opening.wires.append(Wire(member: member.id, pane: pane, role: member.role, quiet: silent ? member.title : nil))
                 continue
             }
             let folder = member.folder ?? setup.folder
@@ -247,6 +265,11 @@ struct SavedTeamReport: Equatable {
     var skipped: [SavedTeamOpening.Skip] = []
     /// Anything else worth saying, a line each.
     var notes: [String] = []
+
+    /// What to say of members whose tabs are open with no agent known to be running in them.
+    static func quiet(_ names: [String]) -> String? {
+        names.isEmpty ? nil : "Tab open, but no agent has reported from it (it may still be starting, or have ended): \(names.joined(separator: ", "))."
+    }
 
     var isClean: Bool { refusal == nil && skipped.isEmpty && notes.isEmpty }
 

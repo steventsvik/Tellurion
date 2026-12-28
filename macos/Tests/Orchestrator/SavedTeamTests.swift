@@ -263,7 +263,7 @@ struct SavedTeamCaptureTests {
 
     @Test func savingOverATeamKeepsWhatItsTabsDoNotSay() throws {
         let account = UUID().uuidString
-        var old = team([Member(program: "claude", name: "Otto", account: account, model: "opus"),
+        var old = team([Member(program: "claude", name: "Otto", account: account, model: "opus", session: UUID().uuidString),
                         Member(program: "claude", name: "Gone", account: account)])
         old.opened = Date(timeIntervalSince1970: 1000)
         let panes = [SavedTeamPane(id: UUID(), program: "claude", name: "New"), SavedTeamPane(id: UUID(), program: "codex", name: "Gone"),
@@ -280,6 +280,27 @@ struct SavedTeamCaptureTests {
         let quiet = SavedTeam.captured(id: old.id, name: "Review", manager: nil, folder: "/work/app", settings: .init(),
                                        panes: [SavedTeamPane(id: UUID(), name: "Otto", wired: true)], over: old)
         #expect(quiet?.members.map(\.program) == ["claude"])
+        #expect(quiet?.members.map(\.session) == [old.members[0].session])
+        #expect(quiet?.members.first?.session != nil)
+    }
+
+    @Test func aNamedTabWithNoAgentIsSaidToBeSavedAsATerminal() {
+        let panes = [SavedTeamPane(id: UUID(), name: "Otto", wired: true), SavedTeamPane(id: UUID(), wired: true),
+                     SavedTeamPane(id: UUID(), program: "claude", name: "Cy", wired: true)]
+        #expect(SavedTeam.savedAsPlain(panes, over: nil) == ["Otto"])
+        // Saved before, so what it is was known.
+        #expect(SavedTeam.savedAsPlain(panes, over: team([Member(program: "claude", name: "Otto")])).isEmpty)
+        #expect(SavedTeamLibrary.notes(leftOut: [], onOtherModel: [], plain: ["Otto"], team: "R").first?.contains("Otto") == true)
+    }
+
+    @Test func aTeamIsOnlyOpenWhileATabIsOneOfItsMembers() {
+        let setup = team([Member(program: "claude", name: "Otto")])
+        #expect(!setup.isOpen(in: []))
+        #expect(!setup.isOpen(in: [SavedTeamPane(id: UUID(), program: "claude", name: "Someone", folder: "/work/app", wired: true)]))
+        #expect(setup.isOpen(in: [SavedTeamPane(id: UUID(), name: "Otto", wired: true)]))
+        #expect(setup.isOpen(in: [SavedTeamPane(id: UUID(), name: "Renamed", wired: true, member: setup.members[0].id)]))
+        #expect(team([Member(program: "codex")]).isOpen(in: [SavedTeamPane(id: UUID(), program: "codex", wired: true)]))
+        #expect(team().isOpen(in: []))
     }
 
     @Test func aManagerWithNoTerminalsIsStillATeam() {
@@ -345,6 +366,10 @@ struct SavedTeamOpeningTests {
         let plan = Opening.plan(setup, facts: facts([cy, otto]))
         #expect(plan.starts.isEmpty)
         #expect(plan.wires.map(\.pane) == [otto.id, cy.id])
+        // And it's said that nobody has been heard from there.
+        #expect(plan.wires.map(\.quiet) == ["Otto", "Cy"])
+        #expect(SavedTeamReport.quiet(["Otto", "Cy"])?.contains("Otto, Cy") == true)
+        #expect(SavedTeamReport.quiet([]) == nil)
         // A terminal of yours that only has the name isn't the manager's, so it isn't Otto.
         var loose = otto
         loose.wired = false
@@ -642,7 +667,9 @@ struct SavedTeamLibraryTests {
         let saved = try #require(fixture.setups.save(team([gone], folder: fixture.folder)))
         let lines = try fixture.source.open(saved.id, from: nil)
         #expect(lines.contains { $0.contains("Otto wasn't started") })
-        #expect(fixture.source.rows().first?.isOpen == true)
+        // Its manager is set up, but with none of its members there it can still be opened.
+        #expect(fixture.all.orchestrator(root: fixture.folder) != nil)
+        #expect(fixture.source.rows().first?.isOpen == false)
         // With nobody left out there's nothing to say.
         let clean = try #require(fixture.setups.save(SavedTeam(name: "Clean", folder: fixture.folder)))
         #expect(try fixture.source.open(clean.id, from: nil).isEmpty)

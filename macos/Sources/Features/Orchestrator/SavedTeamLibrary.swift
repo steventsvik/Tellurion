@@ -22,7 +22,7 @@ final class SavedTeamLibrary {
         /// The team's root.
         var folder: String
         var members: Int
-        /// Its folder's manager is up and was opened from it (or saved as it).
+        /// Its folder's manager is up, was opened from it (or saved as it), and has a tab of its.
         var isOpen: Bool
         var lastOpened: Date?
     }
@@ -82,7 +82,7 @@ final class SavedTeamLibrary {
     /// The manager running a saved team right now.
     private func running(_ setup: SavedTeam) -> ClassicOrchestrator? {
         guard setups.current(for: setup.folder)?.id == setup.id else { return nil }
-        return all.orchestrator(root: setup.folder)
+        return all.orchestrator(root: setup.folder).flatMap { setup.isOpen(in: SavedTeamActions.panes(of: $0)) ? $0 : nil }
     }
 
     private func saved(_ id: UUID) throws -> SavedTeam {
@@ -96,18 +96,21 @@ final class SavedTeamLibrary {
     @discardableResult
     func capture(root: String, name: String) throws -> [String] {
         let gone = leftOut(root: root, name: name)
+        let panes = all.orchestrator(root: root).map(SavedTeamActions.panes(of:)) ?? []
+        let plain = SavedTeam.savedAsPlain(panes, over: setups.team(named: name, in: root))
         let saved = try captured(root: root, name: name)
-        let others = all.orchestrator(root: root).map(SavedTeamActions.panes(of:))?.filter(\.onOtherModel) ?? []
+        let others = panes.filter(\.onOtherModel)
         return Self.notes(leftOut: gone, onOtherModel: others.map { $0.name ?? SavedTeam.title(ofProgram: $0.program ?? "") },
-                          team: setups.team(saved)?.name ?? name)
+                          plain: plain, team: setups.team(saved)?.name ?? name)
     }
 
-    static func notes(leftOut: [String], onOtherModel: [String], team: String) -> [String] {
+    static func notes(leftOut: [String], onOtherModel: [String], plain: [String] = [], team: String) -> [String] {
         var lines: [String] = []
         if !leftOut.isEmpty { lines.append("Not in \(team) any more, since they have no tab: \(leftOut.joined(separator: ", ")).") }
         if !onOtherModel.isEmpty {
             lines.append("On Venice or a local model, which isn't saved: \(onOtherModel.joined(separator: ", ")). Opened again, they use your usual sign-in and model.")
         }
+        if !plain.isEmpty { lines.append("Saved as a plain terminal, since no agent is running there now: \(plain.joined(separator: ", ")).") }
         return lines
     }
 

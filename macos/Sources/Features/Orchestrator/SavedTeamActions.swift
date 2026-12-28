@@ -35,6 +35,9 @@ enum SavedTeamActions {
         guard let setup = capture(orchestrator, name: name, id: replacing ?? UUID(), over: replacing.flatMap(setups.team)),
               let kept = setups.save(setup) else { return nil }
         setups.noteCurrent(kept.id, for: orchestrator.root)
+        // One member per tab, in the same order.
+        let panes = panes(of: orchestrator)
+        if panes.count == kept.members.count { for (pane, member) in zip(panes, kept.members) { members[pane.id] = member.id } }
         return kept
     }
 
@@ -122,6 +125,7 @@ enum SavedTeamActions {
             members[wire.pane] = wire.member
             report.joined += 1
         }
+        if let note = SavedTeamReport.quiet(plan.wires.compactMap(\.quiet)) { report.notes.append(note) }
         var onUsual: [String] = []
         for start in plan.starts {
             let agent = AgentCLI.catalog.first { $0.binary == start.program }
