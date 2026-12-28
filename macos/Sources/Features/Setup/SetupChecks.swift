@@ -537,7 +537,7 @@ final class SetupChecks: ObservableObject {
                 }
             case .liveTest:
                 if HookInstaller.filesState() != .current { try HookInstaller.installFiles() }
-                Self.openTab(running: "~/.ghostty-extreme/bin/tellurion doctor")
+                Self.openTab(running: (HookInstaller.binFolder.path as NSString).abbreviatingWithTildeInPath + "/tellurion doctor")
             case .saveHealthReport:
                 AppHealth.shared.exportForIssue { [weak self] file in
                     if file == nil { self?.fixError = "Couldn't save the report." }

@@ -52,6 +52,6 @@ custom_rules:
   one_data_folder:
     included: "Sources/.*\\.swift"
     excluded: "Sources/Features/Test Hooks/DataHome\\.swift"
-    regex: "(\"/?|\\$HOME/)\\.ghostty-extreme"
+    regex: "(\"/?|\\$HOME/|\\)/)\\.ghostty-extreme"
     message: "Use AgentTools.root (or ${TELLURION_TEST_HOME:-$HOME} in a script), so tests stay out of the user's files."
     severity: error
