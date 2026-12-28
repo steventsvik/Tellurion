@@ -42,7 +42,7 @@ extension SavedTeam {
         let members = panes.map { pane -> Member in
             let was = known[pane.id].flatMap { before[$0] }
             var member = Member(program: pane.program ?? was?.program ?? OrchestratorControls.shell, role: pane.role, name: pane.name,
-                                folder: pane.folder, session: pane.session)
+                                folder: pane.folder, session: pane.session, tab: pane.id.uuidString)
             guard let was else { return member }
             member.id = was.id
             if member.program == was.program {
@@ -193,8 +193,8 @@ struct SavedTeamOpening: Equatable {
         return opening
     }
 
-    /// The terminals that are surely a member's: the tab started for it, then the one with its
-    /// name running its program, then the one with its name whose agent hasn't said anything
+    /// The terminals that are surely a member's: the tab started for it or that it was last
+    /// in, whatever that's called now, then the one with its name running its program, then the one with its name whose agent hasn't said anything
     /// yet, or has ended. That last one only when the manager already has it.
     static func recognised(_ members: [SavedTeam.Member], in panes: [SavedTeamPane]) -> [UUID: UUID] {
         var free = panes
@@ -207,6 +207,7 @@ struct SavedTeamOpening: Equatable {
             }
         }
         take { $0.member == $1.id }
+        take { $0.id.uuidString == $1.tab }
         take { $1.name != nil && $0.name == $1.name && runs($0, $1) }
         take { $1.name != nil && $0.name == $1.name && $0.program == nil && $0.wired }
         return result

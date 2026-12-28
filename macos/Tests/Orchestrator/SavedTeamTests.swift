@@ -1,3 +1,4 @@
+import Combine
 import Foundation
 import Testing
 @testable import Ghostty
@@ -198,7 +199,7 @@ struct SavedTeamListTests {
 
     @Test func aDuplicateIsATeamOfItsOwnRightAfterTheFirst() throws {
         let (setups, store) = try setups()
-        let review = try #require(setups.save(team([Member(program: "claude", session: UUID().uuidString)])))
+        let review = try #require(setups.save(team([Member(program: "claude", session: UUID().uuidString, tab: UUID().uuidString)])))
         var docs = team()
         docs.name = "Docs"
         setups.save(docs)
@@ -208,6 +209,7 @@ struct SavedTeamListTests {
         #expect(copy.members.first?.id != review.members.first?.id)
         // The session belongs to the team it was saved in.
         #expect(copy.members.first?.session == nil)
+        #expect(copy.members.first?.tab == nil)
         #expect(copy.goal == review.goal)
         #expect(setups.duplicate(copy.id)?.name == "Review 3")
         #expect(store.load().count == 4)
@@ -374,6 +376,28 @@ struct SavedTeamOpeningTests {
         var loose = otto
         loose.wired = false
         #expect(Opening.plan(team([Member(program: "claude", name: "Otto")]), facts: facts([loose])).starts.count == 1)
+    }
+
+    @Test func aRenamedTabIsStillItsMembersAfterARelaunch() throws {
+        let store = SavedTeamStore(file: try scratchFolder().appendingPathComponent("teams.json"))
+        let setups = SavedTeamList(store: store)
+        let setup = try #require(setups.save(team([Member(program: "claude", name: "Otto"), Member(program: "claude", name: "Cy")])))
+        let otto = UUID(), cy = UUID()
+        setups.opened(setup.id, in: setup.folder, tabs: [setup.members[0].id: otto, setup.members[1].id: cy])
+        // Read back as after a relaunch: both tabs have other names, and one's agent isn't running.
+        let back = try #require(store.load().first)
+        let panes = [SavedTeamPane(id: cy, program: "claude", name: "Docs", folder: "/work/app", wired: true),
+                     SavedTeamPane(id: otto, name: "Fixing the build", folder: "/work/app", wired: true)]
+        #expect(back.isOpen(in: panes))
+        #expect(back.isOpen(in: [panes[1]]))
+        let plan = Opening.plan(back, facts: facts(panes))
+        #expect(plan.starts.isEmpty)
+        #expect(plan.wires.map(\.pane) == [otto, cy])
+        // A team saved from its tabs knows them the same way.
+        let saved = SavedTeam.captured(name: "Review", manager: nil, folder: "/work/app", settings: .init(), panes: panes)
+        #expect(saved?.members.map(\.tab) == [cy.uuidString, otto.uuidString])
+        // What isn't an id is dropped.
+        #expect(team([Member(program: "claude", tab: "nope")]).checked?.members.first?.tab == nil)
     }
 
     @Test func oneTerminalStandsInForOneMemberOnly() {
@@ -636,6 +660,41 @@ struct SavedTeamLibraryTests {
         #expect(fixture.source.rows().map(\.isOpen) == [false])
         #expect(throws: SavedTeamError.self) { try fixture.source.close(saved.id, asked: SavedTeamClosing(team: "Review")) }
         #expect(fixture.all.record(root: fixture.folder)?.goal == "Ship it")
+    }
+
+    @Test func closingTouchesOnlyTheTabsTheQuestionListed() throws {
+        let fixture = try fixture()
+        let manager = fixture.all.open(root: fixture.folder)
+        let listed = UUID(), letGo = UUID(), joined = UUID(), elsewhere = UUID()
+        manager.wire([listed, letGo])
+        let asked = SavedTeamClosing(team: "Review", items: [listed, letGo, elsewhere].map {
+            .init(pane: $0, label: "Tab", kind: "Terminal", working: false)
+        })
+        // While the question is up, one leaves the team and another joins it.
+        manager.unwire(letGo)
+        manager.wire([joined])
+        var closed: [UUID] = []
+        SavedTeamActions.close(asked, of: manager, setups: fixture.setups) { closed.append($0) }
+        #expect(closed == [listed])
+    }
+
+    @Test func itSaysWhenTheAgentsOnThisMacAreKnown() async throws {
+        let fixture = try fixture()
+        #expect(fixture.source.isReady)
+        let source = SavedTeamLibrary(setups: fixture.setups, all: fixture.all, find: { ["claude"] })
+        #expect(!source.isReady)
+        let saved = try #require(fixture.setups.save(team(folder: fixture.folder)))
+        #expect(throws: SavedTeamError.self) { try source.plan(saved.id) }
+        await withCheckedContinuation { (done: CheckedContinuation<Void, Never>) in
+            var once: AnyCancellable?
+            once = source.changes.first().sink { _ in
+                done.resume()
+                once?.cancel()
+            }
+            source.lookUp()
+        }
+        #expect(source.isReady)
+        #expect(try source.plan(saved.id).refusal == nil)
     }
 
     @Test func aTeamThatIsNotSavedAnyMoreCanDoNothing() throws {
