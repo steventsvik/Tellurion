@@ -181,8 +181,8 @@ private struct ToolsPanel: View {
         let board = owner as? BoardController
         let sidebar = "Sidebar", inSettings = "Settings"
         var tools = [
-            tool(.orchestrator, "point.3.connected.trianglepath.dotted", board == nil ? "Teams" : "Orchestrator",
-                 board == nil ? "Managers (orchestrators) and the agents they run" : "This board's orchestrators, and a new one", in: sidebar,
+            tool(.orchestrator, "point.3.connected.trianglepath.dotted", "Teams",
+                 board == nil ? "Managers (orchestrators) and the agents they run" : BoardOrchestratorsPage.summary, in: sidebar,
                  page(.orchestrator, "map") { ClassicOrchestrators.show(from: owner) }),
             tool(.missionControl, PixelIcon.grid.symbol, "Mission Control", "Every agent as a live card", in: sidebar, page(.orchestrator, "all") { MissionControl.show() }),
             tool(.scheduled, "person.2", "Agents", "Standing agents with a purpose and a memory", in: sidebar,

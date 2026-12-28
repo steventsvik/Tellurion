@@ -74,7 +74,7 @@ enum PaletteExtras {
 
     /// The tools a jump can open, each under its own name.
     private static func toolOptions(from current: Ghostty.SurfaceView) -> [CommandOption] {
-        struct Tool { let title: String; let icon: String; let keys: [String]?; let feature: TellurionFeature?; let open: () -> Void }
+        struct Tool { let title: String; var words: String?; let icon: String; let keys: [String]?; let feature: TellurionFeature?; let open: () -> Void }
         let owner = TerminalWindows.controller(of: current.window)
         let tools: [Tool] = [
             Tool(title: "Review Changes", icon: "checklist", keys: ["⌃", "⌘", "I"], feature: .review) { ReviewInbox.toggle() },
@@ -85,12 +85,12 @@ enum PaletteExtras {
             Tool(title: "Search Sessions", icon: "magnifyingglass", keys: nil, feature: .sessionSearch) { SessionSearch.toggle() },
             Tool(title: "Agent Activity", icon: "chart.bar", keys: ["⌃", "⌘", "A"], feature: .activity) { ActivityDashboard.toggle() },
             Tool(title: "Localhost Manager", icon: "globe", keys: ["⌃", "⌘", "L"], feature: .localhost) { LocalhostManager.toggle() },
-            Tool(title: owner is BoardController ? "Orchestrator" : "Teams", icon: "point.3.connected.trianglepath.dotted", keys: ["⌃", "⌘", "O"], feature: .orchestrator) {
+            Tool(title: "Teams", words: "Managers (orchestrators) and the agents they run", icon: "point.3.connected.trianglepath.dotted", keys: ["⌃", "⌘", "O"], feature: .orchestrator) {
                 ClassicOrchestrators.toggleForFrontTab()
             },
         ]
         return tools.filter { $0.feature.map(TellurionSettings.isOn) ?? true }.map { tool in
-            CommandOption(title: tool.title, subtitle: "Tool", symbols: tool.keys, leadingIcon: tool.icon, action: tool.open)
+            CommandOption(title: tool.title, subtitle: "Tool", description: tool.words, symbols: tool.keys, leadingIcon: tool.icon, action: tool.open)
         }
     }
 
@@ -256,8 +256,8 @@ enum PaletteExtras {
                 board?.showAgentMap()
             })
             if TellurionSettings.isOn(.orchestrator) { options.append(CommandOption(
-                title: "Orchestrator",
-                description: "This board's orchestrators, and a new one",
+                title: "Teams",
+                description: BoardOrchestratorsPage.summary,
                 symbols: ["⌃", "⌘", "O"],
                 leadingIcon: "point.3.connected.trianglepath.dotted"
             ) { ClassicOrchestrators.toggleForFrontTab() }) }

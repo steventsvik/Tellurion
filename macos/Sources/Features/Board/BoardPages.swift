@@ -1,17 +1,21 @@
 #if os(macOS)
 import SwiftUI
 
-/// The Orchestrator page on a board. A board's orchestrators are cards on it, each wired to the
+/// The Teams page on a board. A board's orchestrators are cards on it, each wired to the
 /// tiles it directs, so the page lists them and takes you to one; it doesn't keep a second kind.
 struct BoardOrchestratorsPage: View {
     let controller: BoardController
     @ObservedObject var model: BoardModel
 
+    /// What the Tools and command palette searches say of it. They search these words too, so
+    /// "orchestrator" still finds the page.
+    static let summary = "This board's managers (orchestrators), and a new one"
+
     var body: some View {
         let cards = model.cards.filter { $0.kind == .orchestrator }
         VStack(alignment: .leading, spacing: 14) {
             HStack {
-                Text("This board's orchestrators").font(Tellurion.font(.heading, weight: .semibold)).foregroundColor(Tellurion.text)
+                Text("This board's managers (orchestrators)").font(Tellurion.font(.heading, weight: .semibold)).foregroundColor(Tellurion.text)
                 Spacer()
                 Button("New Orchestrator…") { add() }.buttonStyle(TellurionButtonStyle(prominent: true))
             }
