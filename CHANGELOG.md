@@ -6,45 +6,40 @@ What changed in each Tellurion (formerly GhosttyEXTREME) release. Work in progre
 
 ## Unreleased
 
-- **The Board is back.** 2.7.0 took the Board layout out; it returns as it was: terminals as tiles on a zoomable canvas, groups and presets, notes, checklists, kanban and sketches, web and media tiles, the Agent Map and Mission Map, the board's agent bar and orchestrator cards. Pick it in **Settings → Edition**. Boards you had before 2.7.0 were never deleted and open again as you left them.
-- **Board: Auto Layout.** A new button in the board's toolbar, and **Auto Layout** in the board's right-click menu, arranges the terminals in one click, without closing or restarting any of them:
-  - **Grid:** equal tiles that fill the window.
-  - **Columns** and **Rows:** side by side at full height, or one above the other at full width.
-  - **Main and Stack:** the terminal you're in, large, with the others stacked beside it.
+- **The Board is back.** 2.7.0 took the Board layout out. It returns with everything it had: terminals as tiles on a canvas you pan and zoom, groups and presets, notes, checklists, kanban and sketches, web and media tiles, the Agent Map and Mission Map, the board's agent bar and orchestrator cards.
+  - **Choose it in Settings → Edition.** Tellurion opens in tabs unless you pick **Board**. If you used the Board before, 2.7.0 switched you to tabs and updating doesn't switch you back, so pick it once more. With terminals open, it asks whether to move them onto the board; agents keep running either way.
+  - **Your old boards are still there.** Boards from before 2.7.0 were never deleted and open again as you left them.
+- **Only the board in front starts at launch.** This is new, and easy to trip on: other boards you left open keep their place, but their terminals and agents start only when you first go to them. Until then those agents aren't running, and don't show in Mission Control, the menu bar or on your phone. After a crash, too, the board that was in front is the one that opens.
+- **Board: Auto Layout.** A new button in the board's toolbar, and **Auto Layout** in the right-click menu, arranges the terminals in one click, without closing or restarting any of them. **⌥⌘1** to **⌥⌘6** pick one from the keyboard, in this order:
+  - **Grid:** equal tiles that fill the window. A last row with fewer terminals keeps them the same size.
+  - **Columns** and **Rows:** side by side at full height, or one above the other at full width. With more terminals than stay readable, Columns wraps into a second row of columns, and Rows into a second column of rows.
+  - **Main and Stack:** the terminal you're in, large, with the others stacked beside it, in more than one column when there are many.
   - **Equalize Sizes:** every terminal the same size, in the order they're in.
   - **Fit to Window:** the arrangement you have, scaled to fill the window.
-  - With more terminals than fit at a usable size, the arrangement is made larger and the board zooms out to show all of it. Notes, sketches and labels stay where they are, and Undo puts the tiles back.
-  - **⌥⌘1** to **⌥⌘6** pick a layout from the keyboard, in the order of the menu. With no open terminal the layouts are greyed out and say why.
-- **Board: a layout that stays.** **Keep Arranged**, in the Auto Layout menu, keeps the board's terminals in the layout you picked (Grid, Columns, Rows or Main and Stack): opening or closing a terminal, or resizing the window, arranges them again, and a new terminal goes last. The toolbar button shows the layout being kept. Picking another layout keeps that one; moving or resizing a terminal by hand, dragging a group, Tidy Group or Arrange by Project turns it off, and so does choosing Keep Arranged again. When it arranges them by itself, the view follows only if it was still showing everything: zoomed in on one terminal, you stay there, and that terminal stays in view. It's saved with the board, Undo takes back the arrangement together with what caused it, and no terminal is closed or restarted. Notes, sketches and other tiles stay where they are.
-- **Board: Columns and Rows stay readable.** With more terminals than fit side by side, Columns wraps into a second row of columns (and Rows into a second column of rows) where it used to put them all in one line and zoom far out: six terminals in an ordinary window now show at about three quarters size, not a third. Layouts that are larger than the window are also no larger than they need to be. In Grid, a last row with fewer terminals keeps them the same size as the rest; one left over used to be stretched across the whole window.
-- **Board: four fixes.** A web tile whose address doesn't answer says so, keeps the address
-  in its bar to correct, and offers to try again, where it used to stay blank. Undo after an
-  Auto Layout puts the view back along with the terminals. Main and Stack with many terminals
-  wraps the stack into more columns and stops growing the main terminal, so the board no
-  longer zooms out until nothing is readable; in a small window the main terminal stays the
-  widest. Show Everything keeps tiles clear of the tool palettes and the top bar. Picking a
-  note, checklist or sketch in the list while a page is open leaves your typing in it. When
-  the Review and Simulator panes don't both fit beside the board, the one opened last stays and the other closes.
-  Coming back to a window with a page open keeps the keyboard on the page, and closing a
-  page hands it back to your terminal. Esc closes a page such as the Inbox, where it only
-  worked while one of the page's fields had the cursor.
-- **Board: one place for each thing.** The board had grown several controls for the same job; they're sorted out, and what the tabs layout has now works on a board too.
-  - **Adding:** the toolbar has one button for a terminal (**⌘T**), one for agents (launch several, a group, a preset, an orchestrator, pause all) and one **Add** menu for everything else. A right-click on the board opens an ordinary menu with the same list under the same names, placed where you clicked (a document and an orchestrator, which open a panel first, are listed apart), with Auto Layout below it. The ring of quick actions is still there with **⌥-right-click**. The chips over the board's agent bar are gone: what they did is in the toolbar, which is there when the bar is hidden.
-  - **The sidebar's rail and pages:** a board's sidebar has the same rail as a window of tabs, so the Inbox, Orchestrator, Agents and the other pages open over the board, and **Needs you** lists agents waiting in a board's tiles (a click goes to the tile). The Orchestrator page lists the board's orchestrator cards.
-  - **Fixed, on a board:** the Review pane and the Simulator pane open; **Orchestrator** in the Tools search and the View menu work; Mission Control's shortcut opens Mission Control, and the Agent Map has its own (**⌥⌘M**); picking Mission Control in the command palette now shows or hides it the way its shortcut does. Condense view and Layout, which only arrange a window of tabs, are no longer offered there.
+  - With more terminals than fit at a usable size, the board zooms out to show them all. Notes, sketches and labels stay where they are, and Undo puts the terminals and the view back.
+- **Board: a layout that stays.** Turn on **Keep Arranged** in the Auto Layout menu, and opening or closing a terminal, or resizing the window, arranges them again in the layout you picked (Grid, Columns, Rows or Main and Stack). A new terminal goes last, and the toolbar button shows which layout is kept.
+  - Picking another layout keeps that one. Moving or resizing a terminal by hand, dragging a group, Equalize Sizes, Fit to Window, Tidy Group or Arrange by Project turns it off.
+  - Zoomed in on one terminal, you stay there: the view follows only if it was still showing everything.
+  - It's saved with the board, and Undo takes back the arrangement together with what caused it.
+- **Board: one place for each thing.** The board had grown several controls for the same job. They're sorted out, and what the tabs layout has now works on a board too.
+  - **Adding:** the toolbar has one button for a terminal (**⌘T**), one for agents (launch several, a group, a preset, an orchestrator, pause all) and one **Add** menu for everything else. The chips over the agent bar are gone; what they did is in the toolbar.
+  - **Right-click** on the board opens an ordinary menu with the same things to add, placed where you clicked, and Auto Layout below. The ring of quick actions is still there with **⌥-right-click**.
+  - **The sidebar's pages:** a board has the same strip of pages as a window of tabs, so the Inbox, Orchestrator, Agents and the others open over the board. **Needs you** lists agents waiting in a board's tiles, and a click goes to the tile. Esc closes a page, and the keyboard goes back to your terminal.
+  - **Review and Simulator** open beside a board. When both don't fit, the one opened last stays.
+  - **Shortcuts:** Mission Control's shortcut opens Mission Control on a board, and the Agent Map has its own, **⌥⌘M**. **Orchestrator** in the Tools search and the View menu works there. Condense view and Layout, which only arrange tabs, aren't offered.
   - **Boards in one order:** the top bar shows this project's boards (right-click one to open it in a new window or delete it), Home shows every project, and the menu bar lists them by project the same way. The second list at the foot of the sidebar is gone.
-  - **The top bar no longer disappears** in a narrow window: it drops the usage and close pills first, then folds the boards into one menu. Picking a terminal in the list, or opening a new one, closes a page that was covering the board, and the Review and Simulator panes give way so the board keeps its room.
-  - The toolbar and the agent bar are no longer redrawn each time an agent does something.
-  - **The Agent tool asks which agent** when you have more than one installed, instead of picking for you, and says so when none is.
-  - A feature switched off in Settings is missing from the right-click menu too. **Fit to Window** and **Show everything** no longer share an icon.
+  - **The top bar** no longer disappears in a narrow window: it drops the usage and close pills first, then folds the boards into one menu.
+  - **The Agent tool asks which agent** when you have more than one installed, and says so when none is. A feature switched off in Settings is missing from the right-click menu too.
 - **Board: lighter on your Mac.**
-  - Dragging a tile takes about half the processor time it did.
-  - Saving a board no longer holds up the app, and a board with nothing new isn't written again. While agents keep working, changes are saved at least every five seconds.
-  - Opening Tellurion starts only the board that was in front. The other boards you had open keep their place, and their terminals and agents start when you go to them, so they don't show in Mission Control, the menu bar or on your phone until then. After a crash, too, the board that was in front is the one that opens.
-  - A web tile loads a tab when you first look at it, rather than every tab at once, and rests while it's scrolled out of view.
-  - A board nobody can see no longer redraws each time an agent does something.
-  - Terminals too small to read, with the board zoomed out below 45%, refresh ten times a second. Zooming in or clicking into one brings back its full speed at once.
+  - **Dragging** a tile takes about half the processor time it did.
+  - **Opening Tellurion** with three boards of eight terminals open took about half the processor time in the first eight seconds, and 295 MB of memory where it took 590 to 800, as only the front board starts.
+  - **Zoomed out below 45%,** terminals too small to read refresh ten times a second. Twelve busy ones took 10–11% of a processor core, down from 20–26%. Zooming in or clicking into one brings back its full speed at once.
+  - **Web tiles** load a tab when you first look at it: a tile with five tabs starts one web process, not five. A tile scrolled out of view rests.
+  - **Saving** no longer holds up the app, and a board with nothing new isn't written again. While agents keep working, changes are saved at least every five seconds.
+  - A board nobody can see no longer redraws each time an agent does something, nor do the toolbar and the agent bar of one you can.
 - **Board: agents resume after a quick quit.** Quitting right after opening Tellurion, or a crash then, lost which agents and sessions a board's terminals had, so they came back as plain shells. What was saved is now kept until each agent has reported in.
+- **Board: a web tile says when a page didn't load.** An address that doesn't answer left a blank white tile and an empty address bar. The tile now gives the reason and a link to try again, and keeps the address for you to correct.
+- **Board: Show Everything** keeps tiles clear of the tool palettes and the top bar, and no longer shares an icon with **Fit to Window**.
 
 ## 2.7.1
 
