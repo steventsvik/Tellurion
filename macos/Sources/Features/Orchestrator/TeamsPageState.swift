@@ -537,12 +537,13 @@ extension ClassicOrchestrators {
         func placed(_ pane: UUID, home: String) -> TeamMember? {
             guard let (member, root) = described[pane] else { return nil }
             var placed = member
-            if let root, root != home { placed.worktree = ProjectPath.title(root) }
+            if let root, root != home { placed.worktree = named(root).title }
             return placed
         }
         let teams = knownRoots.map { root -> Team in
             let open = orchestrator(root: root), kept = record(root: root)
-            var team = Team(root: root, name: open?.displayName ?? kept?.name ?? ManagerName.standard(folder: root), folder: ProjectPath.title(root),
+            let known = named(root)
+            var team = Team(root: root, name: open?.name ?? kept?.name ?? known.manager, folder: known.title,
                             goal: open?.team.goal ?? kept?.goal, isOpen: open != nil)
             team.lastActive = open.map { max($0.lastActive, $0.mind.log.last?.at ?? .distantPast) } ?? kept?.active.map(Date.init(timeIntervalSince1970:))
             if let open {
@@ -574,7 +575,7 @@ extension ClassicOrchestrators {
             member.loose = .find(folder: described[surface.id]?.root, project: home, pane: surface.id, starter: starters[surface.id]?.name, teams: teams) { orchestrator(root: $0)?.leftOut ?? [] }
             loose[home, default: []].append(member)
         }
-        let folders = loose.map { LooseFolder(root: $0, name: $0.isEmpty ? "No folder" : ProjectPath.title($0), agents: $1) }
+        let folders = loose.map { LooseFolder(root: $0, name: $0.isEmpty ? "No folder" : named($0).title, agents: $1) }
             .sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
         return (teams, folders)
     }

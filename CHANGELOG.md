@@ -18,6 +18,7 @@ What changed in each Tellurion (formerly GhosttyEXTREME) release. Work in progre
 - **Teams: a long list costs less.** Teams scrolled out of sight, and everything behind a closed Idle line, are no longer drawn or kept up to date until you get to them.
   - A manager's last conversation is read back when its team is open in front of you, when you open the conversation or when you ask it something, and no longer for every team at launch. Until then its team still says where the manager stood: done, stopped, cut short, or waiting for you to look over a plan.
   - A Teams page in a window you can't see reads nothing at all, and catches up the moment it's seen again.
+  - Keeping the list up to date takes about a third of the time it did: folder names are no longer looked up on disk for every team twice a second.
 
 ## 2.8.0
 

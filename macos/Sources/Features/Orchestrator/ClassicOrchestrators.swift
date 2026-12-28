@@ -526,6 +526,7 @@ final class ClassicOrchestrators: ObservableObject {
     private let relay = OrchestratorRelay()
     private var observers: [NSObjectProtocol] = []
     private var roots = BoundedCache<String, (root: String, found: Date)>(limit: 512)
+    private var titles = BoundedCache<String, (title: String, manager: String, found: Date)>(limit: 512)
     private var started = false
     private let begun = Date()
     private let live: Bool
@@ -569,6 +570,15 @@ final class ClassicOrchestrators: ObservableObject {
     }
 
     // MARK: Looking up
+
+    /// What a folder is called and what its manager is called when you haven't named it. Both ask
+    /// the disk, and the list asks for every team each time it reads, so they're kept for half a minute.
+    func named(_ root: String) -> (title: String, manager: String) {
+        if let cached = titles.peek(root), Date().timeIntervalSince(cached.found) < 30 { return (cached.title, cached.manager) }
+        let found = (ProjectPath.title(root), ManagerName.standard(folder: root))
+        titles[root] = (found.0, found.1, Date())
+        return found
+    }
 
     /// The project a folder is in: its git root, or the folder itself.
     func root(of folder: String) -> String {
