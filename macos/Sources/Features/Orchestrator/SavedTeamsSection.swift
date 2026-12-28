@@ -57,7 +57,7 @@ struct SavedTeamsSection: View {
         Self.close(row, in: source, report: report, ask: TeamQuestion.ask)
     }
 
-    private func open(_ row: SavedTeamRow) { report(Self.open(row, in: source, from: tab)) }
+    private func open(_ row: SavedTeamRow) { Self.open(row, in: source, from: tab, report: report) }
 
     /// Asks, naming every tab, and closes only once you've said yes.
     static func close(_ row: SavedTeamRow, in source: SavedTeamsSource, report: @escaping (String?) -> Void,
@@ -80,7 +80,7 @@ struct SavedTeamsSection: View {
         }
         let dropped = source.leftOut(root: root, name: name)
         guard !dropped.isEmpty else { return go() }
-        ask("Save over \(name)?", "No tab is open for these, so they won't be in the saved team any more: \(dropped.joined(separator: ", ")).", "Save", go)
+        ask("Save over \(name)?", "These aren't on the team now, so they won't be in the saved one any more: \(dropped.joined(separator: ", ")).", "Save", go)
     }
 
     /// Asked once the question for the name is out of the way.
@@ -88,11 +88,21 @@ struct SavedTeamsSection: View {
         DispatchQueue.main.async { TeamQuestion.ask(title, detail, button: button, then: act) }
     }
 
-    /// Opens one that isn't open by now, whatever its row said. Returns what there is to say.
-    static func open(_ row: SavedTeamRow, in source: SavedTeamsSource, from tab: TerminalController?) -> String? {
-        guard source.isReady else { return "Still finding the agents on this Mac." }
-        guard source.rows().first(where: { $0.id == row.id })?.isOpen != true else { return "\(row.name) is open already." }
-        do { return notice(try source.open(row.id, from: tab)) } catch { return error.localizedDescription }
+    /// Opens one that isn't open by now, whatever its row said. Asks first when its folder's
+    /// manager has a goal or settings of its own that this would replace.
+    static func open(_ row: SavedTeamRow, in source: SavedTeamsSource, from tab: TerminalController?, report: @escaping (String?) -> Void,
+                     choose: (String, String, [String], @escaping (Int) -> Void) -> Void = TeamQuestion.choose) {
+        guard source.isReady else { return report("Still finding the agents on this Mac.") }
+        guard source.rows().first(where: { $0.id == row.id })?.isOpen != true else { return report("\(row.name) is open already.") }
+        let go = { [weak tab] (keeping: Bool) in
+            do { report(notice(try source.open(row.id, from: tab, keeping: keeping))) } catch { report(error.localizedDescription) }
+        }
+        let differing = source.replacing(row.id)
+        guard !differing.isEmpty else { return go(false) }
+        choose("Open \(row.name) with the manager's current settings?",
+               "The manager in \(ProjectPath.title(row.folder)) isn't as it was saved: its \(differing.formatted(.list(type: .and))) would be replaced. "
+                   + "Keep Current opens the team and leaves the manager as it is. Use Saved puts back what was saved.",
+               ["Keep Current", "Use Saved"]) { go($0 == 0) }
     }
 
     /// The lines an action answered with, as one notice; nil when it had nothing to say.

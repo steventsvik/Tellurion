@@ -61,6 +61,11 @@ What changed in each Tellurion (formerly GhosttyEXTREME) release. Work in progre
   - Agents with no team are listed under **Unassigned** by folder. A project's worktrees are listed with the project instead of each as a project of its own, folders with nothing but plain terminals aren't listed, and any folder can be hidden.
   - Agents whose terminals didn't come back stay on their team as **No terminal**, with a button to forget them.
   - Search, fold a team to one line, change the teams' order, and use the arrow keys, Return, Delete, ⌘A and Esc.
+- **Teams: save a team and open it again.** **Save Team…** in a manager's menu keeps the team under a name: its manager, goal and settings, and each agent with its role and folder. It's listed on the Teams page under **Saved teams**.
+  - **Open** starts the agents that aren't running in new tabs and puts them on the team. The goal is filled in, not sent. If the manager has a goal or settings of its own by then, it asks whether to keep them or use the saved ones.
+  - **Close…** names every tab it will close and asks first. Only those close, and the team stays saved.
+  - Rename, duplicate or delete a saved team from its menu. Saving over one asks first if that drops someone.
+  - Accounts and models aren't restored yet: agents start on your usual sign-in and model, and the page says so when that differs from what was saved.
 - **Agents you start yourself no longer join a team by themselves.** An agent you started in a manager's folder used to join its team. It's now listed under Unassigned, which says why and has a button to add it to that manager. Agents a manager starts, the members of a team you open, and sessions a member starts with the `tellurion` command are on the team at once; the last are listed under the agent that started them. Making a team asks which open agents to start with.
 
 ## 2.7.1
