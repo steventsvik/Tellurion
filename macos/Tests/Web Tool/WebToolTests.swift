@@ -28,6 +28,15 @@ struct WebToolTests {
         #expect(missing.agentReach.summary.hasPrefix("Not installed."))
     }
 
+    @Test func saysWhetherMinerUIsThere() throws {
+        let json = #"{"agent_reach": {"installed": false, "usable": false, "version": null, "problem": null, "install": "x", "upgrade": "y", "page": ""}, "mineru": {"installed": true, "path": "/x/mineru-kit", "version": "4.5.6", "page": "https://github.com/opendatalab/MinerU"}, "connected": {}}"#
+        let found = try WebTool.setup(from: Data(json.utf8)).get()
+        #expect(found.mineru.installed && found.mineru.summary.hasPrefix("Version 4.5.6."))
+        // An older script's answer has no MinerU in it, and is still read.
+        let before = try setup(#"{"installed": false, "usable": false, "version": null, "problem": null, "install": "x", "upgrade": "y", "page": ""}"#)
+        #expect(!before.mineru.installed && before.mineru.summary.hasPrefix("Not installed."))
+    }
+
     @Test func somethingUnreadableIsAFailureNotACrash() {
         for text in ["", "Traceback", "[]", #"{"connected": 5}"#] {
             guard case .failure(let failure) = WebTool.setup(from: Data(text.utf8)) else {

@@ -33,7 +33,8 @@ enum ComponentPictures {
     private static let webToolInstall = "uv tool install https://github.com/Panniantong/Agent-Reach/releases/latest/download/agent-reach.zip && agent-reach setup"
 
     private static func webTool(_ reach: WebTool.AgentReach, connected: [String: Bool] = [:]) -> some View {
-        WebToolContent(setup: WebTool.Setup(agentReach: reach, connected: connected), loaded: true, working: nil, failure: nil,
+        let mineru = WebTool.MinerU(installed: reach.usable, version: reach.usable ? "4.5.6" : nil, page: "https://github.com/opendatalab/MinerU")
+        return WebToolContent(setup: WebTool.Setup(agentReach: reach, mineru: mineru, connected: connected), loaded: true, working: nil, failure: nil,
                        connect: { _, _ in }, check: {})
             .padding(16)
     }

@@ -58,6 +58,7 @@ struct WebToolContent: View {
             if let setup {
                 agents(setup)
                 agentReach(setup.agentReach)
+                mineru(setup.mineru)
                 order
             } else if !loaded {
                 Text("Looking at what's set up…").font(Tellurion.font(.label)).foregroundColor(Tellurion.muted)
@@ -131,6 +132,23 @@ struct WebToolContent: View {
             }
             if !reach.page.isEmpty, let page = URL(string: reach.page) {
                 Link(reach.page, destination: page).font(Tellurion.font(.caption))
+            }
+        }
+    }
+
+    private func mineru(_ found: WebTool.MinerU) -> some View {
+        card("MinerU") {
+            HStack(spacing: 8) {
+                Circle().fill(found.installed ? Tellurion.live : Tellurion.dim).frame(width: 7, height: 7)
+                Text(found.installed ? "Installed" : "Not installed").font(Tellurion.font(.label)).foregroundColor(Tellurion.text)
+                Text(found.summary).font(Tellurion.font(.caption, weight: .regular)).foregroundColor(Tellurion.muted)
+                    .fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: 8)
+            }
+            .accessibilityElement(children: .combine)
+            note("Somebody else's free program that turns PDFs, Office files and scans into Markdown. Tellurion doesn't include or install it, and only ever runs it on this Mac: a document is never sent anywhere to be converted. With it, an agent that has the web tool can ask for a document in its project as Markdown, and documents attached to an ARTEX test go with their text. Its page says how to install it; Tellurion looks for its mineru-kit command.")
+            if !found.page.isEmpty, let page = URL(string: found.page) {
+                Link(found.page, destination: page).font(Tellurion.font(.caption))
             }
         }
     }
