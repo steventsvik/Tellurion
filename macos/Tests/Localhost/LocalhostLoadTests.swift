@@ -4,6 +4,9 @@ import Testing
 
 /// What a localhost session's server uses, and the process list it's worked out from.
 struct LocalhostLoadTests {
+    /// A probe, never to be merged: a unit test that fails, which must turn the run red.
+    @Test func probeThatFails() { #expect(1 + 1 == 3) }
+
     @Test func aShareIsTheTimeUsedBetweenTwoLooks() {
         let meter = LocalhostLoad.Meter()
         #expect(meter.share(of: 7, time: 100, at: 10) == 0)
