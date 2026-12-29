@@ -1,0 +1,44 @@
+# Runs a CI run again when one of its jobs was never given a runner.
+#
+# GitHub cancels a job it can't find a runner for, about fifteen minutes in, with no step run.
+# That says nothing about the code, and the run stayed red until somebody pressed "Re-run".
+# rerun_unstarted.py decides, and its rules are its tests' (test_rerun_unstarted.py): only a
+# job in which no step began and that GitHub itself noted as left without a runner; never a
+# run in which a step ran and failed or was cancelled; not a run a newer push has replaced;
+# at most four times, five attempts in all.
+#
+# It starts when a CI run ends, from the default branch's copy of this file and that branch's
+# script: nothing from the pull request that was checked is run here, and it is the only
+# workflow that may write to Actions.
+name: Run again what never got a runner
+
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+
+permissions:
+  actions: write
+  checks: read
+  contents: read
+
+jobs:
+  rerun:
+    name: Run again what never got a runner
+    if: ${{ github.event.workflow_run.conclusion == 'cancelled' || github.event.workflow_run.conclusion == 'failure' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      # The default branch, said outright: never the branch whose run has just ended.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          persist-credentials: false
+
+      - name: Decide, and run it again if no runner was found
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RUN: ${{ github.event.workflow_run.id }}
+          ATTEMPT: ${{ github.event.workflow_run.run_attempt }}
+        run: python3 rerun_unstarted.py "$RUN" "$ATTEMPT"
