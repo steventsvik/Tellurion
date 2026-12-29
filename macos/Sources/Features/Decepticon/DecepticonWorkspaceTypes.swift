@@ -32,6 +32,17 @@ extension DecepticonWorkspace {
             }
         }
 
+        /// Whether the page has anything to offer in `state`. Overview, Engagements and
+        /// Diagnostics always do. The console needs the pinned launcher and its files, since
+        /// setup happens there; a new engagement needs Decepticon set up as well.
+        func offered(in state: State) -> Bool {
+            switch self {
+            case .overview, .engagements, .diagnostics: return true
+            case .console: return [.needsSetup, .installed, .running].contains(state)
+            case .new: return [.installed, .running].contains(state)
+            }
+        }
+
         var symbol: String {
             switch self {
             case .overview: return "shield.lefthalf.filled"
@@ -64,9 +75,12 @@ extension DecepticonWorkspace {
         let ready: Bool
         var id: String { name }
 
-        /// What the list says under its name.
+        /// What the list says under its name. Decepticon lists an engagement as approved
+        /// when its folder holds a scope with at least one target in it, and as not approved
+        /// otherwise; its red-team agents run only for the first kind.
         var scopeNote: String {
-            ready ? "Scope loaded; Red can start." : "Scope needs review before Red."
+            ready ? "Has a scope on file: Decepticon's red-team agents can run for it, inside that scope."
+                : "No scope on file, so Decepticon runs nothing for it. A scope is set when an engagement is made: make a new one."
         }
     }
 

@@ -33,9 +33,14 @@ final class DecepticonWorkspace: ObservableObject {
     /// What a launch is doing now. Nil when none is under way.
     @Published private(set) var launchStep: String?
     @Published private(set) var run: Run?
+    /// Under Needs you: the requests that are refused when nobody answers. One that runs
+    /// anyway after its wait (release 2.2.2 asks so about every shell command) is listed in
+    /// the window with its buttons and doesn't call for the user.
     @Published private(set) var approvals: [DecepticonApprovals.Request] = [] {
-        didSet { DecepticonNeeds.shared.set(approvals.count) }
+        didSet { DecepticonNeeds.shared.set(approvals.filter { $0.silence != .runs }.count) }
     }
+    /// What a look said about Docker.
+    @Published private(set) var docker: DecepticonDocker.Standing = .unknown
     @Published private(set) var alert: String?
     /// What of the release's files is missing or isn't the release's; nil when none is.
     @Published private(set) var stackProblem: String?
@@ -118,9 +123,12 @@ final class DecepticonWorkspace: ObservableObject {
         alert = nil
     }
 
+    /// Shows a page, or the overview when that page has nothing to offer yet: there is no
+    /// form to fill in and no console to open before Decepticon is installed.
     func trigger(page pageValue: Page) {
-        page = pageValue
-        if pageValue == .engagements { loadEngagements() }
+        let shown = pageValue.offered(in: state) ? pageValue : .overview
+        page = shown
+        if shown == .engagements { loadEngagements() }
     }
 
     func dismissAlert() { alert = nil }
@@ -190,6 +198,7 @@ final class DecepticonWorkspace: ObservableObject {
         var services: [Service]?
         /// What `DecepticonStack.problem` said.
         var stackProblem: String?
+        var docker: DecepticonDocker.Standing = .unknown
     }
 
     /// What the page shows after a look. An answer replaces what was shown; a look that got no
@@ -229,7 +238,13 @@ final class DecepticonWorkspace: ObservableObject {
     nonisolated static func look() -> Look {
         var look = Look(standing: DecepticonPin.standing(), setUp: DecepticonEnvironment.isSetUp(), services: nil)
         #if TELLURION_TEST_HOOKS
-        if runnerOverride != nil { look.standing = .pinned }
+        if runnerOverride != nil {
+            look.standing = .pinned
+        } else {
+            look.docker = DecepticonDocker.standing()
+        }
+        #else
+        look.docker = DecepticonDocker.standing()
         #endif
         look.stackProblem = look.standing == .pinned ? DecepticonStack.problem() : nil
         guard look.standing == .pinned, look.stackProblem == nil, look.setUp,
@@ -244,6 +259,9 @@ final class DecepticonWorkspace: ObservableObject {
         let next = Self.after(look, state: state, services: services, misses: misses)
         if state != next.state { state = next.state }
         if stackProblem != look.stackProblem { stackProblem = look.stackProblem }
+        if docker != look.docker { docker = look.docker }
+        // A page that was shown and has nothing to offer in this state gives way.
+        if !page.offered(in: next.state), next.state != .unknown { page = .overview }
         if services != next.services { services = next.services }
         misses = next.misses
         // Services that answered and aren't running: a run can't be under way. One that was
@@ -252,7 +270,8 @@ final class DecepticonWorkspace: ObservableObject {
            Date().timeIntervalSince(run.started) > 60 {
             setRun(nil)
         }
-        if misses >= 2, state == .installed {
+        // Said by the Docker line on the page when Docker is known to be the reason.
+        if misses >= 2, state == .installed, DecepticonDocker.text(docker) == nil {
             if alert == nil { alert = Self.unanswered }
         } else if alert == Self.unanswered {
             alert = nil
@@ -683,9 +702,35 @@ final class DecepticonWorkspace: ObservableObject {
     }
 
     /// The Console button: the terminal there is, or a plain shell in Decepticon's folder.
+    /// Not before there is a launcher to use in it.
     func openConsole() {
+        guard Page.console.offered(in: state) else { return }
         if console == nil { makeConsole(nil) }
         page = .console
+    }
+
+    /// Decepticon's own first setup, as a line for a shell: the pinned launcher by its full
+    /// path, since nothing puts `~/.local/bin` on the PATH (Tellurion edits no shell file),
+    /// with the app's tokens taken out as for `attach`. Nil when the launcher isn't the
+    /// pinned one. This is the line the setup card shows and the one its button types.
+    nonisolated static func setupCommand() -> String? {
+        guard let binary = verifiedForConsole() else { return nil }
+        return "\(DecepticonEnvironment.consolePrefix()) \(AgentTools.shellQuote(binary)) onboard --no-update"
+    }
+
+    /// The launcher as it can be typed in the console or any shell, for the lines that tell
+    /// the user to run something themselves.
+    nonisolated static let typedLauncher = "~/.local/bin/decepticon"
+
+    /// Run Setup in Console: a new terminal with Decepticon's own setup in it. The setup asks
+    /// its questions there; Tellurion sees none of the answers.
+    func runSetup() {
+        guard state == .needsSetup else { return }
+        guard let line = Self.setupCommand(), let typed = AgentTools.typedLine(line + "\n") else {
+            alert = DecepticonPin.notPinnedText
+            return
+        }
+        makeConsole(typed)
     }
 
     private func makeConsole(_ command: String?) {
@@ -761,7 +806,9 @@ final class DecepticonWorkspace: ObservableObject {
     func show(_ open: [DecepticonApprovals.Request]) {
         guard run != nil else { return }
         if approvals != open { approvals = open }
-        let fresh = open.filter { notified.insert($0.id).inserted }
+        // A notification is for a request that is refused unless answered. One that runs after
+        // its wait whatever happens would be a notification for every shell command.
+        let fresh = open.filter { notified.insert($0.id).inserted }.filter { $0.silence != .runs }
         if let first = fresh.first {
             Self.notify("Decepticon asks before an action",
                         "\(first.agent.isEmpty ? "An agent" : first.agent) wants to use \(first.tool). Allow or deny it in Tellurion.")

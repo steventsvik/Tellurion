@@ -32,6 +32,11 @@ struct DecepticonLaunch: Equatable {
     static let authorizationProblem = "Confirm that you own the target or are authorized to test it."
     static let authorizationBox = "I own this target, or have written authorization to test it."
 
+    /// What switching approval on gets, as release 2.2.2 does it. Said on the form.
+    static let approvalNote = "Decepticon then waits for your Allow or Deny before credential dumping, destructive actions, deploying implants and a few more; with no answer in time it refuses those. Release 2.2.2 also asks before every shell command and waits 2 minutes: with no answer the command runs, and Deny stops it. So an unattended run is slow, and a shell command is not held back by silence."
+    /// Where the cap is set: what a cap does to a provider Decepticon has no prices for.
+    static let capNote = "With a cap set, Decepticon 2.2.2 makes no model call through a provider whose cost it can't count, and none at all when it can't tell which providers are in use: the run then stops in the console with a message about the budget. Use a provider it has prices for; the cap is not lifted for one it hasn't."
+
     static let approvalOffQuestion = "Decepticon will run every action without asking, including credential dumping, destructive actions and deploying implants. Turn off?"
 
     /// Approval can be switched on freely; off only with the user's answer to the question.

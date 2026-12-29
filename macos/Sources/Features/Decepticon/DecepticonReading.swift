@@ -49,7 +49,7 @@ extension DecepticonWorkspace {
 
     nonisolated static func summary(of doctor: String) -> String {
         if doctorProblem(doctor) {
-            return "Decepticon's diagnostics found a problem. Run `decepticon doctor` in the console to see which."
+            return "Decepticon's diagnostics found a problem. Run `\(typedLauncher) doctor --no-update` in the console to see which."
         }
         if let data = doctor.data(using: .utf8),
            let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any], object["ok"] as? Bool == true {

@@ -114,7 +114,7 @@ struct DecepticonWorkspaceView: View {
                 .padding(.horizontal, 12)
                 .padding(.top, 14)
                 .padding(.bottom, 4)
-            ForEach(DecepticonWorkspace.Page.allCases) { page in
+            ForEach(DecepticonWorkspace.Page.allCases.filter { $0.offered(in: model.state) }) { page in
                 Button {
                     model.trigger(page: page)
                 } label: {
@@ -155,7 +155,7 @@ struct DecepticonWorkspaceView: View {
 
     @ViewBuilder
     private var workspace: some View {
-        switch model.page {
+        switch model.page.offered(in: model.state) ? model.page : .overview {
         case .overview: overview
         case .new: DecepticonNewEngagement(model: model)
         case .engagements: engagements
@@ -169,6 +169,15 @@ struct DecepticonWorkspaceView: View {
     private var overview: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
+                if let docker = DecepticonDocker.text(model.docker), model.state != .unknown {
+                    Label(docker, systemImage: "exclamationmark.triangle.fill")
+                        .font(Tellurion.font(.label))
+                        .foregroundColor(Tellurion.warn)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .padding(14)
+                        .frame(maxWidth: 620, alignment: .leading)
+                        .tellurionPanel(fill: Tellurion.raised)
+                }
                 switch model.state {
                 case .unknown:
                     ProgressView().controlSize(.small)
@@ -260,21 +269,23 @@ struct DecepticonWorkspaceView: View {
             Text("Decepticon \(DecepticonPin.version) is installed and not set up yet")
                 .font(Tellurion.font(.heading, weight: .semibold))
                 .foregroundColor(Tellurion.text)
-            Text("It has no model and no configuration (no .env in ~/.decepticon). Tellurion doesn't choose a provider or enter a key for you. Open the console and run Decepticon's own setup there:")
+            Text("It has no model and no configuration (no .env in ~/.decepticon). Tellurion doesn't choose a provider or enter a key for you: Decepticon's own setup asks for them, in a terminal. Run Setup in Console opens one here and runs exactly this, the launcher by its full path, since “decepticon” alone isn't found unless ~/.local/bin is on your PATH:")
                 .font(Tellurion.font(.label))
                 .foregroundColor(Tellurion.muted)
                 .fixedSize(horizontal: false, vertical: true)
-            Text("decepticon onboard")
-                .font(Tellurion.mono(.label))
+            Text(DecepticonWorkspace.setupCommand() ?? DecepticonPin.notPinnedText)
+                .font(Tellurion.mono(.caption))
                 .foregroundColor(Tellurion.text)
                 .padding(10)
                 .background(RoundedRectangle(cornerRadius: Tellurion.Radius.control).fill(Tellurion.ink))
+                .fixedSize(horizontal: false, vertical: true)
                 .textSelection(.enabled)
-            Text("When it is done, come back here: New Engagement is then the way to start.")
+            Text("Its answers go to Decepticon's .env; Tellurion doesn't read them. When it is done, come back here: New Engagement is then the way to start.")
                 .font(Tellurion.font(.caption))
                 .foregroundColor(Tellurion.dim)
+                .fixedSize(horizontal: false, vertical: true)
             HStack {
-                Button("Open Console") { model.openConsole() }
+                Button("Run Setup in Console") { model.runSetup() }
                     .buttonStyle(TellurionButtonStyle(prominent: true))
                 Button("Check Again") { model.poll() }
             }
@@ -348,9 +359,9 @@ struct DecepticonWorkspaceView: View {
                 Button("Deny") { model.decide(request, allow: false) }
                 Button("Allow") { model.decide(request, allow: true) }
                 Spacer()
-                Text("No answer in time is a refusal.")
+                Text(request.silenceText)
                     .font(Tellurion.font(.caption))
-                    .foregroundColor(Tellurion.dim)
+                    .foregroundColor(request.silence == .refuses ? Tellurion.dim : Tellurion.warn)
             }
         }
         .padding(10)
@@ -452,8 +463,15 @@ struct DecepticonWorkspaceView: View {
                         .tellurionPanel()
                     }
                 }
-                Button("New Engagement…") { model.trigger(page: .new) }
-                    .buttonStyle(TellurionButtonStyle(prominent: true))
+                if DecepticonWorkspace.Page.new.offered(in: model.state) {
+                    Button("New Engagement…") { model.trigger(page: .new) }
+                        .buttonStyle(TellurionButtonStyle(prominent: true))
+                } else if model.state != .unknown {
+                    Text("A new engagement can be made once Decepticon \(DecepticonPin.version) is installed and set up: see the Overview.")
+                        .font(Tellurion.font(.label))
+                        .foregroundColor(Tellurion.muted)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
             }
             .padding(24)
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -589,7 +607,7 @@ struct DecepticonInstallCard: View {
                 .font(Tellurion.font(.label))
                 .foregroundColor(Tellurion.muted)
                 .fixedSize(horizontal: false, vertical: true)
-            Text("SHA-256 (this Mac): \(DecepticonPin.shortHash)")
+            Text("SHA-256 of the launcher (this Mac): \(DecepticonPin.shortHash)")
                 .font(Tellurion.mono(.caption))
                 .foregroundColor(Tellurion.dim)
                 .textSelection(.enabled)
@@ -645,11 +663,12 @@ struct DecepticonNewEngagement: View {
                         number("Time limit (hours)", value: $model.form.hours)
                     }
                     note("Decepticon warns at 70% of the cap and stops at it. Its own count may be lower than the real cost.")
+                    note(DecepticonLaunch.capNote)
                     note("The time limit counts from Launch, starting the services included, and is written into the scope: when it is up Decepticon refuses every further action for this engagement, with Tellurion closed too, and Tellurion stops the run if it is open. To go on after that, make a new engagement.")
                     Toggle("Ask me before high-impact actions", isOn: Binding(get: { model.form.askBefore }, set: setAskBefore))
                         .font(Tellurion.font(.label))
                         .foregroundColor(Tellurion.text)
-                    note("Decepticon then waits for your Allow or Deny before credential dumping, destructive actions, implants and a few more. Not before every command. No answer in time is a refusal.")
+                    note(DecepticonLaunch.approvalNote)
                     Toggle("Send usage data to Decepticon's makers", isOn: $model.form.telemetry)
                         .font(Tellurion.font(.label))
                         .foregroundColor(Tellurion.text)
