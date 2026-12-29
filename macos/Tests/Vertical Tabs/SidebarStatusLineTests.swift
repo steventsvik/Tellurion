@@ -7,6 +7,10 @@ struct SidebarStatusLineTests {
         #expect(SidebarStatusLine.Words.full.stale(9) == "9 stale processes")
         #expect(SidebarStatusLine.Words.full.stale(1) == "1 stale process")
         #expect(SidebarStatusLine.Words.short.stale(9) == "9 stale")
+        // With room for the words of only one notice, the count has them.
+        #expect(SidebarStatusLine.Words.staleFull.stale(9) == "9 stale processes")
+        #expect(SidebarStatusLine.Words.staleFull.setup == "Setup")
+        #expect(SidebarStatusLine.Words.allCases == [.full, .staleFull, .short, .none])
         #expect(SidebarStatusLine.Words.none.stale(9) == nil)
     }
 

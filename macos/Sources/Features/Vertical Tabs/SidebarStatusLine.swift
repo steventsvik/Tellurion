@@ -20,8 +20,10 @@ struct SidebarStatusLine: View {
 
     /// How much a notice says beside its dot, by the room the line has.
     enum Words: CaseIterable {
-        /// What it is about: "9 stale processes".
+        /// What each is about: "9 stale processes", "Agent setup".
         case full
+        /// "9 stale processes" and "Setup": the count is the one that needs its word.
+        case staleFull
         /// "9 stale".
         case short
         /// The dot alone.
@@ -29,7 +31,7 @@ struct SidebarStatusLine: View {
 
         func stale(_ count: Int) -> String? {
             switch self {
-            case .full: return count == 1 ? "1 stale process" : "\(count) stale processes"
+            case .full, .staleFull: return count == 1 ? "1 stale process" : "\(count) stale processes"
             case .short: return "\(count) stale"
             case .none: return nil
             }
@@ -38,7 +40,7 @@ struct SidebarStatusLine: View {
         var setup: String? {
             switch self {
             case .full: return "Agent setup"
-            case .short: return "Setup"
+            case .staleFull, .short: return "Setup"
             case .none: return nil
             }
         }
@@ -60,6 +62,7 @@ struct SidebarStatusLine: View {
             .overlay(alignment: .leading) {
                 ViewThatFits(in: .horizontal) {
                     row(words: .full)
+                    row(words: .staleFull)
                     row(words: .short)
                     row(words: .none)
                 }

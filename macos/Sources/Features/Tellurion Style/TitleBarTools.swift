@@ -18,7 +18,8 @@ struct TitleBarTools: View {
         case short
         /// The jump field is its magnifying glass.
         case icon
-        /// The magnifying glass and Tools. Review and Mission Control are in Tools.
+        /// The magnifying glass and Tools. Review and Mission Control stay on the rail, in the
+        /// jump box and in the search of Tools.
         case least
 
         /// The window's buttons and a few letters of its title need about 200 points; the rest
