@@ -8,6 +8,11 @@
 # it is extra, and the macOS run is the check. The app job needs the Zig core
 # (GhosttyKit.xcframework), whose ReleaseFast build takes a long while, so the core is cached
 # by its inputs and only rebuilt when something under src/ (or the build files) changes.
+#
+# A pull request that changes nothing the macOS jobs could notice (Markdown files at the top
+# of the repository, and docs/) skips them: "What changed" decides, by ci_paths.py, and
+# anything it is not sure of runs everything. Pushes to dev, custom and next always run
+# everything, so a change that skipped them is still built and tested once it is merged.
 name: CI
 
 on:
@@ -49,8 +54,48 @@ jobs:
       - name: The checks that don't need a Mac
         run: ./ci-checks.sh --portable
 
+  # Whether the macOS jobs are needed. Only a pull request can skip them, and only when every
+  # file it changes is one ci_paths.py calls safe (its tests, test_ci_paths.py, are the rules).
+  # A push, a list GitHub would not give, or an answer that is not a plain "false" runs them.
+  changes:
+    name: What changed
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      mac: ${{ steps.decide.outputs.mac }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Decide whether the macOS jobs are needed
+        id: decide
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT: ${{ github.event_name }}
+          PULL: ${{ github.event.pull_request.number }}
+        run: |
+          mac=true
+          if [ "$EVENT" = pull_request ]; then
+            # Both names of a renamed file, so a file moved out of the app is seen as the app's.
+            if files=$(gh api --paginate "repos/$GITHUB_REPOSITORY/pulls/$PULL/files?per_page=100" \
+                --jq '.[] | .filename, (.previous_filename // empty)'); then
+              printf '%s\n' "$files"
+              answer=$(printf '%s\n' "$files" | python3 ci_paths.py) || answer=true
+              [ "$answer" = false ] && mac=false
+            else
+              echo "GitHub did not list the files: everything runs."
+            fi
+          fi
+          echo "The macOS jobs are needed: $mac"
+          echo "mac=$mac" >> "$GITHUB_OUTPUT"
+
   build-and-test:
     name: Build and test the app
+    needs: changes
+    # Skipped only on a plain "false". If "What changed" failed or never ran, this runs.
+    if: ${{ !cancelled() && needs.changes.outputs.mac != 'false' }}
     # The Xcode 27 image, the toolchain the app is built with.
     runs-on: xcode-27
     timeout-minutes: 120
@@ -240,6 +285,8 @@ jobs:
   launch-test:
     name: Launch on ${{ matrix.os }}
     needs: build-and-test
+    # Said outright, because "What changed" is before it too: only after a build that passed.
+    if: ${{ !cancelled() && needs.build-and-test.result == 'success' }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 15
     strategy:
