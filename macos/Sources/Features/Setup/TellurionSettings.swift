@@ -164,7 +164,7 @@ enum TellurionFeature: String, CaseIterable, Identifiable {
         case .journal: return "One record of what happens across every project (what agents were asked and finished, orchestrator commands, standing agents' runs, notes and answers), written on this Mac by no model, and a briefing from it for any agent"
         case .inbox: return "GitHub issues assigned to you and reviews asked of you, for the projects you have open, read through your own gh. One click starts an agent on an issue in a branch named for it"
         case .pentest: return "Autonomous penetration tests of targets you're authorized to test, run by ARTEX in Docker on this Mac with a Venice model, from a window with its tasks, findings and recorded traffic"
-        case .decepticon: return "Autonomous red-team engagements in Decepticon's full CLI, hosted beside Tellurion with setup, saved engagements, Blue alerts and service controls"
+        case .decepticon: return "Autonomous red-team engagements with Decepticon, for targets you're authorized to test: one pinned version, installed on your click, started only from a form with a scope, a spending cap and approvals. Its data is in ~/.decepticon and its launcher in ~/.local/bin, not in Tellurion's folders. Turning this off does not stop Decepticon's services"
         case .webTool: return "One web search and page reader for Claude Code and Codex: Exa without a key, then a SearXNG on this Mac, then the agent's own search. Links to YouTube, GitHub, Reddit and the like go through Agent Reach if you've installed it. Its window connects the agents"
         }
     }
@@ -274,6 +274,12 @@ final class TellurionSettings: ObservableObject {
     func set(_ feature: TellurionFeature, on: Bool) {
         guard Self.isOn(feature) != on else { return }
         objectWillChange.send()
+        // Decepticon's services outlive the switch: it asks about them first, and comes back
+        // here once that is answered.
+        if feature == .decepticon, !on, !DecepticonTurnOff.passing {
+            Task { @MainActor in DecepticonTurnOff.begin() }
+            return
+        }
         // Closed while still on: a feature that's off can close but never open.
         if !on {
             SidebarPages.shared.turningOff(feature)

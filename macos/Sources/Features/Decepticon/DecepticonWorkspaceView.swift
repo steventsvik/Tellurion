@@ -4,7 +4,6 @@ import SwiftUI
 
 struct DecepticonWorkspaceView: View {
     @ObservedObject private var model = DecepticonWorkspace.shared
-    @EnvironmentObject private var ghostty: Ghostty.App
 
     var body: some View {
         ZStack {
@@ -17,17 +16,15 @@ struct DecepticonWorkspaceView: View {
                     workspace
                 }
             }
-            if let alert = model.alert, model.page != .console {
+            if let alert = model.alert {
                 VStack {
                     Spacer()
                     HStack(spacing: 10) {
                         Label(alert, systemImage: "exclamationmark.triangle.fill")
                             .font(Tellurion.font(.label))
                             .foregroundColor(Tellurion.warn)
+                            .fixedSize(horizontal: false, vertical: true)
                         Spacer()
-                        Button("Diagnostics") {
-                            model.trigger(page: .diagnostics)
-                        }
                         Button {
                             model.dismissAlert()
                         } label: {
@@ -40,22 +37,17 @@ struct DecepticonWorkspaceView: View {
                     .padding(16)
                 }
             }
-            if model.shownPage == .overview, model.state == .notInstalled {
-                installPrompt
-            }
         }
         .frame(minWidth: 980, minHeight: 680)
         .background(Tellurion.ink)
-        .onAppear { model.attach(host: ghostty) }
+        .onAppear { model.attach() }
         .onDisappear { model.detach() }
-        .onReceive(NotificationCenter.default.publisher(for: VerticalTabsAgents.didChange)) { notification in
-            guard let surface = notification.object as? Ghostty.SurfaceView,
-                  surface === model.cli,
-                  let info = VerticalTabsAgents.shared.info(for: surface),
-                  info.activity == .ready || info.activity == .done || info.activity == .failed else { return }
-            model.consoleReturned()
+        .sheet(item: $model.opening) { opening in
+            DecepticonOpenSheet(opening: opening, model: model)
         }
     }
+
+    private var ready: Bool { model.state == .installed || model.state == .running }
 
     private var header: some View {
         HStack(spacing: 12) {
@@ -64,16 +56,19 @@ struct DecepticonWorkspaceView: View {
                 Text("Decepticon")
                     .font(Tellurion.font(.title, weight: .semibold))
                     .foregroundColor(Tellurion.text)
-                Text("Autonomous red team engagements")
+                Text("Red team engagements for targets you're authorized to test")
                     .font(Tellurion.font(.label))
                     .foregroundColor(Tellurion.muted)
             }
             Spacer()
             statusPill
-            if model.state != .notInstalled {
-                Button(model.cli == nil ? "Console" : "Command ↔") { model.openConsole() }
-                Button("Home") { model.revealHome() }
-                Button(model.stopping ? "Stopping…" : "Stop") { model.stopServices() }
+            if ready {
+                Button("Console") { model.openConsole() }
+                if model.run != nil {
+                    Button("Stop Run") { model.stopRun() }
+                        .help("Cancels the engagement's run. The services stay up.")
+                }
+                Button(model.stopping ? "Stopping…" : "Stop Services") { model.stopServices() }
                     .disabled(model.stopping)
                     .help("Stops Decepticon's services. Engagements and conversations are kept.")
             }
@@ -86,7 +81,7 @@ struct DecepticonWorkspaceView: View {
 
     private var statusPill: some View {
         HStack(spacing: 7) {
-            Circle().fill(statusColor).frame(width: 7, height: 7)
+            Circle().fill(model.state == .running ? Tellurion.live : Tellurion.dim).frame(width: 7, height: 7)
             Text(statusTitle)
                 .font(Tellurion.font(.label, weight: .semibold))
                 .foregroundColor(Tellurion.muted)
@@ -98,18 +93,13 @@ struct DecepticonWorkspaceView: View {
         .overlay(Capsule().strokeBorder(Tellurion.line, lineWidth: 1))
     }
 
-    private var statusColor: Color {
-        switch model.state {
-        case .running: return Tellurion.live
-        case .notInstalled, .installed, .unknown: return Tellurion.dim
-        }
-    }
-
     private var statusTitle: String {
         switch model.state {
         case .unknown: return "Checking"
-        case .notInstalled: return "Launcher needed"
-        case .installed: return model.services.isEmpty ? "Ready" : "Stopped"
+        case .notInstalled: return "Not installed"
+        case .otherLauncher: return "Not \(DecepticonPin.version)"
+        case .needsSetup: return "Needs setup"
+        case .installed: return "Stopped"
         case .running: return "Running"
         }
     }
@@ -149,18 +139,14 @@ struct DecepticonWorkspaceView: View {
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .disabled(model.state == .notInstalled)
-                .opacity(model.state == .notInstalled ? 0.48 : 1)
             }
             Spacer()
-            if !model.version.isEmpty {
-                Text(model.version)
-                    .font(Tellurion.mono(.caption))
-                    .foregroundColor(Tellurion.dim)
-                    .lineLimit(1)
-                    .padding(.horizontal, 12)
-                    .padding(.bottom, 12)
-            }
+            Text("Pinned to \(DecepticonPin.version)")
+                .font(Tellurion.mono(.caption))
+                .foregroundColor(Tellurion.dim)
+                .lineLimit(1)
+                .padding(.horizontal, 12)
+                .padding(.bottom, 12)
         }
         .frame(width: 192)
         .background(Tellurion.panel)
@@ -169,96 +155,177 @@ struct DecepticonWorkspaceView: View {
     @ViewBuilder
     private var workspace: some View {
         switch model.page {
-        case .overview:
-            overview
-        case .engagements:
-            engagements
-        case .console:
-            console
-        case .diagnostics:
-            diagnostics
+        case .overview: overview
+        case .new: DecepticonNewEngagement(model: model)
+        case .engagements: engagements
+        case .console: console
+        case .diagnostics: diagnostics
         }
     }
 
-    private var installPrompt: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            DecepticonMark(size: 56)
-            Text("Install Decepticon")
-                .font(Tellurion.font(.large, weight: .semibold))
-                .foregroundColor(Tellurion.text)
-            Text("Decepticon runs an isolated Docker stack and its own autonomous red-team CLI. Tellurion hosts the full console and keeps the engagement workflow in front of you.")
-                .font(Tellurion.font(.body))
-                .foregroundColor(Tellurion.muted)
-                .fixedSize(horizontal: false, vertical: true)
-            Text("The official installer adds the launcher. Setup then asks for a provider, model profile and credentials in this console.")
-                .font(Tellurion.font(.caption))
-                .foregroundColor(Tellurion.dim)
-                .fixedSize(horizontal: false, vertical: true)
-            HStack {
-                Button("Install Decepticon") { model.install() }
-                .buttonStyle(TellurionButtonStyle(prominent: true))
-                Link("Decepticon on GitHub", destination: URL(string: DecepticonWorkspace.repository)!)
-                Spacer()
-            }
-        }
-        .padding(24)
-        .frame(width: 470)
-        .tellurionPanel(fill: Tellurion.raised)
-        .shadow(color: .black.opacity(0.45), radius: 26)
-    }
+    // MARK: Overview
 
     private var overview: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
-                HStack(alignment: .top) {
-                    VStack(alignment: .leading, spacing: 5) {
-                        Text(model.services.contains(where: \.running) ? "Your red-team stack is live." : "Start an authorized engagement.")
-                            .font(Tellurion.font(.large, weight: .semibold))
-                            .foregroundColor(Tellurion.text)
-                        Text("Red, Plan and Blue are Decepticon's own modes. The console keeps every slash command and live stream.")
-                            .font(Tellurion.font(.label))
-                            .foregroundColor(Tellurion.muted)
+                switch model.state {
+                case .unknown:
+                    ProgressView().controlSize(.small)
+                case .notInstalled:
+                    DecepticonInstallCard(model: model)
+                case .otherLauncher:
+                    otherLauncherCard
+                case .needsSetup:
+                    setupCard
+                case .installed, .running:
+                    if let step = model.launchStep {
+                        HStack(spacing: 10) {
+                            ProgressView().controlSize(.small)
+                            Text(step).font(Tellurion.font(.label)).foregroundColor(Tellurion.text)
+                        }
+                        .padding(14)
+                        .tellurionPanel(fill: Tellurion.raised)
                     }
-                    Spacer()
+                    runCard
+                    servicesCard
+                    recentEngagements
                 }
-
-                HStack(spacing: 12) {
-                    action("Launch", "New engagement, setup and service start", "play.fill") {
-                        model.launch()
-                    }
-                    action("Resume", "Latest session in the current engagement", "arrow.clockwise") {
-                        model.resumeLatest()
-                    }
-                    action("Command", "The complete Decepticon CLI", "apple.terminal") {
-                        model.openConsole()
-                    }
-                }
-
-                servicesCard
-                recentEngagements
             }
             .padding(24)
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
     }
 
-    private func action(_ title: String, _ detail: String, _ symbol: String, run: @escaping () -> Void) -> some View {
-        Button(action: run) {
-            VStack(alignment: .leading, spacing: 9) {
-                Image(systemName: symbol)
-                    .font(.system(size: 16, weight: .semibold))
-                    .foregroundColor(Tellurion.gold)
-                Text(title).font(Tellurion.font(.body, weight: .semibold)).foregroundColor(Tellurion.text)
-                Text(detail)
-                    .font(Tellurion.font(.caption))
+    private var otherLauncherCard: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text(DecepticonPin.notPinnedText)
+                .font(Tellurion.font(.heading, weight: .semibold))
+                .foregroundColor(Tellurion.text)
+            Text("The launcher in ~/.local/bin/decepticon is another version, or was changed. Tellurion runs nothing with it: not an engagement, and not a status check.")
+                .font(Tellurion.font(.label))
+                .foregroundColor(Tellurion.muted)
+                .fixedSize(horizontal: false, vertical: true)
+            HStack {
+                Button(model.installing ? "Downloading…" : "Replace with \(DecepticonPin.version)…") { confirmReplace() }
+                    .buttonStyle(TellurionButtonStyle(prominent: true))
+                    .disabled(model.installing)
+                Button("Show in Finder") { model.revealLauncher() }
+            }
+        }
+        .padding(18)
+        .tellurionPanel(fill: Tellurion.raised)
+    }
+
+    private func confirmReplace() {
+        let alert = NSAlert()
+        alert.alertStyle = .warning
+        alert.messageText = "Replace your Decepticon launcher with \(DecepticonPin.version)?"
+        alert.informativeText = "The file in ~/.local/bin/decepticon is replaced by release \(DecepticonPin.version)'s launcher, downloaded from Decepticon's GitHub releases and checked against the checksum built into Tellurion. Your engagements in ~/.decepticon are not touched."
+        alert.addButton(withTitle: "Replace")
+        alert.addButton(withTitle: "Cancel")
+        if alert.runModal() == .alertFirstButtonReturn { model.install() }
+    }
+
+    private var setupCard: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("Decepticon \(DecepticonPin.version) is installed and not set up yet")
+                .font(Tellurion.font(.heading, weight: .semibold))
+                .foregroundColor(Tellurion.text)
+            Text("It has no model and no configuration (no .env in ~/.decepticon). Tellurion doesn't choose a provider or enter a key for you. Open the console and run Decepticon's own setup there:")
+                .font(Tellurion.font(.label))
+                .foregroundColor(Tellurion.muted)
+                .fixedSize(horizontal: false, vertical: true)
+            Text("decepticon onboard")
+                .font(Tellurion.mono(.label))
+                .foregroundColor(Tellurion.text)
+                .padding(10)
+                .background(RoundedRectangle(cornerRadius: Tellurion.Radius.control).fill(Tellurion.ink))
+                .textSelection(.enabled)
+            Text("When it is done, come back here: New Engagement is then the way to start.")
+                .font(Tellurion.font(.caption))
+                .foregroundColor(Tellurion.dim)
+            HStack {
+                Button("Open Console") { model.openConsole() }
+                    .buttonStyle(TellurionButtonStyle(prominent: true))
+                Button("Check Again") { model.poll() }
+            }
+        }
+        .padding(18)
+        .tellurionPanel(fill: Tellurion.raised)
+    }
+
+    @ViewBuilder
+    private var runCard: some View {
+        if let run = model.run {
+            VStack(alignment: .leading, spacing: 10) {
+                HStack {
+                    TellurionSectionLabel("Run")
+                    Spacer()
+                    Text("Time limit \(run.deadline.formatted(date: .omitted, time: .shortened))")
+                        .font(Tellurion.font(.caption))
+                        .foregroundColor(Tellurion.muted)
+                }
+                Text(run.name).font(Tellurion.mono(.body)).foregroundColor(Tellurion.text)
+                if model.approvals.isEmpty {
+                    Text("Nothing is waiting for your answer.")
+                        .font(Tellurion.font(.label))
+                        .foregroundColor(Tellurion.muted)
+                } else {
+                    ForEach(model.approvals) { request in
+                        approvalRow(request)
+                    }
+                }
+            }
+            .padding(15)
+            .tellurionPanel(active: !model.approvals.isEmpty)
+        } else {
+            VStack(alignment: .leading, spacing: 10) {
+                Text("No run under way.")
+                    .font(Tellurion.font(.heading, weight: .semibold))
+                    .foregroundColor(Tellurion.text)
+                Text("An engagement starts from the New Engagement form: a target you're authorized to test, what else is in and out of scope, a spending cap and whether Decepticon asks before high-impact actions.")
+                    .font(Tellurion.font(.label))
                     .foregroundColor(Tellurion.muted)
                     .fixedSize(horizontal: false, vertical: true)
+                Button("New Engagement…") { model.trigger(page: .new) }
+                    .buttonStyle(TellurionButtonStyle(prominent: true))
             }
-            .frame(maxWidth: .infinity, minHeight: 98, alignment: .topLeading)
-            .padding(14)
-            .tellurionPanel(fill: Tellurion.raised)
-            .contentShape(Rectangle())
+            .padding(15)
+            .tellurionPanel()
         }
-        .buttonStyle(.plain)
+    }
+
+    private func approvalRow(_ request: DecepticonApprovals.Request) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack {
+                Image(systemName: "hand.raised.fill").foregroundColor(Tellurion.gold)
+                Text("\(request.agent.isEmpty ? "An agent" : request.agent) wants to use \(request.tool)")
+                    .font(Tellurion.font(.label, weight: .semibold))
+                    .foregroundColor(Tellurion.text)
+                Spacer()
+                Text("\(request.secondsLeft()) s left")
+                    .font(Tellurion.mono(.caption))
+                    .foregroundColor(Tellurion.muted)
+            }
+            if !request.reason.isEmpty {
+                Text(request.reason).font(Tellurion.font(.label)).foregroundColor(Tellurion.muted)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            if !request.arguments.isEmpty {
+                Text(request.arguments).font(Tellurion.mono(.caption)).foregroundColor(Tellurion.dim)
+                    .lineLimit(4)
+            }
+            HStack {
+                Button("Deny") { model.decide(request, allow: false) }
+                Button("Allow") { model.decide(request, allow: true) }
+                Spacer()
+                Text("No answer in time is a refusal.")
+                    .font(Tellurion.font(.caption))
+                    .foregroundColor(Tellurion.dim)
+            }
+        }
+        .padding(10)
+        .tellurionPanel(fill: Tellurion.raised)
     }
 
     private var servicesCard: some View {
@@ -271,11 +338,12 @@ struct DecepticonWorkspaceView: View {
                     .foregroundColor(Tellurion.muted)
             }
             if model.services.isEmpty {
-                Text("Core services start with Launch. Specialist services come up inside Decepticon on demand.")
+                Text("None running. They start with an engagement and keep running, with this window closed too, until you stop them.")
                     .font(Tellurion.font(.label))
                     .foregroundColor(Tellurion.muted)
+                    .fixedSize(horizontal: false, vertical: true)
             } else {
-                ForEach(model.services.prefix(8)) { service in
+                ForEach(model.services.prefix(12)) { service in
                     HStack(spacing: 8) {
                         Circle().fill(service.running ? Tellurion.live : Tellurion.dim).frame(width: 6, height: 6)
                         Text(service.name).font(Tellurion.mono(.label)).foregroundColor(Tellurion.text)
@@ -296,12 +364,10 @@ struct DecepticonWorkspaceView: View {
             HStack {
                 TellurionSectionLabel("Engagements")
                 Spacer()
-                Button("All") {
-                    model.trigger(page: .engagements)
-                }
+                Button("All") { model.trigger(page: .engagements) }
             }
             if model.engagements.isEmpty {
-                Text("Creating an engagement in Launch asks for its scope and writes the machine RoE Decepticon enforces.")
+                Text("None yet.")
                     .font(Tellurion.font(.label))
                     .foregroundColor(Tellurion.muted)
             } else {
@@ -311,7 +377,7 @@ struct DecepticonWorkspaceView: View {
                             .foregroundColor(engagement.ready ? Tellurion.live : Tellurion.warn)
                         Text(engagement.name).font(Tellurion.mono(.label)).foregroundColor(Tellurion.text)
                         Spacer()
-                        Button("Attach") { model.attach(engagement) }
+                        Button("Open…") { model.ask(toOpen: engagement, continuing: false) }
                     }
                     .padding(9)
                     .tellurionPanel(fill: Tellurion.raised)
@@ -320,12 +386,15 @@ struct DecepticonWorkspaceView: View {
         }
     }
 
+    // MARK: Engagements
+
     private var engagements: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 12) {
                 Text("Engagements")
                     .font(Tellurion.font(.large, weight: .semibold))
-                Text("Each engagement owns its target scope, conversations and findings. A started scope is immutable; use a new engagement to test a different authorization.")
+                    .foregroundColor(Tellurion.text)
+                Text("Each engagement owns its scope, conversations and findings, in ~/.decepticon/workspace. A scope can't be changed once it is set: a different authorization is a new engagement. Opening one shows its scope and asks again that you may test it.")
                     .font(Tellurion.font(.label))
                     .foregroundColor(Tellurion.muted)
                     .fixedSize(horizontal: false, vertical: true)
@@ -347,104 +416,318 @@ struct DecepticonWorkspaceView: View {
                                     .foregroundColor(Tellurion.muted)
                             }
                             Spacer()
-                            Button("Open") { model.attach(engagement) }
-                            Button("Continue") { model.attach(engagement, continuing: true) }
+                            Button("Open…") { model.ask(toOpen: engagement, continuing: false) }
+                            Button("Continue…") { model.ask(toOpen: engagement, continuing: true) }
                         }
                         .padding(13)
                         .tellurionPanel()
                     }
                 }
-                Button("Launch Decepticon") { model.launch() }
+                Button("New Engagement…") { model.trigger(page: .new) }
                     .buttonStyle(TellurionButtonStyle(prominent: true))
             }
             .padding(24)
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
     }
+
+    // MARK: Console
 
     private var console: some View {
         VStack(spacing: 0) {
             HStack(spacing: 8) {
                 Image(systemName: "apple.terminal")
                     .foregroundColor(Tellurion.gold)
-                Text("Full Decepticon CLI")
+                Text("Decepticon's CLI")
                     .font(Tellurion.font(.label, weight: .semibold))
-                Text("All modes, commands and live streams")
+                    .foregroundColor(Tellurion.text)
+                Text("This is your own terminal. What you type here is yours: Tellurion's form, limits and questions don't apply to it.")
                     .font(Tellurion.font(.caption))
                     .foregroundColor(Tellurion.muted)
+                    .lineLimit(2)
                 Spacer()
             }
             .padding(.horizontal, 13)
             .padding(.vertical, 8)
             .background(Tellurion.panel)
             Rectangle().fill(Tellurion.line).frame(height: 1)
-            if let cli = model.cli {
-                DecepticonTerminal(surface: cli)
+            if let surface = model.console {
+                DecepticonTerminal(surface: surface).id(ObjectIdentifier(surface))
             } else {
-                ProgressView().controlSize(.small).frame(maxWidth: .infinity, maxHeight: .infinity)
+                VStack(spacing: 10) {
+                    Text("No console open.").font(Tellurion.font(.label)).foregroundColor(Tellurion.muted)
+                    Button("Open Console") { model.openConsole() }
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }
     }
+
+    // MARK: Diagnostics
 
     private var diagnostics: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
-                Text("Install and diagnostics")
+                Text("Version, data and checks")
                     .font(Tellurion.font(.large, weight: .semibold))
-                Text("The official launcher installs Decepticon and its Compose stack. Setup and credential entry happen in the first-run wizard.")
-                    .font(Tellurion.font(.label))
-                    .foregroundColor(Tellurion.muted)
-                    .fixedSize(horizontal: false, vertical: true)
-                Text("Checked against Decepticon \(DecepticonWorkspace.checkedRelease).")
-                    .font(Tellurion.font(.caption))
-                    .foregroundColor(Tellurion.dim)
-
-                if let binary = DecepticonWorkspace.executable() {
+                    .foregroundColor(Tellurion.text)
+                VStack(alignment: .leading, spacing: 8) {
+                    fact("Version", "Decepticon \(DecepticonPin.version) (commit \(DecepticonPin.commit.prefix(9))). Tellurion never updates it by itself: a newer version comes with a Tellurion update.")
+                    fact("Launcher", "~/.local/bin/decepticon. \(launcherNote)")
+                    fact("Data", "~/.decepticon: its configuration (.env), and each engagement's scope, transcripts and findings under workspace/. The services' databases are in Docker volumes. None of it is in Tellurion's own folders, and removing Tellurion removes none of it.")
                     HStack {
-                        Label(binary, systemImage: "checkmark.circle.fill")
-                            .font(Tellurion.mono(.caption))
-                            .foregroundColor(Tellurion.live)
-                        Spacer()
-                        Button("Onboard") { model.onboard() }
-                        Button("Console") { model.openConsole() }
-                        Button("Logs") { model.showLogs() }
+                        Button("Show Data in Finder") { model.revealHome() }
+                        if model.state != .notInstalled { Button("Show Launcher in Finder") { model.revealLauncher() } }
                     }
-                    .padding(12)
+                }
+                .padding(14)
+                .tellurionPanel()
+
+                switch model.state {
+                case .notInstalled:
+                    DecepticonInstallCard(model: model)
+                case .otherLauncher:
+                    otherLauncherCard
+                case .unknown:
+                    EmptyView()
+                case .needsSetup, .installed, .running:
+                    VStack(alignment: .leading, spacing: 10) {
+                        HStack {
+                            Button(model.checking ? "Checking…" : "Run Decepticon's Diagnostics") { model.runDoctor() }
+                                .disabled(model.checking)
+                            Button("Logs") { model.showLogs() }
+                            Spacer()
+                        }
+                        if let summary = model.doctorSummary {
+                            Text(summary)
+                                .font(Tellurion.font(.label))
+                                .foregroundColor(Tellurion.muted)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                    }
+                    .padding(14)
                     .tellurionPanel()
-                    if let summary = model.doctorSummary {
-                        Text(summary)
-                            .font(Tellurion.font(.label))
-                            .foregroundColor(Tellurion.muted)
-                    }
-                } else {
-                    installCard
                 }
             }
             .padding(24)
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
     }
 
-    private var installCard: some View {
+    private var launcherNote: String {
+        switch model.state {
+        case .notInstalled: return "Not installed."
+        case .otherLauncher: return "Not the pinned release's: nothing is run with it."
+        case .unknown: return "Checking."
+        case .needsSetup, .installed, .running: return "Its checksum matches the one built into Tellurion, and is checked again before every run."
+        }
+    }
+
+    private func fact(_ title: String, _ text: String) -> some View {
+        HStack(alignment: .top, spacing: 10) {
+            Text(title).font(Tellurion.font(.label, weight: .semibold)).foregroundColor(Tellurion.text)
+                .frame(width: 70, alignment: .leading)
+            Text(text).font(Tellurion.font(.label)).foregroundColor(Tellurion.muted)
+                .fixedSize(horizontal: false, vertical: true)
+                .textSelection(.enabled)
+        }
+    }
+}
+
+/// What is shown when there is no Decepticon on this Mac: what it is, what it needs, where
+/// it goes, and the one button that installs it.
+struct DecepticonInstallCard: View {
+    @ObservedObject var model: DecepticonWorkspace
+
+    var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("Installer")
-                .font(Tellurion.font(.heading, weight: .semibold))
-            Text("Run this in the console. The launcher is installed under your home folder; Tellurion keeps Decepticon's engagement data in this app's private support folder.")
+            DecepticonMark(size: 44)
+            Text("Install Decepticon \(DecepticonPin.version)")
+                .font(Tellurion.font(.large, weight: .semibold))
+                .foregroundColor(Tellurion.text)
+            Text("Decepticon is an open-source autonomous red-team agent: it runs real attack chains from a sandbox in Docker, against targets you are authorized to test. It needs Docker with 8 GB of memory and about 15 GB of disk.")
+                .font(Tellurion.font(.body))
+                .foregroundColor(Tellurion.muted)
+                .fixedSize(horizontal: false, vertical: true)
+            Text(DecepticonPin.installText)
                 .font(Tellurion.font(.label))
                 .foregroundColor(Tellurion.muted)
                 .fixedSize(horizontal: false, vertical: true)
-            Text("curl -fsSL https://decepticon.red/install | bash")
-                .font(Tellurion.mono(.label))
-                .foregroundColor(Tellurion.text)
-                .padding(10)
-                .background(RoundedRectangle(cornerRadius: Tellurion.Radius.control).fill(Tellurion.ink))
+            Text("SHA-256 (this Mac): \(DecepticonPin.shortHash)")
+                .font(Tellurion.mono(.caption))
+                .foregroundColor(Tellurion.dim)
                 .textSelection(.enabled)
             HStack {
-                Button("Install") { model.install() }
+                Button(model.installing ? "Downloading…" : "Install \(DecepticonPin.version)") { model.install() }
                     .buttonStyle(TellurionButtonStyle(prominent: true))
-                Button("Start") { model.launch() }
+                    .disabled(model.installing)
+                if let url = URL(string: DecepticonWorkspace.repository) {
+                    Link("Decepticon on GitHub", destination: url)
+                }
+                Spacer()
             }
         }
-        .padding(16)
+        .padding(22)
+        .frame(maxWidth: 620, alignment: .leading)
         .tellurionPanel(fill: Tellurion.raised)
+    }
+}
+
+/// The New Engagement form: the one way an engagement starts.
+struct DecepticonNewEngagement: View {
+    @ObservedObject var model: DecepticonWorkspace
+
+    var body: some View {
+        let problems = model.launchProblems()
+        ScrollView {
+            VStack(alignment: .leading, spacing: 14) {
+                Text("New Engagement")
+                    .font(Tellurion.font(.large, weight: .semibold))
+                    .foregroundColor(Tellurion.text)
+                group("Target") {
+                    field("Name", "payments-lab", text: $model.form.name)
+                    field("Target", "https://staging.example.com", text: $model.form.target)
+                    field("Also in scope", "Hosts, addresses or ranges, separated by commas", text: $model.form.alsoInScope)
+                    field("Out of scope", "Hosts, addresses or ranges it must not touch", text: $model.form.outOfScope)
+                    field("Goal", "What the engagement is for", text: $model.form.goal)
+                    note("Network targets only: web addresses, hosts, addresses and ranges. Decepticon may add subdomains it finds in public certificate records to a host you name; the scope it enforces is shown when you open the engagement.")
+                }
+                group("Limits") {
+                    HStack(spacing: 18) {
+                        number("Spending cap for this engagement (USD)", value: $model.form.cap)
+                        number("Cap per agent (USD)", value: $model.form.perAgentCap)
+                        number("Time limit (hours)", value: $model.form.hours)
+                    }
+                    note("Decepticon warns at 70% of the cap and stops at it. Its own count may be lower than the real cost. When the time is up, Tellurion stops the run if it is open then.")
+                    Toggle("Ask me before high-impact actions", isOn: Binding(get: { model.form.askBefore }, set: setAskBefore))
+                        .font(Tellurion.font(.label))
+                        .foregroundColor(Tellurion.text)
+                    note("Decepticon then waits for your Allow or Deny before credential dumping, destructive actions, implants and a few more. Not before every command. No answer in time is a refusal.")
+                    Toggle("Send usage data to Decepticon's makers", isOn: $model.form.telemetry)
+                        .font(Tellurion.font(.label))
+                        .foregroundColor(Tellurion.text)
+                }
+                Toggle(DecepticonLaunch.authorizationBox, isOn: $model.form.authorized)
+                    .font(Tellurion.font(.label, weight: .semibold))
+                    .foregroundColor(Tellurion.text)
+                if let problem = problems.first {
+                    Text(problem).font(Tellurion.font(.label)).foregroundColor(Tellurion.warn)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                HStack(spacing: 10) {
+                    Button("Launch") { model.launch() }
+                        .buttonStyle(TellurionButtonStyle(prominent: true))
+                        .disabled(!problems.isEmpty || model.launchStep != nil)
+                    if let step = model.launchStep {
+                        ProgressView().controlSize(.small)
+                        Text(step).font(Tellurion.font(.label)).foregroundColor(Tellurion.muted)
+                    }
+                }
+            }
+            .padding(24)
+            .frame(maxWidth: 760, alignment: .leading)
+        }
+    }
+
+    /// Switching approval off asks first; Keep Asking is the default answer.
+    private func setAskBefore(_ on: Bool) {
+        guard !on else { return model.form.setAskBefore(true) }
+        let alert = NSAlert()
+        alert.alertStyle = .warning
+        alert.messageText = "Run without asking?"
+        alert.informativeText = DecepticonLaunch.approvalOffQuestion
+        alert.addButton(withTitle: "Keep Asking")
+        alert.addButton(withTitle: "Turn Off")
+        if alert.runModal() == .alertSecondButtonReturn { model.form.setAskBefore(false, confirmed: true) }
+    }
+
+    private func group<Content: View>(_ title: String, @ViewBuilder content: () -> Content) -> some View {
+        VStack(alignment: .leading, spacing: 9) {
+            TellurionSectionLabel(title)
+            content()
+        }
+        .padding(14)
+        .tellurionPanel()
+    }
+
+    private func field(_ title: String, _ prompt: String, text: Binding<String>) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 10) {
+            Text(title).font(Tellurion.font(.label)).foregroundColor(Tellurion.muted)
+                .frame(width: 96, alignment: .leading)
+            TextField(prompt, text: text)
+                .textFieldStyle(.roundedBorder)
+                .font(Tellurion.font(.label))
+        }
+    }
+
+    private func number(_ title: String, value: Binding<Int>) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(title).font(Tellurion.font(.caption)).foregroundColor(Tellurion.muted)
+            TextField("", value: value, format: .number)
+                .textFieldStyle(.roundedBorder)
+                .frame(width: 90)
+        }
+    }
+
+    private func note(_ text: String) -> some View {
+        Text(text).font(Tellurion.font(.caption)).foregroundColor(Tellurion.dim)
+            .fixedSize(horizontal: false, vertical: true)
+    }
+}
+
+/// Before a saved engagement is opened or continued: its scope as Decepticon enforces it,
+/// and the same box as on the form, unticked every time.
+private struct DecepticonOpenSheet: View {
+    let opening: DecepticonWorkspace.Opening
+    @ObservedObject var model: DecepticonWorkspace
+    @State private var authorized = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text(opening.continuing ? "Continue “\(opening.name)”?" : "Open “\(opening.name)”?")
+                .font(Tellurion.font(.heading, weight: .semibold))
+                .foregroundColor(Tellurion.text)
+            if let scope = opening.scope {
+                list("In scope", scope.targets)
+                list("Out of scope", scope.exclusions.isEmpty ? ["Nothing listed"] : scope.exclusions)
+                Toggle(DecepticonLaunch.authorizationBox, isOn: $authorized)
+                    .font(Tellurion.font(.label, weight: .semibold))
+                    .foregroundColor(Tellurion.text)
+            } else {
+                Text("This engagement has no scope file Tellurion can read (plan/roe.json), so it can't be opened from here. Make a new engagement.")
+                    .font(Tellurion.font(.label))
+                    .foregroundColor(Tellurion.warn)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            HStack {
+                Spacer()
+                Button("Cancel") { model.opening = nil }
+                    .keyboardShortcut(.cancelAction)
+                if opening.scope != nil {
+                    Button(opening.continuing ? "Continue" : "Open") { model.open(opening, authorized: authorized) }
+                        .buttonStyle(TellurionButtonStyle(prominent: true))
+                        .disabled(!authorized)
+                }
+            }
+        }
+        .padding(20)
+        .frame(width: 520)
+        .background(Tellurion.panel)
+    }
+
+    private func list(_ title: String, _ items: [String]) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(title).font(Tellurion.font(.caption, weight: .semibold)).foregroundColor(Tellurion.muted)
+            ScrollView {
+                VStack(alignment: .leading, spacing: 2) {
+                    ForEach(Array(items.enumerated()), id: \.offset) { _, item in
+                        Text(item).font(Tellurion.mono(.caption)).foregroundColor(Tellurion.text)
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .frame(maxHeight: 140)
+        }
     }
 }
 
@@ -462,7 +745,7 @@ private struct DecepticonTerminal: NSViewRepresentable {
     }
 }
 
-private struct DecepticonMark: View {
+struct DecepticonMark: View {
     var size: CGFloat = 30
 
     var body: some View {

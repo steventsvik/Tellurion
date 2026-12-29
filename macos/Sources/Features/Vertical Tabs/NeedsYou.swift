@@ -29,7 +29,8 @@ struct NeedsYouSection: View {
     }
 
     var body: some View {
-        let decepticonCount = settings.isOn(.decepticon) && decepticon.state == .running ? 1 : 0
+        // Only when it waits for an answer: a Decepticon that is merely running needs nothing.
+        let decepticonCount = settings.isOn(.decepticon) ? decepticon.approvals.count : 0
         let count = items.count + control.notes.count + control.questions.count + setups.pending.count + decepticonCount
         VStack(alignment: .leading, spacing: 6) {
             if count > 0 {
@@ -38,15 +39,18 @@ struct NeedsYouSection: View {
                 }
                 .padding(.horizontal, 6)
                 if decepticonCount > 0 {
-                    Button { DecepticonWindow.show() } label: {
+                    Button {
+                        decepticon.trigger(page: .overview)
+                        DecepticonWindow.show()
+                    } label: {
                         HStack(spacing: 8) {
                             Image(systemName: "shield.lefthalf.filled")
                                 .foregroundColor(Tellurion.gold)
                             VStack(alignment: .leading, spacing: 2) {
-                                Text("Decepticon is running")
+                                Text(decepticonCount == 1 ? "Decepticon asks before an action" : "Decepticon asks before \(decepticonCount) actions")
                                     .font(Tellurion.font(.label, weight: .semibold))
                                     .foregroundColor(Tellurion.text)
-                                Text("Open its Red, Plan and Blue console.")
+                                Text("Allow or deny it. Without an answer it is refused.")
                                     .font(Tellurion.font(.caption))
                                     .foregroundColor(Tellurion.muted)
                             }

@@ -5,7 +5,7 @@ import SwiftUI
 enum DecepticonWindow {
     static let windowID = "decepticon"
 
-    /// The workspace's terminal needs the app's own Ghostty instance, and a tool window is
+    /// The console's terminal needs the app's own Ghostty instance, and a tool window is
     /// opened from menus and palettes with no SwiftUI environment to inherit it from, so it
     /// is handed over here.
     static func show() {
