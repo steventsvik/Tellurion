@@ -10,6 +10,8 @@
 name: Repeat the unit tests
 
 on:
+  # Probe, not to be merged: so the workflow can be tried from a pull request.
+  pull_request:
   schedule:
     # 09:17 UTC, early morning in the Americas, when runners are easiest to get.
     - cron: '17 9 * * *'
@@ -38,8 +40,6 @@ jobs:
       # Actions are pinned to a commit, with the version it is beside it: a tag can be moved
       # to other code, a commit can't. Dependabot proposes the updates (.github/dependabot.yml).
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: dev
 
       # The core, as CI's own job builds it (ci.yml), from the same cache.
       - name: Zig 0.17 from Homebrew
@@ -67,7 +67,7 @@ jobs:
           # runner's home and keeps its welcome window closed.
           TEST_RUNNER_TELLURION_TEST_HOME: ${{ runner.temp }}/tellurion-home
           LOGS: ${{ runner.temp }}/repeat-tests
-          ROUNDS: ${{ inputs.rounds || '5' }}
+          ROUNDS: ${{ inputs.rounds || '2' }}
         run: ./ci-repeat-tests.sh "$ROUNDS"
 
       - name: Keep every round's log and results
