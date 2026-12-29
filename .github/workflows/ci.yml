@@ -199,12 +199,15 @@ jobs:
           fi
           grep -E '\*\* ' "$DEBUG_LOG" || true
 
-      # For the jobs below, which watch this build run on older macOS. A tar keeps the app's
-      # symbolic links and its signature, which an artifact's own zip would not.
+      # For the job below, which watches this build run on older macOS: on the pushes it runs
+      # for. A tar keeps the app's symbolic links and its signature, which an artifact's own
+      # zip would not.
       - name: Pack the app
+        if: ${{ github.event_name == 'push' && (github.ref == 'refs/heads/dev' || github.ref == 'refs/heads/custom') }}
         run: tar -C macos/build/ReleaseLocal -cf "$RUNNER_TEMP/Tellurion-app.tar" Ghostty.app
 
       - name: Keep the app for the launch tests
+        if: ${{ github.event_name == 'push' && (github.ref == 'refs/heads/dev' || github.ref == 'refs/heads/custom') }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: tellurion-app
@@ -282,11 +285,15 @@ jobs:
   # the same size, and report no freeze or memory trouble about itself (launch-test.sh).
   # GitHub no longer hosts runners for macOS 13 or 14 (a macos-14 job is cancelled before it
   # starts), so 15 is the oldest this can reach: the version that lookup failed on.
+  #
+  # Only on pushes to dev and custom, not on pull requests: it waits for a second Mac, which
+  # a pull request then doesn't. The catch: a launch problem on macOS 15 is found after the
+  # change is merged to dev, not before. It is still found before a release, which is built
+  # from custom.
   launch-test:
     name: Launch on ${{ matrix.os }}
     needs: build-and-test
-    # Said outright, because "What changed" is before it too: only after a build that passed.
-    if: ${{ !cancelled() && needs.build-and-test.result == 'success' }}
+    if: ${{ !cancelled() && needs.build-and-test.result == 'success' && github.event_name == 'push' && (github.ref == 'refs/heads/dev' || github.ref == 'refs/heads/custom') }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 15
     strategy:
