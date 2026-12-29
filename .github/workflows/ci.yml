@@ -29,8 +29,9 @@ concurrency:
 
 jobs:
   # An early answer, not the check: Linux has runners when macOS doesn't. It runs what
-  # ci-checks.sh can run without a Mac. SwiftLint, the shell scripts' syntax and the Python
-  # tests are decided by the macOS job below, which runs all of ci-checks.sh.
+  # ci-checks.sh can run without a Mac, and what it runs counts. SwiftLint, the shell scripts'
+  # syntax and the Python tests that need macOS's own tools are not run here; the macOS job
+  # below runs all of ci-checks.sh, these included, and is the check.
   early:
     name: Early checks on Linux
     runs-on: ubuntu-24.04

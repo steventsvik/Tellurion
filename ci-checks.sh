@@ -7,9 +7,9 @@
 #                               tests, the ratchets. CI runs this on macOS, and that is the check.
 #   ./ci-checks.sh --portable   the ones that don't need a Mac, for CI's early answer on Linux:
 #                               the Node checks and tests, the Python files, the ratchets, and
-#                               the Python tests. A Python test that fails there is said and
-#                               doesn't count: seven of them start the shell scripts or macOS's
-#                               own tools, and the macOS run decides.
+#                               the Python tests that pass anywhere. Six test files start the
+#                               shell scripts or macOS's own tools (MAC_ONLY below); they are
+#                               left to the macOS run, which runs every one.
 #
 # Every check runs even after one has failed, so one run names everything that is wrong.
 # SWIFTLINT=<path> uses that SwiftLint instead of downloading the pinned release.
@@ -91,11 +91,23 @@ shell_scripts() {
 
 python_files() { python3 -m py_compile agent-hooks/*.py; }
 
+# The Python tests that only pass on a Mac: they run bash 3.2 scripts, or ps, lsof, security
+# and the like as macOS has them. On Linux they are named and left out; on macOS nothing is.
+# A new test file is run in both places unless it is added here.
+MAC_ONLY="agent-hooks/test_agent_command.py agent-hooks/test_codex_hook.py agent-hooks/test_local_codex.py
+agent-hooks/test_localhost.py agent-hooks/test_sim_command.py test_release_checks.py"
+
 python_tests() {
   # Every test file there is, so a new one can't be left out: three at a time, the largest
   # first, each one's output kept together. xargs fails if any of them did.
   # shellcheck disable=SC2012,SC2016
-  ls -S agent-hooks/test_*.py test_*.py | LOGS="$work" xargs -P 3 -I{} bash -c '
+  ls -S agent-hooks/test_*.py test_*.py | while IFS= read -r file; do
+    if [ "$portable" = 1 ] && printf '%s\n' $MAC_ONLY | grep -qxF "$file"; then
+      echo "left to macOS: $file" >&2
+    else
+      echo "$file"
+    fi
+  done | LOGS="$work" xargs -P 3 -I{} bash -c '
     log="$LOGS/$(basename "$1").log"
     status=0
     python3 "$1" > "$log" 2>&1 || status=1
@@ -122,12 +134,7 @@ fi
 
 step "Python"
 python_files; ran $? "Python files"
-if [ "$portable" = 0 ]; then
-  python_tests; ran $? "Python tests"
-elif ! python_tests; then
-  # GitHub shows this beside the run. It is not the check: macOS's run of the same tests is.
-  echo "::warning title=Python tests on Linux::A Python test failed on Linux. That doesn't count here: the macOS job runs them all and decides."
-fi
+python_tests; ran $? "Python tests"
 
 step "Ratchets"
 python3 ratchets.py; ran $? "ratchets"
