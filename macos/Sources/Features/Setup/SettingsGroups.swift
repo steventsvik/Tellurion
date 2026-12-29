@@ -52,7 +52,7 @@ extension TellurionFeature {
         switch self {
         case .missionControl, .orchestrator, .scheduled, .races, .nightShift, .experiments, .proofs, .agentCommand, .inbox, .journal, .activity, .sessionSearch, .webTool:
             return .agents
-        case .review, .proof, .undo, .checks, .conflicts, .flightRules, .budgets:
+        case .review, .proof, .undo, .checks, .conflicts, .flightRules, .budgets, .decepticon:
             return .review
         case .editor, .visualFix, .localhost, .commandHistory, .git, .ports, .background, .environment, .simulator, .usage, .menuBar, .studio:
             return .tools

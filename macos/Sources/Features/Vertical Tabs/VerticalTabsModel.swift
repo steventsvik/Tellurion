@@ -227,6 +227,7 @@ final class VerticalTabsMenu: NSObject {
             Extra(title: "Project Memory", action: #selector(showMemory(_:)), key: "y", feature: .memory),
             Extra(title: "Skills", action: #selector(showSkills(_:)), key: "u", feature: .skills),
             Extra(title: "Environment", action: #selector(showEnvironment(_:)), key: "n", feature: .environment),
+            Extra(title: "Decepticon", action: #selector(showDecepticon(_:)), key: "", feature: .decepticon),
             Extra(title: "Keyboard Shortcuts", action: #selector(showShortcuts(_:)), key: "/", feature: nil),
         ]
         for (offset, extra) in extras.enumerated() {
@@ -294,6 +295,10 @@ final class VerticalTabsMenu: NSObject {
 
     @objc func showEnvironment(_ sender: Any?) {
         EnvironmentWindow.showForFrontTab()
+    }
+
+    @objc func showDecepticon(_ sender: Any?) {
+        DecepticonWindow.show()
     }
 
     @objc func showLocalhost(_ sender: Any?) {
