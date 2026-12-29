@@ -339,7 +339,7 @@ struct DecepticonWorkspaceView: View {
                                 .font(.system(size: 17))
                                 .foregroundColor(engagement.ready ? Tellurion.live : Tellurion.warn)
                             VStack(alignment: .leading, spacing: 2) {
-                                Text(engagement.name).font(Tellurion.mono(.body, weight: .semibold)).foregroundColor(Tellurion.text)
+                                Text(engagement.name).font(Tellurion.mono(.body)).foregroundColor(Tellurion.text)
                                 Text(engagement.ready ? "Scope loaded; Red can start." : "Scope needs review before Red.")
                                     .font(Tellurion.font(.caption))
                                     .foregroundColor(Tellurion.muted)
@@ -449,13 +449,13 @@ struct DecepticonWorkspaceView: View {
 private struct DecepticonTerminal: NSViewRepresentable {
     let surface: Ghostty.SurfaceView
 
-    func makeNSView(context: Context) -> Ghostty.SurfaceScrollView {
-        let view = Ghostty.SurfaceScrollView(contentSize: .zero, surfaceView: surface)
+    func makeNSView(context: Context) -> SurfaceScrollView {
+        let view = SurfaceScrollView(contentSize: .zero, surfaceView: surface)
         DispatchQueue.main.async { Ghostty.moveFocus(to: surface) }
         return view
     }
 
-    func updateNSView(_ view: Ghostty.SurfaceScrollView, context: Context) {
+    func updateNSView(_ view: SurfaceScrollView, context: Context) {
         view.needsLayout = true
     }
 }

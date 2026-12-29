@@ -48,16 +48,4 @@ extension DecepticonWorkspace {
         try? rep.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: path))
     }
 }
-
-private extension DecepticonWorkspace.SessionState: CustomStringConvertible {
-    var description: String {
-        switch self {
-        case .notStarted: return "notStarted"
-        case .ready: return "ready"
-        case .attaching: return "attaching"
-        case .attached: return "attached"
-        case .stopped: return "stopped"
-        }
-    }
-}
 #endif
