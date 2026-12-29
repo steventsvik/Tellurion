@@ -31,6 +31,18 @@ enum DecepticonApprovals {
         home.appendingPathComponent("workspace/\(name)/approvals", isDirectory: true)
     }
 
+    /// The approvals folder, only when it really is `workspace/<name>/approvals` inside
+    /// Decepticon's folder and no part of that path below the folder is a link.
+    static func ownFolder(name: String, home: URL = DecepticonEnvironment.home) -> URL? {
+        guard DecepticonLaunch.isName(name) else { return nil }
+        var step = home
+        for part in ["workspace", name, "approvals"] {
+            step = step.appendingPathComponent(part, isDirectory: true)
+            if (try? FileManager.default.destinationOfSymbolicLink(atPath: step.path)) != nil { return nil }
+        }
+        return step
+    }
+
     private static func lines(_ file: URL) -> [[String: Any]] {
         guard let size = (try? FileManager.default.attributesOfItem(atPath: file.path))?[.size] as? Int, size <= maxBytes,
               let data = try? Data(contentsOf: file) else { return [] }
@@ -93,8 +105,10 @@ enum DecepticonApprovals {
     static func decide(id: String, allow: Bool, name: String, home: URL = DecepticonEnvironment.home, now: Date = Date()) -> Bool {
         guard open(name: name, home: home, now: now).contains(where: { $0.id == id }),
               let line = decisionLine(id: id, allow: allow, now: now) else { return false }
-        let file = folder(name: name, home: home).appendingPathComponent("decisions.jsonl")
-        // Never through a link: the answer goes into the engagement's own folder or nowhere.
+        // Never through a link, of the file or of a folder above it: the sandbox has the
+        // workspace mounted, and the answer goes into the engagement's own folder or nowhere.
+        guard let own = ownFolder(name: name, home: home) else { return false }
+        let file = own.appendingPathComponent("decisions.jsonl")
         if (try? FileManager.default.destinationOfSymbolicLink(atPath: file.path)) != nil { return false }
         if !FileManager.default.fileExists(atPath: file.path) {
             guard FileManager.default.createFile(atPath: file.path, contents: nil, attributes: [.posixPermissions: 0o600]) else { return false }

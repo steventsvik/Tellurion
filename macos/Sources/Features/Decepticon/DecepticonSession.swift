@@ -52,12 +52,12 @@ enum DecepticonSession {
     /// Starts the run. Blocks until Decepticon answers or `timeout` passes: call off the main
     /// thread. Nothing is run unless the launcher is the pinned one.
     static func start(name: String, targets: [String], exclusions: [String], goal: String,
-                      timeout: TimeInterval = 180, launcher: String? = DecepticonPin.verified()) -> Result<String, Failure> {
+                      timeout: TimeInterval = 180, launcher: String? = DecepticonPin.verified(fresh: true)) -> Result<String, Failure> {
         OffMain.require("starting a Decepticon run")
         guard let binary = launcher else { return .failure(Failure(message: DecepticonPin.notPinnedText)) }
         let process = Process()
         process.executableURL = URL(fileURLWithPath: binary)
-        process.arguments = ["mcp", "serve"]
+        process.arguments = ["mcp", "serve", "--no-update"]
         process.environment = DecepticonEnvironment.process()
         let input = Pipe(), output = Pipe()
         process.standardInput = input

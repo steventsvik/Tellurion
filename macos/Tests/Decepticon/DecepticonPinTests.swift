@@ -103,4 +103,18 @@ struct DecepticonPinTests {
         try DecepticonPin.place(download, at: fake.launcher, expected: hash)
         #expect(DecepticonPin.standing(of: fake.launcher, expected: hash) == .pinned)
     }
+
+    @Test func beforeAnythingIsStartedTheFileIsReadAgain() throws {
+        let fake = try DecepticonFake()
+        defer { fake.remove() }
+        try Data("the launcher".utf8).write(to: fake.launcher)
+        let expected = try #require(DecepticonPin.sha256(of: fake.launcher))
+        let date = try #require(try FileManager.default.attributesOfItem(atPath: fake.launcher.path)[.modificationDate] as? Date)
+        #expect(DecepticonPin.standing(of: fake.launcher, expected: expected) == .pinned)
+        // Changed, with the same size and the same date put back.
+        try Data("THE LAUNCHER".utf8).write(to: fake.launcher)
+        try FileManager.default.setAttributes([.modificationDate: date], ofItemAtPath: fake.launcher.path)
+        #expect(DecepticonPin.standing(of: fake.launcher, expected: expected, fresh: true) == .other)
+        #expect(DecepticonPin.standing(of: fake.launcher, expected: expected) == .other)
+    }
 }

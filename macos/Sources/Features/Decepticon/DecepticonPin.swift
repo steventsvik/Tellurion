@@ -87,8 +87,10 @@ enum DecepticonPin {
     private static let seen = OSAllocatedUnfairLock(initialState: [String: Seen]())
 
     /// Whether `file` is the pinned launcher. The file is read again whenever its size or date
-    /// changed since the last look.
-    static func standing(of file: URL = DecepticonPin.launcher, expected: String? = DecepticonPin.expected) -> Standing {
+    /// changed since the last look, and always when `fresh`: before anything is started, what
+    /// was read earlier isn't relied on.
+    static func standing(of file: URL = DecepticonPin.launcher, expected: String? = DecepticonPin.expected,
+                         fresh: Bool = false) -> Standing {
         guard let attributes = try? FileManager.default.attributesOfItem(atPath: file.path),
               attributes[.type] as? FileAttributeType == .typeRegular,
               let size = attributes[.size] as? Int, let modified = attributes[.modificationDate] as? Date else {
@@ -96,7 +98,7 @@ enum DecepticonPin {
         }
         let known = seen.withLock { $0[file.path] }
         let hash: String
-        if let known, known.size == size, known.modified == modified {
+        if !fresh, let known, known.size == size, known.modified == modified {
             hash = known.hash
         } else {
             guard let read = sha256(of: file) else { return .other }
@@ -109,8 +111,8 @@ enum DecepticonPin {
 
     /// The launcher's path, only when it is the pinned one. Everything that runs Decepticon
     /// asks here first, every time.
-    static func verified() -> String? {
-        standing() == .pinned ? launcher.path : nil
+    static func verified(fresh: Bool = false) -> String? {
+        standing(fresh: fresh) == .pinned ? launcher.path : nil
     }
 
     /// Puts a downloaded file in the launcher's place if, and only if, it is the pinned
@@ -131,6 +133,9 @@ enum DecepticonPin {
         }
         seen.withLock { $0[destination.path] = nil }
     }
+
+    /// What installing it means for this Mac, said before the button.
+    static let risksText = "Before you install: Decepticon's own containers are given Docker's socket, which is control of Docker on this Mac and of the folders Docker shares. All engagements use one sandbox, so work for different clients shouldn't share a Mac user. Its model proxy, databases and agent service listen on this Mac only, protected by the passwords in its .env. A host you name as a target is looked up in public certificate records."
 
     /// The pinned hash, shortened for the install text.
     static var shortHash: String {

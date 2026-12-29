@@ -139,4 +139,56 @@ struct DecepticonEnvironmentTests {
         #expect(!DecepticonEnvironment.home.path.hasPrefix(AgentTools.root.path))
         #expect(DecepticonPin.launcher.path.hasSuffix("/.local/bin/decepticon"))
     }
+
+    @Test func theLimitsAreReadFromTellurionsKeysOnly() {
+        let none = DecepticonEnvironment.limits(in: "OPENAI_API_KEY=sk-secret\nDECEPTICON_MODEL_PROFILE=eco\n")
+        #expect(none == DecepticonEnvironment.Limits())
+        #expect(none.lacking.count == 3)
+        #expect(none.repairs == [
+            "AUTO_UPDATE": "false", "DECEPTICON_BUDGET__ENGAGEMENT_USD": "10", "DECEPTICON_BUDGET__PER_AGENT_USD": "5",
+            "DECEPTICON_BUDGET__SOFT_WARN_AT_PCT": "0.7", "DECEPTICON_HITL__ENABLED": "true",
+        ])
+        let whole = DecepticonEnvironment.limits(in: """
+        export DECEPTICON_BUDGET__ENGAGEMENT_USD="25"
+          DECEPTICON_BUDGET__PER_AGENT_USD = 5 # mine
+        DECEPTICON_BUDGET__SOFT_WARN_AT_PCT=0.5
+        DECEPTICON_HITL__ENABLED='True'
+        """)
+        #expect(whole == .init(cap: 25, perAgent: 5, warnAt: 0.5, approval: true))
+        #expect(whole.lacking.isEmpty)
+        #expect(whole.repairs.isEmpty)
+    }
+
+    @Test func theWeakestSettingCounts() {
+        // Set twice: whichever line Decepticon believes, the limit must hold.
+        let twice = DecepticonEnvironment.limits(in: """
+        DECEPTICON_BUDGET__ENGAGEMENT_USD=40
+        DECEPTICON_BUDGET__ENGAGEMENT_USD=0
+        DECEPTICON_BUDGET__PER_AGENT_USD=5
+        DECEPTICON_HITL__ENABLED=true
+        DECEPTICON_HITL__ENABLED=false
+        """)
+        #expect(twice.cap == 0)
+        #expect(twice.approval == false)
+        #expect(twice.lacking.count == 2)
+        for bad in ["", "none", "-3", "unlimited"] {
+            let limits = DecepticonEnvironment.limits(in: "DECEPTICON_BUDGET__ENGAGEMENT_USD=\(bad)\n")
+            #expect((limits.cap ?? 0) <= 0, "\(bad)")
+            #expect(limits.repairs["DECEPTICON_BUDGET__ENGAGEMENT_USD"] == "10")
+        }
+        for off in ["false", "0", "no", "off", "", "maybe"] {
+            #expect(DecepticonEnvironment.limits(in: "DECEPTICON_HITL__ENABLED=\(off)\n").approval == false, "\(off)")
+        }
+        // A cap that is set is kept: only what lacks is written.
+        let kept = DecepticonEnvironment.limits(in: "DECEPTICON_BUDGET__ENGAGEMENT_USD=40\nDECEPTICON_BUDGET__PER_AGENT_USD=8\n")
+        #expect(kept.repairs == ["AUTO_UPDATE": "false", "DECEPTICON_BUDGET__SOFT_WARN_AT_PCT": "0.7", "DECEPTICON_HITL__ENABLED": "true"])
+    }
+
+    @Test func theConsoleIsStartedWithoutTheAppsTokens() {
+        let console = DecepticonEnvironment.console(home: URL(fileURLWithPath: "/tmp/d"), testCopy: false)
+        for name in DecepticonEnvironment.withheld { #expect(console[name] == "") }
+        #expect(DecepticonEnvironment.withheld == ["GHOSTTY_EXTREME_EVENT_TOKEN", "TELLURION_VENICE_TOKEN"])
+        #expect(console["DECEPTICON_HOME"] == "/tmp/d")
+        #expect(console["AUTO_UPDATE"] == "false")
+    }
 }

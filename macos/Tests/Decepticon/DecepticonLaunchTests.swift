@@ -157,7 +157,8 @@ struct DecepticonApprovalsTests {
     @Test func openRequestsAreTheUnansweredOnesStillInTime() throws {
         let fake = try DecepticonFake()
         defer { fake.remove() }
-        let now = Date()
+        // A whole second, so the seconds left come out exact.
+        let now = Date(timeIntervalSince1970: 1_900_000_000)
         try fake.writeRequests(name: "lab", [
             DecepticonFake.request("r-open", created: now.addingTimeInterval(-10)),
             DecepticonFake.request("r-late", created: now.addingTimeInterval(-400), timeout: 300),
@@ -224,6 +225,29 @@ struct DecepticonApprovalsTests {
         }
     }
 
+    @Test func aDecisionIsNeverWrittenIntoALinkedFolder() throws {
+        let fake = try DecepticonFake()
+        defer { fake.remove() }
+        let now = Date()
+        // The requests are real, but `approvals` is a link to a folder somewhere else.
+        let elsewhere = fake.root.appendingPathComponent("elsewhere", isDirectory: true)
+        try FileManager.default.createDirectory(at: elsewhere, withIntermediateDirectories: true)
+        let row = try JSONSerialization.data(withJSONObject: DecepticonFake.request("r-1", created: now))
+        try (String(decoding: row, as: UTF8.self) + "\n").write(to: elsewhere.appendingPathComponent("requests.jsonl"), atomically: true, encoding: .utf8)
+        let engagement = fake.home.appendingPathComponent("workspace/lab", isDirectory: true)
+        try FileManager.default.createDirectory(at: engagement, withIntermediateDirectories: true)
+        try FileManager.default.createSymbolicLink(at: engagement.appendingPathComponent("approvals"), withDestinationURL: elsewhere)
+        #expect(DecepticonApprovals.ownFolder(name: "lab", home: fake.home) == nil)
+        #expect(!DecepticonApprovals.decide(id: "r-1", allow: true, name: "lab", home: fake.home, now: now))
+        #expect(!FileManager.default.fileExists(atPath: elsewhere.appendingPathComponent("decisions.jsonl").path))
+        // The engagement's folder being a link is refused the same way; a real one is not.
+        try FileManager.default.createSymbolicLink(at: fake.home.appendingPathComponent("workspace/linked"), withDestinationURL: elsewhere)
+        #expect(DecepticonApprovals.ownFolder(name: "linked", home: fake.home) == nil)
+        try fake.writeRequests(name: "real", [DecepticonFake.request("r-2", created: now)])
+        #expect(DecepticonApprovals.ownFolder(name: "real", home: fake.home) != nil)
+        #expect(DecepticonApprovals.decide(id: "r-2", allow: false, name: "real", home: fake.home, now: now))
+    }
+
     @Test func aDecisionIsNeverWrittenThroughALink() throws {
         let fake = try DecepticonFake()
         defer { fake.remove() }
@@ -250,7 +274,7 @@ struct DecepticonSessionTests {
                                     timeout: 20, launcher: launcher)
         }.value
         #expect(result == .success("thread-1"))
-        #expect(fake.calls.first == "mcp serve")
+        #expect(fake.calls.first == "mcp serve --no-update")
         let call = try #require(fake.calls.dropFirst().first)
         let object = try #require(try JSONSerialization.jsonObject(with: Data(call.utf8)) as? [String: Any])
         let params = try #require(object["params"] as? [String: Any])
