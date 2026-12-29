@@ -553,6 +553,10 @@ struct DecepticonInstallCard: View {
                 .font(Tellurion.font(.label))
                 .foregroundColor(Tellurion.muted)
                 .fixedSize(horizontal: false, vertical: true)
+            Text(DecepticonPin.risksText)
+                .font(Tellurion.font(.label))
+                .foregroundColor(Tellurion.muted)
+                .fixedSize(horizontal: false, vertical: true)
             Text("SHA-256 (this Mac): \(DecepticonPin.shortHash)")
                 .font(Tellurion.mono(.caption))
                 .foregroundColor(Tellurion.dim)
@@ -578,7 +582,8 @@ struct DecepticonNewEngagement: View {
     @ObservedObject var model: DecepticonWorkspace
 
     var body: some View {
-        let problems = model.launchProblems()
+        // Running services are not in the way of the button: pressing it asks about them.
+        let problems = model.launchProblems(stoppingServices: true)
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
                 Text("New Engagement")
@@ -615,7 +620,7 @@ struct DecepticonNewEngagement: View {
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 HStack(spacing: 10) {
-                    Button("Launch") { model.launch() }
+                    Button("Launch") { launch() }
                         .buttonStyle(TellurionButtonStyle(prominent: true))
                         .disabled(!problems.isEmpty || model.launchStep != nil)
                     if let step = model.launchStep {
@@ -627,6 +632,18 @@ struct DecepticonNewEngagement: View {
             .padding(24)
             .frame(maxWidth: 760, alignment: .leading)
         }
+    }
+
+    /// Services that run may be in use, from the console for one: a launch stops them only
+    /// after the user said so. Cancel is the default answer.
+    private func launch() {
+        guard model.servicesInUse else { return model.launch() }
+        let alert = NSAlert()
+        alert.messageText = "Stop Decepticon's services to start this engagement?"
+        alert.informativeText = "They are running, perhaps for another engagement. They start again with this engagement's limits; whatever is running in them now stops."
+        alert.addButton(withTitle: "Cancel")
+        alert.addButton(withTitle: "Stop and Launch")
+        if alert.runModal() == .alertSecondButtonReturn { model.launch(stoppingServices: true) }
     }
 
     /// Switching approval off asks first; Keep Asking is the default answer.
@@ -690,6 +707,20 @@ private struct DecepticonOpenSheet: View {
             if let scope = opening.scope {
                 list("In scope", scope.targets)
                 list("Out of scope", scope.exclusions.isEmpty ? ["Nothing listed"] : scope.exclusions)
+                if !opening.lacking.isEmpty {
+                    VStack(alignment: .leading, spacing: 4) {
+                        ForEach(opening.lacking, id: \.self) { line in
+                            Text(line).font(Tellurion.font(.label)).foregroundColor(Tellurion.warn)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                        Text("Decepticon's services are then restarted so they read this. Whatever is running in them stops.")
+                            .font(Tellurion.font(.label)).foregroundColor(Tellurion.muted)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+                Text("Tellurion lists its approval requests and stops its run after \(DecepticonLaunch.defaultHours) hours, if Tellurion is open then.")
+                    .font(Tellurion.font(.caption)).foregroundColor(Tellurion.muted)
+                    .fixedSize(horizontal: false, vertical: true)
                 Toggle(DecepticonLaunch.authorizationBox, isOn: $authorized)
                     .font(Tellurion.font(.label, weight: .semibold))
                     .foregroundColor(Tellurion.text)

@@ -10,7 +10,7 @@ struct NeedsYouSection: View {
     @State private var items: [Item] = []
     @ObservedObject private var control = AgentControl.shared
     @ObservedObject private var setups = ProjectSetupApprovals.shared
-    @ObservedObject private var decepticon = DecepticonWorkspace.shared
+    @ObservedObject private var decepticon = DecepticonNeeds.shared
     @ObservedObject private var settings = TellurionSettings.shared
 
     struct Item: Identifiable, Equatable {
@@ -30,7 +30,7 @@ struct NeedsYouSection: View {
 
     var body: some View {
         // Only when it waits for an answer: a Decepticon that is merely running needs nothing.
-        let decepticonCount = settings.isOn(.decepticon) ? decepticon.approvals.count : 0
+        let decepticonCount = settings.isOn(.decepticon) ? decepticon.count : 0
         let count = items.count + control.notes.count + control.questions.count + setups.pending.count + decepticonCount
         VStack(alignment: .leading, spacing: 6) {
             if count > 0 {
@@ -40,7 +40,7 @@ struct NeedsYouSection: View {
                 .padding(.horizontal, 6)
                 if decepticonCount > 0 {
                     Button {
-                        decepticon.trigger(page: .overview)
+                        DecepticonWorkspace.shared.trigger(page: .overview)
                         DecepticonWindow.show()
                     } label: {
                         HStack(spacing: 8) {

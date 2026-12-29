@@ -129,8 +129,17 @@ struct DecepticonWorkspaceTests {
         }
         func count(of call: [String]) -> Int { calls(of: [call.first ?? ""]).reduce(0) { $0 + ($1 == call ? 1 : 0) } }
 
-        func answer(_ arguments: [String]) -> ProcessRunner.Output? {
-            lock.withLock { kept.append(arguments) }
+        /// Whether every call so far carried `--no-update`. The calls are kept without it.
+        var allWithoutUpdate: Bool { lock.withLock { carried } }
+        private var carried = true
+
+        func answer(_ given: [String]) -> ProcessRunner.Output? {
+            var arguments: [String] = []
+            for argument in given where argument != "--no-update" { arguments.append(argument) }
+            lock.withLock {
+                kept.append(arguments)
+                carried = carried && given.contains("--no-update")
+            }
             let verb = arguments.first ?? ""
             if verb == "serve" { hold?.wait() }
             var text = ""
@@ -158,10 +167,10 @@ struct DecepticonWorkspaceTests {
         let wasOn = UserDefaults.standard.object(forKey: key)
         let home = DecepticonEnvironment.home
         let hadHome = FileManager.default.fileExists(atPath: home.path)
-        if !DecepticonEnvironment.isSetUp() {
-            try FileManager.default.createDirectory(at: home, withIntermediateDirectories: true)
-            try "DECEPTICON_MODEL_PROFILE=eco\n".write(to: DecepticonEnvironment.file(), atomically: true, encoding: .utf8)
-        }
+        // The same file for every test, whatever the one before wrote: set up, and nothing
+        // of Tellurion's in it yet.
+        try FileManager.default.createDirectory(at: home, withIntermediateDirectories: true)
+        try "DECEPTICON_MODEL_PROFILE=eco\n".write(to: DecepticonEnvironment.file(), atomically: true, encoding: .utf8)
         UserDefaults.standard.set(featureOn, forKey: key)
         DecepticonWorkspace.runnerOverride = { recorder.answer($0) }
         DecepticonWorkspace.sessionOverride = { _ in .success("thread-1") }
@@ -249,13 +258,14 @@ struct DecepticonWorkspaceTests {
             model.apply(Look(standing: .pinned, setUp: true, services: []))
             model.form = DecepticonFake.form("in-order")
             #expect(model.launchProblems().isEmpty)
-            model.launch()
+            model.launch(stoppingServices: true)
             // The box is for one launch: unticked the moment it begins.
             #expect(!model.form.authorized)
             await until("the launch finished") { model.launchStep == nil && model.run != nil }
 
             let calls = Array(world.recorder.calls(of: ["status", "stop", "serve"]).prefix(3))
-            #expect(calls == [["status", "--json"], ["stop"], ["serve", "--engagement", "in-order", "--no-update"]])
+            #expect(calls == [["status", "--json"], ["stop"], ["serve", "--engagement", "in-order"]])
+            #expect(world.recorder.allWithoutUpdate)
             let never: Set<String> = ["start", "onboard", "update", "remove"]
             #expect(never.isDisjoint(with: world.recorder.verbs()))
             #expect(model.run?.name == "in-order")
@@ -367,10 +377,12 @@ struct DecepticonWorkspaceTests {
             #expect(world.consoles().isEmpty)
             #expect(model.opening == nil)
             #expect(model.alert == DecepticonLaunch.authorizationProblem)
+            #expect(world.recorder.calls.isEmpty)
 
             model.ask(toOpen: engagement, continuing: true)
             asked = try #require(model.opening)
             model.open(asked, authorized: true)
+            await until("it opened") { !world.consoles().isEmpty }
             let console = try #require(world.consoles().first ?? nil)
             #expect(console.contains("attach 'saved-one' --continue --no-update"))
             // The next time, the question is there again.
@@ -455,6 +467,7 @@ struct DecepticonWorkspaceTests {
             try (String(decoding: row, as: UTF8.self) + "\n").write(to: folder.appendingPathComponent("requests.jsonl"), atomically: true, encoding: .utf8)
             model.watch()
             await until("the request shows") { model.approvals.count == 1 }
+            #expect(DecepticonNeeds.shared.count == 1)
             #expect(world.notes() == ["Decepticon asks before an action"])
             // Looking again doesn't notify again, and writes no decision by itself.
             model.watch()
@@ -464,6 +477,7 @@ struct DecepticonWorkspaceTests {
 
             model.decide(model.approvals[0], allow: false)
             #expect(model.approvals.isEmpty)
+            #expect(DecepticonNeeds.shared.count == 0)
             let decision = try String(contentsOf: folder.appendingPathComponent("decisions.jsonl"), encoding: .utf8)
             #expect(decision.contains(#""action":"deny""#) && decision.contains(#""request_id":"r-1""#))
             model.watch()
@@ -486,6 +500,355 @@ struct DecepticonWorkspaceTests {
         }
     }
 
+    // MARK: Saved engagements and the limits in .env
+
+    private func saved(_ name: String, env: String) throws -> (DecepticonWorkspace.Engagement, URL) {
+        let folder = DecepticonEnvironment.home.appendingPathComponent("workspace/\(name)")
+        try FileManager.default.createDirectory(at: folder.appendingPathComponent("plan"), withIntermediateDirectories: true)
+        let scope: [String: Any] = ["machine_enforcement": ["in_scope": ["staging.example.com"], "out_of_scope": []]]
+        try JSONSerialization.data(withJSONObject: scope).write(to: folder.appendingPathComponent("plan/roe.json"))
+        try env.write(to: DecepticonEnvironment.file(), atomically: true, encoding: .utf8)
+        return (.init(name: name, ready: true), folder)
+    }
+
+    private func env() throws -> String { try String(contentsOf: DecepticonEnvironment.file(), encoding: .utf8) }
+
+    @Test func anEngagementMadeOutsideTheFormOpensWithTheDefaultLimits() async throws {
+        try await withStandIns { world in
+            let model = world.model
+            world.recorder.running = true
+            model.apply(Look(standing: .pinned, setUp: true, services: up))
+            // Upstream's defaults: no cap, approval off, nothing of Tellurion's in the file.
+            let (engagement, folder) = try saved("made-outside", env: "DECEPTICON_MODEL_PROFILE=eco\n")
+            defer { try? FileManager.default.removeItem(at: folder) }
+
+            model.ask(toOpen: engagement, continuing: false)
+            let asked = try #require(model.opening)
+            // The sheet says what is missing; asking wrote nothing and ran nothing.
+            #expect(asked.lacking.count == 3)
+            #expect(try env() == "DECEPTICON_MODEL_PROFILE=eco\n")
+            #expect(world.recorder.calls.isEmpty)
+
+            model.open(asked, authorized: true)
+            await until("it opened") { !world.consoles().isEmpty }
+            let text = try env()
+            #expect(text.contains("DECEPTICON_BUDGET__ENGAGEMENT_USD=10\n"))
+            #expect(text.contains("DECEPTICON_BUDGET__PER_AGENT_USD=5\n"))
+            #expect(text.contains("DECEPTICON_BUDGET__SOFT_WARN_AT_PCT=0.7\n"))
+            #expect(text.contains("DECEPTICON_HITL__ENABLED=true\n"))
+            #expect(text.hasPrefix("DECEPTICON_MODEL_PROFILE=eco\n"))
+            // The containers are made anew so they read it, before the console attaches.
+            #expect(world.recorder.calls == [["status", "--json"], ["stop"], ["serve", "--engagement", "made-outside"]]
+                || world.recorder.calls(of: ["status", "stop", "serve"]).prefix(3)
+                == [["status", "--json"], ["stop"], ["serve", "--engagement", "made-outside"]])
+            #expect(world.recorder.allWithoutUpdate)
+            #expect((world.consoles().first ?? nil)?.contains("attach 'made-outside' --no-update") == true)
+            // And it is watched like a run of Tellurion's: approvals, and a time limit.
+            #expect(model.run?.name == "made-outside")
+            #expect(model.watching)
+            let left = try #require(model.run).deadline.timeIntervalSinceNow
+            #expect(left > 7000 && left <= 7200)
+        }
+    }
+
+    @Test func approvalLeftOffByAnEarlierLaunchIsBackOnBeforeContinue() async throws {
+        try await withStandIns { world in
+            let model = world.model
+            model.apply(Look(standing: .pinned, setUp: true, services: []))
+            // What a launch with approval switched off leaves behind; the cap was the user's.
+            let (engagement, folder) = try saved("left-off", env: """
+            DECEPTICON_BUDGET__ENGAGEMENT_USD=40
+            DECEPTICON_BUDGET__PER_AGENT_USD=5
+            DECEPTICON_BUDGET__SOFT_WARN_AT_PCT=0.7
+            DECEPTICON_HITL__ENABLED=false
+
+            """)
+            defer { try? FileManager.default.removeItem(at: folder) }
+            model.ask(toOpen: engagement, continuing: true)
+            let asked = try #require(model.opening)
+            #expect(asked.lacking == ["Asking before high-impact actions is switched off. Tellurion switches it back on."])
+            model.open(asked, authorized: true)
+            await until("it opened") { !world.consoles().isEmpty }
+            let text = try env()
+            #expect(text.contains("DECEPTICON_HITL__ENABLED=true\n"))
+            #expect(!text.contains("DECEPTICON_HITL__ENABLED=false"))
+            #expect(text.contains("DECEPTICON_BUDGET__ENGAGEMENT_USD=40\n"))
+            // Nothing was running, so nothing is stopped; the services are served for it.
+            #expect(world.recorder.verbs().contains("serve"))
+            #expect(!world.recorder.verbs().contains("stop"))
+            #expect((world.consoles().first ?? nil)?.contains("attach 'left-off' --continue --no-update") == true)
+        }
+    }
+
+    @Test func aCapOfZeroIsNoCap() async throws {
+        try await withStandIns { world in
+            let model = world.model
+            model.apply(Look(standing: .pinned, setUp: true, services: []))
+            let (engagement, folder) = try saved("zero-cap", env: """
+            DECEPTICON_BUDGET__ENGAGEMENT_USD=0
+            DECEPTICON_BUDGET__PER_AGENT_USD=5
+            DECEPTICON_HITL__ENABLED=true
+
+            """)
+            defer { try? FileManager.default.removeItem(at: folder) }
+            model.ask(toOpen: engagement, continuing: false)
+            let asked = try #require(model.opening)
+            #expect(asked.lacking.count == 1)
+            model.open(asked, authorized: true)
+            await until("it opened") { !world.consoles().isEmpty }
+            #expect(try env().contains("DECEPTICON_BUDGET__ENGAGEMENT_USD=10\n"))
+            #expect(world.recorder.verbs().contains("serve"))
+        }
+    }
+
+    @Test func withLimitsInPlaceOpeningRestartsNothing() async throws {
+        try await withStandIns { world in
+            let model = world.model
+            world.recorder.running = true
+            model.apply(Look(standing: .pinned, setUp: true, services: up))
+            let before = """
+            DECEPTICON_BUDGET__ENGAGEMENT_USD=25
+            DECEPTICON_BUDGET__PER_AGENT_USD=5
+            DECEPTICON_HITL__ENABLED=true
+
+            """
+            let (engagement, folder) = try saved("in-place", env: before)
+            defer { try? FileManager.default.removeItem(at: folder) }
+            model.ask(toOpen: engagement, continuing: false)
+            let asked = try #require(model.opening)
+            #expect(asked.lacking.isEmpty)
+            model.open(asked, authorized: true)
+            await until("it opened") { !world.consoles().isEmpty }
+            #expect(try env() == before)
+            #expect(world.recorder.calls(of: ["stop", "serve"]).isEmpty)
+            #expect(model.run?.name == "in-place")
+        }
+    }
+
+    @Test func openingGoesThroughTheSameListAsANewEngagement() async throws {
+        try await withStandIns { world in
+            let model = world.model
+            let (engagement, folder) = try saved("listed", env: "DECEPTICON_MODEL_PROFILE=eco\n")
+            defer { try? FileManager.default.removeItem(at: folder) }
+            let asked = DecepticonWorkspace.Opening(name: engagement.name, continuing: false, scope: nil)
+
+            for look in [Look(standing: .missing, setUp: false, services: nil), Look(standing: .other, setUp: true, services: nil),
+                         Look(standing: .pinned, setUp: false, services: nil)] {
+                model.apply(look)
+                #expect(model.openProblems(asked, authorized: true).count == 1)
+                model.open(asked, authorized: true)
+            }
+            model.apply(Look(standing: .pinned, setUp: true, services: []))
+            #expect(model.openProblems(asked, authorized: true).isEmpty)
+            // The authorization is last in the list, and alone stops it too.
+            #expect(model.openProblems(asked, authorized: false) == [DecepticonLaunch.authorizationProblem])
+            // One run at a time: another engagement's run is in the way, its own is not.
+            model.setRun(.init(name: "other", thread: "t", started: Date(), deadline: Date().addingTimeInterval(3600)))
+            #expect(model.openProblems(asked, authorized: true).first?.contains("one run at a time") == true)
+            model.open(asked, authorized: true)
+            model.setRun(.init(name: "listed", thread: "t", started: Date(), deadline: Date().addingTimeInterval(3600)))
+            #expect(model.openProblems(asked, authorized: true).isEmpty)
+            model.setRun(nil)
+            #expect(model.openProblems(.init(name: "no-such-one", continuing: false, scope: nil), authorized: true).count == 1)
+            await settle()
+            // Refused each time: nothing was run, written or opened.
+            #expect(world.recorder.calls.isEmpty)
+            #expect(world.consoles().isEmpty)
+            #expect(try env() == "DECEPTICON_MODEL_PROFILE=eco\n")
+        }
+    }
+
+    @Test func anOpeningThatCannotStartItsServicesOpensNothing() async throws {
+        try await withStandIns { world in
+            let model = world.model
+            world.recorder.failing = ["serve"]
+            model.apply(Look(standing: .pinned, setUp: true, services: []))
+            let (engagement, folder) = try saved("no-serve", env: "DECEPTICON_MODEL_PROFILE=eco\n")
+            defer { try? FileManager.default.removeItem(at: folder) }
+            model.ask(toOpen: engagement, continuing: false)
+            model.open(try #require(model.opening), authorized: true)
+            await until("it gave up") { model.launchStep == nil && model.alert != nil }
+            #expect(world.consoles().isEmpty)
+            #expect(model.run == nil)
+            #expect(model.alert?.hasPrefix("Decepticon's services didn't start.") == true)
+        }
+    }
+
+    // MARK: Launching beside what runs
+
+    @Test func aLaunchStopsRunningServicesOnlyWhenToldTo() async throws {
+        try await withStandIns { world in
+            let model = world.model
+            world.recorder.running = true
+            model.apply(Look(standing: .pinned, setUp: true, services: up))
+            model.form = DecepticonFake.form("beside")
+            #expect(model.servicesInUse)
+            #expect(model.launchProblems() == [DecepticonWorkspace.servicesRunning])
+            #expect(model.launchProblems(stoppingServices: true).isEmpty)
+            model.launch()
+            await settle()
+            #expect(model.launchStep == nil)
+            #expect(world.recorder.calls.isEmpty)
+            #expect(model.form.authorized)
+            // The step behind the button says no too, from what status says then.
+            let form = DecepticonFake.form("beside")
+            let result = await Task.detached { DecepticonWorkspace.bringUp(form) }.value
+            #expect(result == .failure(.init(message: DecepticonWorkspace.servicesRunning)))
+            #expect(world.recorder.calls == [["status", "--json"]])
+            let text = try env()
+            #expect(text == "DECEPTICON_MODEL_PROFILE=eco\n")
+            #expect(!FileManager.default.fileExists(atPath: DecepticonEnvironment.home.appendingPathComponent("workspace/beside").path))
+        }
+    }
+
+    @Test func aLauncherThatIsNotThePinnedOneChangesNothing() async throws {
+        try await withStandIns { world in
+            let fake = world.fake
+            DecepticonWorkspace.runnerOverride = nil
+            try fake.writeLauncher()
+            try fake.writeEnv("DECEPTICON_MODEL_PROFILE=eco\n")
+            DecepticonPin.launcherOverride = fake.launcher
+            DecepticonPin.expectedOverride = String(repeating: "0", count: 64)
+            let form = DecepticonFake.form("not-pinned"), home = fake.home
+            let launched = await Task.detached { DecepticonWorkspace.bringUp(form, home: home, stoppingServices: true) }.value
+            #expect(launched == .failure(.init(message: DecepticonPin.notPinnedText)))
+            let opened = await Task.detached { DecepticonWorkspace.prepare(name: "not-pinned", home: home) }.value
+            #expect(opened == .failure(.init(message: DecepticonPin.notPinnedText)))
+            // Checked first: the file is as it was, no folder was made, nothing was run.
+            #expect(try String(contentsOf: fake.home.appendingPathComponent(".env"), encoding: .utf8) == "DECEPTICON_MODEL_PROFILE=eco\n")
+            #expect(!FileManager.default.fileExists(atPath: fake.home.appendingPathComponent("workspace").path))
+            #expect(fake.calls.isEmpty)
+        }
+    }
+
+    // MARK: A run that can't be stopped, or ended by itself
+
+    private func overdue(_ name: String) -> DecepticonWorkspace.Run {
+        .init(name: name, thread: "t", started: Date().addingTimeInterval(-7300), deadline: Date().addingTimeInterval(-100))
+    }
+
+    @Test func aCancelThatFailsWithNothingRunningClearsTheRun() async throws {
+        try await withStandIns { world in
+            let model = world.model
+            world.recorder.failing = ["cancel"]
+            model.setRun(overdue("ended"))
+            await until("the run was cleared") { model.run == nil }
+            #expect(world.recorder.calls == [["cancel", "ended"], ["status", "--json"]])
+            #expect(model.alert?.contains("has ended") == true)
+            #expect(!model.watching)
+            #expect(model.launchProblems().allSatisfy { !$0.contains("one run at a time") })
+        }
+    }
+
+    @Test func aCancelThatKeepsFailingIsTriedLessAndLessOftenAndSaidOnce() async throws {
+        try await withStandIns { world in
+            let model = world.model
+            // Docker stopped: neither cancel nor status answers.
+            world.recorder.failing = ["cancel", "status"]
+            let start = Date()
+            model.setRun(overdue("stuck"))
+            await until("the first try") { model.nextCancel != nil }
+            #expect(world.recorder.count(of: ["cancel", "stuck"]) == 1)
+            #expect(model.run != nil)
+            let first = try #require(model.nextCancel)
+            #expect(first.timeIntervalSince(start) >= 19)
+            #expect(model.alert?.hasPrefix("The run of “stuck” couldn't be stopped.") == true)
+
+            // The ticks in between try nothing.
+            model.watch(now: start.addingTimeInterval(10))
+            model.watch(now: start.addingTimeInterval(15))
+            await settle()
+            #expect(world.recorder.count(of: ["cancel", "stuck"]) == 1)
+
+            // The next try is later still, and the alert isn't put back once dismissed.
+            model.dismissAlert()
+            model.watch(now: first.addingTimeInterval(1))
+            await until("the second try") { world.recorder.count(of: ["cancel", "stuck"]) == 2 && model.nextCancel != first }
+            let second = try #require(model.nextCancel)
+            #expect(second.timeIntervalSince(first) >= 39)
+            #expect(model.alert == nil)
+
+            // A press on Stop Run still says what happened.
+            model.stopRun()
+            await until("the third try") { world.recorder.count(of: ["cancel", "stuck"]) == 3 && model.alert != nil }
+            #expect(model.run != nil)
+
+            // Services up and the cancel refused: it stays, and waits.
+            world.recorder.failing = ["cancel"]
+            world.recorder.running = true
+            model.stopRun()
+            await until("the fourth try") { world.recorder.count(of: ["cancel", "stuck"]) == 4 }
+            await settle()
+            #expect(model.run != nil)
+        }
+    }
+
+    @Test func theWaitBetweenTriesDoublesUpToTenMinutes() {
+        var wait = DecepticonWorkspace.watchEvery
+        var waits: [TimeInterval] = []
+        for _ in 0..<8 {
+            let next = DecepticonWorkspace.afterFailedCancel(services: nil, wait: wait)
+            #expect(!next.clear)
+            wait = next.wait
+            waits.append(wait)
+        }
+        #expect(waits == [20, 40, 80, 160, 320, 600, 600, 600])
+        #expect(!DecepticonWorkspace.afterFailedCancel(services: up, wait: 10).clear)
+        #expect(DecepticonWorkspace.afterFailedCancel(services: [], wait: 320).clear)
+        let down = [DecepticonWorkspace.Service(name: "litellm", state: "exited", health: "")]
+        #expect(DecepticonWorkspace.afterFailedCancel(services: down, wait: 10).clear)
+    }
+
+    @Test func aRunWhoseServicesStoppedIsNoLongerTheRun() async throws {
+        try await withStandIns { world in
+            let model = world.model
+            // Just started: a look taken before it is not believed.
+            model.setRun(.init(name: "fresh", thread: "t", started: Date(), deadline: Date().addingTimeInterval(3600)))
+            model.apply(Look(standing: .pinned, setUp: true, services: []))
+            #expect(model.run != nil)
+            model.setRun(.init(name: "old", thread: "t", started: Date().addingTimeInterval(-600), deadline: Date().addingTimeInterval(3600)))
+            // No answer says nothing about it; services up, it stays.
+            model.apply(Look(standing: .pinned, setUp: true, services: nil))
+            model.apply(Look(standing: .pinned, setUp: true, services: up))
+            #expect(model.run != nil)
+            model.apply(Look(standing: .pinned, setUp: true, services: []))
+            #expect(model.run == nil)
+            #expect(model.launchProblems().allSatisfy { !$0.contains("one run at a time") })
+            #expect(world.recorder.calls.isEmpty)
+        }
+    }
+
+    @Test func aSecondStopHearsHowTheFirstEnded() async throws {
+        try await withStandIns { world in
+            var heard: [Bool] = []
+            world.model.stopServices { heard.append($0) }
+            // Turning off while that stop is under way: no second stop, and still an answer.
+            world.model.stopServices { heard.append($0) }
+            await until("both heard") { heard.count == 2 }
+            #expect(heard == [true, true])
+            #expect(world.recorder.count(of: ["stop"]) == 1)
+        }
+    }
+
+    @Test func everyCallOfTheLauncherForbidsAnUpdate() async throws {
+        try await withStandIns { world in
+            let model = world.model
+            world.recorder.running = true
+            model.attach()
+            await until("the first look") { model.state == .running }
+            model.runDoctor()
+            await until("doctor finished") { !model.checking }
+            model.setRun(.init(name: "all-calls", thread: "t", started: Date(), deadline: Date().addingTimeInterval(3600)))
+            model.stopRun()
+            await until("cancelled") { model.run == nil }
+            model.stopServices()
+            await until("stopped") { !model.stopping && world.recorder.verbs().contains("stop") }
+            #expect(Set(world.recorder.verbs()) == ["status", "engagements", "doctor", "cancel", "stop"])
+            #expect(world.recorder.allWithoutUpdate)
+            #expect(DecepticonWorkspace.withoutUpdate(["serve", "--no-update"]) == ["serve", "--no-update"])
+        }
+    }
+
     @Test func installPutsOnlyThePinnedLauncherInPlace() async throws {
         try await withStandIns { world in
             let model = world.model, fake = world.fake
@@ -494,7 +857,7 @@ struct DecepticonWorkspaceTests {
             let good = fake.root.appendingPathComponent("good"), bad = fake.root.appendingPathComponent("bad")
             try Data("pinned launcher".utf8).write(to: good)
             try Data("something else".utf8).write(to: bad)
-            DecepticonPin.expectedOverride = try #require(DecepticonPin.sha256(of: good))
+            DecepticonPin.expectedOverride = DecepticonPin.sha256(of: good)
 
             var asked: [URL] = []
             DecepticonWorkspace.downloadOverride = { url in
@@ -531,16 +894,16 @@ struct DecepticonWorkspaceTests {
             // Nothing was run: the stand-in logs every call.
             #expect(fake.calls.isEmpty)
 
-            DecepticonPin.expectedOverride = try #require(DecepticonPin.sha256(of: fake.launcher))
+            DecepticonPin.expectedOverride = DecepticonPin.sha256(of: fake.launcher)
             let output = await Task.detached { DecepticonWorkspace.launcher(["--version"], timeout: 10) }.value
             #expect(output?.text == "Decepticon 2.2.2\n")
-            #expect(fake.calls == ["--version"])
+            #expect(fake.calls == ["--version --no-update"])
 
             // Changed after it was checked: the next run is refused.
             try "#!/bin/sh\necho changed >> '\(fake.log.path)'\n".write(to: fake.launcher, atomically: true, encoding: .utf8)
             let after = await Task.detached { DecepticonWorkspace.launcher(["status", "--json"], timeout: 10) }.value
             #expect(after == nil)
-            #expect(fake.calls == ["--version"])
+            #expect(fake.calls == ["--version --no-update"])
 
             DecepticonPin.launcherOverride = fake.root.appendingPathComponent("bin/none")
             #expect(await Task.detached { DecepticonWorkspace.launcher(["--version"], timeout: 10) }.value == nil)
@@ -556,7 +919,7 @@ struct DecepticonWorkspaceTests {
                 .write(to: fake.launcher, atomically: true, encoding: .utf8)
             try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: fake.launcher.path)
             DecepticonPin.launcherOverride = fake.launcher
-            DecepticonPin.expectedOverride = try #require(DecepticonPin.sha256(of: fake.launcher))
+            DecepticonPin.expectedOverride = DecepticonPin.sha256(of: fake.launcher)
             let started = Date()
             let output = try #require(await Task.detached { DecepticonWorkspace.launcher(["status", "--json"], timeout: 30) }.value)
             #expect(output.ok)

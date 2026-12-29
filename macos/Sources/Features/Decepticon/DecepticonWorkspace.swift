@@ -103,6 +103,9 @@ final class DecepticonWorkspace: ObservableObject {
         let continuing: Bool
         /// Nil: it has no readable scope file, and can't be opened from Tellurion.
         let scope: DecepticonScope?
+        /// What `.env` lacks for it (a cap, approval), as the sheet says it. Tellurion sets
+        /// these before it opens.
+        var lacking: [String] = []
         var id: String { name }
     }
 
@@ -125,7 +128,9 @@ final class DecepticonWorkspace: ObservableObject {
     /// What a launch is doing now. Nil when none is under way.
     @Published private(set) var launchStep: String?
     @Published private(set) var run: Run?
-    @Published private(set) var approvals: [DecepticonApprovals.Request] = []
+    @Published private(set) var approvals: [DecepticonApprovals.Request] = [] {
+        didSet { DecepticonNeeds.shared.set(approvals.count) }
+    }
     @Published private(set) var alert: String?
 
     private var pollTimer: Timer?
@@ -134,6 +139,11 @@ final class DecepticonWorkspace: ObservableObject {
     private var misses = 0
     private var notified = Set<String>()
     private var cancelling = false
+    /// After a cancel that failed: how long until the next try, and when that is.
+    private var cancelWait = DecepticonWorkspace.watchEvery
+    private var cancelNotBefore: Date?
+    private var limitTold = false
+    private var stopWaiters: [(Bool) -> Void] = []
 
     /// Everything that runs the launcher or reads Decepticon's files, off the main thread.
     /// Not one after another: Stop must not wait behind a launch that takes minutes.
@@ -144,6 +154,8 @@ final class DecepticonWorkspace: ObservableObject {
     /// while a run is being watched. The second reads two small files and runs nothing.
     nonisolated static let pollEvery: TimeInterval = 30
     nonisolated static let watchEvery: TimeInterval = 10
+    /// The longest wait between two tries to stop a run whose time is up.
+    nonisolated static let longestCancelWait: TimeInterval = 600
 
     #if TELLURION_TEST_HOOKS
     /// Tests stand in for the launcher, the download, the run's start, the console and the
@@ -227,16 +239,26 @@ final class DecepticonWorkspace: ObservableObject {
 
     /// Runs the pinned launcher with an argument list and waits. Nil when the launcher on this
     /// Mac isn't the pinned one: then nothing is run. The pin is checked on every call.
-    nonisolated static func launcher(_ arguments: [String], timeout: TimeInterval) -> ProcessRunner.Output? {
+    /// Every call carries `--no-update`, a flag of the launcher's root command: no call may
+    /// replace the launcher or the stack with a newer one.
+    nonisolated static func launcher(_ given: [String], timeout: TimeInterval) -> ProcessRunner.Output? {
+        let arguments = withoutUpdate(given)
         #if TELLURION_TEST_HOOKS
         if let runnerOverride { return runnerOverride(arguments) }
         #endif
-        guard let binary = DecepticonPin.verified() else { return nil }
+        // A look may rely on the hash read at the last look while the file is unchanged;
+        // anything else reads the file again.
+        let onlyLooks = ["status", "engagements"].contains(given.first ?? "")
+        guard let binary = DecepticonPin.verified(fresh: !onlyLooks) else { return nil }
         let process = Process()
         process.executableURL = URL(fileURLWithPath: binary)
         process.arguments = arguments
         process.environment = DecepticonEnvironment.process()
         return ProcessRunner.run(process, timeout: timeout, maxOutput: 1 << 20)
+    }
+
+    nonisolated static func withoutUpdate(_ arguments: [String]) -> [String] {
+        arguments.contains("--no-update") ? arguments : arguments + ["--no-update"]
     }
 
     /// What a failed run said, plain and short enough to show.
@@ -308,6 +330,12 @@ final class DecepticonWorkspace: ObservableObject {
         if state != next.state { state = next.state }
         if services != next.services { services = next.services }
         misses = next.misses
+        // Services that answered and aren't running: a run can't be under way. One that was
+        // just started is left alone, since this look may have been taken before it.
+        if let answered = look.services, !answered.contains(where: \.running), let run, launchStep == nil, !cancelling,
+           Date().timeIntervalSince(run.started) > 60 {
+            setRun(nil)
+        }
         if misses >= 2, state == .installed {
             if alert == nil { alert = Self.unanswered }
         } else if alert == Self.unanswered {
@@ -398,9 +426,16 @@ final class DecepticonWorkspace: ObservableObject {
 
     // MARK: A new engagement
 
+    nonisolated static let servicesRunning = "Decepticon's services are running, perhaps for another engagement. They have to be stopped to start this one."
+
+    /// Services that run and no run of Tellurion's: something else may be using them, and a
+    /// launch stops them only when the user said so.
+    var servicesInUse: Bool { state == .running && run == nil }
+
     /// What stands in the way of launching the form as it is, the state of things included.
-    func launchProblems() -> [String] {
+    func launchProblems(stoppingServices: Bool = false) -> [String] {
         var result: [String] = []
+        if servicesInUse, !stoppingServices { result.append(Self.servicesRunning) }
         switch state {
         case .notInstalled: result.append("Install Decepticon \(DecepticonPin.version) first.")
         case .otherLauncher: result.append(DecepticonPin.notPinnedText)
@@ -418,9 +453,9 @@ final class DecepticonWorkspace: ObservableObject {
     /// Starts the engagement the form describes. The check is here and not only on the
     /// button: nothing starts while anything stands in the way, whoever calls. The
     /// authorization is for this one launch and is cleared as it begins.
-    func launch() {
+    func launch(stoppingServices: Bool = false) {
         guard launchStep == nil else { return }
-        let problems = launchProblems()
+        let problems = launchProblems(stoppingServices: stoppingServices)
         guard problems.isEmpty else {
             alert = problems.first
             return
@@ -430,17 +465,20 @@ final class DecepticonWorkspace: ObservableObject {
         alert = nil
         launchStep = "Writing the limits…"
         Self.queue.async { [weak self] in
-            let result = Self.bringUp(form) { step in
+            let result = Self.bringUp(form, stoppingServices: stoppingServices) { step in
                 DispatchQueue.main.async { self?.launchStep = step }
             }
             DispatchQueue.main.async { self?.finishLaunch(form, result) }
         }
     }
 
-    /// The launch, in order: Tellurion's keys in `.env`, the engagement's folder, services
-    /// stopped if they run (so the containers read the new limits), `serve` for this
-    /// engagement, then the run itself with the form's targets. Blocks; off the main thread.
+    /// The launch, in order: the launcher's pin, the services' state, Tellurion's keys in
+    /// `.env`, the engagement's folder, services stopped if they run and the user said so (so
+    /// the containers read the new limits), `serve` for this engagement, then the run itself
+    /// with the form's targets. Nothing is written or made before the launcher is known to be
+    /// the pinned one and the services are known to be free. Blocks; off the main thread.
     nonisolated static func bringUp(_ form: DecepticonLaunch, home: URL = DecepticonEnvironment.home,
+                                    stoppingServices: Bool = false,
                                     step: (String) -> Void = { _ in }) -> Result<String, DecepticonSession.Failure> {
         // Asked again here: this is what a caller that skipped `launch()` would reach.
         guard form.launchProblems.isEmpty else {
@@ -450,6 +488,11 @@ final class DecepticonWorkspace: ObservableObject {
         guard !DecepticonScope.exists(name: name, home: home) else {
             return .failure(.init(message: "An engagement named “\(name)” already has a scope."))
         }
+        guard verifiedForConsole() != nil, let status = launcher(["status", "--json"], timeout: 20) else {
+            return .failure(.init(message: DecepticonPin.notPinnedText))
+        }
+        let running = status.ok && parseServices(status.text).contains(where: \.running)
+        guard !running || stoppingServices else { return .failure(.init(message: servicesRunning)) }
         do {
             try DecepticonEnvironment.write(form.environmentValues, home: home)
             try FileManager.default.createDirectory(at: home.appendingPathComponent("workspace/\(name)", isDirectory: true),
@@ -457,10 +500,7 @@ final class DecepticonWorkspace: ObservableObject {
         } catch {
             return .failure(.init(message: error.localizedDescription))
         }
-        guard let status = launcher(["status", "--json"], timeout: 20) else {
-            return .failure(.init(message: DecepticonPin.notPinnedText))
-        }
-        if status.ok, parseServices(status.text).contains(where: \.running) {
+        if running {
             step("Stopping the services, so they start with the new limits…")
             let stop = launcher(["stop"], timeout: 300)
             guard stop?.ok == true else {
@@ -468,7 +508,7 @@ final class DecepticonWorkspace: ObservableObject {
             }
         }
         step("Starting Decepticon's services. The first time, this downloads several gigabytes…")
-        let serve = launcher(["serve", "--engagement", name, "--no-update"], timeout: 3600)
+        let serve = launcher(["serve", "--engagement", name], timeout: 3600)
         guard serve?.ok == true else {
             return .failure(.init(message: complaint(serve, otherwise: "Decepticon's services didn't start.")))
         }
@@ -496,28 +536,104 @@ final class DecepticonWorkspace: ObservableObject {
 
     // MARK: Saved engagements
 
-    /// Open or Continue on a saved engagement: shows its scope and asks again. Nothing runs.
+    /// Open or Continue on a saved engagement: shows its scope, and what `.env` lacks for
+    /// it, and asks again. Nothing runs.
     func ask(toOpen engagement: Engagement, continuing: Bool) {
-        opening = Opening(name: engagement.name, continuing: continuing, scope: DecepticonScope.read(name: engagement.name))
+        opening = Opening(name: engagement.name, continuing: continuing, scope: DecepticonScope.read(name: engagement.name),
+                          lacking: DecepticonEnvironment.limits().lacking)
     }
 
-    /// The user's answer to that question. Without the box ticked, or for an engagement whose
-    /// scope can't be read, nothing is opened, whoever calls.
+    /// What stands in the way of opening a saved engagement, the authorization last, as for
+    /// a new one.
+    func openProblems(_ opening: Opening, authorized: Bool) -> [String] {
+        var result: [String] = []
+        switch state {
+        case .notInstalled: result.append("Install Decepticon \(DecepticonPin.version) first.")
+        case .otherLauncher: result.append(DecepticonPin.notPinnedText)
+        case .needsSetup: result.append("Set Decepticon up first: it has no model yet.")
+        case .unknown: result.append("Decepticon isn't ready.")
+        case .installed, .running: break
+        }
+        if launchStep != nil { result.append("Wait for what is starting now.") }
+        if let run, run.name != opening.name { result.append("Stop the run of “\(run.name)” first: one run at a time.") }
+        if !DecepticonLaunch.isName(opening.name) || DecepticonScope.read(name: opening.name) == nil {
+            result.append("“\(opening.name)” has no scope file Tellurion can read, so it can't be opened from here. Make a new engagement.")
+        }
+        if !authorized { result.append(DecepticonLaunch.authorizationProblem) }
+        return result
+    }
+
+    /// The user's answer to that question. Nothing is opened while anything stands in the
+    /// way, whoever calls. Before the console attaches, `.env` is read: an engagement never
+    /// opens without a cap or with approval off, whatever was left there.
     func open(_ opening: Opening, authorized: Bool) {
         self.opening = nil
-        guard authorized else {
-            alert = DecepticonLaunch.authorizationProblem
+        let problems = openProblems(opening, authorized: authorized)
+        guard problems.isEmpty else {
+            alert = problems.first
             return
         }
-        guard DecepticonScope.read(name: opening.name) != nil else {
-            alert = "“\(opening.name)” has no scope file Tellurion can read, so it can't be opened from here. Make a new engagement."
-            return
+        let name = opening.name, continuing = opening.continuing
+        alert = nil
+        launchStep = "Checking its limits…"
+        Self.queue.async { [weak self] in
+            let result = Self.prepare(name: name) { step in
+                DispatchQueue.main.async { self?.launchStep = step }
+            }
+            DispatchQueue.main.async { self?.finishOpen(name: name, continuing: continuing, result) }
         }
-        guard state == .installed || state == .running else {
-            alert = state == .otherLauncher ? DecepticonPin.notPinnedText : "Decepticon isn't ready."
-            return
+    }
+
+    /// Before a saved engagement opens: the launcher's pin, then the limits in `.env`. When
+    /// a cap is missing or approval is off, the defaults are written and the services are
+    /// stopped and served again, so the containers read them. True when that was done.
+    /// Blocks; off the main thread.
+    nonisolated static func prepare(name: String, home: URL = DecepticonEnvironment.home,
+                                    step: (String) -> Void = { _ in }) -> Result<Bool, DecepticonSession.Failure> {
+        guard DecepticonLaunch.isName(name), verifiedForConsole() != nil else {
+            return .failure(.init(message: DecepticonPin.notPinnedText))
         }
-        showConsole(attaching: opening.name, continuing: opening.continuing)
+        let repairs = DecepticonEnvironment.limits(home: home).repairs
+        guard !repairs.isEmpty else { return .success(false) }
+        guard let status = launcher(["status", "--json"], timeout: 20) else {
+            return .failure(.init(message: DecepticonPin.notPinnedText))
+        }
+        do {
+            try DecepticonEnvironment.write(repairs, home: home)
+        } catch {
+            return .failure(.init(message: error.localizedDescription))
+        }
+        if status.ok, parseServices(status.text).contains(where: \.running) {
+            step("Stopping the services, so they start with the limits…")
+            let stop = launcher(["stop"], timeout: 300)
+            guard stop?.ok == true else {
+                return .failure(.init(message: complaint(stop, otherwise: "Decepticon's services couldn't be stopped.")))
+            }
+        }
+        step("Starting Decepticon's services…")
+        let serve = launcher(["serve", "--engagement", name], timeout: 3600)
+        guard serve?.ok == true else {
+            return .failure(.init(message: complaint(serve, otherwise: "Decepticon's services didn't start.")))
+        }
+        return .success(true)
+    }
+
+    /// The engagement is watched from here on like one Tellurion started: its approval
+    /// requests show, and its run is stopped after the default time limit.
+    private func finishOpen(name: String, continuing: Bool, _ result: Result<Bool, DecepticonSession.Failure>) {
+        launchStep = nil
+        poll()
+        switch result {
+        case .failure(let failure):
+            alert = failure.message
+        case .success:
+            if run?.name != name {
+                let now = Date()
+                setRun(Run(name: name, thread: "", started: now,
+                           deadline: now.addingTimeInterval(TimeInterval(DecepticonLaunch.defaultHours) * 3600)))
+            }
+            showConsole(attaching: name, continuing: continuing)
+        }
     }
 
     // MARK: The console
@@ -535,7 +651,7 @@ final class DecepticonWorkspace: ObservableObject {
         #if TELLURION_TEST_HOOKS
         if runnerOverride != nil { return DecepticonPin.launcher.path }
         #endif
-        return DecepticonPin.verified()
+        return DecepticonPin.verified(fresh: true)
     }
 
     /// Opens Decepticon's CLI on an engagement in a terminal of its own. Each one is a new
@@ -564,7 +680,7 @@ final class DecepticonWorkspace: ObservableObject {
         var config = Ghostty.SurfaceConfiguration()
         let home = Self.home
         config.workingDirectory = FileManager.default.fileExists(atPath: home.path) ? home.path : HookInstaller.home
-        config.environmentVariables = DecepticonEnvironment.additions()
+        config.environmentVariables = DecepticonEnvironment.console()
         config.initialInput = command
         let surface = Ghostty.SurfaceView(app, baseConfig: config)
         VerticalTabsAgents.shared.setStaticAgent(.decepticon, task: "Red team console", on: surface)
@@ -594,6 +710,9 @@ final class DecepticonWorkspace: ObservableObject {
             watchTimer = nil
             approvals = []
             notified = []
+            cancelWait = Self.watchEvery
+            cancelNotBefore = nil
+            limitTold = false
         }
     }
 
@@ -611,8 +730,9 @@ final class DecepticonWorkspace: ObservableObject {
     /// Reads the run's open approval requests, and ends the run when its time is up.
     func watch(now: Date = Date()) {
         guard let run, TellurionSettings.isOn(.decepticon) else { return }
-        if now >= run.deadline {
-            cancelRun(because: "The time limit of “\(run.name)” is up. Its run was stopped.")
+        // Its time is up: stop it. After a try that failed, the next waits, longer each time.
+        if now >= run.deadline, cancelNotBefore.map({ now >= $0 }) ?? true {
+            cancelRun(because: "The time limit of “\(run.name)” is up. Its run was stopped.", now: now)
             return
         }
         Self.queue.async { [weak self] in
@@ -655,20 +775,49 @@ final class DecepticonWorkspace: ObservableObject {
         cancelRun(because: nil)
     }
 
-    private func cancelRun(because note: String?) {
+    #if TELLURION_TEST_HOOKS
+    var nextCancel: Date? { cancelNotBefore }
+    #endif
+
+    /// What to do after a cancel that failed, from what `status` then said (nil: no answer).
+    /// With no service running there is no run left to stop, and it is cleared. Otherwise the
+    /// next try waits twice as long, up to ten minutes.
+    nonisolated static func afterFailedCancel(services: [Service]?, wait: TimeInterval) -> (clear: Bool, wait: TimeInterval) {
+        if let services, !services.contains(where: \.running) { return (true, watchEvery) }
+        return (false, min(max(wait, watchEvery) * 2, longestCancelWait))
+    }
+
+    /// `note` is set when the time limit asks, nil when the user pressed Stop Run.
+    private func cancelRun(because note: String?, now: Date = Date()) {
         guard let name = run?.name, !cancelling else { return }
         cancelling = true
         Self.queue.async { [weak self] in
             let output = Self.launcher(["cancel", name], timeout: 60)
+            var services: [Service]?
+            if output?.ok != true, let status = Self.launcher(["status", "--json"], timeout: 20), status.ok {
+                services = Self.parseServices(status.text)
+            }
             DispatchQueue.main.async {
                 guard let self else { return }
                 self.cancelling = false
                 if output?.ok == true {
                     self.setRun(nil)
                     if let note { self.alert = note }
-                } else {
+                    return
+                }
+                let next = Self.afterFailedCancel(services: services, wait: self.cancelWait)
+                if next.clear {
+                    self.setRun(nil)
+                    self.alert = "The run of “\(name)” has ended: Decepticon's services aren't running."
+                    return
+                }
+                self.cancelWait = next.wait
+                self.cancelNotBefore = now.addingTimeInterval(next.wait)
+                // Said once for a time limit, however often it is tried; every time for a click.
+                if note == nil || !self.limitTold {
                     self.alert = Self.complaint(output, otherwise: "The run of “\(name)” couldn't be stopped.")
                 }
+                if note != nil { self.limitTold = true }
             }
         }
     }
@@ -677,6 +826,9 @@ final class DecepticonWorkspace: ObservableObject {
     /// never typed into the console and waits for nothing there, so it works while a launch
     /// or the CLI is in progress.
     func stopServices(then done: ((Bool) -> Void)? = nil) {
+        // A second press while one stop is under way starts nothing more, and hears how the
+        // first one ended.
+        if let done { stopWaiters.append(done) }
         guard !stopping else { return }
         stopping = true
         let name = run?.name
@@ -693,18 +845,20 @@ final class DecepticonWorkspace: ObservableObject {
                     self.alert = Self.complaint(output, otherwise: "Decepticon's services couldn't be stopped.")
                 }
                 self.poll()
-                done?(output?.ok == true)
+                let waiters = self.stopWaiters
+                self.stopWaiters = []
+                for waiter in waiters { waiter(output?.ok == true) }
             }
         }
     }
 
     /// Decepticon's logs, in a tab of their own, on a click.
     func showLogs() {
-        guard let binary = DecepticonPin.verified() else {
+        guard let binary = DecepticonPin.verified(fresh: true) else {
             alert = DecepticonPin.notPinnedText
             return
         }
-        SetupChecks.openTab(running: "\(DecepticonEnvironment.consolePrefix()) \(AgentTools.shellQuote(binary)) logs")
+        SetupChecks.openTab(running: "\(DecepticonEnvironment.consolePrefix()) \(AgentTools.shellQuote(binary)) logs --no-update")
     }
 
     // MARK: Reading what the launcher prints
@@ -767,6 +921,18 @@ extension DecepticonScope {
     /// Whether the engagement already has the file its scope is enforced from.
     static func exists(name: String, home: URL = DecepticonEnvironment.home) -> Bool {
         FileManager.default.fileExists(atPath: home.appendingPathComponent("workspace/\(name)/plan/roe.json").path)
+    }
+}
+/// How many of Decepticon's requests wait for the user, and nothing else. The sidebar is in
+/// every window and watches this, not the workspace, so nothing else that changes there makes
+/// it draw again.
+@MainActor
+final class DecepticonNeeds: ObservableObject {
+    static let shared = DecepticonNeeds()
+    @Published private(set) var count = 0
+
+    func set(_ next: Int) {
+        if count != next { count = next }
     }
 }
 #endif

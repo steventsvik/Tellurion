@@ -38,7 +38,8 @@ extension DecepticonWorkspace {
         case "engage":
             let words = rest.split(separator: " ").map(String.init)
             guard let name = words.first else { break }
-            let asked = Opening(name: name, continuing: words.contains("continue"), scope: DecepticonScope.read(name: name))
+            let asked = Opening(name: name, continuing: words.contains("continue"), scope: DecepticonScope.read(name: name),
+                               lacking: DecepticonEnvironment.limits().lacking)
             open(asked, authorized: words.contains("authorized"))
         case "go":
             if let page = Page(rawValue: rest) { trigger(page: page) }
