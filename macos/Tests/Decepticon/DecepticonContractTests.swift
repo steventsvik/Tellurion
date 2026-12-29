@@ -8,10 +8,10 @@ struct DecepticonContractTests {
     // MARK: Approvals
 
     /// 2.2.2's six rules (`hitl.py`): what each waits, and what silence means for it.
-    private static let rules: [(tag: String?, pattern: String?, seconds: Double, silence: String)] = [
-        ("T1003", nil, 300, "deny"), ("T1486", nil, 600, "deny"), ("T1485", nil, 600, "deny"),
-        (nil, "^(sliver_implant|sliver_generate|c2_deploy)", 300, "deny"), (nil, "^(sigma_to|yara_to)_", 180, "deny"),
-        (nil, "^bash$", 120, "allow"),
+    private static let rules: [(rule: String, seconds: Double, silence: String)] = [
+        ("T1003", 300, "deny"), ("T1486", 600, "deny"), ("T1485", 600, "deny"),
+        ("^(sliver_implant|sliver_generate|c2_deploy)", 300, "deny"), ("^(sigma_to|yara_to)_", 180, "deny"),
+        ("^bash$", 120, "allow"),
     ]
 
     private func request(_ rule: [String: Any]?) -> DecepticonApprovals.Request? {
@@ -23,8 +23,9 @@ struct DecepticonContractTests {
 
     @Test func noRuleIsSaidToRefuseUnlessItDoes() throws {
         for rule in Self.rules {
-            let asked = try #require(request(["technique_tag": rule.tag as Any, "tool_pattern": rule.pattern as Any,
-                                              "timeout_seconds": rule.seconds, "default_on_timeout": rule.silence]))
+            // A rule names a technique or a tool pattern, never both.
+            let named = rule.rule.hasPrefix("T") ? "technique_tag" : "tool_pattern"
+            let asked = try #require(request([named: rule.rule, "timeout_seconds": rule.seconds, "default_on_timeout": rule.silence]))
             #expect(asked.timeout == rule.seconds)
             if rule.silence == "deny" {
                 #expect(asked.silence == .refuses)
