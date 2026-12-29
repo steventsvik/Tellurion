@@ -115,12 +115,38 @@ jobs:
           fi
           exit "$(cat "$RUNNER_TEMP/ci-checks.status")"
 
+      # Two builds, as before: ReleaseLocal, which is launched below and is how the release is
+      # built, and Debug, which the unit tests need. They share no compiled code, but the
+      # ReleaseLocal compile is one process on one core for most of its time, so the Debug
+      # one runs beside it instead of after it. It has a derived-data folder of its own (two
+      # builds can't share one) and the same settings the unit tests' step gave it.
       - name: Build the app
         working-directory: macos
         run: |
+          DEBUG_LOG="$RUNNER_TEMP/debug-build.log"
+          xcodebuild -project Ghostty.xcodeproj -scheme Ghostty \
+            -derivedDataPath "$RUNNER_TEMP/derived-debug" \
+            SYMROOT="$PWD/build" ARCHS=arm64 ONLY_ACTIVE_ARCH=YES \
+            CODE_SIGN_IDENTITY=- CODE_SIGNING_REQUIRED=NO \
+            -only-testing:GhosttyTests build-for-testing > "$DEBUG_LOG" 2>&1 &
+          debug=$!
+          status=0
           xcodebuild -quiet -project Ghostty.xcodeproj -scheme Ghostty -configuration ReleaseLocal \
             SYMROOT="$PWD/build" ARCHS=arm64 ONLY_ACTIVE_ARCH=YES \
-            CODE_SIGN_IDENTITY=- CODE_SIGNING_REQUIRED=NO build
+            CODE_SIGN_IDENTITY=- CODE_SIGNING_REQUIRED=NO build || status=$?
+          if [ "$status" -ne 0 ]; then
+            kill "$debug" 2>/dev/null || true
+            exit "$status"
+          fi
+          echo "ReleaseLocal is built. Waiting for the Debug build the unit tests run."
+          wait "$debug" || status=$?
+          if [ "$status" -ne 0 ]; then
+            grep -E 'error:|\*\* ' "$DEBUG_LOG" | sort -u | tail -n 60 || true
+            echo "The end of the Debug build's log:"
+            tail -n 40 "$DEBUG_LOG"
+            exit "$status"
+          fi
+          grep -E '\*\* ' "$DEBUG_LOG" || true
 
       # For the jobs below, which watch this build run on older macOS. A tar keeps the app's
       # symbolic links and its signature, which an artifact's own zip would not.
@@ -143,6 +169,8 @@ jobs:
           TEST_RUNNER_TELLURION_TEST_HOME: ${{ runner.temp }}/tellurion-home
         run: |
           mkdir -p "$TEST_RUNNER_TELLURION_TEST_HOME"
+          # Nothing is compiled here: "Build the app" built what is tested, and no test runs
+          # while anything compiles.
           # One test at a time: all at once, a small Mac ran each so slowly that tests of how
           # long something takes failed, a different one each run.
           # The run's output is long, so it goes to a file and only the tests' own lines are
@@ -150,9 +178,10 @@ jobs:
           # running and where each test process is stuck are printed, and the run is stopped.
           LOG="$RUNNER_TEMP/unit-tests.log"
           xcodebuild -project Ghostty.xcodeproj -scheme Ghostty \
+            -derivedDataPath "$RUNNER_TEMP/derived-debug" \
             SYMROOT="$PWD/build" ARCHS=arm64 ONLY_ACTIVE_ARCH=YES \
             CODE_SIGN_IDENTITY=- CODE_SIGNING_REQUIRED=NO \
-            -parallel-testing-enabled NO -only-testing:GhosttyTests test > "$LOG" 2>&1 &
+            -parallel-testing-enabled NO -only-testing:GhosttyTests test-without-building > "$LOG" 2>&1 &
           run=$!
           (
             sleep 1800
