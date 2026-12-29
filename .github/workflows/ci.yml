@@ -66,8 +66,13 @@ jobs:
       # scripts" below waits for it. Its output is cut loose from this step so the step ends.
       - name: Start the lint and script checks
         run: |
-          ( ./ci-checks.sh > "$RUNNER_TEMP/ci-checks.log" 2>&1; echo $? > "$RUNNER_TEMP/ci-checks.status" ) \
-            > /dev/null 2>&1 < /dev/null &
+          # "|| status" so that a failed check still leaves its result: the step's shell
+          # stops at the first command that fails.
+          (
+            status=0
+            ./ci-checks.sh > "$RUNNER_TEMP/ci-checks.log" 2>&1 || status=$?
+            echo "$status" > "$RUNNER_TEMP/ci-checks.status"
+          ) > /dev/null 2>&1 < /dev/null &
 
       - name: Zig 0.17 from Homebrew
         # The same build CLAUDE.md uses; Ghostty 1.4 needs Zig 0.17.
