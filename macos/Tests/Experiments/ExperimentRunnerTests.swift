@@ -394,24 +394,47 @@ import Testing
         return kill(try #require(Int32(text.trimmingCharacters(in: .whitespacesAndNewlines))), 0) == 0
     }
 
+    /// Waits for the program whose number is in `file` to be gone. It was told to end by a
+    /// signal, and a busy Mac takes its time over that: the wait ends when it has, not after
+    /// a time that was guessed.
+    private func isGone(_ file: String, in project: Project) async throws -> Bool {
+        for _ in 0..<6000 where try isAlive(file, in: project) { try await Task.sleep(nanoseconds: 20_000_000) }
+        return try !isAlive(file, in: project)
+    }
+
     @Test func whatACommandLeavesRunningIsEnded() async throws {
         let project = try Project()
         let (said, _) = await offMainValue { self.measured("sleep 300 & echo $! > left; echo 5", ExperimentRunner(), in: project) }
-        try await Task.sleep(nanoseconds: 300_000_000)
         #expect(said == "5.0")
-        #expect(try !isAlive("left", in: project))
+        #expect(try await isGone("left", in: project))
     }
 
     @Test(arguments: [false, true])
     func aCommandThatWontStopIsMadeTo(_ quitting: Bool) async throws {
         let project = try Project()
+        final class Asked: @unchecked Sendable {
+            private let lock = NSLock()
+            private var time: Date?
+            var at: Date? { lock.withLock { time } }
+            func now() { lock.withLock { time = Date() } }
+        }
+        let asked = Asked(), left = project.root.appendingPathComponent("left")
         let (said, seconds) = await offMainValue { () -> (String, TimeInterval) in
             let runner = ExperimentRunner()
-            DispatchQueue.global().asyncAfter(deadline: .now() + 1.5) { quitting ? runner.quit() : runner.stop() }
-            return self.measured("trap '' TERM; echo $$ > left; while true; do sleep 1; done", runner, in: project)
+            // Stopped once the command is running and has said which program it is, however
+            // long a busy Mac took to start it: stopped sooner, nothing would have run at all.
+            DispatchQueue.global().async {
+                for _ in 0..<6000 where (try? String(contentsOf: left, encoding: .utf8))?.hasSuffix("\n") != true { usleep(20_000) }
+                asked.now()
+                if quitting { runner.quit() } else { runner.stop() }
+            }
+            let said = self.measured("trap '' TERM; echo $$ > left; while true; do sleep 1; done", runner, in: project).0
+            return (said, Date().timeIntervalSince(asked.at ?? .distantPast))
         }
+        // Counted from the stop, which is what has to be quick: the time the shell took to
+        // start is the Mac's, not the runner's.
         #expect(said == "Stopped." && seconds < 15)
-        #expect(try !isAlive("left", in: project))
+        #expect(try await isGone("left", in: project))
     }
 
     @Test func stoppingBeforeAnythingRunsIsSafe() async throws {
