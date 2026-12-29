@@ -63,8 +63,14 @@ final class DecepticonWorkspace: ObservableObject {
 
     struct Engagement: Identifiable, Equatable {
         let name: String
+        /// The launcher said `red approved` for it, in those words. Never true otherwise.
         let ready: Bool
         var id: String { name }
+
+        /// What the list says under its name.
+        var scopeNote: String {
+            ready ? "Scope loaded; Red can start." : "Scope needs review before Red."
+        }
     }
 
     struct Service: Identifiable, Equatable {
@@ -76,12 +82,6 @@ final class DecepticonWorkspace: ObservableObject {
         var running: Bool {
             ["running", "restarting"].contains(state.lowercased())
         }
-    }
-
-    /// The app and the terminal must use the same Ghostty instance. Tool windows can be
-    /// opened from menus where there is no SwiftUI environment to inherit it from.
-    @MainActor static func host() -> Ghostty.App? {
-        (NSApp.delegate as? AppDelegate)?.ghostty
     }
 
     static let shared = DecepticonWorkspace()
@@ -104,6 +104,9 @@ final class DecepticonWorkspace: ObservableObject {
     @Published private(set) var version = ""
     @Published private(set) var doctorSummary: String?
     @Published var busy = false
+    /// `decepticon stop` is running. It is its own process, so it works whatever the console
+    /// is doing, a launch in progress included.
+    @Published private(set) var stopping = false
     @Published var selectedEngagement: String?
     @Published private(set) var shownPage: Page?
     @Published private(set) var alert: String?
@@ -112,13 +115,13 @@ final class DecepticonWorkspace: ObservableObject {
     private var timer: Timer?
     private var checking = false
     private var surfaceCancellables: Set<AnyCancellable> = []
-    /// Stop runs as its own process, so it must also work while the console is being used.
-    private var stopProcess: Process?
 
     #if TELLURION_TEST_HOOKS
-    /// Tests replace the launcher and Stop process without starting Docker.
+    /// Tests stand in for the launcher, for the process Stop starts and for the console's
+    /// keyboard, so nothing of Decepticon's runs and what would be typed can be read.
     nonisolated(unsafe) static var executableOverride: String?
-    nonisolated(unsafe) static var stopRunnerOverride: (@Sendable @MainActor (String) -> Process)?
+    static var stopRunnerOverride: ((String, @escaping (Int32) -> Void) -> Bool)?
+    static var typedOverride: ((String) -> Void)?
     #endif
 
     private init() {}
@@ -221,61 +224,46 @@ final class DecepticonWorkspace: ObservableObject {
     /// make Decepticon look in this app's private support folder rather than sharing state
     /// with a separately installed launcher.
     private func prepareEnvironment() -> String? {
+        do {
+            try Self.prepareFiles(home: Self.home, environmentFile: Self.generatedEnvironmentFile,
+                                  configDirectory: Self.generatedConfigDirectory)
+            return Self.generatedEnvironmentFile.path
+        } catch {
+            alert = "Couldn't prepare Decepticon's files: \(error.localizedDescription)"
+            return nil
+        }
+    }
+
+    /// Makes the folders and the environment file the launcher is pointed at. The first time
+    /// there is no `.env` yet (onboarding writes it), so the file starts as a copy of `.env`,
+    /// of the installer's `.env.example`, or empty. Once it exists it is left as it is: the
+    /// variables in `terminalEnvironment()` reach the launcher through its environment, and
+    /// are not written into the file.
+    nonisolated static func prepareFiles(home: URL, environmentFile: URL, configDirectory: URL) throws {
         let fm = FileManager.default
-        let env = Self.home.appendingPathComponent(".env")
-        do {
-            try fm.createDirectory(at: Self.home, withIntermediateDirectories: true,
-                                   attributes: [.posixPermissions: 0o700])
-            try fm.createDirectory(at: Self.generatedConfigDirectory, withIntermediateDirectories: true)
-            try? fm.setAttributes([.posixPermissions: 0o700], ofItemAtPath: Self.home.path)
-        } catch {
-            alert = "Couldn't create Decepticon's home folder: \(error.localizedDescription)"
-            return nil
+        try fm.createDirectory(at: home, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+        try? fm.setAttributes([.posixPermissions: 0o700], ofItemAtPath: home.path)
+        try fm.createDirectory(at: configDirectory, withIntermediateDirectories: true)
+        try fm.createDirectory(at: environmentFile.deletingLastPathComponent(), withIntermediateDirectories: true)
+
+        if !fm.fileExists(atPath: environmentFile.path) {
+            let env = home.appendingPathComponent(".env")
+            let template = home.appendingPathComponent(".env.example")
+            if let source = [env, template].first(where: { fm.fileExists(atPath: $0.path) }) {
+                try fm.copyItem(at: source, to: environmentFile)
+            } else {
+                try Data().write(to: environmentFile)
+            }
+            try fm.setAttributes([.posixPermissions: 0o600], ofItemAtPath: environmentFile.path)
         }
 
-        if !fm.fileExists(atPath: env.path) {
-            let template = Self.home.appendingPathComponent(".env.example")
-            if fm.fileExists(atPath: template.path) {
-                try? fm.copyItem(at: template, to: env)
-                try? fm.setAttributes([.posixPermissions: 0o600], ofItemAtPath: env.path)
+        let legacy = home.appendingPathComponent("config", isDirectory: true)
+        for item in (try? fm.contentsOfDirectory(at: legacy, includingPropertiesForKeys: nil)) ?? [] {
+            let target = configDirectory.appendingPathComponent(item.lastPathComponent)
+            if !fm.fileExists(atPath: target.path) {
+                try? fm.createSymbolicLink(at: target, withDestinationURL: item)
             }
         }
-
-        if !fm.fileExists(atPath: Self.generatedEnvironmentFile.path) {
-            do {
-                if fm.fileExists(atPath: env.path) {
-                    try fm.copyItem(at: env, to: Self.generatedEnvironmentFile)
-                } else {
-                    try Data().write(to: Self.generatedEnvironmentFile)
-                }
-                try fm.setAttributes([.posixPermissions: 0o600], ofItemAtPath: Self.generatedEnvironmentFile.path)
-            } catch {
-                alert = "Couldn't prepare Decepticon's configuration: \(error.localizedDescription)"
-                return nil
-            }
-        }
-
-        let values = Self.terminalEnvironment()
-        let body = (try? String(contentsOf: Self.generatedEnvironmentFile, encoding: .utf8)) ?? ""
-        let additions = values.keys.sorted().map { "\($0)=\(values[$0] ?? "")" }.joined(separator: "\n") + "\n"
-        do {
-            try (body + "\n" + additions).write(to: Self.generatedEnvironmentFile, atomically: true, encoding: .utf8)
-            try fm.setAttributes([.posixPermissions: 0o600], ofItemAtPath: Self.generatedEnvironmentFile.path)
-        } catch {
-            alert = "Couldn't update Decepticon's environment: \(error.localizedDescription)"
-            return nil
-        }
-
-        let legacy = Self.home.appendingPathComponent("config", isDirectory: true)
-        if fm.fileExists(atPath: legacy.path) {
-            for item in (try? fm.contentsOfDirectory(at: legacy, includingPropertiesForKeys: nil)) ?? [] {
-                let target = Self.generatedConfigDirectory.appendingPathComponent(item.lastPathComponent)
-                if !fm.fileExists(atPath: target.path) {
-                    try? fm.createSymbolicLink(at: target, withDestinationURL: item)
-                }
-            }
-        }
-        return Self.generatedEnvironmentFile.path
     }
 
     nonisolated static func terminalEnvironment() -> [String: String] {
@@ -289,12 +277,23 @@ final class DecepticonWorkspace: ObservableObject {
         ]
     }
 
-    private func type(_ line: String) {
-        guard cli?.surfaceModel != nil else {
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in self?.type(line) }
+    /// Types a line into the console's shell. Only the actions that start something there use
+    /// it, and each sets `busy` first, so nothing is typed while the CLI is in front: text
+    /// typed then would reach the agent as a prompt. Stop never comes through here.
+    private func type(_ line: String, tries: Int = 10) {
+        #if TELLURION_TEST_HOOKS
+        if let typedOverride = Self.typedOverride { return typedOverride(line) }
+        #endif
+        guard let model = cli?.surfaceModel else {
+            // The terminal is still coming up. Without one there is nothing to wait for.
+            guard cli != nil, tries > 0 else {
+                busy = false
+                alert = "Decepticon's console isn't open yet. Open the Decepticon window and try again."
+                return
+            }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in self?.type(line, tries: tries - 1) }
             return
         }
-        guard let model = cli?.surfaceModel else { return }
         model.sendText(line)
         model.sendKeyEvent(.init(key: .enter, action: .press, text: "\r"))
         model.sendKeyEvent(.init(key: .enter, action: .release))
@@ -372,7 +371,6 @@ final class DecepticonWorkspace: ObservableObject {
         guard busy else { return }
         busy = false
         if case .attaching = sessionState { sessionState = .attached }
-        if case .stopped = sessionState { sessionState = .stopped }
     }
 
     func dismissAlert() {
@@ -414,42 +412,54 @@ final class DecepticonWorkspace: ObservableObject {
         focusConsole()
     }
 
+    /// Stops Decepticon's services with `decepticon stop`, run as a process of its own. It is
+    /// never typed into the console: the CLI may be in front there, and it does not wait for
+    /// `busy`, so it works while a launch is in progress.
     func stopServices() {
-        guard let binary = installedNow(), stopProcess == nil else { return }
-        sessionState = .stopped
-        #if TELLURION_TEST_HOOKS
-        if let stopRunnerOverride {
-            let process = stopRunnerOverride(binary)
-            stopProcess = process
+        guard !stopping else { return }
+        guard let binary = installedNow() else {
+            alert = "The Decepticon launcher isn't installed. Run Install first."
             return
         }
+        let done: (Int32) -> Void = { [weak self] status in self?.finishStop(status: status) }
+        stopping = true
+        #if TELLURION_TEST_HOOKS
+        let started = Self.stopRunnerOverride?(binary, done) ?? Self.runStop(binary, done: done)
+        #else
+        let started = Self.runStop(binary, done: done)
         #endif
-        guard let process = Self.stopProcess(binary) else { return }
-        stopProcess = process
-        process.terminationHandler = { [weak self] process in
-            DispatchQueue.main.async { self?.finishStop(process) }
-        }
+        if !started { finishStop(status: -1) }
     }
 
-    nonisolated private static func stopProcess(_ binary: String) -> Process? {
+    /// Starts `decepticon stop`. `done` gets its exit status on the main queue. False when the
+    /// process couldn't be started.
+    private static func runStop(_ binary: String, done: @escaping (Int32) -> Void) -> Bool {
         let process = Process()
         process.executableURL = URL(fileURLWithPath: binary)
         process.arguments = ["stop"]
         process.environment = EventToken.scrubbed(ProcessInfo.processInfo.environment)
             .merging(Self.terminalEnvironment()) { $1 }
+        process.standardInput = FileHandle.nullDevice
         process.standardOutput = FileHandle.nullDevice
         process.standardError = FileHandle.nullDevice
+        process.terminationHandler = { process in
+            let status = process.terminationStatus
+            DispatchQueue.main.async { done(status) }
+        }
         do {
             try process.run()
-            return process
+            return true
         } catch {
-            return nil
+            return false
         }
     }
 
-    func finishStop(_ process: Process) {
-        stopProcess = nil
-        if process.terminationStatus != 0 {
+    func finishStop(status: Int32) {
+        guard stopping else { return }
+        stopping = false
+        if status == 0 {
+            sessionState = .stopped
+        } else {
             alert = "Decepticon's services couldn't be stopped."
         }
         refresh()
@@ -496,7 +506,7 @@ final class DecepticonWorkspace: ObservableObject {
                 }
                 if let problem = Self.problem(status: status, doctor: doctor) {
                     self.alert = problem
-                } else if self.alert?.hasPrefix("Decepticon's services") == true
+                } else if self.alert?.hasPrefix("Decepticon's services don't") == true
                             || self.alert?.hasPrefix("Diagnostics") == true {
                     self.alert = nil
                 }
@@ -573,16 +583,22 @@ final class DecepticonWorkspace: ObservableObject {
         return !ok
     }
 
+    /// The rows of `decepticon engagements`: a name, padded, then `red approved` or
+    /// `not approved`. Only a row that ends in exactly `red approved` is ready; `not approved`
+    /// and anything this doesn't recognize are not. A long name is followed by one space, so
+    /// the state is read from the end of the row.
     nonisolated static func parseEngagements(_ output: String) -> [Engagement] {
         output.split(separator: "\n").compactMap { raw in
             let line = raw.trimmingCharacters(in: .whitespaces)
             guard !line.isEmpty, !line.hasPrefix("No engagements") else { return nil }
-            if let range = line.range(of: "  ") {
-                let name = String(line[..<range.lowerBound]).trimmingCharacters(in: .whitespaces)
-                let status = line[range.upperBound...].trimmingCharacters(in: .whitespaces)
-                return Engagement(name: name, ready: status == "red approved")
+            for (state, ready) in [(" red approved", true), (" not approved", false)] where line.hasSuffix(state) {
+                let name = String(line.dropLast(state.count)).trimmingCharacters(in: .whitespaces)
+                guard !name.isEmpty, !name.contains(" ") else { return nil }
+                return Engagement(name: name, ready: ready)
             }
-            return Engagement(name: line, ready: false)
+            // A name alone, as an older launcher might print it. One with spaces in it isn't a
+            // name: better no row than one that can't be opened.
+            return line.contains(" ") ? nil : Engagement(name: line, ready: false)
         }
     }
 

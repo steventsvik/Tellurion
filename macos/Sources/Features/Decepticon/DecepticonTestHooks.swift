@@ -32,7 +32,7 @@ extension DecepticonWorkspace {
         case "shot": Self.shot(to: rest)
         default: break
         }
-        DemoDirector.note("decepticon \(action) state=\(state) session=\(sessionState) busy=\(busy) "
+        DemoDirector.note("decepticon \(action) state=\(state) session=\(sessionState) busy=\(busy) stopping=\(stopping) "
             + "services=\(services.map { "\($0.name):\($0.state):\($0.health)" }) "
             + "engagements=\(engagements.map { "\($0.name):\($0.ready)" }) "
             + "version=\(version) selected=\(selectedEngagement ?? "none")")

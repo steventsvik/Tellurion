@@ -73,7 +73,9 @@ struct DecepticonWorkspaceView: View {
             if model.state != .notInstalled {
                 Button(model.cli == nil ? "Console" : "Command ↔") { model.openConsole() }
                 Button("Home") { model.revealHome() }
-                Button("Stop") { model.stopServices() }
+                Button(model.stopping ? "Stopping…" : "Stop") { model.stopServices() }
+                    .disabled(model.stopping)
+                    .help("Stops Decepticon's services. Engagements and conversations are kept.")
             }
         }
         .padding(.horizontal, 20)
@@ -340,7 +342,7 @@ struct DecepticonWorkspaceView: View {
                                 .foregroundColor(engagement.ready ? Tellurion.live : Tellurion.warn)
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(engagement.name).font(Tellurion.mono(.body)).foregroundColor(Tellurion.text)
-                                Text(engagement.ready ? "Scope loaded; Red can start." : "Scope needs review before Red.")
+                                Text(engagement.scopeNote)
                                     .font(Tellurion.font(.caption))
                                     .foregroundColor(Tellurion.muted)
                             }
