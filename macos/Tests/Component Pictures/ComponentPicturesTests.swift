@@ -59,10 +59,36 @@ enum ComponentPictures {
             .frame(width: 800, height: 640)
     }
 
+    /// ARTEX's line of steps at a page's width, before its engine is installed.
+    private static func artexSteps(_ width: CGFloat) -> some View {
+        ArtexStepsBar(flow: ArtexFlow(), destination: .overview) { _ in }.frame(width: width)
+    }
+
+    private static func titleBar(_ room: TitleBarTools.Room) -> some View {
+        TitleBarTools(controller: nil, fixedRoom: room)
+    }
+
     static var all: [Component] {
-        [
+        // The app's own code font, before any view asks for it: a view drawn before the font
+        // was loaded got the system's, so a picture depended on which were drawn before it.
+        Tellurion.registerFonts()
+        return [
             Component("settings-darkside-off", width: 824) { darkSide(on: false) },
             Component("settings-darkside-on", width: 824) { darkSide(on: true) },
+            Component("settings-moved-note", width: 560) {
+                SettingsMovedNote(text: "ARTEX Pentest is now under Dark Side, at the foot of the list, with the other security tools. Whether it is on did not change.",
+                                  button: "Show Dark Side") {}
+            },
+            Component("settings-start-from", width: 560) { FeaturePresetPicker() },
+            Component("settings-edition", width: 560) { EditionPicker() },
+            Component("artex-steps-page", width: 824) { artexSteps(800) },
+            Component("artex-steps-narrow", width: 724) { artexSteps(700) },
+            Component("artex-steps-smallest", width: 384) { artexSteps(360) },
+            Component("artex-steps-window", width: 1204) { artexSteps(1180) },
+            Component("title-bar-full", width: 560) { titleBar(.full) },
+            Component("title-bar-short", width: 560) { titleBar(.short) },
+            Component("title-bar-icon", width: 560) { titleBar(.icon) },
+            Component("title-bar-least", width: 560) { titleBar(.least) },
             Component("setup-card") {
                 ProjectSetupCard(ask: .init(root: "/work/acme-shop", command: "npm install && npm run db:migrate"))
             },
@@ -367,11 +393,26 @@ enum ComponentPictures {
 
 @MainActor
 struct ComponentPicturesTests {
+    /// A picture is the same whatever was drawn before it: one with code text, drawn first
+    /// and again after the Settings page (which loads the app's font), is the same picture.
+    @Test func aPictureDoesNotDependOnWhatWasDrawnBefore() throws {
+        func picture(_ name: String) throws -> Data {
+            let component = try #require(ComponentPictures.all.first { $0.name == name })
+            return try #require(ComponentPictures.png(component))
+        }
+        let first = try picture("ask-command")
+        _ = try picture("settings-darkside-on")
+        #expect(try picture("ask-command") == first)
+        #expect(Tellurion.fontRegistered)
+    }
+
     /// Writes the pictures when `TELLURION_PICTURES` names a folder; otherwise only checks
     /// that every component draws something.
     @Test func everyComponentDraws() throws {
         let folder = ProcessInfo.processInfo.environment["TELLURION_PICTURES"]
         let only = ProcessInfo.processInfo.environment["TELLURION_PICTURES_ONLY"] ?? ""
+        // What `all` does, said here too: no picture is drawn before the font is there.
+        Tellurion.registerFonts()
         if let folder { try FileManager.default.createDirectory(atPath: folder, withIntermediateDirectories: true) }
         #expect(Set(ComponentPictures.all.map(\.name)).count == ComponentPictures.all.count)
         for component in ComponentPictures.all where only.isEmpty || component.name.contains(only) {
