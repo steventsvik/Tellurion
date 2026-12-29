@@ -41,7 +41,7 @@ struct DecepticonLaunch: Equatable {
 
     /// Decepticon's rule for an engagement's folder name.
     static func isName(_ name: String) -> Bool {
-        guard name.range(of: #"^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$"#, options: .regularExpression) != nil else { return false }
+        guard name.range(of: #"^[A-Za-z0-9][A-Za-z0-9._-]{0,127}\z"#, options: .regularExpression) != nil else { return false }
         return !name.contains("..")
     }
 

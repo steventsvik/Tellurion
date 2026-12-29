@@ -49,6 +49,15 @@ struct DecepticonLaunchTests {
         #expect(DecepticonLaunch.authorizationBox == "I own this target, or have written authorization to test it.")
     }
 
+    @Test func aNameOrAnIDWithALineBreakAfterItIsRefused() {
+        #expect(DecepticonLaunch.isName("lab"))
+        #expect(!DecepticonLaunch.isName("lab\n"))
+        #expect(!DecepticonLaunch.isName("lab\n--help"))
+        #expect(DecepticonApprovals.isID("r-1"))
+        #expect(!DecepticonApprovals.isID("r-1\n"))
+        #expect(DecepticonApprovals.decisionLine(id: "r-1\n", allow: true) == nil)
+    }
+
     @Test func thereIsNoWayToLaunchWithoutACap() {
         var form = DecepticonFake.form()
         for cap in [0, -1] {

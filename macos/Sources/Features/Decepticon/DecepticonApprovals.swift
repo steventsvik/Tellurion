@@ -60,7 +60,7 @@ enum DecepticonApprovals {
     }
 
     static func isID(_ id: String) -> Bool {
-        id.range(of: #"^[A-Za-z0-9._:-]{1,128}$"#, options: .regularExpression) != nil
+        id.range(of: #"^[A-Za-z0-9._:-]{1,128}\z"#, options: .regularExpression) != nil
     }
 
     private static func decided(in rows: [[String: Any]]) -> Set<String> {
