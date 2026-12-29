@@ -6,8 +6,9 @@
 # Zig core, and have to pass before the app is built: one macOS runner to wait for, not two.
 # A job on Linux runs the ones that don't need a Mac, for an answer in a couple of minutes;
 # it is extra, and the macOS run is the check. The app job needs the Zig core
-# (GhosttyKit.xcframework), whose ReleaseFast build takes a long while, so the core is cached
-# by its inputs and only rebuilt when something under src/ (or the build files) changes.
+# (GhosttyKit.xcframework), whose ReleaseFast build takes a long while, so what it builds is
+# cached by its inputs, and it is only built again when one of them changes: something under
+# src/ or the other folders the build reads, the build files, the Zig version, or Xcode.
 #
 # A pull request that changes nothing the macOS jobs could notice (Markdown files at the top
 # of the repository, and docs/) skips them: "What changed" decides, by ci_paths.py, and
@@ -125,30 +126,64 @@ jobs:
           brew install zig
           echo "$(brew --prefix zig)/bin" >> "$GITHUB_PATH"
 
+      # Before the cache, because the key names them: a core built by another Zig, or against
+      # another Xcode and SDK, is never reused.
+      - name: Toolchain
+        id: toolchain
+        run: |
+          xcodebuild -version
+          xcrun --sdk macosx --show-sdk-version
+          zig version
+          {
+            echo "zig=$(zig version)"
+            echo "xcode=$(xcodebuild -version | tr -s ' \n' '--' | sed 's/-*$//')"
+            echo "sdk=$(xcrun --sdk macosx --show-sdk-version)"
+          } >> "$GITHUB_OUTPUT"
+
+      # What the core's build writes: the xcframework, and zig-out/share (shell completions,
+      # themes, locales), which the app copies in as resources. Zig's own caches are kept too,
+      # for the builds that do run. The key is everything the build depends on: the Zig, Xcode
+      # and SDK versions, every folder the build files read, and this file, which has the
+      # build's flags.
       - name: Restore the Zig core
         id: core
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
             macos/GhosttyKit.xcframework
+            zig-out
             .zig-global-cache
             .zig-cache
-          key: ghosttykit-v2-${{ runner.os }}-${{ runner.arch }}-brew-zig0.17-${{ hashFiles('build.zig', 'build.zig.zon', 'src/**', 'pkg/**', 'include/**', 'vendor/**') }}
+          key: ghosttykit-v3-${{ runner.os }}-${{ runner.arch }}-zig${{ steps.toolchain.outputs.zig }}-${{ steps.toolchain.outputs.xcode }}-sdk${{ steps.toolchain.outputs.sdk }}-${{ hashFiles('build.zig', 'build.zig.zon', 'src/**', 'pkg/**', 'include/**', 'vendor/**', 'po/**', 'dist/**', 'images/**', 'valgrind.supp', '.github/workflows/ci.yml') }}
           restore-keys: |
-            ghosttykit-v2-${{ runner.os }}-${{ runner.arch }}-brew-zig0.17-
+            ghosttykit-v3-${{ runner.os }}-${{ runner.arch }}-zig${{ steps.toolchain.outputs.zig }}-
 
-      - name: Toolchain
+      # Only an exact hit of that key is the core this tree would build, and only with both
+      # of its pieces there. A cache from an older key is a head start for Zig, not a result.
+      - name: Is the restored core this tree's
+        id: restored
         run: |
-          xcodebuild -version
-          xcrun --sdk macosx --show-sdk-version
-          zig version
+          build=true
+          if [ "$HIT" = true ] && [ -f macos/GhosttyKit.xcframework/Info.plist ] && [ -d zig-out/share/ghostty ]; then
+            build=false
+          fi
+          echo "Exact hit: ${HIT:-false}. The core is built: $build"
+          echo "build=$build" >> "$GITHUB_OUTPUT"
+        env:
+          HIT: ${{ steps.core.outputs.cache-hit }}
 
-      # Always: the cache holds the xcframework and Zig's caches, so this is quick when it hits,
-      # and it is what writes zig-out/share (shell completions, themes, locales), which the
-      # app copies in as resources and the cache leaves out. The version is fixed because the
-      # commit's id is otherwise compiled in, and every commit would rebuild the whole core.
+      # Not on an exact hit. Zig's own cache does not carry over to a new checkout: with every
+      # file restored and nothing changed it still compiled most of the core again, seven
+      # minutes of every run, and then wrote the same xcframework the cache already held.
+      # The version is fixed because the commit's id is otherwise compiled in, and every
+      # commit would be a different core.
       - name: Build the Zig core
-        run: zig build -Dversion-string=0.0.0-ci -Doptimize=ReleaseFast -Dxcframework-target=native -Demit-macos-app=false
+        if: ${{ steps.restored.outputs.build != 'false' }}
+        run: |
+          # What an older cache left is not this tree's: a file this build no longer writes
+          # must not be saved with it.
+          rm -rf zig-out macos/GhosttyKit.xcframework
+          zig build -Dversion-string=0.0.0-ci -Doptimize=ReleaseFast -Dxcframework-target=native -Demit-macos-app=false
 
       # All of ci-checks.sh, on macOS: this is the check, and nothing is built for a tree
       # that fails it. It also runs when the core didn't build, so that is never all a run says.
