@@ -397,7 +397,8 @@ struct DecepticonTurnOffTests {
 
     @Test func theQuestionIsTheDesigns() {
         #expect(DecepticonTurnOff.question.hasPrefix("Decepticon's services are still running in Docker."))
-        #expect(TellurionFeature.decepticon.detail.hasSuffix("Turning this off does not stop Decepticon's services"))
+        // Said beside the switch, on the Dark Side page of Settings.
+        #expect(DarkSide.tools.first { $0.feature == .decepticon }?.warning?.hasPrefix("Turning this off does not stop Decepticon's services") == true)
         #expect(TellurionFeature.decepticon.detail.contains("~/.decepticon"))
     }
 }

@@ -19,7 +19,15 @@ enum TellurionSettingsWindow {
     }
 }
 
-private struct TellurionSettingsView: View {
+struct TellurionSettingsView: View {
+    /// For a picture: the page to show and what counts as on, in place of what is stored.
+    /// Its switches then change nothing.
+    struct Picture {
+        let page: SettingsPage
+        let isOn: (TellurionFeature) -> Bool
+    }
+
+    private let picture: Picture?
     @ObservedObject private var settings = TellurionSettings.shared
     @ObservedObject private var setup = SetupChecks.shared
     @AppStorage(AgentAurora.enabledKey) private var aurora = false
@@ -28,7 +36,14 @@ private struct TellurionSettingsView: View {
     @AppStorage(SettingsPage.key) private var pageID = SettingsPage.general.id
     @State private var query = ""
 
-    private var page: SettingsPage { SettingsPage(id: pageID) }
+    init(picture: Picture? = nil) { self.picture = picture }
+
+    private var page: SettingsPage { picture?.page ?? SettingsPage(id: pageID) }
+    private func isOn(_ feature: TellurionFeature) -> Bool { picture?.isOn(feature) ?? settings.isOn(feature) }
+    /// A Dark Side tool's switch: the one call every switch makes.
+    private func setTool(_ feature: TellurionFeature, on: Bool) {
+        if picture == nil { DarkSide.set(feature, on: on) }
+    }
     private var searching: Bool { !query.trimmingCharacters(in: .whitespaces).isEmpty }
 
     var body: some View {
@@ -44,7 +59,7 @@ private struct TellurionSettingsView: View {
             }
         }
         .tellurionWindow()
-        .onAppear { setup.refreshIfStale(60) }
+        .onAppear { if picture == nil { setup.refreshIfStale(60) } }
     }
 
     // MARK: The list of pages
@@ -63,7 +78,13 @@ private struct TellurionSettingsView: View {
             pageRow(.look)
             Text("Features").font(Tellurion.font(.caption, weight: .semibold)).foregroundColor(Tellurion.dim)
                 .padding(.horizontal, 8).padding(.top, 12).padding(.bottom, 2)
-            ForEach(FeatureGroup.allCases) { pageRow(.features($0)) }
+            ForEach(FeatureGroup.allCases) { group in
+                // The Dark Side sits under a line of its own, apart from the other groups.
+                if group == .darkSide {
+                    Rectangle().fill(Tellurion.line).frame(height: 1).padding(.horizontal, 8).padding(.vertical, 6)
+                }
+                pageRow(.features(group))
+            }
             Spacer(minLength: 0)
         }
         .padding(.horizontal, 10).padding(.top, 34).padding(.bottom, 12)
@@ -71,20 +92,21 @@ private struct TellurionSettingsView: View {
 
     private func pageRow(_ item: SettingsPage) -> some View {
         let selected = !searching && item == page
+        let accent = item == .features(.darkSide) ? Tellurion.danger : Tellurion.gold
         return Button {
             query = ""
             pageID = item.id
         } label: {
             HStack(spacing: 8) {
                 Image(systemName: item.symbol).font(.system(size: 12, weight: .medium)).frame(width: 18)
-                    .foregroundColor(selected ? Tellurion.gold : Tellurion.muted)
+                    .foregroundColor(selected ? accent : Tellurion.muted)
                 Text(item.title).font(Tellurion.font(.label, weight: selected ? .semibold : .medium))
                     .foregroundColor(selected ? Tellurion.text : Tellurion.text.opacity(0.85)).lineLimit(1)
                 Spacer(minLength: 4)
                 if case .features(let group) = item {
-                    Text("\(group.features.filter(settings.isOn).count)/\(group.features.count)")
+                    Text("\(group.features.filter(isOn).count)/\(group.features.count)")
                         .font(Tellurion.font(.caption)).monospacedDigit().foregroundColor(Tellurion.dim)
-                        .accessibilityLabel("\(group.features.filter(settings.isOn).count) of \(group.features.count) on")
+                        .accessibilityLabel("\(group.features.filter(isOn).count) of \(group.features.count) on")
                 }
             }
             .padding(.horizontal, 8).frame(height: 28)
@@ -105,10 +127,12 @@ private struct TellurionSettingsView: View {
     }
 
     @ViewBuilder private var content: some View {
-        heading(page.title, page.detail)
+        if page != .features(.darkSide) { heading(page.title, page.detail) }
         switch page {
         case .general: general
         case .look: look
+        case .features(.darkSide):
+            DarkSideSettingsPage(isOn: isOn, set: setTool)
         case .features(let group):
             FeatureToggleList(features: group.features)
             if group == .models { SmallJobsSettingsBlock() }
@@ -122,7 +146,12 @@ private struct TellurionSettingsView: View {
         ForEach(FeatureGroup.allCases.filter { group in found.contains { $0.group == group } }) { group in
             VStack(alignment: .leading, spacing: 8) {
                 TellurionSectionLabel(group.title)
-                FeatureToggleList(features: found.filter { $0.group == group })
+                if group == .darkSide {
+                    // Found by search, a tool still says what it is for and what turning it off does.
+                    DarkSideToolList(tools: DarkSide.tools.filter { found.contains($0.feature) }, isOn: isOn, set: setTool)
+                } else {
+                    FeatureToggleList(features: found.filter { $0.group == group })
+                }
             }
         }
     }
