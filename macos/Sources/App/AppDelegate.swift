@@ -229,6 +229,8 @@ class AppDelegate: NSObject,
         PhoneServer.shared.startIfEnabled()
         // Tellurion: an ARTEX left running in Docker gets its way to its model back.
         ArtexPentestModel.shared.resumeAtLaunch()
+        // Tellurion: keep Decepticon's saved engagement and service state current too.
+        DecepticonWorkspace.shared.resumeAtLaunch()
         // Tellurion: agents' status in the menu bar, if it's on.
         MenuBarStatus.shared.start()
 

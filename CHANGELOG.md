@@ -6,6 +6,8 @@ What changed in each Tellurion (formerly GhosttyEXTREME) release. Work in progre
 
 ## Unreleased
 
+- **Decepticon: autonomous red-team engagements, with its full CLI in Tellurion.** A new Security sidebar destination opens Decepticon beside Tellurion. Use **Launch** to create a scoped engagement through Decepticon's own naming and RoE review, **Resume** to return to work, or open **Console** for every Decepticon mode, slash command, interactive form and live Blue stream. Saved engagements have Open and Continue actions; services can be stopped from the header. The official launcher's setup, model profiles, providers, specialist tools, findings and reports remain Decepticon's, while Tellurion hosts the terminal and keeps the current state visible. It is off until enabled in Settings.
+
 ## 2.9.0
 
 - **One web tool for every agent.** Claude Code and Codex can have the web search and page reader that sessions on Venice and local models already use. Turn on **Web tool for agents** in **Settings → Agents**, open it, and connect the agents you want; sessions started afterwards have it. It's off until you turn it on, and switching it off takes it back out of the agents' settings.
