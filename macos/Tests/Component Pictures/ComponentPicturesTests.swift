@@ -52,8 +52,17 @@ enum ComponentPictures {
                               verification: nil, gate: nil)
     }
 
+    /// The Settings window on its Dark Side page, with every tool there off or on. The other
+    /// groups count what is on with nothing chosen, so the picture is the same on any Mac.
+    private static func darkSide(on: Bool) -> some View {
+        TellurionSettingsView(picture: .init(page: .features(.darkSide), isOn: { DarkSide.features.contains($0) ? on : TellurionSettings.isOn($0, stored: nil) }))
+            .frame(width: 800, height: 640)
+    }
+
     static var all: [Component] {
         [
+            Component("settings-darkside-off", width: 824) { darkSide(on: false) },
+            Component("settings-darkside-on", width: 824) { darkSide(on: true) },
             Component("setup-card") {
                 ProjectSetupCard(ask: .init(root: "/work/acme-shop", command: "npm install && npm run db:migrate"))
             },
