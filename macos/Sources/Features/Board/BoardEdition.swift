@@ -353,7 +353,8 @@ struct EditionPicker: View {
                             .fixedSize(horizontal: false, vertical: true)
                     }
                     .padding(11)
-                    .frame(maxWidth: .infinity, alignment: .topLeading)
+                    // As tall as the taller of the two, so their edges line up.
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                     .background(RoundedRectangle(cornerRadius: Tellurion.Radius.card, style: .continuous).fill(edition == current ? Tellurion.raised : Tellurion.panel))
                     .overlay(RoundedRectangle(cornerRadius: Tellurion.Radius.card, style: .continuous)
                         .strokeBorder(edition == current ? Tellurion.gold.opacity(0.7) : Tellurion.line))
@@ -364,6 +365,7 @@ struct EditionPicker: View {
                 .accessibilityAddTraits(edition == current ? .isSelected : [])
             }
         }
+        .fixedSize(horizontal: false, vertical: true)
     }
 }
 #endif
