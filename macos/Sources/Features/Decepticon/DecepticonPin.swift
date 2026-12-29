@@ -122,7 +122,7 @@ enum DecepticonPin {
         let fm = FileManager.default
         guard let expected, let hash = sha256(of: downloaded), hash == expected.lowercased() else {
             try? fm.removeItem(at: downloaded)
-            throw HookInstaller.Failure(message: "The download is not the Decepticon \(version) launcher that Tellurion was tested with (its checksum differs). Nothing was installed.")
+            throw HookInstaller.Failure(message: "The download is not the launcher of the Decepticon \(version) release that Tellurion is pinned to (its checksum differs). Nothing was installed.")
         }
         try fm.createDirectory(at: destination.deletingLastPathComponent(), withIntermediateDirectories: true)
         try fm.setAttributes([.posixPermissions: 0o755], ofItemAtPath: downloaded.path)
@@ -154,6 +154,6 @@ enum DecepticonPin {
         """
     }
 
-    static let notPinnedText = "This is not the Decepticon \(version) that Tellurion was tested with."
+    static let notPinnedText = "This is not the Decepticon \(version) release that Tellurion is pinned to."
 }
 #endif
