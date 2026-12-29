@@ -17,6 +17,11 @@ What changed in each Tellurion (formerly GhosttyEXTREME) release. Work in progre
   - **Stop Run** cancels the engagement's run; **Stop Services** stops Decepticon's containers. Both work whatever the console is doing. Starting an engagement while services run asks before it stops them. Services keep running with the window closed, so switching the feature off while they run asks whether to stop them first.
   - **Console** is Decepticon's own CLI in a terminal, opened on the engagement. It is your terminal: what you type there is yours, and Tellurion's form and limits don't apply to it. Setting Decepticon up the first time (its model and key) is done there with its own `decepticon onboard`; Tellurion doesn't read or copy your keys.
   - Nothing is started when Tellurion launches, and nothing is asked of Decepticon on a timer except whether its services are up while its window is open.
+- **ARTEX Pentest's page fits the window.** Opened from the sidebar in a window of the usual size, the page ran past the right edge: its first paragraph, its last step and **More** were cut off. It now takes the room the window has, and its line of steps closes up, then scrolls sideways, when the window is narrow. In a window of its own it is as before.
+- **The title bar in a small window.** The jump field, **Review** and **Mission Control** kept their full width however small the window was, and were drawn over its title and its close, minimize and zoom buttons. The field now shortens to "Jump to…" and then to its magnifying glass, and in a very small window only it and **Tools** stay. **Review** and **Mission Control** are then still on the sidebar's rail, in the jump box and in the search of **Tools**, and ⌃⌘J, ⌃⌘I and ⌃⌘M work as before.
+- **Settings → Models says where ARTEX Pentest went**, with a link to the **Dark Side** page. It is a pointer only: nothing is switched by it.
+- **The status line says what is stale.** "9 stale" is "9 stale processes" when the sidebar has the room, and "Setup" is "Agent setup"; when there is room for only one of the two, the stale count gets its words first. Pointing at it says what it counts.
+- The **Edition** and **Start from** cards in **Settings → General** are one height each row.
 
 ## 2.9.0
 

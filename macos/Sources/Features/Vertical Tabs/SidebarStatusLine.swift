@@ -18,6 +18,42 @@ struct SidebarStatusLine: View {
 
     private enum Item { case orchestrator, ports, models, usage }
 
+    /// How much a notice says beside its dot, by the room the line has.
+    enum Words: CaseIterable {
+        /// What each is about: "9 stale processes", "Agent setup".
+        case full
+        /// "9 stale processes" and "Setup": the count is the one that needs its word.
+        case staleFull
+        /// "9 stale".
+        case short
+        /// The dot alone.
+        case none
+
+        func stale(_ count: Int) -> String? {
+            switch self {
+            case .full, .staleFull: return count == 1 ? "1 stale process" : "\(count) stale processes"
+            case .short: return "\(count) stale"
+            case .none: return nil
+            }
+        }
+
+        var setup: String? {
+            switch self {
+            case .full: return "Agent setup"
+            case .staleFull, .short: return "Setup"
+            case .none: return nil
+            }
+        }
+    }
+
+    /// What the stale notice says when pointed at: what is stale, and where to look.
+    static func staleHelp(count: Int, reclaimable: String?) -> String {
+        (count == 1 ? "1 process left running in the background looks stale" : "\(count) processes left running in the background look stale")
+            + " (dev servers, agents and the like that nothing has used for a while)"
+            + (reclaimable.map { " · \($0)" } ?? "")
+            + ". Open Background (⌃⌘K)"
+    }
+
     var body: some View {
         // Laid over a line of fixed height, so nothing in it can make the sidebar wider than it
         // is; when the words don't fit, the notices go down to their dots.
@@ -25,8 +61,10 @@ struct SidebarStatusLine: View {
             .frame(height: 30)
             .overlay(alignment: .leading) {
                 ViewThatFits(in: .horizontal) {
-                    row(compact: false)
-                    row(compact: true)
+                    row(words: .full)
+                    row(words: .staleFull)
+                    row(words: .short)
+                    row(words: .none)
                 }
             }
             .clipped()
@@ -40,7 +78,7 @@ struct SidebarStatusLine: View {
             }
     }
 
-    private func row(compact: Bool) -> some View {
+    private func row(words: Words) -> some View {
         let devPorts = ports.devEntries.filter { $0.sessionID == nil || !settings.isOn(.localhost) }.count
         return HStack(spacing: 2) {
             if settings.isOn(.orchestrator) {
@@ -61,7 +99,7 @@ struct SidebarStatusLine: View {
                     LocalModelsSidebarSection(owner: owner, embedded: true)
                 }
             }
-            notices(compact: compact)
+            notices(words: words)
             Spacer(minLength: 4)
             if settings.isOn(.usage), !usage.entries.isEmpty { usageButton }
         }
@@ -93,27 +131,26 @@ struct SidebarStatusLine: View {
 
     /// Only when there's something to look at: things gone stale, or agent status not set up.
     @ViewBuilder
-    private func notices(compact: Bool) -> some View {
+    private func notices(words: Words) -> some View {
         if settings.isOn(.background), housekeeping.staleCount > 0 {
             let stale = housekeeping.staleCount
-            StatusLineButton(help: "\(stale) stale in the background"
-                             + (housekeeping.reclaimable > 0 ? " · \(Housekeeping.bytes(housekeeping.reclaimable))" : "")
-                             + ". Open Background (⌃⌘K)", action: HousekeepingWindow.show) {
+            StatusLineButton(help: Self.staleHelp(count: stale, reclaimable: housekeeping.reclaimable > 0 ? Housekeeping.bytes(housekeeping.reclaimable) : nil),
+                             action: HousekeepingWindow.show) {
                 PixelDot(color: Tellurion.warn, size: 5)
-                if !compact { Text("\(stale) stale").font(Tellurion.font(.caption)) }
+                if let text = words.stale(stale) { Text(text).font(Tellurion.font(.caption)) }
             }
         }
         if setup.showLivePass {
             StatusLineButton(help: "Agent status works: a test event arrived", action: SetupCheckWindow.show) {
                 PixelDot(color: Tellurion.live, size: 5)
-                if !compact { Text("Status works").font(Tellurion.font(.caption)) }
+                if words != .none { Text("Status works").font(Tellurion.font(.caption)) }
             }
         } else if let first = setup.problems.first {
             let count = setup.problems.count
             StatusLineButton(help: (count == 1 ? first.title : "Agent status: \(count) things to fix") + ". Open Setup Check",
                              action: SetupCheckWindow.show) {
                 PixelDot(color: Tellurion.danger, size: 5)
-                if !compact { Text("Setup").font(Tellurion.font(.caption)) }
+                if let text = words.setup { Text(text).font(Tellurion.font(.caption)) }
             }
         }
     }
