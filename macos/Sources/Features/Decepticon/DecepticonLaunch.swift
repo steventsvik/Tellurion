@@ -175,8 +175,23 @@ struct DecepticonScope: Equatable {
     /// The times the file allows testing in. Empty: it names none, and Decepticon then
     /// allows any time.
     var windows: [DateInterval] = []
+    /// Entries the file lists that release 2.2.2 doesn't read, and so doesn't enforce: ones
+    /// written as `{"pattern": …}`. They are shown, marked, and never counted as scope.
+    var ignoredTargets: [String] = []
+    var ignoredExclusions: [String] = []
 
     static let most = 200
+    /// Beside an entry 2.2.2 would ignore.
+    static let notEnforced = "Not enforced by Decepticon \(DecepticonPin.version)"
+    /// On the open sheet when the file has such entries.
+    static let ignoredNote = "This scope file has entries written in a form Decepticon \(DecepticonPin.version) doesn't read, marked above. It ignores them: an exclusion written that way does not hold, and a target written that way is not in scope. To have them count, write each as plain text in plan/roe.json, then open the engagement again."
+
+    var hasIgnored: Bool { !ignoredTargets.isEmpty || !ignoredExclusions.isEmpty }
+
+    /// The lines of a list as shown: what is enforced, then what isn't, each of those marked.
+    static func shown(_ enforced: [String], ignored: [String]) -> [String] {
+        enforced + ignored.map { "\($0)  (\(notEnforced))" }
+    }
 
     /// Whether Decepticon would act for this engagement at `now`, as far as time goes.
     func authorized(at now: Date = Date()) -> Bool {
@@ -204,25 +219,31 @@ struct DecepticonScope: Equatable {
               let rules = object["machine_enforcement"] as? [String: Any] else { return nil }
         // An entry that can't be read, or more entries than are shown, and there is no scope
         // to show: what the user would confirm must not be less than what is enforced.
-        guard let targets = patterns(rules["in_scope"]), !targets.isEmpty,
+        // The targets that count are the ones 2.2.2 reads: a file with none of those has no scope.
+        guard let targets = patterns(rules["in_scope"]), !targets.read.isEmpty,
               let exclusions = patterns(rules["out_of_scope"]) else { return nil }
-        return DecepticonScope(targets: targets, exclusions: exclusions, windows: windows(rules["authorized_windows"]))
+        return DecepticonScope(targets: targets.read, exclusions: exclusions.read, windows: windows(rules["authorized_windows"]),
+                               ignoredTargets: targets.ignored, ignoredExclusions: exclusions.ignored)
     }
 
     /// Each entry is a pattern, or an object with one: 2.2.2 writes strings and also reads
-    /// `{"target": …}`. Shown as text and nothing else. Nil when any entry is neither.
-    private static func patterns(_ value: Any?) -> [String]? {
-        guard let items = value as? [Any] else { return value == nil || value is NSNull ? [] : nil }
+    /// `{"target": …}` (`_parse_rules`). An object with a `pattern` and no `target` is one it
+    /// skips: kept apart as ignored, to be shown as that. Text and nothing else. Nil when any
+    /// entry is none of these.
+    private static func patterns(_ value: Any?) -> (read: [String], ignored: [String])? {
+        guard let items = value as? [Any] else { return value == nil || value is NSNull ? ([], []) : nil }
         guard items.count <= most else { return nil }
-        var result: [String] = []
+        var read: [String] = [], ignored: [String] = []
         for item in items {
             let object = item as? [String: Any]
-            guard let text = item as? String ?? object?["target"] as? String ?? object?["pattern"] as? String else { return nil }
+            let target = object?["target"]
+            let skipped = object != nil && (target == nil || target is NSNull)
+            guard let text = item as? String ?? (skipped ? object?["pattern"] : target) as? String else { return nil }
             let plain = DecepticonText.plain(text, limit: 200)
             guard !plain.isEmpty else { return nil }
-            result.append(plain)
+            if skipped { ignored.append(plain) } else { read.append(plain) }
         }
-        return result
+        return (read, ignored)
     }
 
     /// The windows 2.2.2 would count: a start and an end it can read, the end after the start.

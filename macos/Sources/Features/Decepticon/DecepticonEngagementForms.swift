@@ -151,8 +151,14 @@ struct DecepticonOpenSheet: View {
                 .font(Tellurion.font(.heading, weight: .semibold))
                 .foregroundColor(Tellurion.text)
             if let scope = opening.scope {
-                list("In scope", scope.targets)
-                list("Out of scope", scope.exclusions.isEmpty ? ["Nothing listed"] : scope.exclusions)
+                list("In scope", DecepticonScope.shown(scope.targets, ignored: scope.ignoredTargets))
+                list("Out of scope", scope.exclusions.isEmpty && scope.ignoredExclusions.isEmpty ? ["Nothing listed"]
+                    : DecepticonScope.shown(scope.exclusions, ignored: scope.ignoredExclusions))
+                if scope.hasIgnored {
+                    Text(DecepticonScope.ignoredNote)
+                        .font(Tellurion.font(.label)).foregroundColor(Tellurion.warn)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
                 if !opening.lacking.isEmpty {
                     VStack(alignment: .leading, spacing: 4) {
                         ForEach(opening.lacking, id: \.self) { line in

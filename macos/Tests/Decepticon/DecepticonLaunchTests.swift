@@ -142,10 +142,10 @@ struct DecepticonLaunchTests {
         let object: [String: Any] = ["machine_enforcement": ["in_scope": [hostile, ["pattern": "*.example.org", "kind": "domain-glob"]],
                                                              "out_of_scope": Array(repeating: "x.example.com", count: DecepticonScope.most)]]
         let scope = try #require(DecepticonScope.parse(try JSONSerialization.data(withJSONObject: object)))
-        #expect(scope.targets.count == 2)
+        // The {"pattern": …} entry is one 2.2.2 skips: shown apart, not as a target.
+        #expect(scope.targets.count == 1 && scope.ignoredTargets == ["*.example.org"])
         #expect(scope.targets[0].count <= 201)
         #expect(!scope.targets[0].contains("\u{1B}") && !scope.targets[0].contains("\n") && !scope.targets[0].contains("\u{202E}"))
-        #expect(scope.targets[1] == "*.example.org")
         #expect(scope.exclusions.count == DecepticonScope.most)
         // What is shown before Open must not be less than what is enforced: an entry that
         // can't be read, or more entries than are shown, and no scope is offered at all.

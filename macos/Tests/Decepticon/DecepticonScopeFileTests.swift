@@ -210,6 +210,51 @@ struct DecepticonScopeFileTests {
         #expect(scope.windows.isEmpty && scope.authorized())
     }
 
+    @Test func anEntryTheReleaseSkipsIsShownAsNotEnforced() throws {
+        // 2.2.2's _parse_rules takes a string or an object with a "target"; any other object
+        // is skipped without a word. A hand-written file with both kinds:
+        let text = #"{"machine_enforcement":{"in_scope":["a.example.com",{"pattern":"*.example.org","kind":"domain-glob"}],"out_of_scope":[{"pattern":"admin.example.com"},{"target":"b.example.com"},{"target":null,"pattern":"c.example.com"}]}}"#
+        let scope = try #require(DecepticonScope.parse(Data(text.utf8)))
+        // What counts is what 2.2.2 reads; the rest is kept, and shown marked.
+        #expect(scope.targets == ["a.example.com"] && scope.exclusions == ["b.example.com"])
+        #expect(scope.ignoredTargets == ["*.example.org"])
+        #expect(scope.ignoredExclusions == ["admin.example.com", "c.example.com"])
+        #expect(scope.hasIgnored)
+        #expect(DecepticonScope.shown(scope.exclusions, ignored: scope.ignoredExclusions) == [
+            "b.example.com", "admin.example.com  (Not enforced by Decepticon 2.2.2)", "c.example.com  (Not enforced by Decepticon 2.2.2)",
+        ])
+        #expect(DecepticonScope.ignoredNote.contains("an exclusion written that way does not hold"))
+        // A target in a form 2.2.2 skips is no target: with only such, there is no scope.
+        #expect(DecepticonScope.parse(Data(#"{"machine_enforcement":{"in_scope":[{"pattern":"a.example.com"}]}}"#.utf8)) == nil)
+        // An object's "target" is what 2.2.2 uses, whatever else it holds; one that isn't text is refused.
+        let both = try #require(DecepticonScope.parse(Data(#"{"machine_enforcement":{"in_scope":[{"target":"a.example.com","pattern":"z.example.com"}]}}"#.utf8)))
+        #expect(both.targets == ["a.example.com"] && !both.hasIgnored)
+        #expect(DecepticonScope.parse(Data(#"{"machine_enforcement":{"in_scope":["a.example.com",{"target":5,"pattern":"z.example.com"}]}}"#.utf8)) == nil)
+        // A file that changes only in such an entry is still a changed scope.
+        let other = try #require(DecepticonScope.parse(Data(text.replacingOccurrences(of: "admin.", with: "ops.").utf8)))
+        #expect(other != scope)
+        // Reading changes nothing in the file.
+        let fake = try DecepticonFake()
+        defer { fake.remove() }
+        let file = fake.home.appendingPathComponent("workspace/lab/plan/roe.json")
+        try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try Data(text.utf8).write(to: file)
+        #expect(DecepticonScope.read(name: "lab", home: fake.home) == scope)
+        #expect(try Data(contentsOf: file) == Data(text.utf8))
+    }
+
+    @Test func whatTellurionWritesHasNoEntryTheReleaseSkips() throws {
+        let data = try #require(DecepticonScope.document(name: "lab", targets: ["a.example.com", "10.0.0.0/24"], exclusions: ["b.example.com"],
+                                                         from: Date(timeIntervalSince1970: 1_798_538_400), until: Date(timeIntervalSince1970: 1_798_545_600)))
+        let rules = try #require((try JSONSerialization.jsonObject(with: data) as? [String: Any])?["machine_enforcement"] as? [String: Any])
+        // Every entry is a plain string, the first of the two forms 2.2.2 reads.
+        #expect(rules["in_scope"] as? [String] == ["a.example.com", "10.0.0.0/24"])
+        #expect(rules["out_of_scope"] as? [String] == ["b.example.com"])
+        #expect(!String(decoding: data, as: UTF8.self).contains("\"pattern\""))
+        let scope = try #require(DecepticonScope.parse(data))
+        #expect(!scope.hasIgnored && scope.targets == ["a.example.com", "10.0.0.0/24"] && scope.exclusions == ["b.example.com"])
+    }
+
     @Test func onlyWindowsTheReleaseWouldCountAreCounted() throws {
         let text = """
         {"machine_enforcement":{"in_scope":["a.example.com"],"authorized_windows":[
