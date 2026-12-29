@@ -65,6 +65,13 @@ extension DecepticonScope {
     static func exists(name: String, home: URL = DecepticonEnvironment.home) -> Bool {
         FileManager.default.fileExists(atPath: home.appendingPathComponent("workspace/\(name)/plan/roe.json").path)
     }
+
+    /// Whether the name is in use in Decepticon's workspace by anything but an empty folder.
+    static func taken(name: String, home: URL = DecepticonEnvironment.home) -> Bool {
+        let root = home.appendingPathComponent("workspace/\(name)")
+        guard (try? FileManager.default.attributesOfItem(atPath: root.path)) != nil else { return false }
+        return (try? FileManager.default.contentsOfDirectory(atPath: root.path))?.isEmpty != true
+    }
 }
 /// How many of Decepticon's requests wait for the user, and nothing else. The sidebar is in
 /// every window and watches this, not the workspace, so nothing else that changes there makes

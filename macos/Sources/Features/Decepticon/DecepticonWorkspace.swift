@@ -37,6 +37,8 @@ final class DecepticonWorkspace: ObservableObject {
         didSet { DecepticonNeeds.shared.set(approvals.count) }
     }
     @Published private(set) var alert: String?
+    /// What of the release's files is missing or isn't the release's; nil when none is.
+    @Published private(set) var stackProblem: String?
 
     private var pollTimer: Timer?
     private var watchTimer: Timer?
@@ -67,6 +69,8 @@ final class DecepticonWorkspace: ObservableObject {
     /// notification, so nothing of Decepticon's runs and nothing is fetched.
     nonisolated(unsafe) static var runnerOverride: (@Sendable ([String]) -> ProcessRunner.Output?)?
     nonisolated(unsafe) static var sessionOverride: (@Sendable (DecepticonLaunch) -> Result<String, DecepticonSession.Failure>)?
+    /// What the time is, for a launch.
+    nonisolated(unsafe) static var clockOverride: (@Sendable () -> Date)?
     nonisolated(unsafe) static var downloadOverride: (@Sendable (URL) -> Result<URL, HookInstaller.Failure>)?
     static var consoleOverride: ((String?) -> Void)?
     static var notifyOverride: ((String, String) -> Void)?
@@ -155,6 +159,8 @@ final class DecepticonWorkspace: ObservableObject {
         // anything else reads the file again.
         let onlyLooks = ["status", "engagements"].contains(given.first ?? "")
         guard let binary = DecepticonPin.verified(fresh: !onlyLooks) else { return nil }
+        // Nothing brings containers up from files that aren't the release's.
+        if given.first == "serve", DecepticonStack.problem(fresh: true) != nil { return nil }
         let process = Process()
         process.executableURL = URL(fileURLWithPath: binary)
         process.arguments = arguments
@@ -182,6 +188,8 @@ final class DecepticonWorkspace: ObservableObject {
         var setUp: Bool
         /// `status --json`'s answer; nil when it wasn't asked or didn't answer.
         var services: [Service]?
+        /// What `DecepticonStack.problem` said.
+        var stackProblem: String?
     }
 
     /// What the page shows after a look. An answer replaces what was shown; a look that got no
@@ -194,6 +202,7 @@ final class DecepticonWorkspace: ObservableObject {
         case .other: return (.otherLauncher, [], 0)
         case .pinned: break
         }
+        guard look.stackProblem == nil else { return (.needsFiles, [], 0) }
         guard look.setUp else { return (.needsSetup, [], 0) }
         if let answered = look.services {
             return (answered.contains(where: \.running) ? .running : .installed, answered, 0)
@@ -222,7 +231,8 @@ final class DecepticonWorkspace: ObservableObject {
         #if TELLURION_TEST_HOOKS
         if runnerOverride != nil { look.standing = .pinned }
         #endif
-        guard look.standing == .pinned, look.setUp,
+        look.stackProblem = look.standing == .pinned ? DecepticonStack.problem() : nil
+        guard look.standing == .pinned, look.stackProblem == nil, look.setUp,
               let status = launcher(["status", "--json"], timeout: 20), status.ok else { return look }
         look.services = parseServices(status.text)
         return look
@@ -233,6 +243,7 @@ final class DecepticonWorkspace: ObservableObject {
     func apply(_ look: Look) {
         let next = Self.after(look, state: state, services: services, misses: misses)
         if state != next.state { state = next.state }
+        if stackProblem != look.stackProblem { stackProblem = look.stackProblem }
         if services != next.services { services = next.services }
         misses = next.misses
         // Services that answered and aren't running: a run can't be under way. One that was
@@ -278,22 +289,16 @@ final class DecepticonWorkspace: ObservableObject {
 
     // MARK: Install
 
-    /// Downloads the pinned release's launcher and puts it in place if its checksum is the
-    /// one built into Tellurion. Called from the Install and Replace buttons only. No shell
-    /// and no install script is involved, and "latest" is never asked for.
+    /// Downloads the pinned release's launcher and its two configuration files, puts each in
+    /// place if its checksum is the one built into Tellurion, and writes the version marker.
+    /// Called from the Install, Replace and Finish Installing buttons only. No shell and no
+    /// install script is involved, and "latest" is never asked for.
     func install() {
-        guard !installing, let url = DecepticonPin.url() else { return }
+        guard !installing else { return }
         installing = true
         alert = nil
         Self.queue.async { [weak self] in
-            let result = Self.download(url).flatMap { file -> Result<Void, HookInstaller.Failure> in
-                do {
-                    try DecepticonPin.place(file)
-                    return .success(())
-                } catch {
-                    return .failure(HookInstaller.Failure(message: error.localizedDescription))
-                }
-            }
+            let result = Self.installAll()
             DispatchQueue.main.async {
                 guard let self else { return }
                 self.installing = false
@@ -301,6 +306,37 @@ final class DecepticonWorkspace: ObservableObject {
                 self.poll()
             }
         }
+    }
+
+    /// The install, a step at a time; the first that fails ends it. What is already the
+    /// release's is not fetched again. The version marker is written last, so it never says
+    /// 2.2.2 beside files that aren't. Blocks: off the main thread.
+    nonisolated static func installAll(home: URL = DecepticonEnvironment.home) -> Result<Void, HookInstaller.Failure> {
+        func fetched(_ url: URL?, then place: (URL) throws -> Void) -> HookInstaller.Failure? {
+            guard let url else { return HookInstaller.Failure(message: "Couldn't download Decepticon \(DecepticonPin.version).") }
+            switch download(url) {
+            case .failure(let failure): return failure
+            case .success(let file):
+                do { try place(file) } catch { return HookInstaller.Failure(message: error.localizedDescription) }
+                return nil
+            }
+        }
+        if DecepticonPin.standing(fresh: true) != .pinned,
+           let failure = fetched(DecepticonPin.url(), then: { try DecepticonPin.place($0) }) {
+            return .failure(failure)
+        }
+        for file in DecepticonStack.pinned
+        where DecepticonPin.standing(of: home.appendingPathComponent(file.path), expected: file.sha256, fresh: true) != .pinned {
+            if let failure = fetched(DecepticonStack.url(file), then: { try DecepticonStack.place($0, as: file, home: home) }) {
+                return .failure(failure)
+            }
+        }
+        do {
+            try DecepticonStack.writeVersion(home: home)
+        } catch {
+            return .failure(HookInstaller.Failure(message: "Couldn't write ~/.decepticon/.version. \(error.localizedDescription)"))
+        }
+        return .success(())
     }
 
     /// Fetches `url` to a temporary file. Blocks: off the main thread.
@@ -344,6 +380,7 @@ final class DecepticonWorkspace: ObservableObject {
         switch state {
         case .notInstalled: result.append("Install Decepticon \(DecepticonPin.version) first.")
         case .otherLauncher: result.append(DecepticonPin.notPinnedText)
+        case .needsFiles: result.append(DecepticonStack.cardTitle + ".")
         case .needsSetup: result.append("Set Decepticon up first: it has no model yet.")
         case .unknown, .installed, .running: break
         }
@@ -351,6 +388,8 @@ final class DecepticonWorkspace: ObservableObject {
         let name = form.cleanName
         if DecepticonLaunch.isName(name), DecepticonScope.exists(name: name) {
             result.append("An engagement named “\(name)” already has a scope. A new scope is a new engagement: choose another name.")
+        } else if DecepticonLaunch.isName(name), DecepticonScope.taken(name: name) {
+            result.append("Decepticon's workspace already has something named “\(name)”. Choose another name.")
         }
         return result + form.launchProblems
     }
@@ -377,14 +416,31 @@ final class DecepticonWorkspace: ObservableObject {
         }
     }
 
-    /// The launch, in order: the launcher's pin, the services' state, Tellurion's keys in
-    /// `.env`, the engagement's folder, services stopped if they run and the user said so (so
-    /// the containers read the new limits), `serve` for this engagement, then the run itself
-    /// with the form's targets. Nothing is written or made before the launcher is known to be
-    /// the pinned one and the services are known to be free. Blocks; off the main thread.
+    /// A run that started: the thread it is on, and when its engagement's authorized time ends.
+    struct Started: Equatable {
+        let thread: String
+        let until: Date
+    }
+
+    private nonisolated static func clock() -> Date {
+        #if TELLURION_TEST_HOOKS
+        if let clockOverride { return clockOverride() }
+        #endif
+        return Date()
+    }
+
+    nonisolated static let tookTooLong = "Starting Decepticon's services took longer than the engagement's time limit, so its authorized time is over and nothing was run. Launch it again: what had to be downloaded is here now."
+
+    /// The launch, in order: the launcher's pin and the files beside it, the services' state,
+    /// Tellurion's keys in `.env`, the engagement's folder with its scope file, services
+    /// stopped if they run and the user said so (so the containers read the new limits),
+    /// `serve` for this engagement, then the run itself, and last a look that the scope file
+    /// is still the one written. Nothing is written or made before the launcher is known to be
+    /// the pinned one and the services are known to be free, and the scope is on disk before
+    /// any service starts. Blocks; off the main thread.
     nonisolated static func bringUp(_ form: DecepticonLaunch, home: URL = DecepticonEnvironment.home,
                                     stoppingServices: Bool = false,
-                                    step: (String) -> Void = { _ in }) -> Result<String, DecepticonSession.Failure> {
+                                    step: (String) -> Void = { _ in }) -> Result<Started, DecepticonSession.Failure> {
         // Asked again here: this is what a caller that skipped `launch()` would reach.
         guard form.launchProblems.isEmpty else {
             return .failure(.init(message: form.launchProblems.first ?? DecepticonLaunch.authorizationProblem))
@@ -393,48 +449,87 @@ final class DecepticonWorkspace: ObservableObject {
         guard !DecepticonScope.exists(name: name, home: home) else {
             return .failure(.init(message: "An engagement named “\(name)” already has a scope."))
         }
-        guard verifiedForConsole() != nil, let status = launcher(["status", "--json"], timeout: 20) else {
+        guard verifiedForConsole() != nil else { return .failure(.init(message: DecepticonPin.notPinnedText)) }
+        if let problem = DecepticonStack.problem(home: home, fresh: true) { return .failure(.init(message: problem)) }
+        guard let status = launcher(["status", "--json"], timeout: 20) else {
             return .failure(.init(message: DecepticonPin.notPinnedText))
         }
         let running = status.ok && parseServices(status.text).contains(where: \.running)
         guard !running || stoppingServices else { return .failure(.init(message: servicesRunning)) }
+        // The scope is the form's own lists, the ones shown beside the authorization box.
+        let targets = form.targets, exclusions = form.exclusions
+        let written: DecepticonScope.Written
         do {
             try DecepticonEnvironment.write(form.environmentValues, home: home)
-            try FileManager.default.createDirectory(at: home.appendingPathComponent("workspace/\(name)", isDirectory: true),
-                                                    withIntermediateDirectories: true)
+            written = try DecepticonScope.create(name: name, targets: targets, exclusions: exclusions, hours: form.hours,
+                                                 home: home, now: clock())
         } catch {
             return .failure(.init(message: error.localizedDescription))
+        }
+        // Until the run is asked for, nothing has started: what was made is taken away again
+        // when the launch ends here, so no engagement is left that never ran.
+        func ended(_ message: String) -> Result<Started, DecepticonSession.Failure> {
+            DecepticonScope.discard(written, name: name, home: home)
+            return .failure(.init(message: message))
         }
         if running {
             step("Stopping the services, so they start with the new limits…")
             let stop = launcher(["stop"], timeout: 300)
             guard stop?.ok == true else {
-                return .failure(.init(message: complaint(stop, otherwise: "Decepticon's services couldn't be stopped.")))
+                return ended(complaint(stop, otherwise: "Decepticon's services couldn't be stopped."))
             }
         }
         step("Starting Decepticon's services. The first time, this downloads several gigabytes…")
         let serve = launcher(["serve", "--engagement", name], timeout: 3600)
         guard serve?.ok == true else {
-            return .failure(.init(message: complaint(serve, otherwise: "Decepticon's services didn't start.")))
+            return ended(complaint(serve, otherwise: "Decepticon's services didn't start."))
+        }
+        guard clock() < written.until else { return ended(tookTooLong) }
+        guard DecepticonScope.holds(written, name: name, home: home) else {
+            return .failure(.init(message: scopeChanged(name)))
         }
         step("Starting the run…")
+        let start: Result<String, DecepticonSession.Failure>
         #if TELLURION_TEST_HOOKS
-        if let sessionOverride { return sessionOverride(form) }
+        if let sessionOverride {
+            start = sessionOverride(form)
+        } else {
+            start = DecepticonSession.start(name: name, targets: targets, exclusions: exclusions, goal: form.cleanGoal)
+        }
+        #else
+        start = DecepticonSession.start(name: name, targets: targets, exclusions: exclusions, goal: form.cleanGoal)
         #endif
-        return DecepticonSession.start(name: name, targets: form.targets, exclusions: form.exclusions, goal: form.cleanGoal)
+        switch start {
+        case .failure(let failure):
+            // No answer is not "no run": whatever may have started is cancelled.
+            _ = launcher(["cancel", name], timeout: 60)
+            return .failure(failure)
+        case .success(let thread):
+            // The run is held to the file in the engagement's folder. If that is no longer
+            // what the user confirmed, the run doesn't go on.
+            guard DecepticonScope.holds(written, name: name, home: home) else {
+                _ = launcher(["cancel", name], timeout: 60)
+                return .failure(.init(message: scopeChanged(name) + " Its run was cancelled."))
+            }
+            return .success(Started(thread: thread, until: written.until))
+        }
     }
 
-    private func finishLaunch(_ form: DecepticonLaunch, _ result: Result<String, DecepticonSession.Failure>) {
+    nonisolated static func scopeChanged(_ name: String) -> String {
+        "The scope file of “\(name)” is no longer the one Tellurion wrote from the form: it is missing or was changed."
+    }
+
+    private func finishLaunch(_ form: DecepticonLaunch, _ result: Result<Started, DecepticonSession.Failure>) {
         launchStep = nil
         poll()
         loadEngagements()
         switch result {
         case .failure(let failure):
             alert = failure.message
-        case .success(let thread):
-            let now = Date()
-            setRun(Run(name: form.cleanName, thread: thread, started: now,
-                       deadline: now.addingTimeInterval(TimeInterval(form.hours) * 3600)))
+        case .success(let started):
+            // The time limit is the end of the authorized time in the scope file: Tellurion
+            // stops the run then, and Decepticon refuses whatever is asked of it after.
+            setRun(Run(name: form.cleanName, thread: started.thread, started: Date(), deadline: started.until))
             showConsole(attaching: form.cleanName, continuing: false)
         }
     }
@@ -455,17 +550,27 @@ final class DecepticonWorkspace: ObservableObject {
         switch state {
         case .notInstalled: result.append("Install Decepticon \(DecepticonPin.version) first.")
         case .otherLauncher: result.append(DecepticonPin.notPinnedText)
+        case .needsFiles: result.append(DecepticonStack.cardTitle + ".")
         case .needsSetup: result.append("Set Decepticon up first: it has no model yet.")
         case .unknown: result.append("Decepticon isn't ready.")
         case .installed, .running: break
         }
         if launchStep != nil { result.append("Wait for what is starting now.") }
         if let run, run.name != opening.name { result.append("Stop the run of “\(run.name)” first: one run at a time.") }
-        if !DecepticonLaunch.isName(opening.name) || DecepticonScope.read(name: opening.name) == nil {
+        let scope = DecepticonLaunch.isName(opening.name) ? DecepticonScope.read(name: opening.name) : nil
+        if let scope {
+            // What is opened is what was shown: a scope that changed since the question is asked about again.
+            if scope != opening.scope { result.append("The scope of “\(opening.name)” changed since it was shown. Open it again to see it.") }
+            if !scope.authorized() { result.append(Self.timeOver(opening.name)) }
+        } else {
             result.append("“\(opening.name)” has no scope file Tellurion can read, so it can't be opened from here. Make a new engagement.")
         }
         if !authorized { result.append(DecepticonLaunch.authorizationProblem) }
         return result
+    }
+
+    nonisolated static func timeOver(_ name: String) -> String {
+        "The authorized time in the scope of “\(name)” is over (or hasn't begun), so Decepticon refuses every action for it. A scope can't be changed: make a new engagement."
     }
 
     /// The user's answer to that question. Nothing is opened while anything stands in the
@@ -498,6 +603,9 @@ final class DecepticonWorkspace: ObservableObject {
         guard DecepticonLaunch.isName(name), verifiedForConsole() != nil else {
             return .failure(.init(message: DecepticonPin.notPinnedText))
         }
+        // `attach` in the console brings the services up when they are down, so this is
+        // asked whether or not `serve` is run below.
+        if let problem = DecepticonStack.problem(home: home, fresh: true) { return .failure(.init(message: problem)) }
         let repairs = DecepticonEnvironment.limits(home: home).repairs
         guard !repairs.isEmpty else { return .success(false) }
         guard let status = launcher(["status", "--json"], timeout: 20) else {
@@ -534,8 +642,10 @@ final class DecepticonWorkspace: ObservableObject {
         case .success:
             if run?.name != name {
                 let now = Date()
-                setRun(Run(name: name, thread: "", started: now,
-                           deadline: now.addingTimeInterval(TimeInterval(DecepticonLaunch.defaultHours) * 3600)))
+                // The default time limit, or the end of the scope's own authorized time if that is sooner.
+                let limit = now.addingTimeInterval(TimeInterval(DecepticonLaunch.defaultHours) * 3600)
+                let until = DecepticonScope.read(name: name)?.until(at: now) ?? limit
+                setRun(Run(name: name, thread: "", started: now, deadline: min(limit, until)))
             }
             showConsole(attaching: name, continuing: continuing)
         }
@@ -544,9 +654,11 @@ final class DecepticonWorkspace: ObservableObject {
     // MARK: The console
 
     /// The command the console runs for an engagement, with the app's tokens taken out of its
-    /// environment. Nil when the launcher isn't the pinned one or the name isn't a name.
+    /// environment. Nil when the launcher isn't the pinned one, the files beside it aren't the
+    /// release's, or the name isn't a name.
     nonisolated static func attachCommand(name: String, continuing: Bool) -> String? {
-        guard DecepticonLaunch.isName(name), let binary = verifiedForConsole() else { return nil }
+        guard DecepticonLaunch.isName(name), let binary = verifiedForConsole(),
+              DecepticonStack.problem(fresh: true) == nil else { return nil }
         let line = "clear; \(DecepticonEnvironment.consolePrefix()) \(AgentTools.shellQuote(binary)) attach "
             + "\(AgentTools.shellQuote(name))\(continuing ? " --continue" : "") --no-update"
         return AgentTools.typedLine(line + "\n")
@@ -564,7 +676,7 @@ final class DecepticonWorkspace: ObservableObject {
     /// would reach the agent as a prompt.
     private func showConsole(attaching name: String, continuing: Bool) {
         guard let command = Self.attachCommand(name: name, continuing: continuing) else {
-            alert = DecepticonPin.notPinnedText
+            alert = DecepticonStack.problem(fresh: true) ?? DecepticonPin.notPinnedText
             return
         }
         makeConsole(command)

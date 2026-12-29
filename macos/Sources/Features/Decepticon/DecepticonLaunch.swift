@@ -51,16 +51,45 @@ struct DecepticonLaunch: Equatable {
             .map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
     }
 
-    /// A network target as Decepticon is given it: a host, an address or a range. A URL is
-    /// its host. Nil for a file path, a repository or anything else: Tellurion offers
-    /// engagements against network targets only.
+    /// A network target in the form Decepticon's scope rules are written in: a host in lower
+    /// case, an address, or a range that starts at its network's address. A URL, or a host
+    /// with a port, is its host: the scope is by host, on every port. Nil for a file path, a
+    /// repository, a wildcard or anything else: Tellurion offers engagements against network
+    /// targets only, and what it can't put in that form it doesn't guess at.
     static func networkTarget(_ raw: String) -> String? {
         let text = raw.trimmingCharacters(in: .whitespaces)
         let lower = text.lowercased()
         if lower.contains("://"), !(lower.hasPrefix("http://") || lower.hasPrefix("https://")) { return nil }
         guard !lower.hasSuffix(".git"), !lower.contains("@"), !text.hasPrefix("/"), !text.hasPrefix("~"),
               !text.hasPrefix(".") else { return nil }
-        return ArtexScopeEntry(from: text)?.value
+        guard let entry = ArtexScopeEntry(from: text) else { return nil }
+        return entry.kind == "cidr" ? canonicalRange(entry.value) : entry.value
+    }
+
+    /// `10.0.0.5/24` as `10.0.0.0/24`: the range by its network's address, which is how
+    /// Decepticon writes one. Nil when it isn't a range.
+    static func canonicalRange(_ range: String) -> String? {
+        let parts = range.split(separator: "/", omittingEmptySubsequences: false)
+        guard parts.count == 2, let bits = Int(parts[1]), bits >= 0 else { return nil }
+        let address = String(parts[0])
+        func masked(_ bytes: [UInt8]) -> [UInt8]? {
+            guard bits <= bytes.count * 8 else { return nil }
+            return bytes.enumerated().map { index, byte in
+                byte & UInt8(truncatingIfNeeded: 0xFF00 >> min(8, max(0, bits - index * 8)))
+            }
+        }
+        var four = in_addr(), sixteen = in6_addr()
+        var text = [CChar](repeating: 0, count: Int(INET6_ADDRSTRLEN))
+        if !address.contains(":"), inet_pton(AF_INET, address, &four) == 1 {
+            guard var network = masked(withUnsafeBytes(of: &four) { Array($0) }),
+                  inet_ntop(AF_INET, &network, &text, socklen_t(text.count)) != nil else { return nil }
+        } else if inet_pton(AF_INET6, address, &sixteen) == 1 {
+            guard var network = masked(withUnsafeBytes(of: &sixteen) { Array($0) }),
+                  inet_ntop(AF_INET6, &network, &text, socklen_t(text.count)) != nil else { return nil }
+        } else {
+            return nil
+        }
+        return String(cString: text) + "/" + String(bits)
     }
 
     private var typedTargets: [String] { Self.entries(target) + Self.entries(alsoInScope) }
@@ -138,8 +167,22 @@ struct DecepticonLaunch: Equatable {
 struct DecepticonScope: Equatable {
     let targets: [String]
     let exclusions: [String]
+    /// The times the file allows testing in. Empty: it names none, and Decepticon then
+    /// allows any time.
+    var windows: [DateInterval] = []
 
     static let most = 200
+
+    /// Whether Decepticon would act for this engagement at `now`, as far as time goes.
+    func authorized(at now: Date = Date()) -> Bool {
+        windows.isEmpty || windows.contains { $0.start <= now && now < $0.end }
+    }
+
+    /// When the authorized time that holds at `now` ends. Nil when the file names none, or
+    /// none holds now.
+    func until(at now: Date = Date()) -> Date? {
+        windows.filter { $0.start <= now && now < $0.end }.map(\.end).max()
+    }
 
     /// `workspace/<name>/plan/roe.json`. Nil when there is none or it can't be read: such an
     /// engagement can't be opened from Tellurion.
@@ -154,16 +197,47 @@ struct DecepticonScope: Equatable {
     static func parse(_ data: Data) -> DecepticonScope? {
         guard let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
               let rules = object["machine_enforcement"] as? [String: Any] else { return nil }
-        let targets = patterns(rules["in_scope"])
-        guard !targets.isEmpty else { return nil }
-        return DecepticonScope(targets: targets, exclusions: patterns(rules["out_of_scope"]))
+        // An entry that can't be read, or more entries than are shown, and there is no scope
+        // to show: what the user would confirm must not be less than what is enforced.
+        guard let targets = patterns(rules["in_scope"]), !targets.isEmpty,
+              let exclusions = patterns(rules["out_of_scope"]) else { return nil }
+        return DecepticonScope(targets: targets, exclusions: exclusions, windows: windows(rules["authorized_windows"]))
     }
 
-    /// Each entry is a pattern, or an object with one. Shown as text and nothing else.
-    private static func patterns(_ value: Any?) -> [String] {
-        ((value as? [Any]) ?? []).prefix(most).compactMap { item -> String? in
-            let text = item as? String ?? (item as? [String: Any])?["pattern"] as? String
-            return text.map { DecepticonText.plain($0, limit: 200) }.flatMap { $0.isEmpty ? nil : $0 }
+    /// Each entry is a pattern, or an object with one: 2.2.2 writes strings and also reads
+    /// `{"target": …}`. Shown as text and nothing else. Nil when any entry is neither.
+    private static func patterns(_ value: Any?) -> [String]? {
+        guard let items = value as? [Any] else { return value == nil || value is NSNull ? [] : nil }
+        guard items.count <= most else { return nil }
+        var result: [String] = []
+        for item in items {
+            let object = item as? [String: Any]
+            guard let text = item as? String ?? object?["target"] as? String ?? object?["pattern"] as? String else { return nil }
+            let plain = DecepticonText.plain(text, limit: 200)
+            guard !plain.isEmpty else { return nil }
+            result.append(plain)
+        }
+        return result
+    }
+
+    /// The windows 2.2.2 would count: a start and an end it can read, the end after the start.
+    private static func windows(_ value: Any?) -> [DateInterval] {
+        func date(_ value: Any?) -> Date? {
+            guard let text = value as? String else { return nil }
+            let plain = ISO8601DateFormatter()
+            let fractional = ISO8601DateFormatter()
+            fractional.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+            return plain.date(from: text) ?? fractional.date(from: text)
+        }
+        return ((value as? [Any]) ?? []).prefix(most).compactMap { item -> DateInterval? in
+            var start: Date?, end: Date?
+            if let object = item as? [String: Any] {
+                (start, end) = (date(object["start"]), date(object["end"]))
+            } else if let pair = item as? [Any], pair.count == 2 {
+                (start, end) = (date(pair[0]), date(pair[1]))
+            }
+            guard let start, let end, end > start else { return nil }
+            return DateInterval(start: start, end: end)
         }
     }
 }

@@ -49,6 +49,9 @@ extension DecepticonWorkspace {
         case notInstalled
         /// A launcher that isn't the pinned release's. It is never run.
         case otherLauncher
+        /// The pinned launcher, but the version marker or the two configuration files beside
+        /// it aren't the pinned release's. Nothing is started.
+        case needsFiles
         /// The pinned launcher, and no `.env` yet: Decepticon hasn't been set up.
         case needsSetup
         case installed
