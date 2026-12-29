@@ -10,23 +10,28 @@ struct ProjectCheck: Codable, Equatable {
     var timeout: TimeInterval = ProjectCheck.defaultTimeout
     /// A failed check goes back to the agent whose turn set it off, without asking.
     var autoSend = false
+    /// The files it depends on, as patterns (see `CheckPaths`). With them, a turn that changed
+    /// only other files keeps the pass the project has. Empty: any change runs the check.
+    var paths: [String] = []
 
     static let defaultTimeout: TimeInterval = 600
     static let timeoutRange: ClosedRange<TimeInterval> = 10...7200
 
-    init(command: String, timeout: TimeInterval = ProjectCheck.defaultTimeout, autoSend: Bool = false) {
+    init(command: String, timeout: TimeInterval = ProjectCheck.defaultTimeout, autoSend: Bool = false, paths: [String] = []) {
         self.command = command
         self.timeout = min(max(timeout, Self.timeoutRange.lowerBound), Self.timeoutRange.upperBound)
         self.autoSend = autoSend
+        self.paths = paths
     }
 
-    private enum CodingKeys: String, CodingKey { case command, timeout, autoSend }
+    private enum CodingKeys: String, CodingKey { case command, timeout, autoSend, paths }
 
     init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         self.init(command: try container.decode(String.self, forKey: .command),
                   timeout: try container.decodeIfPresent(TimeInterval.self, forKey: .timeout) ?? Self.defaultTimeout,
-                  autoSend: try container.decodeIfPresent(Bool.self, forKey: .autoSend) ?? false)
+                  autoSend: try container.decodeIfPresent(Bool.self, forKey: .autoSend) ?? false,
+                  paths: try container.decodeIfPresent([String].self, forKey: .paths) ?? [])
     }
 }
 

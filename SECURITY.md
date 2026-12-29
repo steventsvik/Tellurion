@@ -23,7 +23,8 @@ Only the latest release gets security fixes. Tellurion updates itself through
 - **Nothing leaves your Mac unless you ask.** There's no account of ours, telemetry or server.
   What goes elsewhere is what your agents send through their own sign-ins, and what a feature
   you turned on sends to the service you chose for it: chats and Codex sessions on a Venice
-  account you connected, web searches (to Exa, or to a SearXNG of your own), downloads of
+  account you connected, web searches (to Exa, or to a SearXNG of your own), what agents read through
+  Agent Reach if you installed it, downloads of
   local models, the skills directory when you browse it, web pages you open in a board, and
   your phone over your own Tailscale network if you set that up. The app also checks this
   project's releases on GitHub for updates.

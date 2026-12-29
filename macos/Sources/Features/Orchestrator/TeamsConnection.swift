@@ -71,7 +71,7 @@ final class TeamsConnection: SavedTeamsSource {
             SavedTeam.Settings(goal: $0.goal, turns: $0.turns, engine: $0.engine, controls: $0.controls)
         }) {
             if now.turns == nil, let turns = setup.turns, turns != OrchestratorTeams.turns { differing.insert("turn limit") }
-            if now.engine == nil, let engine = setup.engine, engine != open?.brain.engine?.rawValue { differing.insert("engine") }
+            if now.engine == nil, let engine = setup.engine, engine != open?.mind.engine?.rawValue { differing.insert("engine") }
             if now.controls == nil, setup.controls?.isEmpty == false { differing.insert("setup") }
         }
         return ["goal", "turn limit", "engine", "setup", "manager's name"].filter(differing.contains)

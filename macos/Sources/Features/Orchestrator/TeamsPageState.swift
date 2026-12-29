@@ -4,6 +4,7 @@ import SwiftUI
 
 /// What the Teams page shows and does. The teams themselves are `ClassicOrchestrators`'; this
 /// reads them, and keeps what's only the page's: what's picked, folded, hidden and in what order.
+/// What's been quiet for a day it lists under Idle (see `TeamsTidy`).
 final class TeamsPageState: ObservableObject {
     let all: ClassicOrchestrators
     /// The tab the page was opened over: new agents open beside it.
@@ -11,9 +12,10 @@ final class TeamsPageState: ObservableObject {
     private let defaults: UserDefaults
     /// Every team and the agents in none, as they are now.
     private let read: () -> (teams: [Team], loose: [LooseFolder])
+    private let clock: () -> Date
 
-    @Published private(set) var teams: [Team] = []
-    @Published private(set) var folders: [LooseFolder] = []
+    @Published private(set) var teams: [Team] = [] { didSet { sort() } }
+    @Published private(set) var folders: [LooseFolder] = [] { didSet { sort() } }
     @Published private(set) var saved: [SavedTeamRow] = []
     /// Whether a saved team can be opened yet.
     @Published private(set) var canOpenSaved = false
@@ -27,7 +29,14 @@ final class TeamsPageState: ObservableObject {
     /// Something to say about what was just done, until the next thing.
     @Published var notice: String?
     @Published private(set) var folded: Set<String>
-    @Published private(set) var hidden: Set<String>
+    @Published private(set) var hidden: Set<String> { didSet { sort() } }
+    /// Teams and unassigned sessions by whether anything happened today, worked out once per
+    /// change and not once per row.
+    private var sorted = (active: [Team](), idle: [Team](), fresh: [LooseFolder](), quiet: [LooseFolder]())
+    /// The Idle lines that are open. Not kept: each is closed again when the page is next opened.
+    @Published private(set) var opened: Set<TeamsRow> = []
+    /// Asks which team the picked agents go to, for the keyboard.
+    var chooseTeam: (([UUID]) -> Void)?
     private var ownOrder: [String]
     /// The pointer is over the list, so nothing in it changes places.
     var pointerInside = false
@@ -36,11 +45,15 @@ final class TeamsPageState: ObservableObject {
         static let folded = "TeamsFolded", hidden = "TeamsHiddenFolders", order = "TeamsOrder"
     }
 
-    init(all: ClassicOrchestrators = .shared, defaults: UserDefaults = .standard, read: (() -> (teams: [Team], loose: [LooseFolder]))? = nil) {
+    init(all: ClassicOrchestrators = .shared, defaults: UserDefaults = .standard, clock: @escaping () -> Date = Date.init,
+         read: (() -> (teams: [Team], loose: [LooseFolder]))? = nil) {
         self.all = all
+        self.clock = clock
         self.read = read ?? {
             all.prune()
-            return all.teams()
+            all.tidyMissing()
+            // One look at the windows for every team, not one each.
+            return ClassicPanes.once { all.teams() }
         }
         self.defaults = defaults
         folded = Set(defaults.stringArray(forKey: Key.folded) ?? [])
@@ -50,12 +63,39 @@ final class TeamsPageState: ObservableObject {
 
     // MARK: What's shown
 
-    var shownTeams: [Team] { TeamsList.found(teams, search) }
-    var shownFolders: [LooseFolder] { TeamsList.found(folders.filter { !hidden.contains($0.root) }, search) }
+    private var isSearching: Bool { !search.trimmingCharacters(in: .whitespaces).isEmpty }
+    private func sort() {
+        let now = clock(), teams = TeamsTidy.split(teams, now: now), loose = TeamsTidy.split(folders.filter { !hidden.contains($0.root) }, now: now)
+        // Something went under Idle, or came out, with nothing else to show for it.
+        if teams.idle.map(\.root) != sorted.idle.map(\.root) || loose.idle.map({ $0.agents.map(\.id) }) != sorted.quiet.map({ $0.agents.map(\.id) }) {
+            objectWillChange.send()
+        }
+        sorted = (teams.active, teams.idle, loose.fresh, loose.idle)
+    }
+
+    /// The teams something happened in today, and below them the ones that have been quiet for a day.
+    var shownTeams: [Team] { TeamsList.found(sorted.active, search) }
+    var idleTeams: [Team] { TeamsList.found(sorted.idle, search) }
+    /// The same for the sessions in no team, by folder.
+    var shownFolders: [LooseFolder] { TeamsList.found(sorted.fresh, search) }
+    var idleFolders: [LooseFolder] { TeamsList.found(sorted.quiet, search) }
     var hiddenFolders: [LooseFolder] { folders.filter { hidden.contains($0.root) } }
+    /// Every agent without a terminal, in any team.
+    var missing: [TeamMember] { teams.flatMap(\.missing) }
     /// A search looks inside what's folded.
-    var shownFolded: Set<String> { search.trimmingCharacters(in: .whitespaces).isEmpty ? folded : [] }
-    var rows: [TeamsRow] { TeamsList.rows(shownTeams, shownFolders, folded: shownFolded) }
+    var shownFolded: Set<String> { isSearching ? [] : folded }
+    /// Whether an Idle line shows what's under it. A search looks inside.
+    func isOpen(_ idle: TeamsRow) -> Bool { isSearching || opened.contains(idle) }
+
+    var rows: [TeamsRow] {
+        let folded = shownFolded, quietTeams = idleTeams, quiet = idleFolders
+        var rows = TeamsList.rows(shownTeams, [], folded: folded)
+        if !quietTeams.isEmpty { rows += [.idleTeams] + (isOpen(.idleTeams) ? TeamsList.rows(quietTeams, [], folded: folded) : []) }
+        rows += TeamsList.rows([], shownFolders, folded: folded)
+        if !quiet.isEmpty { rows += [.idleSessions] + (isOpen(.idleSessions) ? quiet.flatMap { $0.agents.map { .member($0.id) } } : []) }
+        return rows
+    }
+
     /// The agents on show, top to bottom.
     var order: [UUID] {
         rows.compactMap { if case .member(let id) = $0 { return id } else { return nil } }
@@ -80,6 +120,8 @@ final class TeamsPageState: ObservableObject {
         let apply = { [self] in
             if nextTeams != teams { teams = nextTeams }
             if now.loose != folders { folders = now.loose }
+            // A day can pass with nothing else changing.
+            sort()
             if nextSaved != saved { saved = nextSaved }
             var picked = selection
             picked.keep(order)
@@ -98,6 +140,14 @@ final class TeamsPageState: ObservableObject {
 
     func toggleFold(_ root: String) { fold(root, !folded.contains(root)) }
 
+    /// Shows or puts away what's under an Idle line.
+    func open(_ idle: TeamsRow, _ shown: Bool) {
+        withAnimation(Self.moving(Motion.settle)) {
+            if shown { opened.insert(idle) } else { opened.remove(idle) }
+            selection.keep(order)
+        }
+    }
+
     func fold(_ root: String, _ closed: Bool) {
         withAnimation(Self.moving(Motion.settle)) {
             if closed { folded.insert(root) } else { folded.remove(root) }
@@ -114,16 +164,78 @@ final class TeamsPageState: ObservableObject {
         defaults.set(hidden.sorted(), forKey: Key.hidden)
     }
 
-    func canShift(_ root: String, by step: Int) -> Bool {
-        guard let index = teams.firstIndex(where: { $0.root == root }), teams.indices.contains(index + step) else { return false }
+    /// The team one place up or down from this one, among the ones it's listed with.
+    private func neighbour(of root: String, by step: Int) -> Team? {
+        let group = sorted.active.contains { $0.root == root } ? sorted.active : sorted.idle
+        guard let index = group.firstIndex(where: { $0.root == root }), group.indices.contains(index + step) else { return nil }
         // A team waiting on you stays above the ones that aren't, wherever you put it.
-        return teams[index].needsYou == teams[index + step].needsYou
+        return group[index].needsYou == group[index + step].needsYou ? group[index + step] : nil
     }
 
+    func canShift(_ root: String, by step: Int) -> Bool { neighbour(of: root, by: step) != nil }
+
     func shift(_ root: String, by step: Int) {
-        ownOrder = TeamsList.order(teams.map(\.root), moving: root, by: step)
+        guard let other = neighbour(of: root, by: step) else { return }
+        place(team: root, at: other.root, after: step > 0)
+    }
+
+    /// A team dropped on another: it takes that one's place, which moves on by one.
+    func drop(team root: String, on target: String) {
+        let roots = teams.map(\.root)
+        guard root != target, let from = roots.firstIndex(of: root), let to = roots.firstIndex(of: target) else { return }
+        place(team: root, at: target, after: from < to)
+    }
+
+    private func place(team root: String, at target: String, after: Bool) {
+        ownOrder = TeamsList.placed(teams.map(\.root), moving: [root], at: target, after: after)
         defaults.set(ownOrder, forKey: Key.order)
         withAnimation(Self.moving(Motion.settle)) { teams = TeamsList.arranged(teams, order: ownOrder) }
+    }
+
+    // MARK: The order inside a team
+
+    /// The agents of a member's team that can change places: the ones listed under the agent
+    /// that started them stay there.
+    private func siblings(of id: UUID) -> (root: String, ids: [UUID])? {
+        guard let team = team(of: id), all.orchestrator(root: team.root) != nil,
+              team.members.contains(where: { $0.id == id && !$0.isMissing && !$0.isNested }) else { return nil }
+        return (team.root, team.members.filter { !$0.isMissing && !$0.isNested }.map(\.id))
+    }
+
+    private func shifted(_ id: UUID, by step: Int) -> (root: String, order: [UUID])? {
+        guard let (root, ids) = siblings(of: id), let order = TeamsList.shifted(ids, moving: acting(on: id).filter(ids.contains), by: step) else { return nil }
+        return (root, order)
+    }
+
+    func canShift(member id: UUID, by step: Int) -> Bool { shifted(id, by: step) != nil }
+
+    /// Moves an agent, or the picked ones of its team, one place up or down in the team. Kept with the team.
+    func shift(member id: UUID, by step: Int) {
+        guard let (root, order) = shifted(id, by: step) else { return }
+        withAnimation(Self.moving(Motion.settle)) {
+            all.orchestrator(root: root)?.arrange(order)
+            refresh()
+        }
+    }
+
+    /// Agents dropped on one of a team's: they go where it is, and it moves on by one. Ones from
+    /// elsewhere join the team first, with the questions that asks.
+    func drop(_ panes: [UUID], on target: UUID, in root: String, ask: Ask = TeamQuestion.ask) {
+        let panes = panes.filter { $0 != target }
+        guard !panes.isEmpty, let team = team(root) else { return }
+        let here = Set(team.members.map(\.id))
+        let place = { [self] in
+            guard let orchestrator = all.orchestrator(root: root) else { return }
+            let ids = orchestrator.team.members.map(\.tile), moving = panes.filter(ids.contains)
+            guard let first = moving.compactMap(ids.firstIndex).min(), let to = ids.firstIndex(of: target) else { return }
+            // Only one that was above it already goes below it: a newcomer was put at the end.
+            let after = first < to && panes.allSatisfy(here.contains)
+            withAnimation(Self.moving(Motion.settle)) {
+                orchestrator.arrange(TeamsList.placed(ids, moving: moving, at: target, after: after))
+                refresh()
+            }
+        }
+        if panes.allSatisfy(here.contains) { place() } else { move(panes, to: root, ask: ask, then: place) }
     }
 
     // MARK: Teams
@@ -190,7 +302,7 @@ final class TeamsPageState: ObservableObject {
 
     /// Puts agents in another team, after asking when one of them is in the middle of something
     /// for the manager it has, or when they don't all fit.
-    func move(_ panes: [UUID], to root: String, ask: Ask = TeamQuestion.ask) {
+    func move(_ panes: [UUID], to root: String, ask: Ask = TeamQuestion.ask, then: @escaping () -> Void = {}) {
         let coming = panes.filter { id in member(id).map { !$0.isMissing } == true && team(of: id)?.root != root }
         guard !coming.isEmpty, let target = team(root) else { return }
         let room = TeamsList.room(for: coming.count, in: all.orchestrator(root: root)?.team.members.count ?? target.present.count)
@@ -204,6 +316,7 @@ final class TeamsPageState: ObservableObject {
             notice = took.count == going.count ? nil : full
             selection.clear()
             refresh()
+            then()
         }
         let working = Self.question(moving: busy(going), to: target.name)
         if going.count < coming.count {
@@ -242,6 +355,25 @@ final class TeamsPageState: ObservableObject {
         ask("Remove \(leaving.count) agents from their teams?", detail, "Remove", go)
     }
 
+    /// Forgets every agent without a terminal, in every team, now and not in a week.
+    func forgetAllMissing() { remove(missing.map(\.id)) }
+
+    /// Closes idle tabs after asking, with every one of them named in the question. On a yes it
+    /// closes the ones named that are still idle then: one that went back to work stays open.
+    /// `closeTab`: what closes one; tests watch it.
+    func closeIdle(_ members: [TeamMember], in place: String, ask: Ask = TeamQuestion.ask,
+                   closeTab: @escaping (UUID) -> Void = { pane in ClassicPanes.find(pane).map { TerminalWindows.close($0.surface) } }) {
+        guard let plan = TeamsTidy.closing(members, in: place, now: clock()) else { return notice = "Nothing idle to close in \(place)." }
+        ask(plan.title, plan.message, plan.button) { [self] in
+            refresh()
+            let still = Set(TeamsTidy.closable(plan.panes.compactMap(member)).map(\.id))
+            for pane in plan.panes where still.contains(pane) { closeTab(pane) }
+            all.prune()
+            selection.clear()
+            refresh()
+        }
+    }
+
     func setRole(_ role: String?, for panes: [UUID]) {
         for pane in panes { all.orchestrator(wiring: pane)?.setRole(role, for: pane) }
         refresh()
@@ -272,19 +404,32 @@ final class TeamsPageState: ObservableObject {
         case .left, .right:
             switch cursor {
             case .team(let root), .folder(let root): fold(root, key == .left)
+            case .idleTeams, .idleSessions: if let cursor { open(cursor, key == .right) }
             case .member(let id):
                 guard key == .left else { return true }
                 selection.clear()
-                cursor = team(of: id).map { .team($0.root) } ?? folders.first { $0.agents.contains { $0.id == id } }.map { .folder($0.root) }
+                cursor = team(of: id).map { .team($0.root) } ?? shownFolders.first { $0.agents.contains { $0.id == id } }.map { .folder($0.root) } ?? .idleSessions
             case nil: break
             }
         case .open:
             switch cursor {
             case .team(let root): show(root)
             case .folder(let root): toggleFold(root)
+            case .idleTeams, .idleSessions: if let cursor { open(cursor, !opened.contains(cursor)) }
             case .member(let id): goTo(id)
             case nil: return false
             }
+        case .moveUp, .moveDown:
+            let step = key == .moveUp ? -1 : 1
+            switch cursor {
+            case .team(let root): shift(root, by: step)
+            case .member(let id): shift(member: id, by: step)
+            default: break
+            }
+        case .moveTo:
+            let panes = order.filter(selection.picked.contains)
+            guard !panes.isEmpty, let chooseTeam else { return false }
+            chooseTeam(panes)
         case .remove:
             let panes = order.filter { selection.picked.contains($0) && team(of: $0) != nil }
             if !panes.isEmpty { remove(panes) }
@@ -301,10 +446,14 @@ final class TeamsPageState: ObservableObject {
 
 enum TeamsKey: Equatable {
     case up, down, left, right, open, remove, all, escape
+    /// ⌥↑ and ⌥↓ move the team or agent the arrows are on; M asks where the picked agents go.
+    case moveUp, moveDown, moveTo
 
     init?(_ event: NSEvent) {
         let held = event.modifierFlags.intersection([.command, .option, .control, .shift])
         if held == .command, event.charactersIgnoringModifiers == "a" { self = .all; return }
+        if held == .option, event.keyCode == 126 || event.keyCode == 125 { self = event.keyCode == 126 ? .moveUp : .moveDown; return }
+        if held.isEmpty, event.charactersIgnoringModifiers?.lowercased() == "m" { self = .moveTo; return }
         guard held.isEmpty else { return nil }
         switch event.keyCode {
         case 126: self = .up
@@ -380,35 +529,40 @@ extension ClassicOrchestrators {
             let n = (seen[base] ?? 0) + 1
             seen[base] = n
             let member = TeamMember(id: surface.id, name: n == 1 ? base : "\(base) \(n)", kind: info?.kind, activity: info?.activity, task: info?.task, now: TeamMember.now(info),
-                                    since: info.flatMap { $0.activity == .ready ? nil : $0.since })
+                                    since: info.flatMap { $0.activity == .ready ? nil : $0.since },
+                                    quietSince: info.flatMap { [.ready, .done, .failed].contains($0.activity) ? $0.since : nil })
             described[surface.id] = (member, surface.pwd.map(root(of:)))
         }
         /// Where it works, when that's somewhere other than `home`.
         func placed(_ pane: UUID, home: String) -> TeamMember? {
             guard let (member, root) = described[pane] else { return nil }
             var placed = member
-            if let root, root != home { placed.worktree = ProjectPath.title(root) }
+            if let root, root != home { placed.worktree = named(root).title }
             return placed
         }
         let teams = knownRoots.map { root -> Team in
             let open = orchestrator(root: root), kept = record(root: root)
-            var team = Team(root: root, name: open?.displayName ?? kept?.name ?? ManagerName.standard(folder: root), folder: ProjectPath.title(root),
+            let known = named(root)
+            var team = Team(root: root, name: open?.name ?? kept?.name ?? known.manager, folder: known.title,
                             goal: open?.team.goal ?? kept?.goal, isOpen: open != nil)
+            team.lastActive = open.map { max($0.lastActive, $0.mind.log.last?.at ?? .distantPast) } ?? kept?.active.map(Date.init(timeIntervalSince1970:))
             if let open {
                 team.status = open.status
-                team.says = open.brain.log.last { $0.kind == .say }.map { OrchestratorTeams.clip($0.text.replacingOccurrences(of: "\n", with: " "), 200) }
+                team.says = open.says
                 // Named as its manager names them, so a message to "Codex 2" goes where you think.
                 let labels = Dictionary(open.labels().map { ($0.pane, $0.label) }, uniquingKeysWith: { first, _ in first })
                 team.members = open.team.members.compactMap { member in
                     placed(member.tile, home: root).map { found in
                         TeamMember(id: found.id, name: labels[found.id] ?? found.name, kind: found.kind, role: member.role, activity: found.activity, task: found.task,
-                                   now: found.now, since: found.since, worktree: found.worktree, starter: starter(of: found.id, labels: labels))
+                                   now: found.now, since: found.since, worktree: found.worktree, starter: starter(of: found.id, labels: labels),
+                                   quietSince: found.quietSince)
                     }
                 }
             }
             team.members += (open?.missing ?? kept?.members ?? []).compactMap { member in
                 guard let id = UUID(uuidString: member.pane), described[id] == nil else { return nil }
-                return TeamMember(id: id, name: member.name ?? "Agent", role: member.role, isMissing: true, starter: member.startedBy)
+                return TeamMember(id: id, name: member.name ?? "Agent", role: member.role, isMissing: true, starter: member.startedBy,
+                                  missingSince: member.missingSince.map(Date.init(timeIntervalSince1970:)))
             }
             team.members = TeamsList.nested(team.members)
             return team
@@ -421,7 +575,7 @@ extension ClassicOrchestrators {
             member.loose = .find(folder: described[surface.id]?.root, project: home, pane: surface.id, starter: starters[surface.id]?.name, teams: teams) { orchestrator(root: $0)?.leftOut ?? [] }
             loose[home, default: []].append(member)
         }
-        let folders = loose.map { LooseFolder(root: $0, name: $0.isEmpty ? "No folder" : ProjectPath.title($0), agents: $1) }
+        let folders = loose.map { LooseFolder(root: $0, name: $0.isEmpty ? "No folder" : named($0).title, agents: $1) }
             .sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
         return (teams, folders)
     }

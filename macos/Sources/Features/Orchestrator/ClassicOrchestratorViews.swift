@@ -172,7 +172,7 @@ struct OrchestratorSidebarSection: View {
 
     private func stop() {
         guard let root = glance.root else { return }
-        ClassicOrchestrators.shared.orchestrator(root: root)?.brain.stop()
+        ClassicOrchestrators.shared.orchestrator(root: root)?.mind.stop()
         update()
     }
 

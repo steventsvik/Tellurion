@@ -29,6 +29,12 @@ Affero General Public License v3.0 and stay under it.
 - **proof-finder** (NousResearch/proof-finder) — MIT License. The proof tools'
   engine. Not included in Tellurion: `agent-hooks/proofs-mcp.py` downloads it at one
   pinned commit to `~/.ghostty-extreme/proofs/engine` the first time the tools are used.
+- **Agent Reach** (Panniantong/Agent-Reach) — MIT License. Reads and searches platforms
+  such as YouTube and GitHub for the web tool. Not included in Tellurion, and never
+  installed by it: `agent-hooks/web-tool.py` uses the one you installed, if there is one.
+- **MinerU** (opendatalab/MinerU) — MinerU Open Source License. Converts documents to
+  Markdown for the web tool and ARTEX Pentest. Not included in Tellurion, and never
+  installed by it: `agent-hooks/web-tool.py` runs the one you installed, on this Mac only.
 - **Monaco Editor** (microsoft/monaco-editor) — MIT License. Vendored in
   `macos/EditorWeb/vs`.
 - **Codicons** (microsoft/vscode-codicons) — CC BY 4.0 (icons), MIT (code).
