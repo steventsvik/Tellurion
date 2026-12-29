@@ -8,23 +8,68 @@ struct TitleBarTools: View {
     static let enabledKey = "TellurionTitleBarTools"
     static var isEnabled: Bool { UserDefaults.standard.object(forKey: enabledKey) as? Bool ?? true }
 
+    /// How much of itself the title bar shows, by the room the window has. The tools keep their
+    /// own width whatever the title bar offers, so in a small window they were drawn over the
+    /// title and the window's buttons: they take less room there instead.
+    enum Room: Equatable {
+        /// The jump field with its words and shortcut.
+        case full
+        /// The jump field says "Jump to…".
+        case short
+        /// The jump field is its magnifying glass.
+        case icon
+        /// The magnifying glass and Tools. Review and Mission Control are in Tools.
+        case least
+
+        /// The window's buttons and a few letters of its title need about 200 points; the rest
+        /// is what the tools may take.
+        static func fitting(windowWidth: CGFloat) -> Room {
+            switch windowWidth {
+            case 780...: return .full
+            case 660..<780: return .short
+            case 520..<660: return .icon
+            default: return .least
+            }
+        }
+
+        var fieldWidth: CGFloat? {
+            switch self {
+            case .full: return 250
+            case .short: return 120
+            case .icon, .least: return nil
+            }
+        }
+    }
+
     weak var controller: BaseTerminalController?
+    /// For a picture or a test: the room to draw for, in place of the window's.
+    var fixedRoom: Room?
     @ObservedObject private var settings = TellurionSettings.shared
     @ObservedObject private var inbox = ReviewInbox.shared
     @AppStorage(VerticalTabs.condensedKey) private var condensed = false
+    @State private var windowWidth: CGFloat = 0
+
+    /// Before the window's width is known, everything shows: that is what a new window has room for.
+    private var room: Room { fixedRoom ?? (windowWidth > 0 ? Room.fitting(windowWidth: windowWidth) : .full) }
 
     var body: some View {
+        let room = room
         HStack(spacing: 6) {
             Button { controller?.toggleJump(nil) } label: {
                 HStack(spacing: 6) {
                     Image(systemName: "magnifyingglass").font(.system(size: 10, weight: .semibold))
-                    Text("Jump to a session, project or tool").font(Tellurion.font(.caption)).lineLimit(1)
-                    Spacer(minLength: 8)
-                    Text("⌃⌘J").font(Tellurion.mono(.micro)).opacity(0.75)
+                    if room == .full {
+                        Text("Jump to a session, project or tool").font(Tellurion.font(.caption)).lineLimit(1)
+                        Spacer(minLength: 8)
+                        Text("⌃⌘J").font(Tellurion.mono(.micro)).opacity(0.75)
+                    } else if room == .short {
+                        Text("Jump to…").font(Tellurion.font(.caption)).lineLimit(1)
+                        Spacer(minLength: 4)
+                    }
                 }
                 .foregroundColor(Tellurion.muted)
                 .padding(.horizontal, 8)
-                .frame(width: 250, height: 22)
+                .frame(width: room.fieldWidth, height: 22)
                 .background(RoundedRectangle(cornerRadius: Tellurion.Radius.control, style: .continuous).fill(Tellurion.text.opacity(0.06)))
                 .overlay(RoundedRectangle(cornerRadius: Tellurion.Radius.control, style: .continuous).strokeBorder(Tellurion.line, lineWidth: 1))
                 .contentShape(Rectangle())
@@ -32,10 +77,10 @@ struct TitleBarTools: View {
             .buttonStyle(.plain)
             .help("Jump to a session, project or tool (⌃⌘J)")
             .accessibilityLabel("Jump to a session, project or tool")
-            if settings.isOn(.review) {
+            if room != .least, settings.isOn(.review) {
                 chip("Review", count: inbox.unseenCount, help: "Review changes (⌃⌘I)", action: ReviewInbox.toggle)
             }
-            if settings.isOn(.missionControl) {
+            if room != .least, settings.isOn(.missionControl) {
                 chip("Mission Control", count: 0, help: "Every agent at once (⌃⌘M)", action: MissionControl.toggle)
             }
             // Every tool, whether or not it has a place on the rail.
@@ -45,6 +90,14 @@ struct TitleBarTools: View {
         .fixedSize()
         .padding(.trailing, 10)
         .frame(height: 28)
+        .onAppear { windowWidth = controller?.window?.frame.width ?? 0 }
+        // Only when the window is resized, and only when the width crosses into another form.
+        .onReceive(NotificationCenter.default.publisher(for: NSWindow.didResizeNotification)) { note in
+            guard let window = note.object as? NSWindow, window === controller?.window else { return }
+            if Room.fitting(windowWidth: window.frame.width) != Room.fitting(windowWidth: windowWidth) || windowWidth == 0 {
+                windowWidth = window.frame.width
+            }
+        }
     }
 
     private func chip(_ title: String, count: Int, help: String, action: @escaping () -> Void) -> some View {
