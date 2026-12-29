@@ -19,8 +19,11 @@ struct DarkSideTool: Identifiable {
 /// them: each has its own switch, its own check before a run and its own safeguards, and
 /// nothing here reaches into any of that.
 ///
-/// To list a tool, add its `TellurionFeature` case and one entry to `tools`. What it must
-/// bring with it:
+/// To list a tool, add one entry to `tools`: that puts it on the page, in search under the
+/// section's name, and among the opt-in features. As any feature it also needs its
+/// `TellurionFeature` case (title, description, key) and a line in the `switch` of
+/// `TellurionFeature.group`, which the compiler asks for; and the tests that name the tools
+/// (`DarkSideTests`, `SettingsGroupsTests`) are updated with it. What it must bring with it:
 /// 1. a description that says what it does and that it is for authorized testing;
 /// 2. its own check before any run: a target, a scope and an authorization box that is
 ///    cleared after each launch and never stored;

@@ -150,7 +150,7 @@ struct DarkSideTests {
     @Test func searchStillFindsTheTools() {
         #expect(TellurionFeature.matching("artex") == [.pentest])
         #expect(TellurionFeature.matching("decepticon") == [.decepticon])
-        for words in ["dark side", "security", "offensive", "red team", "hacking", "exploit"] {
+        for words in ["dark side", "security", "pentest", "offensive", "red team", "hacking", "exploit"] {
             #expect(Set(TellurionFeature.matching(words)).isSuperset(of: DarkSide.features), "\(words)")
         }
         // The section's words find its tools and nothing from another group.
@@ -159,7 +159,9 @@ struct DarkSideTests {
 }
 
 /// The real switches, flipped for real. Among the Decepticon workspace's tests because they
-/// share its stand-ins and its stored switch, and that suite runs one test at a time.
+/// share its stand-ins and its stored switch, and that suite runs one test at a time. The
+/// real switch also rewrites the hooks' flag files and the flight rules in force, so each
+/// test first requires the test home: without it those would be the user's own.
 extension DecepticonWorkspaceTests {
     private final class Counter: @unchecked Sendable {
         private let lock = NSLock()
@@ -179,6 +181,7 @@ extension DecepticonWorkspaceTests {
     }
 
     @Test func switchingDecepticonOnRunsNothing() async throws {
+        try #require(TestHooks.home != nil, "needs TELLURION_TEST_HOME: the real switch writes files")
         let runs = Counter(), downloads = Counter()
         var consoles = 0
         DecepticonWorkspace.runnerOverride = { _ in
@@ -206,15 +209,23 @@ extension DecepticonWorkspaceTests {
         }
     }
 
-    @Test func switchingArtexOnInstallsAndStartsNothing() async throws {
-        let installed = ArtexPentestModel.installed
+    /// What can be seen without a stand-in for ARTEX's commands: nothing is installed, and its
+    /// model is where it was and isn't working on anything. It does not count processes.
+    @Test func switchingArtexOnInstallsNothingAndLeavesItsModelAlone() async throws {
+        try #require(TestHooks.home != nil, "needs TELLURION_TEST_HOME: the real switch writes files")
+        // In the test home there is no ARTEX, so "still not installed" means something.
+        try #require(!ArtexPentestModel.installed)
+        let model = ArtexPentestModel.shared
+        let before = model.state
         try await withSwitchUnset(.pentest) {
             #expect(!TellurionSettings.isOn(.pentest))
             DarkSide.set(.pentest, on: true)
             #expect(TellurionSettings.isOn(.pentest))
             try await Task.sleep(nanoseconds: 500_000_000)
-            #expect(ArtexPentestModel.installed == installed)
-            #expect(!FileManager.default.fileExists(atPath: ArtexPentestModel.composeFile.path) || installed)
+            #expect(!ArtexPentestModel.installed)
+            #expect(!FileManager.default.fileExists(atPath: ArtexPentestModel.root.path))
+            #expect(model.state == before)
+            if case .working = model.state { Issue.record("ARTEX's model started working") }
         }
     }
 }

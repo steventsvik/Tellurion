@@ -21,7 +21,7 @@ enum TellurionSettingsWindow {
 
 struct TellurionSettingsView: View {
     /// For a picture: the page to show and what counts as on, in place of what is stored.
-    /// Its switches then change nothing.
+    /// The list, the search field and the Dark Side's switches then change nothing.
     struct Picture {
         let page: SettingsPage
         let isOn: (TellurionFeature) -> Bool
@@ -74,6 +74,7 @@ struct TellurionSettingsView: View {
                 .background(RoundedRectangle(cornerRadius: Tellurion.Radius.control, style: .continuous).fill(Tellurion.panel))
                 .overlay(RoundedRectangle(cornerRadius: Tellurion.Radius.control, style: .continuous).strokeBorder(Tellurion.line, lineWidth: 1))
                 .padding(.bottom, 8)
+                .disabled(picture != nil)
             pageRow(.general)
             pageRow(.look)
             Text("Features").font(Tellurion.font(.caption, weight: .semibold)).foregroundColor(Tellurion.dim)
@@ -94,6 +95,7 @@ struct TellurionSettingsView: View {
         let selected = !searching && item == page
         let accent = item == .features(.darkSide) ? Tellurion.danger : Tellurion.gold
         return Button {
+            guard picture == nil else { return }
             query = ""
             pageID = item.id
         } label: {

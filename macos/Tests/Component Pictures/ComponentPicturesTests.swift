@@ -53,9 +53,9 @@ enum ComponentPictures {
     }
 
     /// The Settings window on its Dark Side page, with every tool there off or on. The other
-    /// groups' counts are whatever the test process has stored.
+    /// groups count what is on with nothing chosen, so the picture is the same on any Mac.
     private static func darkSide(on: Bool) -> some View {
-        TellurionSettingsView(picture: .init(page: .features(.darkSide), isOn: { DarkSide.features.contains($0) ? on : TellurionSettings.isOn($0) }))
+        TellurionSettingsView(picture: .init(page: .features(.darkSide), isOn: { DarkSide.features.contains($0) ? on : TellurionSettings.isOn($0, stored: nil) }))
             .frame(width: 800, height: 640)
     }
 
