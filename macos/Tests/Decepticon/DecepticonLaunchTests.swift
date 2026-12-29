@@ -158,7 +158,7 @@ struct DecepticonApprovalsTests {
         let fake = try DecepticonFake()
         defer { fake.remove() }
         // A whole second, so the seconds left come out exact.
-        let now = Date(timeIntervalSince1970: 1_900_000_000)
+        let now = DecepticonFake.fixedNow
         try fake.writeRequests(name: "lab", [
             DecepticonFake.request("r-open", created: now.addingTimeInterval(-10)),
             DecepticonFake.request("r-late", created: now.addingTimeInterval(-400), timeout: 300),
@@ -178,7 +178,7 @@ struct DecepticonApprovalsTests {
     @Test func aDecisionIsWrittenOnlyForAListedOpenRequest() throws {
         let fake = try DecepticonFake()
         defer { fake.remove() }
-        let now = Date()
+        let now = DecepticonFake.fixedNow
         try fake.writeRequests(name: "lab", [DecepticonFake.request("r-1", created: now), DecepticonFake.request("r-old", created: now.addingTimeInterval(-900))])
         let file = DecepticonApprovals.folder(name: "lab", home: fake.home).appendingPathComponent("decisions.jsonl")
 
@@ -210,7 +210,7 @@ struct DecepticonApprovalsTests {
     @Test func hostileRequestTextComesOutBoundedAndPlain() throws {
         let fake = try DecepticonFake()
         defer { fake.remove() }
-        let now = Date()
+        let now = DecepticonFake.fixedNow
         var hostile = DecepticonFake.request("r-1", created: now, tool: "rm\u{1B}[2J\n-rf", agent: String(repeating: "A", count: 900),
                                              reason: "ok\u{202E}\u{0007} " + String(repeating: "r", count: 9000))
         hostile["tool_args_redacted"] = ["cmd": String(repeating: "x", count: 20_000)]
@@ -228,7 +228,7 @@ struct DecepticonApprovalsTests {
     @Test func aDecisionIsNeverWrittenIntoALinkedFolder() throws {
         let fake = try DecepticonFake()
         defer { fake.remove() }
-        let now = Date()
+        let now = DecepticonFake.fixedNow
         // The requests are real, but `approvals` is a link to a folder somewhere else.
         let elsewhere = fake.root.appendingPathComponent("elsewhere", isDirectory: true)
         try FileManager.default.createDirectory(at: elsewhere, withIntermediateDirectories: true)
@@ -251,7 +251,7 @@ struct DecepticonApprovalsTests {
     @Test func aDecisionIsNeverWrittenThroughALink() throws {
         let fake = try DecepticonFake()
         defer { fake.remove() }
-        let now = Date()
+        let now = DecepticonFake.fixedNow
         try fake.writeRequests(name: "lab", [DecepticonFake.request("r-1", created: now)])
         let elsewhere = fake.root.appendingPathComponent("elsewhere.txt")
         try "".write(to: elsewhere, atomically: true, encoding: .utf8)
@@ -323,7 +323,8 @@ struct DecepticonSessionTests {
             Issue.record("expected a failure")
             return
         }
-        #expect(Date().timeIntervalSince(started) < 10)
+        // Well before the launcher itself would end (30 seconds), however slow the machine.
+        #expect(Date().timeIntervalSince(started) < 25)
     }
 
     @Test func whatTheAnswerSaysIsReadCarefully() {

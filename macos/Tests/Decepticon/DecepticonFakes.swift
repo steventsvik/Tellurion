@@ -16,6 +16,10 @@ struct DecepticonFake {
         try FileManager.default.createDirectory(at: root.appendingPathComponent("bin"), withIntermediateDirectories: true)
     }
 
+    /// The "now" of every test that compares times: a whole second, never the real clock, so
+    /// nothing depends on when a second ticks or how long the machine takes.
+    static let fixedNow = Date(timeIntervalSince1970: 1_900_000_000)
+
     func remove() { try? FileManager.default.removeItem(at: root) }
 
     /// Writes the launcher. It logs its arguments, a line a call, and speaks just enough MCP
