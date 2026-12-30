@@ -98,6 +98,21 @@ struct DecepticonWorkspaceTests {
     private typealias Look = DecepticonWorkspace.Look
     private let up = [DecepticonWorkspace.Service(name: "litellm", state: "running", health: "healthy")]
 
+    @Test func aPicturesModelHoldsWhatItIsGivenAndLooksForNothing() {
+        let needed = DecepticonNeeds.shared.count
+        let ask = DecepticonApprovals.Request(id: "a", agent: "recon", tool: "dump_credentials", reason: "", arguments: "", created: Date(), timeout: 300)
+        let model = DecepticonWorkspace(picture: .init(state: .running, page: .engagements, services: up, approvals: [ask], docker: .running))
+        model.attach()
+        #expect(!model.polling)
+        #expect(!model.watching)
+        #expect(model.state == .running)
+        #expect(model.page == .engagements)
+        #expect(model.services == up)
+        #expect(model.approvals == [ask])
+        #expect(DecepticonNeeds.shared.count == needed)
+        #expect(model !== DecepticonWorkspace.shared)
+    }
+
     @Test func theFirstLookWithoutALauncherShowsTheInstallPrompt() {
         let next = DecepticonWorkspace.after(Look(standing: .missing, setUp: false, services: nil), state: .unknown, services: [], misses: 0)
         #expect(next.state == .notInstalled)
