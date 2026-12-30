@@ -141,8 +141,39 @@ extension DecepticonWorkspace {
     /// download is the slow one, and the next is not.
     nonisolated static let tookTooLongAfterDownload = "Starting Decepticon's services took longer than the engagement's time limit, so its authorized time is over and nothing was run. This was their first start after the images were downloaded, which is the slowest one. Launch it again."
 
-    /// Set when the user stops a launch's download; looked at by the download as it runs.
-    nonisolated static let downloadStopped = OSAllocatedUnfairLock(initialState: false)
+    /// A launch's download and the user's Stop, kept together so that one of two things is
+    /// true and never something between: the stop was asked while the download could still
+    /// be stopped, and the launch ends with nothing written; or the download was over first,
+    /// and the stop is not taken.
+    struct DownloadGate: Equatable {
+        var stopAsked = false
+        var over = false
+    }
+
+    nonisolated static let downloadGate = OSAllocatedUnfairLock(initialState: DownloadGate())
+
+    /// A launch begins: nothing is stopped and its download is not over.
+    nonisolated static func openDownload() { downloadGate.withLock { $0 = DownloadGate() } }
+
+    /// Whether a stop was asked for. The download looks at this as it runs.
+    nonisolated static var downloadStopAsked: Bool { downloadGate.withLock { $0.stopAsked } }
+
+    /// The user's Stop. False when the download is already over: nothing is stopped then.
+    nonisolated static func askDownloadToStop() -> Bool {
+        downloadGate.withLock { gate in
+            guard !gate.over else { return false }
+            gate.stopAsked = true
+            return true
+        }
+    }
+
+    /// The image step returned. From here a stop is too late; true when one was asked before.
+    nonisolated static func closeDownload() -> Bool {
+        downloadGate.withLock { gate in
+            gate.over = true
+            return gate.stopAsked
+        }
+    }
 
     /// The images `serve` needs, before a launch writes anything. With the launcher stood
     /// in for by a test, Docker is not asked either.
@@ -151,7 +182,7 @@ extension DecepticonWorkspace {
         if let imagesOverride { return imagesOverride(began, step) }
         if runnerOverride != nil { return .present }
         #endif
-        return DecepticonImages.ready(cancelled: { downloadStopped.withLock { $0 } }, began: began, step: step)
+        return DecepticonImages.ready(cancelled: { downloadStopAsked }, began: began, step: step)
     }
 
     /// The launch, in order: the launcher's pin and the files beside it, the services' state,
@@ -184,11 +215,16 @@ extension DecepticonWorkspace {
         // Before anything of the engagement exists, and before its time is written down: a
         // download that fails or is stopped leaves nothing behind and has used none of it.
         let downloaded: Bool
-        switch images(began: downloading, step: step) {
-        case .present: downloaded = false
-        case .pulled: downloaded = true
+        let outcome = images(began: downloading, step: step)
+        // A stop asked as the download ended is still a stop: it is looked for once more, and
+        // in the same breath the download is marked over, so a later one is known to be late.
+        let stopAsked = closeDownload()
+        switch outcome {
         case .cancelled: return .failure(.init(message: DecepticonImages.cancelledText))
         case .failed(let message): return .failure(.init(message: message))
+        case .present, .pulled:
+            guard !stopAsked else { return .failure(.init(message: DecepticonImages.cancelledText)) }
+            downloaded = outcome == .pulled
         }
         // A name taken while the download ran is found here, not after the scope is half made.
         guard !DecepticonScope.exists(name: name, home: home) else {

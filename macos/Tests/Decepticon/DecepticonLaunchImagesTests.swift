@@ -51,13 +51,14 @@ extension DecepticonWorkspaceTests {
         DecepticonWorkspace.runnerOverride = { calls.answer($0) }
         DecepticonWorkspace.sessionOverride = { _ in .success("thread-1") }
         DecepticonWorkspace.clockOverride = { DecepticonFake.fixedNow }
+        DecepticonWorkspace.openDownload()
         defer {
             DecepticonStack.filesOverride = nil
             DecepticonWorkspace.runnerOverride = nil
             DecepticonWorkspace.sessionOverride = nil
             DecepticonWorkspace.clockOverride = nil
             DecepticonWorkspace.imagesOverride = nil
-            DecepticonWorkspace.downloadStopped.withLock { $0 = false }
+            DecepticonWorkspace.openDownload()
             try? FileManager.default.removeItem(at: home)
         }
         try await body(Lab(home: home, calls: calls))
@@ -159,6 +160,56 @@ extension DecepticonWorkspaceTests {
         }
     }
 
+    @Test func aStopAskedAsTheDownloadEndsStillStopsTheLaunch() async throws {
+        try await withLab { lab in
+            // The download finishes, and the stop arrives before the launch goes on: the
+            // download itself never saw it.
+            DecepticonWorkspace.imagesOverride = { began, _ in
+                began()
+                _ = DecepticonWorkspace.askDownloadToStop()
+                return .pulled
+            }
+            let result = await lab.bringUp("late-stop")
+            #expect(message(result) == DecepticonImages.cancelledText)
+            #expect(!lab.scope("late-stop") && !lab.folder("late-stop"))
+            #expect(lab.env == Self.untouched)
+            #expect(!lab.calls.verbs.contains("serve") && !lab.calls.verbs.contains("stop"))
+            // The same with images that were here all along.
+            DecepticonWorkspace.openDownload()
+            DecepticonWorkspace.imagesOverride = { _, _ in
+                _ = DecepticonWorkspace.askDownloadToStop()
+                return .present
+            }
+            #expect(message(await lab.bringUp("late-stop")) == DecepticonImages.cancelledText)
+            #expect(!lab.folder("late-stop"))
+        }
+    }
+
+    @Test func aStopAfterTheDownloadIsOverIsNotTaken() async throws {
+        try await withLab { lab in
+            DecepticonWorkspace.imagesOverride = { began, _ in
+                began()
+                return .pulled
+            }
+            // Asked while the run is being started: long after the download.
+            let taken = OSAllocatedUnfairLock(initialState: true)
+            DecepticonWorkspace.sessionOverride = { _ in
+                taken.withLock { $0 = DecepticonWorkspace.askDownloadToStop() }
+                return .success("thread-1")
+            }
+            let started = try (await lab.bringUp("too-late")).get()
+            #expect(started.thread == "thread-1")
+            #expect(!taken.withLock { $0 })
+            // Nothing was marked as stopped, so nothing later can read it as a stop.
+            #expect(!DecepticonWorkspace.downloadStopAsked)
+            #expect(DecepticonWorkspace.downloadGate.withLock { $0 } == .init(stopAsked: false, over: true))
+            #expect(lab.scope("too-late"))
+            // A new launch can be stopped again.
+            DecepticonWorkspace.openDownload()
+            #expect(DecepticonWorkspace.askDownloadToStop())
+        }
+    }
+
     @Test func aChangedComposeFileStopsTheLaunchBeforeTheImages() async throws {
         try await withLab { lab in
             let asked = OSAllocatedUnfairLock(initialState: 0)
@@ -217,8 +268,8 @@ extension DecepticonWorkspaceTests {
         DecepticonWorkspace.imagesOverride = { began, step in
             began()
             step(DecepticonImages.progress(done: 1, of: 6))
-            for _ in 0..<400 where !DecepticonWorkspace.downloadStopped.withLock({ $0 }) { usleep(10_000) }
-            return DecepticonWorkspace.downloadStopped.withLock { $0 } ? .cancelled : .failed("never stopped")
+            for _ in 0..<400 where !DecepticonWorkspace.downloadStopAsked { usleep(10_000) }
+            return DecepticonWorkspace.downloadStopAsked ? .cancelled : .failed("never stopped")
         }
         defer {
             model.setRun(nil)
@@ -230,7 +281,7 @@ extension DecepticonWorkspaceTests {
             DecepticonWorkspace.consoleOverride = nil
             DecepticonWorkspace.notifyOverride = nil
             DecepticonWorkspace.imagesOverride = nil
-            DecepticonWorkspace.downloadStopped.withLock { $0 = false }
+            DecepticonWorkspace.openDownload()
             if !hadHome { try? FileManager.default.removeItem(at: home) }
         }
         model.setRun(nil)
@@ -238,7 +289,7 @@ extension DecepticonWorkspaceTests {
         model.apply(DecepticonWorkspace.Look(standing: .pinned, setUp: true, services: []))
         // Not downloading: there is nothing to stop.
         model.stopDownload()
-        #expect(!DecepticonWorkspace.downloadStopped.withLock { $0 })
+        #expect(!DecepticonWorkspace.downloadStopAsked)
         model.form = DecepticonFake.form("stop-download")
         model.launch()
         #expect(!model.downloading)
@@ -252,13 +303,33 @@ extension DecepticonWorkspaceTests {
         #expect(!DecepticonScope.exists(name: "stop-download"))
         #expect(!FileManager.default.fileExists(atPath: home.appendingPathComponent("workspace/stop-download").path))
         #expect(!calls.verbs.contains("serve"))
-        // The next launch starts with nothing stopped.
-        DecepticonWorkspace.imagesOverride = { _, _ in .present }
+        // The next launch starts with nothing stopped. Its download ends, and the launch waits
+        // at the run's start while Stop is pressed: too late, so the button goes and the
+        // launch is not told it was stopped.
+        let hold = DispatchSemaphore(value: 0)
+        let waiting = OSAllocatedUnfairLock(initialState: false)
+        DecepticonWorkspace.imagesOverride = { began, step in
+            began()
+            step(DecepticonImages.progress(done: 6, of: 6))
+            return .pulled
+        }
+        DecepticonWorkspace.sessionOverride = { _ in
+            waiting.withLock { $0 = true }
+            hold.wait()
+            return .success("thread-1")
+        }
         model.dismissAlert()
         model.form = DecepticonFake.form("after-stop")
         model.launch()
+        await reached("the run is being started") { waiting.withLock { $0 } }
+        let step = model.launchStep
+        model.stopDownload()
+        #expect(!model.downloading)
+        #expect(model.launchStep == step && step != "Stopping the download…")
+        hold.signal()
         await reached("the second launch finished") { model.launchStep == nil }
         #expect(model.run?.name == "after-stop")
+        #expect(model.alert == nil)
         #expect(!model.downloading)
     }
 }

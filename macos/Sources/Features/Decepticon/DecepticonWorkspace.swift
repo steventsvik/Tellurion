@@ -400,7 +400,7 @@ final class DecepticonWorkspace: ObservableObject {
         self.form = form.afterLaunch()
         alert = nil
         launchStep = "Looking for Decepticon's images…"
-        Self.downloadStopped.withLock { $0 = false }
+        Self.openDownload()
         Self.queue.async { [weak self] in
             let result = Self.bringUp(form, stoppingServices: stoppingServices, downloading: {
                 DispatchQueue.main.async { self?.downloading = true }
@@ -417,10 +417,13 @@ final class DecepticonWorkspace: ObservableObject {
     }
 
     /// Stops a launch's download of images. Nothing else of a launch is stopped by this:
-    /// once the download is over it does nothing.
+    /// once the download is over it does nothing, and the button goes.
     func stopDownload() {
         guard downloading else { return }
-        Self.downloadStopped.withLock { $0 = true }
+        guard Self.askDownloadToStop() else {
+            downloading = false
+            return
+        }
         launchStep = "Stopping the download…"
     }
 
