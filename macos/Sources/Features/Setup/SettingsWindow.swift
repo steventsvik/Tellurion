@@ -137,7 +137,13 @@ struct TellurionSettingsView: View {
             DarkSideSettingsPage(isOn: isOn, set: setTool)
         case .features(let group):
             FeatureToggleList(features: group.features)
-            if group == .models { SmallJobsSettingsBlock() }
+            if group == .models {
+                SettingsMovedNote(text: "ARTEX Pentest is now under Dark Side, at the foot of the list, with the other security tools. Whether it is on did not change.",
+                                  button: "Show Dark Side") {
+                    if picture == nil { pageID = SettingsPage.features(.darkSide).id }
+                }
+                SmallJobsSettingsBlock()
+            }
             if group == .agents { ProofsDownloadsBlock() }
         }
     }
@@ -249,6 +255,26 @@ struct TellurionSettingsView: View {
     }
 }
 
+/// Says where something that used to be on this page is now, and leads there. It is not a
+/// switch and changes no setting.
+struct SettingsMovedNote: View {
+    let text: String
+    let button: String
+    let show: () -> Void
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+            Image(systemName: "arrow.turn.down.right").font(.system(size: 10, weight: .medium)).foregroundColor(Tellurion.dim)
+                .accessibilityHidden(true)
+            Text(text).font(Tellurion.font(.caption)).foregroundColor(Tellurion.muted)
+                .fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 8)
+            Button(button, action: show).buttonStyle(.link).font(Tellurion.font(.caption))
+        }
+        .padding(.horizontal, 10)
+    }
+}
+
 /// Everything / Agent essentials / Just the sidebar.
 struct FeaturePresetPicker: View {
     @ObservedObject private var settings = TellurionSettings.shared
@@ -265,7 +291,8 @@ struct FeaturePresetPicker: View {
                             .fixedSize(horizontal: false, vertical: true)
                             .multilineTextAlignment(.leading)
                     }
-                    .frame(maxWidth: .infinity, minHeight: 52, alignment: .topLeading)
+                    // As tall as the tallest of the three, so their edges line up.
+                    .frame(maxWidth: .infinity, minHeight: 52, maxHeight: .infinity, alignment: .topLeading)
                     .padding(10)
                     .tellurionPanel(active: selected)
                     .contentShape(Rectangle())
@@ -273,6 +300,7 @@ struct FeaturePresetPicker: View {
                 .buttonStyle(.plain)
             }
         }
+        .fixedSize(horizontal: false, vertical: true)
     }
 }
 

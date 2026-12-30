@@ -175,9 +175,11 @@ enum DecepticonEnvironment {
     /// A test copy's services are a Compose project of their own.
     static let testStack = "tellurion-test"
 
-    /// What Decepticon needs to be told, whoever starts it.
+    /// What Decepticon needs to be told, whoever starts it. The image tag is said here as
+    /// well as in `.version` (see `DecepticonStack`): if that file went missing between the
+    /// check and the start, the containers asked for are still the pinned release's.
     static func additions(home: URL = DecepticonEnvironment.home, testCopy: Bool = TestHooks.home != nil) -> [String: String] {
-        var values = ["DECEPTICON_HOME": home.path, "AUTO_UPDATE": "false"]
+        var values = ["DECEPTICON_HOME": home.path, "AUTO_UPDATE": "false", "DECEPTICON_VERSION": DecepticonPin.version]
         if testCopy { values["DECEPTICON_STACK_NAME"] = testStack }
         return values
     }
