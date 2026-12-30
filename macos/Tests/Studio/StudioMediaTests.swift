@@ -147,17 +147,54 @@ import Testing
         }
     }
 
+    /// What `StudioPicture.small` keeps and reads, counted. The app keeps small pictures in a
+    /// cache that may drop any of them when memory is short, so a test that asked that cache
+    /// for the same picture twice failed now and then; this table drops nothing.
+    private final class Kept {
+        var pictures: [NSString: CGImage] = [:]
+        var costs: [Int] = []
+        var reads: [String] = []
+
+        var keeping: StudioPicture.Keeping {
+            StudioPicture.Keeping(find: { self.pictures[$0] },
+                                  keep: { self.pictures[$1] = $0; self.costs.append($2) },
+                                  read: { self.reads.append("\($0.lastPathComponent) \(Int($1))"); return StudioPicture.read($0, $1) })
+        }
+    }
+
     @Test func aSmallPictureIsReadOnce() throws {
         try ScratchFolder.with("studio") { folder in
             let file = folder.appendingPathComponent("a.png")
             try StudioImage.save(plain(.red, 640, 360), to: file)
-            let first = try #require(StudioPicture.small(file, 160))
-            #expect(first.width == 160 && StudioPicture.small(file, 160) === first && StudioPicture.small(file, 80) !== first)
-            #expect(StudioPicture.small(file, 1000) !== StudioPicture.small(file, 1000))
+            let kept = Kept()
+            let first = try #require(StudioPicture.small(file, 160, keeping: kept.keeping))
+            #expect(first.width == 160 && StudioPicture.small(file, 160, keeping: kept.keeping) === first)
+            #expect(kept.reads == ["a.png 160"] && kept.costs == [first.bytesPerRow * first.height])
+            // Another size is another picture, read once too.
+            #expect(StudioPicture.small(file, 80, keeping: kept.keeping) !== first && StudioPicture.small(file, 80, keeping: kept.keeping)?.width == 80)
+            #expect(kept.reads == ["a.png 160", "a.png 80"])
+            // A large one is read each time, and not kept.
+            #expect(StudioPicture.small(file, 1000, keeping: kept.keeping) !== StudioPicture.small(file, 1000, keeping: kept.keeping))
+            #expect(kept.reads == ["a.png 160", "a.png 80", "a.png 1000", "a.png 1000"] && kept.pictures.count == 2)
             // Another picture under the same name.
             try StudioImage.save(plain(.blue, 100, 360), to: file)
             try FileManager.default.setAttributes([.modificationDate: Date(timeIntervalSince1970: 1)], ofItemAtPath: file.path)
-            #expect(StudioPicture.small(file, 160)?.height == 160)
+            #expect(StudioPicture.small(file, 160, keeping: kept.keeping)?.height == 160)
+            #expect(StudioPicture.small(file, 160, keeping: kept.keeping)?.height == 160)
+            #expect(kept.reads.count == 5 && kept.pictures.count == 3)
+            // One that can't be read is asked for again each time, and nothing is kept for it.
+            #expect(StudioPicture.small(folder.appendingPathComponent("gone.png"), 160, keeping: kept.keeping) == nil)
+            #expect(kept.reads.last == "gone.png 160" && kept.pictures.count == 3)
+        }
+    }
+
+    /// The app's own keeping: its cache is asked, and a picture comes back either way. Whether
+    /// it is the very same one is up to the cache, so that isn't checked here.
+    @Test func theAppsOwnKeepingAnswers() throws {
+        try ScratchFolder.with("studio") { folder in
+            let file = folder.appendingPathComponent("a.png")
+            try StudioImage.save(plain(.red, 640, 360), to: file)
+            #expect(StudioPicture.small(file, 160)?.width == 160 && StudioPicture.small(file, 160)?.width == 160)
             #expect(StudioPicture.small(folder.appendingPathComponent("gone.png"), 160) == nil)
         }
     }

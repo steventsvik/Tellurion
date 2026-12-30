@@ -6,8 +6,14 @@
 # Zig core, and have to pass before the app is built: one macOS runner to wait for, not two.
 # A job on Linux runs the ones that don't need a Mac, for an answer in a couple of minutes;
 # it is extra, and the macOS run is the check. The app job needs the Zig core
-# (GhosttyKit.xcframework), whose ReleaseFast build takes a long while, so the core is cached
-# by its inputs and only rebuilt when something under src/ (or the build files) changes.
+# (GhosttyKit.xcframework), whose ReleaseFast build takes a long while, so what it builds is
+# cached by its inputs, and it is only built again when one of them changes: something under
+# src/ or the other folders the build reads, the build files, the Zig version, or Xcode.
+#
+# A pull request that changes nothing the macOS jobs could notice (Markdown files at the top
+# of the repository, and docs/) skips them: "What changed" decides, by ci_paths.py, and
+# anything it is not sure of runs everything. Pushes to dev, custom and next always run
+# everything, so a change that skipped them is still built and tested once it is merged.
 name: CI
 
 on:
@@ -49,8 +55,48 @@ jobs:
       - name: The checks that don't need a Mac
         run: ./ci-checks.sh --portable
 
+  # Whether the macOS jobs are needed. Only a pull request can skip them, and only when every
+  # file it changes is one ci_paths.py calls safe (its tests, test_ci_paths.py, are the rules).
+  # A push, a list GitHub would not give, or an answer that is not a plain "false" runs them.
+  changes:
+    name: What changed
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      mac: ${{ steps.decide.outputs.mac }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Decide whether the macOS jobs are needed
+        id: decide
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT: ${{ github.event_name }}
+          PULL: ${{ github.event.pull_request.number }}
+        run: |
+          mac=true
+          if [ "$EVENT" = pull_request ]; then
+            # Both names of a renamed file, so a file moved out of the app is seen as the app's.
+            if files=$(gh api --paginate "repos/$GITHUB_REPOSITORY/pulls/$PULL/files?per_page=100" \
+                --jq '.[] | .filename, (.previous_filename // empty)'); then
+              printf '%s\n' "$files"
+              answer=$(printf '%s\n' "$files" | python3 ci_paths.py) || answer=true
+              [ "$answer" = false ] && mac=false
+            else
+              echo "GitHub did not list the files: everything runs."
+            fi
+          fi
+          echo "The macOS jobs are needed: $mac"
+          echo "mac=$mac" >> "$GITHUB_OUTPUT"
+
   build-and-test:
     name: Build and test the app
+    needs: changes
+    # Skipped only on a plain "false". If "What changed" failed or never ran, this runs.
+    if: ${{ !cancelled() && needs.changes.outputs.mac != 'false' }}
     # The Xcode 27 image, the toolchain the app is built with.
     runs-on: xcode-27
     timeout-minutes: 120
@@ -80,30 +126,94 @@ jobs:
           brew install zig
           echo "$(brew --prefix zig)/bin" >> "$GITHUB_PATH"
 
-      - name: Restore the Zig core
-        id: core
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: |
-            macos/GhosttyKit.xcframework
-            .zig-global-cache
-            .zig-cache
-          key: ghosttykit-v2-${{ runner.os }}-${{ runner.arch }}-brew-zig0.17-${{ hashFiles('build.zig', 'build.zig.zon', 'src/**', 'pkg/**', 'include/**', 'vendor/**') }}
-          restore-keys: |
-            ghosttykit-v2-${{ runner.os }}-${{ runner.arch }}-brew-zig0.17-
-
+      # Before the cache, because the key names them: a core built by another Zig, against
+      # another Xcode and SDK, or on another runner image is never reused. The image is there
+      # for the tools the build takes from it without saying which: pandoc, which decides
+      # whether the man pages are written at all, and msgfmt, which makes the translations.
       - name: Toolchain
+        id: toolchain
         run: |
           xcodebuild -version
           xcrun --sdk macosx --show-sdk-version
           zig version
+          {
+            echo "zig=$(zig version)"
+            echo "xcode=$(xcodebuild -version | tr -s ' \n' '--' | sed 's/-*$//')"
+            echo "sdk=$(xcrun --sdk macosx --show-sdk-version)"
+            echo "image=${ImageOS:-}-${ImageVersion:-}"
+          } >> "$GITHUB_OUTPUT"
+          # GitHub's images say which they are. Where one doesn't, nothing is reused.
+          if [ -n "${ImageOS:-}" ] && [ -n "${ImageVersion:-}" ]; then
+            echo "Runner image: $ImageOS $ImageVersion"
+            echo "image-known=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "The runner does not say which image it is: the core is built."
+            echo "image-known=false" >> "$GITHUB_OUTPUT"
+          fi
 
-      # Always: the cache holds the xcframework and Zig's caches, so this is quick when it hits,
-      # and it is what writes zig-out/share (shell completions, themes, locales), which the
-      # app copies in as resources and the cache leaves out. The version is fixed because the
-      # commit's id is otherwise compiled in, and every commit would rebuild the whole core.
+      # What the core's build writes: the xcframework, and zig-out/share (shell completions,
+      # themes, locales), which the app copies in as resources. Zig's own caches are kept too,
+      # for the builds that do run. The key is everything the build depends on: the Zig, Xcode
+      # and SDK versions, the runner image, every folder the build files read, and this file,
+      # which has the build's flags. Only restored here; "Keep the Zig core" saves it.
+      - name: Restore the Zig core
+        id: core
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            macos/GhosttyKit.xcframework
+            zig-out
+            .zig-global-cache
+            .zig-cache
+          key: ghosttykit-v3-${{ runner.os }}-${{ runner.arch }}-zig${{ steps.toolchain.outputs.zig }}-${{ steps.toolchain.outputs.xcode }}-sdk${{ steps.toolchain.outputs.sdk }}-image${{ steps.toolchain.outputs.image }}-${{ hashFiles('build.zig', 'build.zig.zon', 'src/**', 'pkg/**', 'include/**', 'vendor/**', 'po/**', 'dist/**', 'images/**', 'valgrind.supp', '.github/workflows/ci.yml') }}
+          restore-keys: |
+            ghosttykit-v3-${{ runner.os }}-${{ runner.arch }}-zig${{ steps.toolchain.outputs.zig }}-
+
+      # Only an exact hit of that key is the core this tree would build, and only with its
+      # pieces there: the library itself, not only the folder, and the resources. A cache from
+      # an older key is a head start for Zig, not a result.
+      - name: Is the restored core this tree's
+        id: restored
+        run: |
+          build=true
+          library=$(find macos/GhosttyKit.xcframework -name '*.a' -size +1024k 2>/dev/null | head -n 1)
+          if [ "$HIT" = true ] && [ "$IMAGE_KNOWN" = true ] && [ -n "$library" ] \
+              && [ -f macos/GhosttyKit.xcframework/Info.plist ] && [ -d zig-out/share/ghostty ]; then
+            build=false
+          fi
+          echo "Exact hit: ${HIT:-false}. The core is built: $build"
+          echo "build=$build" >> "$GITHUB_OUTPUT"
+        env:
+          HIT: ${{ steps.core.outputs.cache-hit }}
+          IMAGE_KNOWN: ${{ steps.toolchain.outputs.image-known }}
+
+      # Not on an exact hit. Zig's own cache does not carry over to a new checkout: with every
+      # file restored and nothing changed it still compiled most of the core again, seven
+      # minutes of every run, and then wrote the same xcframework the cache already held.
+      # The version is fixed because the commit's id is otherwise compiled in, and every
+      # commit would be a different core.
       - name: Build the Zig core
-        run: zig build -Dversion-string=0.0.0-ci -Doptimize=ReleaseFast -Dxcframework-target=native -Demit-macos-app=false
+        if: ${{ steps.restored.outputs.build != 'false' }}
+        run: |
+          # What an older cache left is not this tree's: a file this build no longer writes
+          # must not be saved with it.
+          rm -rf zig-out macos/GhosttyKit.xcframework
+          zig build -Dversion-string=0.0.0-ci -Doptimize=ReleaseFast -Dxcframework-target=native -Demit-macos-app=false
+
+      # Saved here, as soon as it is built, not at the end of the job: nothing the lint, the
+      # app's build or the tests do in this folder afterwards can get into it, and a run whose
+      # tests fail still leaves the core for the next one. If this key is already kept (its
+      # cache had a piece missing), the save says so and the job goes on.
+      - name: Keep the Zig core
+        if: ${{ steps.restored.outputs.build != 'false' && steps.toolchain.outputs.image-known == 'true' }}
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            macos/GhosttyKit.xcframework
+            zig-out
+            .zig-global-cache
+            .zig-cache
+          key: ${{ steps.core.outputs.cache-primary-key }}
 
       # All of ci-checks.sh, on macOS: this is the check, and nothing is built for a tree
       # that fails it. It also runs when the core didn't build, so that is never all a run says.
@@ -154,12 +264,15 @@ jobs:
           fi
           grep -E '\*\* ' "$DEBUG_LOG" || true
 
-      # For the jobs below, which watch this build run on older macOS. A tar keeps the app's
-      # symbolic links and its signature, which an artifact's own zip would not.
+      # For the job below, which watches this build run on older macOS: on the pushes it runs
+      # for. A tar keeps the app's symbolic links and its signature, which an artifact's own
+      # zip would not.
       - name: Pack the app
+        if: ${{ github.event_name == 'push' && (github.ref == 'refs/heads/dev' || github.ref == 'refs/heads/custom') }}
         run: tar -C macos/build/ReleaseLocal -cf "$RUNNER_TEMP/Tellurion-app.tar" Ghostty.app
 
       - name: Keep the app for the launch tests
+        if: ${{ github.event_name == 'push' && (github.ref == 'refs/heads/dev' || github.ref == 'refs/heads/custom') }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: tellurion-app
@@ -237,9 +350,15 @@ jobs:
   # the same size, and report no freeze or memory trouble about itself (launch-test.sh).
   # GitHub no longer hosts runners for macOS 13 or 14 (a macos-14 job is cancelled before it
   # starts), so 15 is the oldest this can reach: the version that lookup failed on.
+  #
+  # Only on pushes to dev and custom, not on pull requests: it waits for a second Mac, which
+  # a pull request then doesn't. The catch: a launch problem on macOS 15 is found after the
+  # change is merged to dev, not before. It is still found before a release, which is built
+  # from custom.
   launch-test:
     name: Launch on ${{ matrix.os }}
     needs: build-and-test
+    if: ${{ !cancelled() && needs.build-and-test.result == 'success' && github.event_name == 'push' && (github.ref == 'refs/heads/dev' || github.ref == 'refs/heads/custom') }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 15
     strategy:

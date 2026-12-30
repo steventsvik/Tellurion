@@ -123,6 +123,9 @@ struct DreamPage: View {
     var looking = false
     var rewriting: UUID?
     var problem: String?
+    /// The time "Last dream … ago" is counted from; nil is the clock. A picture of the page
+    /// gives one, so it's drawn the same every time.
+    var now: Date?
     let thinker: DreamMode.Thinker
     let act: Actions
     @State var open: UUID?
@@ -205,7 +208,14 @@ struct DreamPage: View {
     private var status: String {
         if let step { return step + "…" }
         guard let last = project.dreams.last else { return looking ? "Reading your sessions…" : "Hasn't dreamt yet" }
-        return "Last dream \(last.date.formatted(.relative(presentation: .named))): \(Self.words(last))"
+        return "Last dream \(Self.ago(last.date, now: now)): \(Self.words(last))"
+    }
+
+    /// "2 hours ago", counted from the clock, or from `now` when one is given: the date is
+    /// then moved to be as long before the clock as it was before `now`.
+    static func ago(_ date: Date, now: Date?) -> String {
+        let shown = now.map { Date().addingTimeInterval(date.timeIntervalSince($0)) } ?? date
+        return shown.formatted(.relative(presentation: .named))
     }
 
     static func words(_ dream: DreamRecord) -> String {
