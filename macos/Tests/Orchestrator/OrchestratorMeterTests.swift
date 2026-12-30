@@ -4,12 +4,6 @@ import Testing
 
 /// What an orchestrator's wired agents use, read from their sessions turn by turn.
 struct OrchestratorMeterTests {
-    private func scratch() throws -> URL {
-        let url = FileManager.default.temporaryDirectory.appendingPathComponent("meter-\(UUID().uuidString)", isDirectory: true)
-        try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
-        return url
-    }
-
     /// One reply in a Claude Code transcript.
     private func reply(_ id: String, input: Int, output: Int, model: String = "claude-fable-5-2") -> String {
         #"{"type":"assistant","message":{"id":"\#(id)","model":"\#(model)","usage":{"input_tokens":\#(input),"output_tokens":\#(output)}}}"# + "\n"
@@ -30,7 +24,7 @@ struct OrchestratorMeterTests {
     }
 
     @Test func aSessionThatWasGoingIsMeasuredFromWhereItStood() async throws {
-        let folder = try scratch()
+        let folder = try ScratchFolder.make("meter")
         defer { try? FileManager.default.removeItem(at: folder) }
         let file = folder.appendingPathComponent("a.jsonl")
         try append(reply("m1", input: 500_000, output: 9000), to: file)
@@ -49,7 +43,7 @@ struct OrchestratorMeterTests {
     }
 
     @Test func aSessionStartedDuringTheRunCountsWhole() async throws {
-        let folder = try scratch()
+        let folder = try ScratchFolder.make("meter")
         defer { try? FileManager.default.removeItem(at: folder) }
         let file = folder.appendingPathComponent("b.jsonl")
         let meter = OrchestratorMeter(since: Date().addingTimeInterval(-60))
@@ -59,7 +53,7 @@ struct OrchestratorMeterTests {
     }
 
     @Test func aModelWithNoPriceHasTokensAndNoCost() async throws {
-        let folder = try scratch()
+        let folder = try ScratchFolder.make("meter")
         defer { try? FileManager.default.removeItem(at: folder) }
         let file = folder.appendingPathComponent("c.jsonl")
         let meter = OrchestratorMeter(since: Date().addingTimeInterval(-60))
@@ -86,7 +80,7 @@ struct OrchestratorMeterTests {
     }
 
     @Test func whatAgentsUsedIsKeptWithTheRunAndDoesNotReopenIt() throws {
-        let folder = try scratch()
+        let folder = try ScratchFolder.make("meter")
         defer { try? FileManager.default.removeItem(at: folder) }
         let header = header()
         let journal = OrchestratorJournal(header, in: folder)
@@ -107,7 +101,7 @@ struct OrchestratorMeterTests {
     }
 
     @Test func spendSomeoneElseWroteIsCutToSize() throws {
-        let folder = try scratch()
+        let folder = try ScratchFolder.make("meter")
         defer { try? FileManager.default.removeItem(at: folder) }
         let header = header()
         OrchestratorJournal(header, in: folder).add(.init(turn: 1, started: header.started, seconds: 1))
@@ -133,7 +127,7 @@ struct OrchestratorMeterTests {
     }
 
     @Test @MainActor func aTurnsWorkIsCostedWhenTheNextTurnBegins() async throws {
-        let folder = try scratch()
+        let folder = try ScratchFolder.make("meter")
         defer { try? FileManager.default.removeItem(at: folder) }
         let transcript = folder.appendingPathComponent("session.jsonl")
         try append(reply("old", input: 800_000, output: 20_000), to: transcript)

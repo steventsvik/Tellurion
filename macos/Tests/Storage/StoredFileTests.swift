@@ -7,14 +7,8 @@ import Testing
 struct StoredFileTests {
     private let log = StoredFile.logger("Tests")
 
-    private func scratch() throws -> URL {
-        let url = FileManager.default.temporaryDirectory.appendingPathComponent("stored-\(UUID().uuidString)", isDirectory: true)
-        try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
-        return url
-    }
-
     @Test func writingMakesTheFolderAndReplacesTheFile() throws {
-        let root = try scratch()
+        let root = try ScratchFolder.make("stored")
         defer { try? FileManager.default.removeItem(at: root) }
         let file = root.appendingPathComponent("a/b/presets.json")
         #expect(StoredFile.write(json: ["b": 2, "a": 1], to: file, what: "test", log: log))
@@ -24,7 +18,7 @@ struct StoredFileTests {
     }
 
     @Test func aWriteThatFailsSaysSo() throws {
-        let root = try scratch()
+        let root = try ScratchFolder.make("stored")
         defer { try? FileManager.default.removeItem(at: root) }
         // A file where the folder should be: neither the folder nor the file can be made.
         let blocker = root.appendingPathComponent("blocker")
@@ -33,7 +27,7 @@ struct StoredFileTests {
     }
 
     @Test func removingAFileThatIsntThereIsFine() throws {
-        let root = try scratch()
+        let root = try ScratchFolder.make("stored")
         defer { try? FileManager.default.removeItem(at: root) }
         let file = root.appendingPathComponent("gone.json")
         StoredFile.remove(file, what: "test", log: log)

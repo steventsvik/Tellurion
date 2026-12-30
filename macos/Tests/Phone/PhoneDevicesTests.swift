@@ -5,17 +5,11 @@ import Testing
 /// Saving the paired phones (PhoneDevices.write): private to the user, and a failure is
 /// reported, since a phone that was removed must not come back.
 struct PhoneDevicesTests {
-    private func scratch() throws -> URL {
-        let url = FileManager.default.temporaryDirectory.appendingPathComponent("phones-\(UUID().uuidString)", isDirectory: true)
-        try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
-        return url
-    }
-
     private let phone = PhoneDevice(id: "one", name: "Phone", tokenHash: String(repeating: "a", count: 64),
                                     paired: Date(timeIntervalSince1970: 1_700_000_000), lastSeen: nil, login: "someone@example.com")
 
     @Test func theListIsWrittenReadableOnlyByTheUser() throws {
-        let root = try scratch()
+        let root = try ScratchFolder.make("phones")
         defer { try? FileManager.default.removeItem(at: root) }
         let file = root.appendingPathComponent("support/phone-devices.json")
         #expect(PhoneDevices.write([phone], to: file))
@@ -30,7 +24,7 @@ struct PhoneDevicesTests {
     }
 
     @Test func aWriteThatFailsSaysSo() throws {
-        let root = try scratch()
+        let root = try ScratchFolder.make("phones")
         defer { try? FileManager.default.removeItem(at: root) }
         let blocker = root.appendingPathComponent("blocker")
         try Data().write(to: blocker)

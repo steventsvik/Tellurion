@@ -7,12 +7,6 @@ import Testing
 struct AgentRaceScoreTests {
     // MARK: Helpers
 
-    private func scratch() throws -> URL {
-        let url = FileManager.default.temporaryDirectory.appendingPathComponent("race-scores-\(UUID().uuidString)", isDirectory: true)
-        try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
-        return url
-    }
-
     private func race(task: String = "Fix the crash on launch", agents: [String] = ["claude", "codex"],
                       created: Date = Date(timeIntervalSinceReferenceDate: 800_000_000)) -> AgentRace {
         var numbers: [String: Int] = [:]
@@ -247,7 +241,7 @@ struct AgentRaceScoreTests {
     }
 
     @Test func theModelIsReadFromATranscriptFile() throws {
-        let root = try scratch()
+        let root = try ScratchFolder.make("race-scores")
         defer { try? FileManager.default.removeItem(at: root) }
         let file = root.appendingPathComponent("session.jsonl")
         let filler = String(repeating: #"{"type":"user","message":{"content":"x"}}"# + "\n", count: 9000)
@@ -502,7 +496,7 @@ struct AgentRaceScoreTests {
     }
 
     @Test func theHistorySurvivesARestart() throws {
-        let root = try scratch()
+        let root = try ScratchFolder.make("race-scores")
         defer { try? FileManager.default.removeItem(at: root) }
         let file = root.appendingPathComponent("nested/race-scores.json")
         let scores = AgentRaceScores(file: file)
@@ -524,7 +518,7 @@ struct AgentRaceScoreTests {
     }
 
     @Test func anUnreadableHistoryIsKeptAside() throws {
-        let root = try scratch()
+        let root = try ScratchFolder.make("race-scores")
         defer { try? FileManager.default.removeItem(at: root) }
         let file = root.appendingPathComponent("race-scores.json")
         let damaged = Data(#"[{"id":"race-1","title":"Fix th"#.utf8)
@@ -545,7 +539,7 @@ struct AgentRaceScoreTests {
     }
 
     @Test func oneBadRecordDoesntLoseTheRest() throws {
-        let root = try scratch()
+        let root = try ScratchFolder.make("race-scores")
         defer { try? FileManager.default.removeItem(at: root) }
         let file = root.appendingPathComponent("race-scores.json")
         let good = decided(1, winner: "codex")
