@@ -1,4 +1,4 @@
-// A probe of the checks: this line changes nothing the build makes.
+// A probe of the checks, second time: this line changes nothing the build makes.
 const std = @import("std");
 const build_config = @import("build_config.zig");
 
