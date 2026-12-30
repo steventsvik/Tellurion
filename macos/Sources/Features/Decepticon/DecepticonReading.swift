@@ -49,7 +49,7 @@ extension DecepticonWorkspace {
 
     nonisolated static func summary(of doctor: String) -> String {
         if doctorProblem(doctor) {
-            return "Decepticon's diagnostics found a problem. Run `decepticon doctor` in the console to see which."
+            return "Decepticon's diagnostics found a problem. Run `\(typedLauncher) doctor --no-update` in the console to see which."
         }
         if let data = doctor.data(using: .utf8),
            let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any], object["ok"] as? Bool == true {
@@ -64,6 +64,13 @@ extension DecepticonScope {
     /// Whether the engagement already has the file its scope is enforced from.
     static func exists(name: String, home: URL = DecepticonEnvironment.home) -> Bool {
         FileManager.default.fileExists(atPath: home.appendingPathComponent("workspace/\(name)/plan/roe.json").path)
+    }
+
+    /// Whether the name is in use in Decepticon's workspace by anything but an empty folder.
+    static func taken(name: String, home: URL = DecepticonEnvironment.home) -> Bool {
+        let root = home.appendingPathComponent("workspace/\(name)")
+        guard (try? FileManager.default.attributesOfItem(atPath: root.path)) != nil else { return false }
+        return (try? FileManager.default.contentsOfDirectory(atPath: root.path))?.isEmpty != true
     }
 }
 /// How many of Decepticon's requests wait for the user, and nothing else. The sidebar is in

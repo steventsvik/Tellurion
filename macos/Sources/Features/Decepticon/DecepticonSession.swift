@@ -2,8 +2,10 @@
 import Foundation
 
 /// Starts an engagement's run over `decepticon mcp serve`, Decepticon's own interface for
-/// programs, so the scope it enforces (`plan/roe.json`) is made from the form's targets and
-/// exclusions and not from anything said in a chat.
+/// programs. The scope the run is held to is not made here: release 2.2.2's start tool writes
+/// one where the run doesn't read it, so Tellurion has written `plan/roe.json` itself by now
+/// (see `DecepticonScope.create`). The tool is still given the same targets and exclusions:
+/// it refuses to start without any, and they are what the run is told to test.
 ///
 /// It is a conversation: a request, its answer, then the next. So the launcher is run here
 /// and not through `ProcessRunner`, which runs a program to its end. Both of its outputs are
