@@ -3,7 +3,7 @@ import AppKit
 import SwiftUI
 
 struct DecepticonWorkspaceView: View {
-    @ObservedObject private var model = DecepticonWorkspace.shared
+    @ObservedObject var model = DecepticonWorkspace.shared
 
     var body: some View {
         ZStack {
@@ -166,7 +166,7 @@ struct DecepticonWorkspaceView: View {
 
     // MARK: Overview
 
-    private var overview: some View {
+    var overview: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
                 if let docker = DecepticonDocker.text(model.docker), model.state != .unknown {
@@ -208,7 +208,7 @@ struct DecepticonWorkspaceView: View {
         }
     }
 
-    private var otherLauncherCard: some View {
+    var otherLauncherCard: some View {
         VStack(alignment: .leading, spacing: 12) {
             Text(DecepticonPin.notPinnedText)
                 .font(Tellurion.font(.heading, weight: .semibold))
@@ -228,7 +228,7 @@ struct DecepticonWorkspaceView: View {
         .tellurionPanel(fill: Tellurion.raised)
     }
 
-    private var filesCard: some View {
+    var filesCard: some View {
         VStack(alignment: .leading, spacing: 12) {
             Text(DecepticonStack.cardTitle)
                 .font(Tellurion.font(.heading, weight: .semibold))
@@ -428,7 +428,7 @@ struct DecepticonWorkspaceView: View {
 
     // MARK: Engagements
 
-    private var engagements: some View {
+    var engagements: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 12) {
                 Text("Engagements")
@@ -480,7 +480,7 @@ struct DecepticonWorkspaceView: View {
 
     // MARK: Console
 
-    private var console: some View {
+    var console: some View {
         VStack(spacing: 0) {
             HStack(spacing: 8) {
                 Image(systemName: "apple.terminal")
@@ -512,7 +512,7 @@ struct DecepticonWorkspaceView: View {
 
     // MARK: Diagnostics
 
-    private var diagnostics: some View {
+    var diagnostics: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
                 Text("Version, data and checks")
