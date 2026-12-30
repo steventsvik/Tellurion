@@ -252,6 +252,9 @@ struct VerticalTabsSidebar: View {
                     .padding(.horizontal, 14)
                     .padding(.top, 12)
                     .padding(.bottom, 4)
+                    if settings.isOn(.decepticon) {
+                        DecepticonSidebarRow()
+                    }
                     ForEach(items(excluding: isLocalhost)) { item in
                         switch item {
                         case .tab(let index, let entry):
@@ -345,6 +348,48 @@ struct VerticalTabsSidebar: View {
             inProject: inProject,
             branchInProjectHeader: branchInProjectHeader,
             onToggleCollapse: { collapse.toggle(entry.id) })
+    }
+
+    private struct DecepticonSidebarRow: View {
+        @State private var hovering = false
+
+        var body: some View {
+            Button {
+                DecepticonWindow.show()
+            } label: {
+                HStack(spacing: 9) {
+                    Image(systemName: "shield.lefthalf.filled")
+                        .font(.system(size: 12, weight: .bold))
+                        .foregroundColor(Tellurion.gold)
+                        .frame(width: 28, height: 28)
+                        .background(RoundedRectangle(cornerRadius: Tellurion.Radius.control)
+                            .fill(Tellurion.gold.opacity(0.12)))
+                        .overlay(RoundedRectangle(cornerRadius: Tellurion.Radius.control)
+                            .strokeBorder(Tellurion.gold.opacity(0.35), lineWidth: 1))
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text("Decepticon")
+                            .font(Tellurion.font(.label, weight: .semibold))
+                            .foregroundColor(Tellurion.text)
+                        Text("Red team engagements")
+                            .font(Tellurion.font(.micro))
+                            .foregroundColor(Tellurion.muted)
+                            .lineLimit(1)
+                    }
+                    Spacer(minLength: 0)
+                    Image(systemName: "chevron.right")
+                        .font(.system(size: 9, weight: .semibold))
+                        .foregroundColor(Tellurion.dim)
+                }
+                .padding(.horizontal, 9)
+                .padding(.vertical, 5)
+                .background(RoundedRectangle(cornerRadius: Tellurion.Radius.card)
+                    .fill(hovering ? Tellurion.raised : .clear))
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .onHover { hovering = $0 }
+            .help("Open Decepticon")
+        }
     }
 
     /// The terminal's own background, a shade deeper (just a touch on a light design,

@@ -49,6 +49,7 @@ enum TellurionFeature: String, CaseIterable, Identifiable {
     case dreams
     case studio
     case pentest
+    case decepticon
     case agentCommand
     case scheduled
     case inbox
@@ -103,6 +104,7 @@ enum TellurionFeature: String, CaseIterable, Identifiable {
         case .smallJobs: return "Small jobs on this Mac"
         case .glasses: return "Glasses"
         case .pentest: return "ARTEX Pentest"
+        case .decepticon: return "Decepticon"
         case .agentCommand: return "Agents start sessions"
         case .scheduled: return "Scheduled tasks"
         case .inbox: return "Inbox"
@@ -162,6 +164,7 @@ enum TellurionFeature: String, CaseIterable, Identifiable {
         case .journal: return "One record of what happens across every project (what agents were asked and finished, orchestrator commands, standing agents' runs, notes and answers), written on this Mac by no model, and a briefing from it for any agent"
         case .inbox: return "GitHub issues assigned to you and reviews asked of you, for the projects you have open, read through your own gh. One click starts an agent on an issue in a branch named for it"
         case .pentest: return "Autonomous penetration tests of targets you're authorized to test, run by ARTEX in Docker on this Mac with a Venice model, from a window with its tasks, findings and recorded traffic"
+        case .decepticon: return "Autonomous red-team engagements with Decepticon, for targets you're authorized to test: one pinned version, installed on your click, started only from a form with a scope, a spending cap and approvals. Its data is in ~/.decepticon and its launcher in ~/.local/bin, not in Tellurion's folders"
         case .webTool: return "One web search and page reader for Claude Code and Codex: Exa without a key, then a SearXNG on this Mac, then the agent's own search. Links to YouTube, GitHub, Reddit and the like go through Agent Reach if you've installed it. Its window connects the agents"
         }
     }
@@ -185,7 +188,7 @@ enum TellurionFeature: String, CaseIterable, Identifiable {
         case .skills: return "U"
         case .environment: return "N"
         case .proof, .undo, .checks, .usage, .ports, .git, .sharedMemory, .phone, .localModels, .menuBar,
-             .webTiles, .ink, .documents, .diagrams, .accounts, .missionMap, .conflicts, .media, .budgets, .smallJobs, .glasses, .flightRules, .pentest, .agentCommand, .scheduled, .inbox, .simulator, .webTool: return nil
+             .webTiles, .ink, .documents, .diagrams, .accounts, .missionMap, .conflicts, .media, .budgets, .smallJobs, .glasses, .flightRules, .pentest, .decepticon, .agentCommand, .scheduled, .inbox, .simulator, .webTool: return nil
         }
     }
 
@@ -259,11 +262,17 @@ final class TellurionSettings: ObservableObject {
     /// Off until you turn them on, whatever the preset: they change where something is done,
     /// or (ARTEX, proof of work) do something nobody should find switched on for them. The web
     /// tool is added to agents' own settings, which is theirs to ask for.
-    static let optIn: Set<TellurionFeature> = [.smallJobs, .pentest, .proof, .proofs, .experiments, .dreams, .studio, .webTool]
+    /// Every tool the Dark Side lists is one of them, by being listed.
+    static let optIn: Set<TellurionFeature> = Set([.smallJobs, .proof, .proofs, .experiments, .dreams, .studio, .webTool]).union(DarkSide.features)
 
     /// Whether `feature` is on. Safe from any thread.
     static func isOn(_ feature: TellurionFeature) -> Bool {
-        UserDefaults.standard.object(forKey: feature.key) as? Bool ?? !optIn.contains(feature)
+        isOn(feature, stored: UserDefaults.standard.object(forKey: feature.key) as? Bool)
+    }
+
+    /// What was chosen stands, on or off; with nothing chosen, a feature is on unless it is opt-in.
+    static func isOn(_ feature: TellurionFeature, stored: Bool?) -> Bool {
+        stored ?? !optIn.contains(feature)
     }
 
     func isOn(_ feature: TellurionFeature) -> Bool { Self.isOn(feature) }
@@ -271,6 +280,12 @@ final class TellurionSettings: ObservableObject {
     func set(_ feature: TellurionFeature, on: Bool) {
         guard Self.isOn(feature) != on else { return }
         objectWillChange.send()
+        // Decepticon's services outlive the switch: it asks about them first, and comes back
+        // here once that is answered.
+        if feature == .decepticon, !on, !DecepticonTurnOff.passing {
+            Task { @MainActor in DecepticonTurnOff.begin() }
+            return
+        }
         // Closed while still on: a feature that's off can close but never open.
         if !on {
             SidebarPages.shared.turningOff(feature)
@@ -283,7 +298,17 @@ final class TellurionSettings: ObservableObject {
     }
 
     func apply(_ preset: TellurionPreset) {
-        for feature in TellurionFeature.allCases where !Self.optIn.contains(feature) { set(feature, on: preset.features.contains(feature)) }
+        let wanted = Self.presetFeatures(preset)
+        for feature in TellurionFeature.allCases {
+            if let on = wanted[feature] { set(feature, on: on) }
+        }
+    }
+
+    /// What applying `preset` sets, and to what. An opt-in feature is never among them.
+    static func presetFeatures(_ preset: TellurionPreset) -> [TellurionFeature: Bool] {
+        var result: [TellurionFeature: Bool] = [:]
+        for feature in TellurionFeature.allCases where !optIn.contains(feature) { result[feature] = preset.features.contains(feature) }
+        return result
     }
 
     /// The preset matching the current switches, if any.
@@ -327,9 +352,13 @@ final class TellurionSettings: ObservableObject {
         }
     }
 
+    /// The only features whose switch starts or stops something by itself.
+    static let clocked: Set<TellurionFeature> = [.scheduled, .dreams]
+
     /// What a feature does by the clock starts and stops with its switch, not at the next launch.
     /// Called once the switch is set: that's what the clocks look at.
     private static func setClock(of feature: TellurionFeature, on: Bool) {
+        guard clocked.contains(feature) else { return }
         switch feature {
         case .scheduled: ScheduledTasks.shared.start()
         case .dreams where on: DreamMode.shared.start()
@@ -430,6 +459,9 @@ final class TellurionSettings: ObservableObject {
         case .pentest:
             AgentToolWindows.close(id: ArtexPentestWindow.windowID)
             Task { @MainActor in ArtexPentestModel.shared.turnedOff() }
+        case .decepticon:
+            AgentToolWindows.close(id: DecepticonWindow.windowID)
+            Task { @MainActor in DecepticonWorkspace.shared.turnedOff() }
         case .journal:
             AgentToolWindows.close(id: JournalWindow.windowID)
         case .webTool:

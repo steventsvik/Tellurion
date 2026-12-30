@@ -152,6 +152,7 @@ private struct ToolsPanel: View {
         ]
         let mac = [
             tool(.background, "gauge.with.dots.needle.67percent", "Background processes", "Servers and agents left running", HousekeepingWindow.show),
+            tool(.decepticon, "shield.lefthalf.filled", "Decepticon", "Red team engagements you start from a form", DecepticonWindow.show),
         ]
         let window: [Tool?] = [
             // Layout arranges a window of tabs; a board is arranged on the board (Auto Layout).

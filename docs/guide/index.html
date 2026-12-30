@@ -170,6 +170,7 @@ footer.site p { margin: 0 0 8px; max-width: 72ch; }
       <p><a href="#your-app-and-your-mac">Your app and your Mac</a></p>
       <ul>
         <li><a href="#security-test-your-own-app">Security test your own app</a></li>
+        <li><a href="#red-team-engagements">Red-team engagements</a></li>
         <li><a href="#see-your-backend">See your backend</a></li>
         <li class="sub"><a href="#database">Database</a></li>
         <li><a href="#visual-fix">Visual Fix</a></li>
@@ -683,11 +684,28 @@ and workers test a target and report what they find. Only test what you own or h
 <li><strong>Your rules go with the test:</strong> what's forbidden, the request rate, documents about the target, and a recorded browser session (HAR) to start from. Rules guide the model; the scope is what's enforced.</li>
 <li><strong>Proof, not guesses:</strong> each finding comes with the request and response behind it. <strong>Confirm</strong>, <strong>Dismiss</strong> or <strong>Retest</strong> it.</li>
 <li><strong>Then fix it.</strong> Export what you confirmed as Markdown, have Claude Code or Codex read the report and fix it with a regression test, and approve the change in <a href="#review-changes">Review</a>. Tellurion never sends a report anywhere.</li>
-<li><strong>Off until you turn it on</strong> in <strong>Settings → Features</strong>. It needs Docker, and the first start builds ARTEX's images, which takes a while.</li>
+<li><strong>Off until you turn it on</strong> in <strong>Settings → Dark Side</strong>, where the tools that attack a target are kept. It needs Docker, and the first start builds ARTEX's images, which takes a while.</li>
 </ul>
 <p class="shot">
 <img src="../assets/img/fix-approve.webp" alt="Review Changes: both files of the fix approved, with the new regression tests" width="1600" height="1006" loading="lazy" decoding="async" style="width:90%">
 </p>
+<h3 id="red-team-engagements"><a href="#red-team-engagements">Red-team engagements</a></h3>
+<p>The Decepticon window runs <a href="https://github.com/BitterSecurity/Decepticon">Decepticon</a>, an open-source
+autonomous red-team agent that carries out real attack chains from a sandbox in Docker. It is the second tool on
+<strong>Settings → Dark Side</strong>, off until you turn it on there, and for targets you own or have written
+permission to test. It is your own Decepticon: its data stays in <code>~/.decepticon</code>, and removing Tellurion
+removes none of it.</p>
+<ul>
+<li><strong>It needs Docker,</strong> with about 8 GB of memory and 15 GB of disk. The window says so at once when Docker isn't installed or isn't running.</li>
+<li><strong>One release, checked.</strong> <strong>Install 2.2.2</strong> downloads that release's launcher and the two files that say which containers it starts, and compares each with a checksum built into Tellurion, again before every start. The containers are the ones tagged 2.2.2; a tag is not a checksum, so which image it names is for Decepticon's makers to say. Tellurion never updates Decepticon by itself.</li>
+<li><strong>Set it up once,</strong> with Decepticon's own setup: <strong>Run Setup in Console</strong> opens a terminal in the window and runs it, and it asks for your model provider and key there. Tellurion doesn't read them.</li>
+<li><strong>New Engagement is the one way to start.</strong> Give a name, a target, what else is in and out of scope, and what it is for. The form lists the scope as it will be enforced: a web address counts as its host, and a host is that host, not its subdomains. Tick that you own the target or are authorized to test it; nothing starts without that, and the box is unticked again after every launch.</li>
+<li><strong>The scope is written before anything starts</strong> and can't be changed afterwards. Decepticon refuses what is outside it. A different authorization is a new engagement.</li>
+<li><strong>Limits you set:</strong> a spending cap for the engagement and one for each agent, and a time limit. The time limit counts from <strong>Launch</strong> and is part of the scope: when it is up Decepticon refuses every further action, with Tellurion closed too. With a cap set, Decepticon makes no model call through a provider whose cost it can't count; the run then stops with a message about the budget.</li>
+<li><strong>It asks before high-impact actions,</strong> such as credential dumping, destructive actions and deploying implants, and refuses them when you don't answer in time. Release 2.2.2 also asks before every shell command and runs it after 2 minutes without an answer; <strong>Deny</strong> stops it. Each request says which of the two it is.</li>
+<li><strong>Stop Run</strong> cancels the engagement's run, and <strong>Stop Services</strong> stops Decepticon's containers. The services keep running with the window closed, so switching the tool off while they run asks whether to stop them first.</li>
+<li><strong>The console is your terminal:</strong> what you type in Decepticon's own CLI there is yours, and the form's limits and questions don't apply to it.</li>
+</ul>
 <h3 id="see-your-backend"><a href="#see-your-backend">See your backend</a></h3>
 <p class="shot">
 <img src="../assets/img/backend.webp" alt="The Backend tab: frontend, compute, data and services, with live deploy status" width="1800" height="804" loading="lazy" decoding="async">

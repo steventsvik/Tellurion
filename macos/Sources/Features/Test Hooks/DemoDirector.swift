@@ -65,6 +65,8 @@ import IOSurface
 ///     orchstate <n>           log where it stands: status, turn, plan, cost
 ///     updateprepare           write what an update's restart would bring back
 ///     toolspanel <n> <file>   draw tab n's Tools panel into a PNG, without opening it
+///     decepticon <action> […] what the Decepticon window's buttons do: open, install, form,
+///                             launch, stoprun, stop, home, console, doctor, engage, go, state, shot
 ///     lab <teach|blank> [size]  set the Model Lab up without opening it: what's on this Mac, the way to train, a blank model's size
 ///     labtext <path>          give the lab a file or folder of text to read
 ///     page <name> [part]      shows one of the rail's pages over the terminal (`inbox`, `history sessions`, …); `page none` closes it
@@ -407,6 +409,8 @@ enum DemoDirector {
         case "toolsbuttons":
             guard let target else { return }
             note("toolsbuttons \(ToolsPanelSnapshot.writeButtons(owner: target, to: rest) ? "written" : "failed")")
+        case "decepticon":
+            DecepticonWorkspace.shared.demo(arg, String(command.dropFirst("decepticon \(arg)".count)).trimmingCharacters(in: .whitespaces))
         case "lab":
             let lab = ModelLab.shared
             lab.open()

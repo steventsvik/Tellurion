@@ -10,6 +10,8 @@ struct NeedsYouSection: View {
     @State private var items: [Item] = []
     @ObservedObject private var control = AgentControl.shared
     @ObservedObject private var setups = ProjectSetupApprovals.shared
+    @ObservedObject private var decepticon = DecepticonNeeds.shared
+    @ObservedObject private var settings = TellurionSettings.shared
 
     struct Item: Identifiable, Equatable {
         let id: ObjectIdentifier
@@ -27,13 +29,40 @@ struct NeedsYouSection: View {
     }
 
     var body: some View {
-        let count = items.count + control.notes.count + control.questions.count + setups.pending.count
+        // Only when it waits for an answer: a Decepticon that is merely running needs nothing.
+        let decepticonCount = settings.isOn(.decepticon) ? decepticon.count : 0
+        let count = items.count + control.notes.count + control.questions.count + setups.pending.count + decepticonCount
         VStack(alignment: .leading, spacing: 6) {
             if count > 0 {
                 TellurionSectionLabel("Needs you") {
                     Text("\(count)").font(Tellurion.mono(.caption)).foregroundColor(Tellurion.gold)
                 }
                 .padding(.horizontal, 6)
+                if decepticonCount > 0 {
+                    Button {
+                        DecepticonWorkspace.shared.trigger(page: .overview)
+                        DecepticonWindow.show()
+                    } label: {
+                        HStack(spacing: 8) {
+                            Image(systemName: "shield.lefthalf.filled")
+                                .foregroundColor(Tellurion.gold)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(decepticonCount == 1 ? "Decepticon asks before an action" : "Decepticon asks before \(decepticonCount) actions")
+                                    .font(Tellurion.font(.label, weight: .semibold))
+                                    .foregroundColor(Tellurion.text)
+                                Text("Allow or deny it. Without an answer it is refused.")
+                                    .font(Tellurion.font(.caption))
+                                    .foregroundColor(Tellurion.muted)
+                            }
+                            Spacer()
+                            Text("Open").font(Tellurion.font(.caption)).foregroundColor(Tellurion.gold)
+                        }
+                        .padding(10)
+                        .tellurionPanel(fill: Tellurion.raised)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                }
                 ForEach(items) { item in
                     NeedsYouCard(item: item)
                         .transition(.opacity.combined(with: .move(edge: .top)))

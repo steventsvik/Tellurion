@@ -5,6 +5,11 @@ import Foundation
 /// exactly one.
 enum FeatureGroup: String, CaseIterable, Identifiable {
     case agents, review, tools, memory, models, devices, boards
+    /// The offensive security tools (`DarkSide`). Last, and apart from the others in the list.
+    case darkSide = "darkside"
+
+    /// The groups the welcome window offers: a first run doesn't offer attack tools.
+    static let welcome = allCases.filter { $0 != .darkSide }
 
     var id: String { rawValue }
 
@@ -17,6 +22,7 @@ enum FeatureGroup: String, CaseIterable, Identifiable {
         case .models: return "Models"
         case .devices: return "Phone and glasses"
         case .boards: return "Boards"
+        case .darkSide: return "Dark Side"
         }
     }
 
@@ -29,6 +35,7 @@ enum FeatureGroup: String, CaseIterable, Identifiable {
         case .models: return "Models on this Mac and from your own accounts"
         case .devices: return "Tellurion away from the keyboard"
         case .boards: return "Tiles and drawing in the Board edition"
+        case .darkSide: return "Offensive security tools. They attack real systems: use them only on targets you own or are authorized in writing to test."
         }
     }
 
@@ -41,14 +48,20 @@ enum FeatureGroup: String, CaseIterable, Identifiable {
         case .models: return "cpu"
         case .devices: return "iphone"
         case .boards: return "rectangle.3.group"
+        case .darkSide: return "moon.stars"
         }
     }
+
+    /// More words a search may find the group's features by, beside its name.
+    var words: String { self == .darkSide ? DarkSide.words : "" }
 
     var features: [TellurionFeature] { TellurionFeature.allCases.filter { $0.group == self } }
 }
 
 extension TellurionFeature {
     var group: FeatureGroup {
+        // A tool the Dark Side lists is there and nowhere else, whatever is below.
+        if DarkSide.features.contains(self) { return .darkSide }
         switch self {
         case .missionControl, .orchestrator, .scheduled, .races, .nightShift, .experiments, .proofs, .agentCommand, .inbox, .journal, .activity, .sessionSearch, .webTool:
             return .agents
@@ -58,12 +71,14 @@ extension TellurionFeature {
             return .tools
         case .memory, .sharedMemory, .skills, .dreams, .accounts:
             return .memory
-        case .localModels, .modelLab, .smallJobs, .pentest:
+        case .localModels, .modelLab, .smallJobs:
             return .models
         case .phone, .glasses:
             return .devices
         case .webTiles, .ink, .documents, .diagrams, .missionMap, .media:
             return .boards
+        case .pentest, .decepticon:
+            return .darkSide
         }
     }
 
@@ -82,7 +97,7 @@ extension TellurionFeature {
     static func matching(_ query: String) -> [TellurionFeature] {
         let words = ToolsPanelSize.words(query)
         guard !words.isEmpty else { return [] }
-        return allCases.filter { ToolsPanelSize.matches(words, title: $0.title, detail: $0.detail, group: $0.group.title) }
+        return allCases.filter { ToolsPanelSize.matches(words, title: $0.title, detail: $0.detail, group: $0.group.title + " " + $0.group.words) }
     }
 }
 

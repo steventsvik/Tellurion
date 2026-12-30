@@ -10,6 +10,10 @@ struct SettingsGroupsTests {
         #expect(Set(listed) == Set(TellurionFeature.allCases))
         for group in FeatureGroup.allCases { #expect(!group.features.isEmpty) }
         #expect(Set(SettingsPage.all.map(\.id)).count == SettingsPage.all.count)
+        #expect(SettingsPage.all.map(\.id) == ["general", "look", "agents", "review", "tools", "memory", "models", "devices", "boards", "darkside"])
+        // The two security tools left Review and safety and Models for a page of their own.
+        #expect(FeatureGroup.review.features.count == 7 && FeatureGroup.models.features.count == 3)
+        #expect(FeatureGroup.darkSide.features.count == 2)
     }
 
     @Test func aPageIsFoundByItsNameAndAnUnknownOneIsGeneral() {

@@ -217,6 +217,16 @@ struct AgentSprite: View {
                 "g.gggg.g..",
                 "..g..g....",
             ], colors: ["g": Color(rgb: 0x9B7BEA), "y": Tellurion.gold], pixel: pixel * 0.8)
+        case .decepticon:
+            PixelBitmap(rows: [
+                ".ddddddd.",
+                "dd.....dd",
+                "dd.ddd.dd",
+                "dd.dee.dd",
+                ".ddd.ddd.",
+                "..ddddd..",
+                "...ddd...",
+            ], colors: ["d": Color(rgb: 0x3DE0C7), "e": Tellurion.ink], pixel: pixel * 0.8)
         case .none:
             // A terminal: a prompt and a cursor.
             PixelBitmap(rows: [

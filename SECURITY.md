@@ -39,6 +39,16 @@ Only the latest release gets security fixes. Tellurion updates itself through
   existing logins, read-only commands only, and reads only the names of env variables.
 - **The code editor and Visual Fix stay local.** The editor only shows its own pages, and
   Visual Fix only talks to your local dev server.
+- **Decepticon is its own program, and off until you turn it on.** Tellurion installs one
+  version of its launcher (2.2.2), only on your click, and runs it only while the file's
+  SHA-256 is the one built into Tellurion. An engagement starts only from Tellurion's form,
+  with a spending cap and your confirmation that you may test the target; nothing starts by
+  itself. What Tellurion cannot change is how Decepticon is built: its containers are given
+  Docker's socket, which is control of Docker on your Mac and of the folders Docker shares;
+  all engagements use one sandbox; its model proxy, databases and agent service listen on
+  your Mac's loopback ports, protected by the passwords in its `.env`; and a host you name as
+  a target is looked up in public certificate records. Its data and keys stay in
+  `~/.decepticon`; Tellurion sets six settings of its own there and reads nothing else.
 - **Releases** are built and checked by `release.sh` (including a scan for keys, tokens and
   personal paths), signed with a Developer ID and notarized by Apple, and every release lists
   SHA-256 checksums. `install.sh` checks the checksum and the signature before it installs.

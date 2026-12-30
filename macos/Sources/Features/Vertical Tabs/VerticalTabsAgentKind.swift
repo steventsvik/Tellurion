@@ -21,6 +21,7 @@ enum VerticalTabAgentKind: String, CaseIterable {
     case qwen
     case kimi
     case mistral
+    case decepticon
     case unknown
 
     /// Resolves the `agent` field of an event ("claude", "codex", ...).
@@ -47,6 +48,7 @@ enum VerticalTabAgentKind: String, CaseIterable {
         case .qwen: return "Qwen Code"
         case .kimi: return "Kimi"
         case .mistral: return "Mistral Vibe"
+        case .decepticon: return "Decepticon"
         case .unknown: return "Agent"
         }
     }
@@ -69,7 +71,7 @@ enum VerticalTabAgentKind: String, CaseIterable {
         case .qwen: return "AgentLogo-qwen"
         case .kimi: return "AgentLogo-kimi"
         case .mistral: return "AgentLogo-mistral"
-        case .aider, .crush, .unknown: return nil
+        case .aider, .crush, .decepticon, .unknown: return nil
         }
     }
 
@@ -93,6 +95,7 @@ enum VerticalTabAgentKind: String, CaseIterable {
         case .qwen: return Color(red: 97 / 255, green: 92 / 255, blue: 237 / 255)
         case .kimi: return Color(white: 16 / 255)
         case .mistral: return Color(red: 250 / 255, green: 82 / 255, blue: 15 / 255)
+        case .decepticon: return Color(red: 0.24, green: 0.88, blue: 0.78)
         case .unknown: return Color(white: 0.45)
         }
     }
