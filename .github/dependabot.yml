@@ -3,6 +3,9 @@
 version: 2
 updates:
   - package-ecosystem: github-actions
-    directory: /
+    # The workflows, and the action they share: its own steps are pinned the same way.
+    directories:
+      - /
+      - /.github/actions/zig-core
     schedule:
       interval: weekly
