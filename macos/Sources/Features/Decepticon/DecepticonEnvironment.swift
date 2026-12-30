@@ -187,15 +187,16 @@ enum DecepticonEnvironment {
     /// The PATH an app is given when it isn't started from a shell.
     static let barePath = "/usr/bin:/bin:/usr/sbin:/sbin"
 
-    /// `current` with the folders Docker's command is kept in put first: those that are on
-    /// this Mac and aren't in it already. A PATH that has them, such as a terminal's, comes
-    /// back as it was, in its own order.
+    /// `current` with the folders Docker's command is kept in added at its end: those that
+    /// are on this Mac and aren't in it already. At the end, so that nothing in them stands in
+    /// for a program the given PATH already has: they are looked in only for what it lacks.
+    /// A PATH that has them, such as a terminal's, comes back as it was.
     static func path(_ current: String?, userHome: String = NSHomeDirectoryForUser(NSUserName()) ?? NSHomeDirectory(),
                      exists: (String) -> Bool = DecepticonEnvironment.isFolder) -> String {
         let current = (current?.isEmpty == false ? current : nil) ?? barePath
         let have = Set(current.split(separator: ":").map(String.init))
         let added = DecepticonDocker.commandFolders(home: userHome).filter { !have.contains($0) && exists($0) }
-        return (added + [current]).joined(separator: ":")
+        return ([current] + added).joined(separator: ":")
     }
 
     static func isFolder(_ path: String) -> Bool {
