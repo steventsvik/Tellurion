@@ -14,13 +14,23 @@ struct DecepticonDockerPathTests {
 
     @Test func aDockLaunchGetsTheFoldersDockerIsIn() {
         // Homebrew on Apple silicon, as with Colima.
-        #expect(path(DecepticonEnvironment.barePath, on: ["/opt/homebrew/bin"]) == "/opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:/sbin")
+        #expect(path(DecepticonEnvironment.barePath, on: ["/opt/homebrew/bin"]) == "/usr/bin:/bin:/usr/sbin:/sbin:/opt/homebrew/bin")
         // Docker Desktop: its link, the user's own folder, and the app's for the credential helper.
         let desktop: Set = ["/usr/local/bin", home + "/.docker/bin", "/Applications/Docker.app/Contents/Resources/bin"]
         #expect(path(DecepticonEnvironment.barePath, on: desktop)
-            == "/usr/local/bin:/Users/someone/.docker/bin:/Applications/Docker.app/Contents/Resources/bin:/usr/bin:/bin:/usr/sbin:/sbin")
+            == "/usr/bin:/bin:/usr/sbin:/sbin:/usr/local/bin:/Users/someone/.docker/bin:/Applications/Docker.app/Contents/Resources/bin")
         #expect(path(DecepticonEnvironment.barePath, on: [home + "/.orbstack/bin", home + "/.rd/bin"])
-            == "/Users/someone/.orbstack/bin:/Users/someone/.rd/bin:/usr/bin:/bin:/usr/sbin:/sbin")
+            == "/usr/bin:/bin:/usr/sbin:/sbin:/Users/someone/.orbstack/bin:/Users/someone/.rd/bin")
+    }
+
+    @Test func whatIsAddedShadowsNothingThePathHas() {
+        // Every folder that was given is looked in before any that was added.
+        let all = Set(DecepticonDocker.commandFolders(home: home))
+        for given in [DecepticonEnvironment.barePath, "/Users/someone/bin:/usr/bin:/bin", "/usr/local/bin:/usr/bin"] {
+            let result = path(given, on: all)
+            #expect(result.hasPrefix(given + ":"))
+            #expect(Set(result.split(separator: ":").map(String.init)).isSuperset(of: all))
+        }
     }
 
     @Test func onlyFoldersOnThisMacAreAdded() {
@@ -32,12 +42,12 @@ struct DecepticonDockerPathTests {
     @Test func aPathThatHasThemIsLeftAsItIs() {
         let terminal = "/Users/someone/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin"
         #expect(path(terminal, on: ["/opt/homebrew/bin", "/usr/local/bin"]) == terminal)
-        // One it lacks goes first; the rest keeps its order.
-        #expect(path(terminal, on: ["/opt/homebrew/bin", home + "/.docker/bin"]) == "/Users/someone/.docker/bin:" + terminal)
+        // One it lacks goes last; the rest keeps its order.
+        #expect(path(terminal, on: ["/opt/homebrew/bin", home + "/.docker/bin"]) == terminal + ":/Users/someone/.docker/bin")
     }
 
     @Test func noPathAtAllIsTheBareOne() {
-        #expect(path(nil, on: ["/opt/homebrew/bin"]) == "/opt/homebrew/bin:" + DecepticonEnvironment.barePath)
+        #expect(path(nil, on: ["/opt/homebrew/bin"]) == DecepticonEnvironment.barePath + ":/opt/homebrew/bin")
         #expect(path("", on: []) == DecepticonEnvironment.barePath)
     }
 
@@ -47,11 +57,11 @@ struct DecepticonDockerPathTests {
         let dock = ["PATH": DecepticonEnvironment.barePath, "HOME": home]
         let environment = DecepticonEnvironment.process(base: dock, home: fake.home, testCopy: false,
                                                         path: { path($0, on: ["/opt/homebrew/bin"]) })
-        #expect(environment["PATH"] == "/opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:/sbin")
+        #expect(environment["PATH"] == "/usr/bin:/bin:/usr/sbin:/sbin:/opt/homebrew/bin")
         #expect(environment["HOME"] == home)
         // With nothing said, the folders are looked for on this Mac, and what was there stays.
         let real = DecepticonEnvironment.process(base: dock, home: fake.home, testCopy: false)["PATH"] ?? ""
-        #expect(real.hasSuffix(DecepticonEnvironment.barePath))
+        #expect(real.hasPrefix(DecepticonEnvironment.barePath))
         #expect(real.split(separator: ":").allSatisfy { $0.hasPrefix("/") })
     }
 
