@@ -47,9 +47,56 @@ extension DecepticonWorkspace {
         }
     }
 
-    nonisolated static func summary(of doctor: String) -> String {
+    /// One check of `doctor --json` that failed.
+    struct FailedCheck: Equatable {
+        let name: String
+        let required: Bool
+        /// What was checked, and what Decepticon says to do about it.
+        let detail: String
+        let recovery: String
+    }
+
+    /// The checks the doctor's JSON says failed, required ones first, each in the order it
+    /// came. Everything in them is shown plain and bounded, and no more than twenty.
+    nonisolated static func failedChecks(_ output: String) -> [FailedCheck] {
+        guard let data = output.data(using: .utf8),
+              let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let rows = object["checks"] as? [[String: Any]] else { return [] }
+        let failed: [FailedCheck] = rows.prefix(64).compactMap { row in
+            guard row["ok"] as? Bool == false, let name = row["name"] as? String, !name.isEmpty else { return nil }
+            return FailedCheck(name: DecepticonText.plain(name, limit: 40), required: row["required"] as? Bool ?? true,
+                               detail: DecepticonText.plain(row["detail"] as? String ?? "", limit: 200),
+                               recovery: DecepticonText.plain(row["recovery"] as? String ?? "", limit: 240))
+        }
+        return Array((failed.filter(\.required) + failed.filter { !$0.required }).prefix(20))
+    }
+
+    /// The check that fails whenever the services are down: their agent service isn't there
+    /// to answer. It says nothing about the install.
+    nonisolated static let servicesCheck = "langgraph"
+
+    /// What the Diagnostics page shows for a doctor's answer: the checks that failed, each
+    /// with what it looked at and what Decepticon says to do. `running`: whether the services
+    /// are up, since one check fails by itself while they are stopped.
+    nonisolated static func summary(of doctor: String, running: Bool = true) -> String {
         if doctorProblem(doctor) {
-            return "Decepticon's diagnostics found a problem. Run `\(typedLauncher) doctor --no-update` in the console to see which."
+            let failed = failedChecks(doctor)
+            guard !failed.isEmpty else {
+                return "Decepticon's diagnostics found a problem. Run `\(typedLauncher) doctor --no-update` in the console to see which."
+            }
+            func line(_ check: FailedCheck) -> String {
+                var text = "• " + check.name + (check.required ? "" : " (optional)")
+                if !check.detail.isEmpty { text += ": " + check.detail }
+                if check.name == servicesCheck, !running {
+                    return text + ". Expected while the services are stopped: they start with an engagement."
+                }
+                return check.recovery.isEmpty ? text : text + ". " + check.recovery
+            }
+            let real = failed.filter { $0.required && !($0.name == servicesCheck && !running) }
+            let head = real.isEmpty
+                ? "Decepticon's diagnostics found nothing that keeps it from starting. What they list:"
+                : "Decepticon's diagnostics found \(real.count == 1 ? "a problem" : "\(real.count) problems"):"
+            return ([head] + failed.map(line)).joined(separator: "\n")
         }
         if let data = doctor.data(using: .utf8),
            let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any], object["ok"] as? Bool == true {

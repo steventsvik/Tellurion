@@ -100,9 +100,6 @@ jobs:
     # The Xcode 27 image, the toolchain the app is built with.
     runs-on: xcode-27
     timeout-minutes: 120
-    env:
-      ZIG_GLOBAL_CACHE_DIR: ${{ github.workspace }}/.zig-global-cache
-      ZIG_LOCAL_CACHE_DIR: ${{ github.workspace }}/.zig-cache
     steps:
       # Actions are pinned to a commit, with the version it is beside it: a tag can be moved
       # to other code, a commit can't. Dependabot proposes the updates (.github/dependabot.yml).
@@ -120,100 +117,11 @@ jobs:
             echo "$status" > "$RUNNER_TEMP/ci-checks.status"
           ) > /dev/null 2>&1 < /dev/null &
 
-      - name: Zig 0.17 from Homebrew
-        # The same build CLAUDE.md uses; Ghostty 1.4 needs Zig 0.17.
-        run: |
-          brew install zig
-          echo "$(brew --prefix zig)/bin" >> "$GITHUB_PATH"
-
-      # Before the cache, because the key names them: a core built by another Zig, against
-      # another Xcode and SDK, or on another runner image is never reused. The image is there
-      # for the tools the build takes from it without saying which: pandoc, which decides
-      # whether the man pages are written at all, and msgfmt, which makes the translations.
-      - name: Toolchain
-        id: toolchain
-        run: |
-          xcodebuild -version
-          xcrun --sdk macosx --show-sdk-version
-          zig version
-          {
-            echo "zig=$(zig version)"
-            echo "xcode=$(xcodebuild -version | tr -s ' \n' '--' | sed 's/-*$//')"
-            echo "sdk=$(xcrun --sdk macosx --show-sdk-version)"
-            echo "image=${ImageOS:-}-${ImageVersion:-}"
-          } >> "$GITHUB_OUTPUT"
-          # GitHub's images say which they are. Where one doesn't, nothing is reused.
-          if [ -n "${ImageOS:-}" ] && [ -n "${ImageVersion:-}" ]; then
-            echo "Runner image: $ImageOS $ImageVersion"
-            echo "image-known=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "The runner does not say which image it is: the core is built."
-            echo "image-known=false" >> "$GITHUB_OUTPUT"
-          fi
-
-      # What the core's build writes: the xcframework, and zig-out/share (shell completions,
-      # themes, locales), which the app copies in as resources. Zig's own caches are kept too,
-      # for the builds that do run. The key is everything the build depends on: the Zig, Xcode
-      # and SDK versions, the runner image, every folder the build files read, and this file,
-      # which has the build's flags. Only restored here; "Keep the Zig core" saves it.
-      - name: Restore the Zig core
-        id: core
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: |
-            macos/GhosttyKit.xcframework
-            zig-out
-            .zig-global-cache
-            .zig-cache
-          key: ghosttykit-v3-${{ runner.os }}-${{ runner.arch }}-zig${{ steps.toolchain.outputs.zig }}-${{ steps.toolchain.outputs.xcode }}-sdk${{ steps.toolchain.outputs.sdk }}-image${{ steps.toolchain.outputs.image }}-${{ hashFiles('build.zig', 'build.zig.zon', 'src/**', 'pkg/**', 'include/**', 'vendor/**', 'po/**', 'dist/**', 'images/**', 'valgrind.supp', '.github/workflows/ci.yml') }}
-          restore-keys: |
-            ghosttykit-v3-${{ runner.os }}-${{ runner.arch }}-zig${{ steps.toolchain.outputs.zig }}-
-
-      # Only an exact hit of that key is the core this tree would build, and only with its
-      # pieces there: the library itself, not only the folder, and the resources. A cache from
-      # an older key is a head start for Zig, not a result.
-      - name: Is the restored core this tree's
-        id: restored
-        run: |
-          build=true
-          library=$(find macos/GhosttyKit.xcframework -name '*.a' -size +1024k 2>/dev/null | head -n 1)
-          if [ "$HIT" = true ] && [ "$IMAGE_KNOWN" = true ] && [ -n "$library" ] \
-              && [ -f macos/GhosttyKit.xcframework/Info.plist ] && [ -d zig-out/share/ghostty ]; then
-            build=false
-          fi
-          echo "Exact hit: ${HIT:-false}. The core is built: $build"
-          echo "build=$build" >> "$GITHUB_OUTPUT"
-        env:
-          HIT: ${{ steps.core.outputs.cache-hit }}
-          IMAGE_KNOWN: ${{ steps.toolchain.outputs.image-known }}
-
-      # Not on an exact hit. Zig's own cache does not carry over to a new checkout: with every
-      # file restored and nothing changed it still compiled most of the core again, seven
-      # minutes of every run, and then wrote the same xcframework the cache already held.
-      # The version is fixed because the commit's id is otherwise compiled in, and every
-      # commit would be a different core.
-      - name: Build the Zig core
-        if: ${{ steps.restored.outputs.build != 'false' }}
-        run: |
-          # What an older cache left is not this tree's: a file this build no longer writes
-          # must not be saved with it.
-          rm -rf zig-out macos/GhosttyKit.xcframework
-          zig build -Dversion-string=0.0.0-ci -Doptimize=ReleaseFast -Dxcframework-target=native -Demit-macos-app=false
-
-      # Saved here, as soon as it is built, not at the end of the job: nothing the lint, the
-      # app's build or the tests do in this folder afterwards can get into it, and a run whose
-      # tests fail still leaves the core for the next one. If this key is already kept (its
-      # cache had a piece missing), the save says so and the job goes on.
-      - name: Keep the Zig core
-        if: ${{ steps.restored.outputs.build != 'false' && steps.toolchain.outputs.image-known == 'true' }}
-        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: |
-            macos/GhosttyKit.xcframework
-            zig-out
-            .zig-global-cache
-            .zig-cache
-          key: ${{ steps.core.outputs.cache-primary-key }}
+      # Zig, then the core: restored when the cache has this tree's, built and saved when it
+      # hasn't. The key, the test for "this tree's" and the build's flags are in the action,
+      # which the daily repeat of the unit tests uses too.
+      - name: The Zig core
+        uses: ./.github/actions/zig-core
 
       # All of ci-checks.sh, on macOS: this is the check, and nothing is built for a tree
       # that fails it. It also runs when the core didn't build, so that is never all a run says.
@@ -324,6 +232,28 @@ jobs:
           echo "The end of the log:"
           tail -n 40 "$LOG"
           exit "$status"
+
+      # The step above shows the last lines of its log, about 150 of some 2,400 tests, so a
+      # run could not say which suite or test is slow, or how much of the step is not tests.
+      # This reads the result bundle and the log and puts the parts of the step, the slowest
+      # suites and the slowest tests on the run's page; every suite and test goes into the
+      # artifact below. It only reports (ci_test_times.py): no test is run or judged here,
+      # and after a failed or stopped run it says what it can.
+      - name: Where the unit tests' time went
+        if: ${{ !cancelled() }}
+        run: |
+          python3 ci_test_times.py --results "$RUNNER_TEMP/unit-tests.xcresult" \
+            --log "$RUNNER_TEMP/unit-tests.log" --out "$RUNNER_TEMP/unit-test-times" \
+            | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Keep the unit tests' times
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: unit-test-times
+          path: ${{ runner.temp }}/unit-test-times
+          if-no-files-found: ignore
+          retention-days: 14
 
       # What a failed step printed is only its last lines. The whole of each log, and the
       # tests' result bundle, which names every failed test and what it expected, are kept

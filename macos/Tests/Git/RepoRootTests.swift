@@ -5,13 +5,6 @@ import Testing
 /// Finding a folder's repository (VerticalTabsGit.repoRoot): the walk up through the parent
 /// folders always ends, whatever the folder.
 struct RepoRootTests {
-    private func temporaryFolder() throws -> URL {
-        let folder = FileManager.default.temporaryDirectory
-            .appendingPathComponent("repo-root-\(UUID().uuidString)", isDirectory: true)
-        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        return folder.resolvingSymlinksInPath()
-    }
-
     @Test func theTopOfTheDiskHasNoParent() {
         #expect(VerticalTabsGit.parent(of: URL(fileURLWithPath: "/")) == nil)
         // What some macOS versions answer for the folder above `/`.
@@ -38,7 +31,7 @@ struct RepoRootTests {
     }
 
     @Test func aRepositoryIsFoundFromAFolderInsideIt() throws {
-        let repo = try temporaryFolder()
+        let repo = try ScratchFolder.make("repo-root").resolvingSymlinksInPath()
         defer { try? FileManager.default.removeItem(at: repo) }
         let inside = repo.appendingPathComponent("a/b", isDirectory: true)
         try FileManager.default.createDirectory(at: inside, withIntermediateDirectories: true)

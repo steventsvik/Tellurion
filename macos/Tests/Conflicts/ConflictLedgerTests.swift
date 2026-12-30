@@ -8,8 +8,7 @@ struct ConflictLedgerTests {
     private typealias File = ConflictLedger.File
 
     private func scratch() throws -> URL {
-        let url = FileManager.default.temporaryDirectory.appendingPathComponent("conflicts-\(UUID().uuidString)", isDirectory: true)
-        try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
+        let url = try ScratchFolder.make("conflicts")
         // Real paths, as git reports them.
         return URL(fileURLWithPath: try #require(ConflictPaths.real(url.path)))
     }

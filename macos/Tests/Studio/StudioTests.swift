@@ -5,17 +5,10 @@ import Testing
 @testable import Ghostty
 
 @Suite(.ownThreads) struct StudioTests {
-    private func withFolder(_ work: (URL) throws -> Void) throws {
-        let folder = FileManager.default.temporaryDirectory.resolvingSymlinksInPath().appendingPathComponent("studio-\(UUID().uuidString)")
-        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        defer { try? FileManager.default.removeItem(at: folder) }
-        try work(folder)
-    }
-
     // MARK: Projects
 
     @Test func aProjectIsKept() throws {
-        try withFolder { root in
+        try ScratchFolder.with("studio") { root in
             var project = StudioProject(kind: .scene, name: "One")
             project.messages = [StudioMessage(role: .agent, text: "Done.", dollars: 0.25), StudioMessage(role: .agent, text: "", problem: "No.", dollars: 0.5)]
             project.assets = [StudioAsset(file: "001-draft.png", title: "x", script: "001-scene.py")]
@@ -34,7 +27,7 @@ import Testing
     }
 
     @Test func onlyAPlainFileIsTaken() throws {
-        try withFolder { root in
+        try ScratchFolder.with("studio") { root in
             let secret = root.appendingPathComponent("secret"), link = root.appendingPathComponent("link.png"), empty = root.appendingPathComponent("empty")
             try Data("s".utf8).write(to: secret)
             try Data().write(to: empty)
@@ -70,7 +63,7 @@ import Testing
     }
 
     @Test func aFileOfYoursIsCopiedIn() throws {
-        try withFolder { root in
+        try ScratchFolder.with("studio") { root in
             let file = root.appendingPathComponent("My Chair (1).GLB"), library = root.appendingPathComponent("library")
             try Data("x".utf8).write(to: file)
             #expect(try StudioLibrary.add(file, to: library).hasSuffix(".glb"))
@@ -121,7 +114,7 @@ import Testing
     }
 
     @Test func aMistakeIsFixedWithoutYou() throws {
-        try withFolder { root in
+        try ScratchFolder.with("studio") { root in
             try go(["import bpy\nbpy.data.nothing()\n", Self.cube, nil], in: root) { made, heard in
                 #expect(made.answer.problem == nil && made.asset?.draft == true && made.asset?.model != nil && made.asset?.cameras == ["View"])
                 #expect(heard.contains("couldn't be drawn") && heard.contains("line 2") && heard.contains("art director"))
@@ -131,7 +124,7 @@ import Testing
     }
 
     @Test func itGivesUpAfterTwoTries() throws {
-        try withFolder { root in
+        try ScratchFolder.with("studio") { root in
             try go(["1/0", "2/0", "3/0", Self.cube], in: root) { made, _ in
                 #expect(made.asset == nil && made.answer.problem?.contains("ZeroDivisionError") == true)
             }
@@ -139,7 +132,7 @@ import Testing
     }
 
     @Test func aQuestionDrawsNothing() throws {
-        try withFolder { root in
+        try ScratchFolder.with("studio") { root in
             try go([nil], in: root) { made, _ in #expect(made.asset == nil && made.answer.problem == nil && made.answer.text == "Answer 0") }
         }
     }
@@ -149,7 +142,7 @@ import Testing
     /// Runs a script as a scene, if Blender is here.
     private func draw(_ script: String, mode: StudioBlender.Mode = .draft, frames: Int = 4, _ check: (StudioBlender.Info, URL) throws -> Void) throws {
         guard let blender = StudioBlender.find() else { return }
-        try withFolder { root in
+        try ScratchFolder.with("studio") { root in
             let folder = root.appendingPathComponent("p"), file = folder.appendingPathComponent("files/s.py")
             for part in ["files", "work"] { try FileManager.default.createDirectory(at: folder.appendingPathComponent(part), withIntermediateDirectories: true) }
             try script.write(to: file, atomically: true, encoding: .utf8)

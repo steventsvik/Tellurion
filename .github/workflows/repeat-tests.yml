@@ -31,9 +31,6 @@ jobs:
     name: Unit tests, several times over
     runs-on: xcode-27
     timeout-minutes: 180
-    env:
-      ZIG_GLOBAL_CACHE_DIR: ${{ github.workspace }}/.zig-global-cache
-      ZIG_LOCAL_CACHE_DIR: ${{ github.workspace }}/.zig-cache
     steps:
       # Actions are pinned to a commit, with the version it is beside it: a tag can be moved
       # to other code, a commit can't. Dependabot proposes the updates (.github/dependabot.yml).
@@ -41,25 +38,11 @@ jobs:
         with:
           ref: dev
 
-      # The core, as CI's own job builds it (ci.yml), from the same cache.
-      - name: Zig 0.17 from Homebrew
-        run: |
-          brew install zig
-          echo "$(brew --prefix zig)/bin" >> "$GITHUB_PATH"
-
-      - name: Restore the Zig core
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: |
-            macos/GhosttyKit.xcframework
-            .zig-global-cache
-            .zig-cache
-          key: ghosttykit-v2-${{ runner.os }}-${{ runner.arch }}-brew-zig0.17-${{ hashFiles('build.zig', 'build.zig.zon', 'src/**', 'pkg/**', 'include/**', 'vendor/**') }}
-          restore-keys: |
-            ghosttykit-v2-${{ runner.os }}-${{ runner.arch }}-brew-zig0.17-
-
-      - name: Build the Zig core
-        run: zig build -Dversion-string=0.0.0-ci -Doptimize=ReleaseFast -Dxcframework-target=native -Demit-macos-app=false
+      # The core, as CI's own job gets it (ci.yml): the same action, so the same key and the
+      # same rule. On a day dev's core has not changed since the last run, it is restored and
+      # not built. The action is read from the checkout above, so it is dev's.
+      - name: The Zig core
+        uses: ./.github/actions/zig-core
 
       - name: The unit tests, several times over
         env:

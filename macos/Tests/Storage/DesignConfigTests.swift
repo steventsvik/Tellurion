@@ -7,12 +7,6 @@ import Testing
 struct DesignConfigTests {
     private let ours = Data((GhosttyDesignConfig.marker + "\n" + GhosttyDesignConfig.includeLine + "\n").utf8)
 
-    private func scratch() throws -> URL {
-        let url = FileManager.default.temporaryDirectory.appendingPathComponent("design-config-\(UUID().uuidString)", isDirectory: true)
-        try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
-        return url
-    }
-
     @Test func aMissingConfigBecomesJustOurLines() {
         #expect(GhosttyDesignConfig.configIncludingFragment(nil) == ours)
         #expect(GhosttyDesignConfig.configIncludingFragment(Data()) == ours)
@@ -44,7 +38,7 @@ struct DesignConfigTests {
     }
 
     @Test func includingWritesTheFileOnceAndBacksItUp() throws {
-        let root = try scratch()
+        let root = try ScratchFolder.make("design-config")
         defer { try? FileManager.default.removeItem(at: root) }
         let config = root.appendingPathComponent("config")
         let original = Data("# caf".utf8) + Data([0xE9, 0x0A])
@@ -61,7 +55,7 @@ struct DesignConfigTests {
     }
 
     @Test func aMissingConfigIsCreated() throws {
-        let root = try scratch()
+        let root = try ScratchFolder.make("design-config")
         defer { try? FileManager.default.removeItem(at: root) }
         let config = root.appendingPathComponent("ghostty/config")
         try GhosttyDesignConfig.include(in: config)
@@ -69,7 +63,7 @@ struct DesignConfigTests {
     }
 
     @Test func aSymlinkedConfigStaysALink() throws {
-        let root = try scratch()
+        let root = try ScratchFolder.make("design-config")
         defer { try? FileManager.default.removeItem(at: root) }
         let dotfiles = root.appendingPathComponent("dotfiles", isDirectory: true)
         try FileManager.default.createDirectory(at: dotfiles, withIntermediateDirectories: true)
@@ -84,7 +78,7 @@ struct DesignConfigTests {
     }
 
     @Test func aConfigThatCannotBeReadIsLeftAlone() throws {
-        let root = try scratch()
+        let root = try ScratchFolder.make("design-config")
         defer { try? FileManager.default.removeItem(at: root) }
         // A folder where the file should be: it exists, and reading it fails.
         let config = root.appendingPathComponent("config", isDirectory: true)
