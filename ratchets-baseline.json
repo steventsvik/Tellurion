@@ -20,7 +20,6 @@
   "file-length": {
     "macos/Sources/App/AppDelegate.swift": 1,
     "macos/Sources/Features/Activity/ActivityDashboard.swift": 1,
-    "macos/Sources/Features/Agent Tools/AgentRace.swift": 1,
     "macos/Sources/Features/Board/BoardAgentMap.swift": 1,
     "macos/Sources/Features/Board/BoardCardViews.swift": 1,
     "macos/Sources/Features/Board/BoardController.swift": 1,
