@@ -53,4 +53,76 @@ struct DecepticonFailureTextTests {
             #expect(text(3, state, .running, said: said) == nil)
         }
     }
+
+    // MARK: The doctor's answer
+
+    /// Release 2.2.2's `doctor --json`, run with a Dock launch's PATH and the services stopped.
+    private let dockDoctor = """
+    {"ok":false,"checks":[\
+    {"name":"docker","required":true,"ok":false,"detail":"Docker executable presence",\
+    "recovery":"Open https://docs.docker.com/get-docker/ and install Docker; then run `docker version`"},\
+    {"name":"docker_daemon","required":true,"ok":false,"detail":"Docker daemon response (3s timeout)",\
+    "recovery":"Start Docker Desktop or run `sudo systemctl start docker`; retry `decepticon doctor`"},\
+    {"name":"config","required":true,"ok":true,"detail":"Readable configuration and Compose file presence"},\
+    {"name":"blue_sensor","required":false,"ok":false,"detail":"Configured host endpoint health response",\
+    "recovery":"Run `decepticon logs`"},\
+    {"name":"langgraph","required":true,"ok":false,"detail":"LangGraph host request failed (GET http://127.0.0.1:2024/ok)",\
+    "recovery":"Inspect LANGGRAPH_PORT and Docker published ports"}]}
+    """
+
+    @Test func theChecksThatFailedAreNamedRequiredOnesFirst() {
+        let failed = DecepticonWorkspace.failedChecks(dockDoctor)
+        #expect(failed.map(\.name) == ["docker", "docker_daemon", "langgraph", "blue_sensor"])
+        #expect(failed.map(\.required) == [true, true, true, false])
+        #expect(failed[0].detail == "Docker executable presence")
+        #expect(failed[0].recovery.hasPrefix("Open https://docs.docker.com/get-docker/"))
+        #expect(DecepticonWorkspace.failedChecks("not JSON").isEmpty)
+        #expect(DecepticonWorkspace.failedChecks(#"{"ok":false}"#).isEmpty)
+    }
+
+    @Test func thePageListsThemInsteadOfPointingAtTheConsole() {
+        let lines = DecepticonWorkspace.summary(of: dockDoctor, running: false).components(separatedBy: "\n")
+        #expect(lines.count == 5)
+        #expect(lines[0] == "Decepticon's diagnostics found 2 problems:")
+        #expect(lines[1] == "• docker: Docker executable presence. Open https://docs.docker.com/get-docker/ and install Docker; then run `docker version`")
+        #expect(lines[2].hasPrefix("• docker_daemon: Docker daemon response (3s timeout). Start Docker Desktop"))
+        #expect(lines[3] == "• langgraph: LangGraph host request failed (GET http://127.0.0.1:2024/ok). "
+            + "Expected while the services are stopped: they start with an engagement.")
+        #expect(lines[4] == "• blue_sensor (optional): Configured host endpoint health response. Run `decepticon logs`")
+        #expect(!lines.joined().contains("in the console to see which"))
+    }
+
+    @Test func aStoppedStackIsNotCalledAProblem() {
+        let stopped = """
+        {"ok":false,"checks":[{"name":"docker","required":true,"ok":true,"detail":"Docker executable presence"},\
+        {"name":"langgraph","required":true,"ok":false,"detail":"LangGraph host request failed","recovery":"Inspect LANGGRAPH_PORT"}]}
+        """
+        let lines = DecepticonWorkspace.summary(of: stopped, running: false).components(separatedBy: "\n")
+        #expect(lines[0] == "Decepticon's diagnostics found nothing that keeps it from starting. What they list:")
+        #expect(lines[1].hasSuffix("Expected while the services are stopped: they start with an engagement."))
+        // With the services up, the same answer is a problem, with what Decepticon says to do.
+        let up = DecepticonWorkspace.summary(of: stopped, running: true).components(separatedBy: "\n")
+        #expect(up == ["Decepticon's diagnostics found a problem:", "• langgraph: LangGraph host request failed. Inspect LANGGRAPH_PORT"])
+    }
+
+    @Test func whatAFailedCheckSaysIsShownPlainAndBounded() {
+        let odd = """
+        {"ok":false,"checks":[{"name":"docker","required":true,"ok":false,\
+        "detail":"line one\\nline two \\u001b[31mred","recovery":"\(String(repeating: "r", count: 900))"}]}
+        """
+        let text = DecepticonWorkspace.summary(of: odd)
+        #expect(text.components(separatedBy: "\n").count == 2)
+        #expect(!text.contains("\u{1b}"))
+        #expect(text.count < 600)
+        // More checks than anyone reads: twenty are shown.
+        let many = (0..<40).map { #"{"name":"c\#($0)","required":true,"ok":false}"# }.joined(separator: ",")
+        #expect(DecepticonWorkspace.failedChecks(#"{"ok":false,"checks":["# + many + "]}").count == 20)
+    }
+
+    @Test func otherAnswersReadAsBefore() {
+        #expect(DecepticonWorkspace.summary(of: #"{"ok":true,"checks":[]}"#) == "Decepticon's diagnostics pass.")
+        #expect(DecepticonWorkspace.summary(of: #"{"ok":false}"#).contains("`~/.local/bin/decepticon doctor --no-update`"))
+        #expect(DecepticonWorkspace.summary(of: "") == "Decepticon's diagnostics gave no answer.")
+        #expect(DecepticonWorkspace.summary(of: "docker: not found") == "docker: not found")
+    }
 }

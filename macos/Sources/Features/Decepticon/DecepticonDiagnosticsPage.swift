@@ -46,6 +46,7 @@ extension DecepticonWorkspaceView {
                                 .font(Tellurion.font(.label))
                                 .foregroundColor(Tellurion.muted)
                                 .fixedSize(horizontal: false, vertical: true)
+                                .textSelection(.enabled)
                         }
                     }
                     .padding(14)

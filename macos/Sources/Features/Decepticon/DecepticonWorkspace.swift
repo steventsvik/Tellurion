@@ -325,7 +325,7 @@ final class DecepticonWorkspace: ObservableObject {
                 guard let self else { return }
                 self.checking = false
                 // It exits nonzero when a required check fails, and still says which.
-                self.doctorSummary = output.map { Self.summary(of: $0.text) } ?? DecepticonPin.notPinnedText
+                self.doctorSummary = output.map { Self.summary(of: $0.text, running: self.state == .running) } ?? DecepticonPin.notPinnedText
             }
         }
     }
