@@ -1,3 +1,4 @@
+import CryptoKit
 import Foundation
 
 @testable import Ghostty
@@ -46,6 +47,24 @@ struct DecepticonFake {
         """
         try script.write(to: launcher, atomically: true, encoding: .utf8)
         try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: launcher.path)
+    }
+
+    /// Stand-ins for the release's two configuration files, with the hashes they really have.
+    static let stackContents = ["docker-compose.yml": "services: {}\n", "config/litellm.yaml": "model_list: []\n"]
+    static var stackFiles: [DecepticonStack.File] {
+        stackContents.sorted { $0.key > $1.key }.map { path, text in
+            DecepticonStack.File(path: path, sha256: SHA256.hash(data: Data(text.utf8)).map { String(format: "%02x", $0) }.joined())
+        }
+    }
+
+    /// Puts the stand-in files and the version marker in `home`, as a finished install leaves them.
+    static func writeStack(to home: URL, version: String = DecepticonPin.version) throws {
+        for (path, text) in stackContents {
+            let file = home.appendingPathComponent(path)
+            try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try text.write(to: file, atomically: true, encoding: .utf8)
+        }
+        try (version + "\n").write(to: DecepticonStack.versionFile(home: home), atomically: true, encoding: .utf8)
     }
 
     var calls: [String] {

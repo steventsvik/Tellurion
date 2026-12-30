@@ -146,11 +146,14 @@ enum DecepticonPin {
     /// What the install card says, word for word.
     static var installText: String {
         """
-        Tellurion downloads the launcher of release \(version) from Decepticon's GitHub releases and \
-        checks it against a checksum built into Tellurion before anything is run. It goes to \
-        ~/.local/bin/decepticon; Decepticon keeps its data in ~/.decepticon. The first start \
-        downloads several gigabytes of Docker images. Tellurion never updates Decepticon by itself: \
-        a newer version comes with a Tellurion update.
+        Tellurion downloads the launcher of release \(version) from Decepticon's GitHub releases, and \
+        the release's docker-compose.yml and config/litellm.yaml from its repository at the release's \
+        commit. Each is checked against a checksum built into Tellurion before anything is run. The \
+        launcher goes to ~/.local/bin/decepticon; the two files, and a .version file that says \
+        \(version), go to ~/.decepticon, where Decepticon keeps its data. The first start downloads \
+        several gigabytes of Docker images: the ones tagged \(version), which is a tag and not a \
+        checksum. Tellurion never updates Decepticon by itself: a newer version comes with a \
+        Tellurion update.
         """
     }
 

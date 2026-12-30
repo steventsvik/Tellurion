@@ -30,6 +30,14 @@ enum DecepticonTurnOff {
 
     private static var asking = false
 
+    /// What a look says about running services; nil when it couldn't find out. Decepticon
+    /// that was never set up has no `.env`, and its launcher starts no service without one:
+    /// there is nothing that could be running, and nothing to warn about.
+    nonisolated static func running(after look: DecepticonWorkspace.Look) -> Bool? {
+        guard look.setUp else { return false }
+        return look.services.map { $0.contains(where: \.running) }
+    }
+
     static func begin(_ given: Parts? = nil) {
         guard !asking else { return }
         let parts = given ?? .live
@@ -62,8 +70,7 @@ extension DecepticonTurnOff.Parts {
         DecepticonTurnOff.Parts(
             running: { answer in
                 DispatchQueue.global(qos: .userInitiated).async {
-                    let look = DecepticonWorkspace.look()
-                    let running = look.services.map { $0.contains(where: \.running) }
+                    let running = DecepticonTurnOff.running(after: DecepticonWorkspace.look())
                     DispatchQueue.main.async { answer(running) }
                 }
             },
@@ -95,7 +102,7 @@ extension DecepticonTurnOff.Parts {
             note: { text in
                 let alert = NSAlert()
                 alert.messageText = "Decepticon was turned off"
-                alert.informativeText = text + " If they are, they keep running until you stop them with `decepticon stop`."
+                alert.informativeText = text + " If they are, they keep running until you stop them with `\(DecepticonWorkspace.typedLauncher) stop`."
                 alert.addButton(withTitle: "OK")
                 alert.runModal()
             })

@@ -118,7 +118,9 @@ enum SidebarPage: String, CaseIterable, Identifiable {
     func floor(_ section: String?) -> CGSize {
         switch self {
         case .history: return section == "activity" ? CGSize(width: 900, height: 600) : CGSize(width: 680, height: 440)
-        case .artex: return CGSize(width: 900, height: 600)
+        // Less than its own window's floor: a new window leaves a page about 800 points, and at
+        // 900 the page was laid out wider than that and cut off at the right.
+        case .artex: return CGSize(width: 640, height: 440)
         case .orchestrator: return section == "all" ? CGSize(width: 900, height: 520) : CGSize(width: 380, height: 400)
         case .modelLab: return CGSize(width: 760, height: 520)
         case .experiments: return CGSize(width: 640, height: 480)

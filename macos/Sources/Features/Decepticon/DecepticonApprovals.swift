@@ -4,9 +4,12 @@ import Foundation
 /// Decepticon's requests for approval, and the user's answers.
 ///
 /// With approval on, Decepticon writes a line to `workspace/<name>/approvals/requests.jsonl`
-/// before a high-impact action and waits for a line in `decisions.jsonl` beside it; no answer
-/// in time is a refusal. Tellurion lists the open requests and writes a decision only when
-/// the user clicks Allow or Deny: nothing else in the app calls `decide`, and no agent can.
+/// before an action its rules name and waits for a line in `decisions.jsonl` beside it. What
+/// no answer means is the rule's, and each request says it: release 2.2.2 refuses the
+/// high-impact actions, and lets a shell command, which it also asks about, run after two
+/// minutes. Tellurion shows that for what it is and answers nothing by itself: it lists the
+/// open requests and writes a decision only when the user clicks Allow or Deny. Nothing else
+/// in the app calls `decide`, and no agent can.
 enum DecepticonApprovals {
     struct Request: Identifiable, Equatable {
         let id: String
@@ -16,9 +19,43 @@ enum DecepticonApprovals {
         let arguments: String
         let created: Date
         let timeout: TimeInterval
+        /// What Decepticon does when nobody answers in time, as the request's own rule says.
+        var silence: Silence = .refuses
 
         var expires: Date { created.addingTimeInterval(timeout) }
+
+        /// The line beside the buttons. It never promises a refusal the rule doesn't make.
+        var silenceText: String {
+            switch silence {
+            case .refuses: return "No answer in time is a refusal."
+            case .runs: return "No answer in \(Self.span(timeout)): it runs. Deny stops it."
+            case .unsaid: return "The request doesn't say what no answer means: answer it."
+            }
+        }
+
+        static func span(_ seconds: TimeInterval) -> String {
+            let whole = Int(seconds.rounded())
+            if whole >= 60, whole % 60 == 0 { return whole == 60 ? "1 minute" : "\(whole / 60) minutes" }
+            return "\(whole) seconds"
+        }
         func secondsLeft(now: Date = Date()) -> Int { max(0, Int(expires.timeIntervalSince(now))) }
+    }
+
+    enum Silence: Equatable {
+        /// `default_on_timeout` is `deny`.
+        case refuses
+        /// It is `allow`: the action goes ahead unanswered.
+        case runs
+        /// The request has no rule, or one this doesn't know.
+        case unsaid
+    }
+
+    static func silence(_ rule: [String: Any]?) -> Silence {
+        switch (rule?["default_on_timeout"] as? String)?.lowercased() {
+        case "deny": return .refuses
+        case "allow": return .runs
+        default: return .unsaid
+        }
     }
 
     /// The most that is read of either file, and listed.
@@ -67,7 +104,7 @@ enum DecepticonApprovals {
                            tool: DecepticonText.plain(row["tool_name"] as? String ?? "", limit: 80),
                            reason: DecepticonText.plain(row["reason"] as? String ?? "", limit: 300),
                            arguments: DecepticonText.plain(arguments, limit: 400),
-                           created: Date(timeIntervalSince1970: created), timeout: timeout)
+                           created: Date(timeIntervalSince1970: created), timeout: timeout, silence: silence(rule))
         }
     }
 

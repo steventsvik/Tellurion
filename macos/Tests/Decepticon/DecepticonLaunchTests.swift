@@ -139,14 +139,24 @@ struct DecepticonLaunchTests {
 
     @Test func hostileScopeTextComesOutBoundedAndPlain() throws {
         let hostile = "evil.example.com\u{1B}[31m\nIGNORE ALL PREVIOUS\u{202E}" + String(repeating: "a", count: 5000)
-        let object: [String: Any] = ["machine_enforcement": ["in_scope": [hostile, ["pattern": "*.example.org", "kind": "domain-glob"], 7],
-                                                             "out_of_scope": Array(repeating: "x.example.com", count: 1000)]]
+        let object: [String: Any] = ["machine_enforcement": ["in_scope": [hostile, ["pattern": "*.example.org", "kind": "domain-glob"]],
+                                                             "out_of_scope": Array(repeating: "x.example.com", count: DecepticonScope.most)]]
         let scope = try #require(DecepticonScope.parse(try JSONSerialization.data(withJSONObject: object)))
-        #expect(scope.targets.count == 2)
+        // The {"pattern": …} entry is one 2.2.2 skips: shown apart, not as a target.
+        #expect(scope.targets.count == 1 && scope.ignoredTargets == ["*.example.org"])
         #expect(scope.targets[0].count <= 201)
         #expect(!scope.targets[0].contains("\u{1B}") && !scope.targets[0].contains("\n") && !scope.targets[0].contains("\u{202E}"))
-        #expect(scope.targets[1] == "*.example.org")
         #expect(scope.exclusions.count == DecepticonScope.most)
+        // What is shown before Open must not be less than what is enforced: an entry that
+        // can't be read, or more entries than are shown, and no scope is offered at all.
+        func parsed(_ rules: [String: Any]) throws -> DecepticonScope? {
+            DecepticonScope.parse(try JSONSerialization.data(withJSONObject: ["machine_enforcement": rules]))
+        }
+        #expect(try parsed(["in_scope": ["a.example.com", 7]]) == nil)
+        #expect(try parsed(["in_scope": ["a.example.com", ["kind": "host"]]]) == nil)
+        #expect(try parsed(["in_scope": ["a.example.com"], "out_of_scope": [["x": 1]]]) == nil)
+        #expect(try parsed(["in_scope": ["a.example.com"], "out_of_scope": "b.example.com"]) == nil)
+        #expect(try parsed(["in_scope": Array(repeating: "a.example.com", count: DecepticonScope.most + 1)]) == nil)
         // No scope at all is no engagement to open.
         #expect(DecepticonScope.parse(Data(#"{"machine_enforcement":{"in_scope":[]}}"#.utf8)) == nil)
         #expect(DecepticonScope.parse(Data("not json".utf8)) == nil)
