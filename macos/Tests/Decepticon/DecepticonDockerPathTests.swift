@@ -55,6 +55,51 @@ struct DecepticonDockerPathTests {
         #expect(real.split(separator: ":").allSatisfy { $0.hasPrefix("/") })
     }
 
+    // MARK: The command, as the window's Docker line sees it
+
+    private func standing(on mac: Set<String> = [], listening: Set<String> = [],
+                          environment: [String: String] = ["PATH": DecepticonEnvironment.barePath]) -> DecepticonDocker.Standing {
+        DecepticonDocker.standing(home: home, environment: environment, exists: { mac.contains($0) }, listens: { listening.contains($0) })
+    }
+
+    @Test func aListeningSocketIsNotEnoughWithoutTheCommand() {
+        let colima = home + "/.colima/default/docker.sock"
+        // Docker answers, and nothing could start it: the page says which of the two it is.
+        #expect(standing(listening: [colima]) == .noCommand)
+        #expect(standing(on: ["/Applications/Docker.app"]) == .noCommand)
+        #expect(standing(on: ["/opt/homebrew/bin/colima"], listening: [colima]) == .noCommand)
+        // The command where a Dock launch now finds it.
+        #expect(standing(on: ["/opt/homebrew/bin/docker"], listening: [colima]) == .running)
+        #expect(standing(on: ["/Applications/Docker.app", "/Applications/Docker.app/Contents/Resources/bin/docker"]) == .stopped)
+        // Or anywhere on the PATH Tellurion was started with.
+        #expect(standing(on: ["/Users/someone/tools/docker"], listening: [colima],
+                         environment: ["PATH": "/Users/someone/tools:/usr/bin"]) == .running)
+        #expect(standing(on: ["/Users/someone/tools/docker"], listening: [colima]) == .noCommand)
+    }
+
+    @Test func anotherCommandIsNotDockers() {
+        // Podman answers on its socket, and Decepticon's launcher asks for `docker` by name.
+        let podman = home + "/.local/share/containers/podman/machine/podman.sock"
+        #expect(standing(on: ["/opt/homebrew/bin/podman"], listening: [podman]) == .noCommand)
+        #expect(standing(on: ["/opt/homebrew/bin/podman", "/opt/homebrew/bin/docker"], listening: [podman]) == .running)
+    }
+
+    @Test func aDockerElsewhereStillNeedsTheCommandHere() {
+        let remote = ["PATH": DecepticonEnvironment.barePath, "DOCKER_HOST": "tcp://10.0.0.9:2375"]
+        #expect(standing(environment: remote) == .noCommand)
+        #expect(standing(on: ["/usr/local/bin/docker"], environment: remote) == .unknown)
+    }
+
+    @Test func theMissingCommandIsSaidInWords() {
+        let text = DecepticonDocker.text(.noCommand) ?? ""
+        #expect(text == DecepticonDocker.noCommandText)
+        #expect(text.contains("can't find Docker's command, docker"))
+        #expect(text.contains("/opt/homebrew/bin") && text.contains("~/.docker/bin"))
+        #expect(!text.contains("Is Docker running"))
+        // Nothing at all on the Mac is still the other sentence.
+        #expect(standing() == .missing && DecepticonDocker.text(.missing) == DecepticonDocker.missingText)
+    }
+
     @Test func aFolderIsNotAFile() throws {
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent("dp-\(UUID().uuidString.prefix(8))")
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)

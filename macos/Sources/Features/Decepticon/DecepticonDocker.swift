@@ -2,8 +2,9 @@
 import Foundation
 
 /// Whether Docker is on this Mac and answering, found out by looking: where its command and
-/// app are kept, and whether anything listens on its socket. Nothing is run and nothing is
-/// asked of Docker. It is a hint for the page and never stops anything: a Docker kept
+/// app are kept, whether anything listens on its socket, and whether the command Decepticon
+/// starts it with is where Decepticon's launcher looks. Nothing is run and nothing is asked
+/// of Docker. It is a hint for the page and never stops anything: a Docker kept
 /// somewhere this doesn't know of shows as `unknown`, and the page then says nothing.
 enum DecepticonDocker {
     enum Standing: Equatable {
@@ -13,6 +14,9 @@ enum DecepticonDocker {
         case stopped
         /// No Docker command, app or socket was found.
         case missing
+        /// Docker is here, running or not, but its command `docker` is in none of the folders
+        /// the launcher is given. Decepticon runs Docker by that name and can't start anything.
+        case noCommand
         /// Not looked for, or it is somewhere this can't see (another machine, say).
         case unknown
     }
@@ -20,10 +24,13 @@ enum DecepticonDocker {
     static let missingText = "Docker isn't on this Mac, as far as Tellurion can see. Decepticon runs everything in Docker containers: install Docker Desktop, or another Docker, before you start an engagement."
     static let stoppedText = "Docker isn't running. Start it before you start an engagement: Decepticon's services are containers."
 
+    static let noCommandText = "Tellurion can't find Docker's command, docker. Decepticon starts its containers with that command, so nothing can start. It is looked for in /usr/local/bin, /opt/homebrew/bin, ~/.docker/bin, ~/.orbstack/bin, ~/.rd/bin, Docker Desktop's own folder and the PATH Tellurion was started with. A Docker that has only another command, such as podman, doesn't work with Decepticon."
+
     static func text(_ standing: Standing) -> String? {
         switch standing {
         case .missing: return missingText
         case .stopped: return stoppedText
+        case .noCommand: return noCommandText
         case .running, .unknown: return nil
         }
     }
@@ -61,6 +68,13 @@ enum DecepticonDocker {
         ]
     }
 
+    /// Where the `docker` command is, looked for as the launcher will: the folders of the PATH
+    /// Tellurion was started with, then the ones the launcher is given besides. Nil: nowhere.
+    static func command(home: String, environment: [String: String], exists: (String) -> Bool) -> String? {
+        let given = (environment["PATH"] ?? DecepticonEnvironment.barePath).split(separator: ":").map(String.init)
+        return (given + commandFolders(home: home)).map { $0 + "/docker" }.first(where: exists)
+    }
+
     /// Whether anything listens on the socket at `path`. It connects and hangs up at once.
     static func listens(_ path: String) -> Bool {
         var address = sockaddr_un()
@@ -82,10 +96,14 @@ enum DecepticonDocker {
                          environment: [String: String] = ProcessInfo.processInfo.environment,
                          exists: (String) -> Bool = { FileManager.default.fileExists(atPath: $0) },
                          listens: (String) -> Bool = DecepticonDocker.listens) -> Standing {
-        // A Docker on another machine, or reached some other way: not for this to judge.
-        if let host = environment["DOCKER_HOST"], !host.isEmpty, !host.hasPrefix("unix://") { return .unknown }
-        if sockets(home: home, environment: environment).contains(where: listens) { return .running }
-        return installs(home: home).contains(where: exists) ? .stopped : .missing
+        let found = command(home: home, environment: environment, exists: exists) != nil
+        // A Docker on another machine, or reached some other way: whether it runs is not for
+        // this to judge. The command is needed all the same.
+        if let host = environment["DOCKER_HOST"], !host.isEmpty, !host.hasPrefix("unix://") { return found ? .unknown : .noCommand }
+        let listening = sockets(home: home, environment: environment).contains(where: listens)
+        guard listening || found || installs(home: home).contains(where: exists) else { return .missing }
+        guard found else { return .noCommand }
+        return listening ? .running : .stopped
     }
 }
 #endif
