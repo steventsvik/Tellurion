@@ -7,7 +7,7 @@
 #                               tests, the ratchets. CI runs this on macOS, and that is the check.
 #   ./ci-checks.sh --portable   the ones that don't need a Mac, for CI's early answer on Linux:
 #                               the Node checks and tests, the Python files, the ratchets, and
-#                               the Python tests that pass anywhere. Six test files start the
+#                               the Python tests that pass anywhere. Seven test files start the
 #                               shell scripts or macOS's own tools (MAC_ONLY below); they are
 #                               left to the macOS run, which runs every one.
 #
@@ -95,7 +95,7 @@ python_files() { python3 -m py_compile agent-hooks/*.py; }
 # and the like as macOS has them. On Linux they are named and left out; on macOS nothing is.
 # A new test file is run in both places unless it is added here.
 MAC_ONLY="agent-hooks/test_agent_command.py agent-hooks/test_codex_hook.py agent-hooks/test_local_codex.py
-agent-hooks/test_localhost.py agent-hooks/test_sim_command.py test_release_checks.py"
+agent-hooks/test_localhost.py agent-hooks/test_sim_command.py test_ci_unit_tests.py test_release_checks.py"
 
 python_tests() {
   # Every test file there is, so a new one can't be left out: three at a time, the largest
