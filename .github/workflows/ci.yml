@@ -233,6 +233,28 @@ jobs:
           tail -n 40 "$LOG"
           exit "$status"
 
+      # The step above shows the last lines of its log, about 150 of some 2,400 tests, so a
+      # run could not say which suite or test is slow, or how much of the step is not tests.
+      # This reads the result bundle and the log and puts the parts of the step, the slowest
+      # suites and the slowest tests on the run's page; every suite and test goes into the
+      # artifact below. It only reports (ci_test_times.py): no test is run or judged here,
+      # and after a failed or stopped run it says what it can.
+      - name: Where the unit tests' time went
+        if: ${{ !cancelled() }}
+        run: |
+          python3 ci_test_times.py --results "$RUNNER_TEMP/unit-tests.xcresult" \
+            --log "$RUNNER_TEMP/unit-tests.log" --out "$RUNNER_TEMP/unit-test-times" \
+            | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Keep the unit tests' times
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: unit-test-times
+          path: ${{ runner.temp }}/unit-test-times
+          if-no-files-found: ignore
+          retention-days: 14
+
       # What a failed step printed is only its last lines. The whole of each log, and the
       # tests' result bundle, which names every failed test and what it expected, are kept
       # for two weeks, so a failure that doesn't happen again can still be read.
