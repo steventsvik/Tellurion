@@ -63,6 +63,28 @@ class NeedsMac(unittest.TestCase):
         self.assertFalse(is_safe("documents/a.md"))
 
 
+class NothingBuiltFromWhatSkips(unittest.TestCase):
+    """The rule holds only while the app is built from none of the skipped files. If the Xcode
+    project or the core's build files come to name one, this fails and the rule is looked at."""
+
+    def built_from(self):
+        files = [HERE / "macos/Ghostty.xcodeproj/project.pbxproj", HERE / "build.zig"]
+        files += sorted((HERE / "src/build").glob("*.zig"))
+        return [(file, file.read_text(errors="replace")) for file in files if file.exists()]
+
+    def test_the_project_and_build_files_name_nothing_under_docs(self):
+        for file, text in self.built_from():
+            for line in text.splitlines():
+                self.assertNotRegex(line, r'(^|["\s=(/])docs/', f"{file.name} names docs/")
+
+    def test_they_name_no_markdown_file_at_the_top(self):
+        names = sorted(path.name for path in HERE.glob("*.md"))
+        self.assertIn("CHANGELOG.md", names)
+        for file, text in self.built_from():
+            for name in names:
+                self.assertNotIn(name, text, f"{file.name} names {name}")
+
+
 class CommandLine(unittest.TestCase):
     def say(self, text):
         return subprocess.run([sys.executable, str(HERE / "ci_paths.py")], input=text,
