@@ -153,8 +153,8 @@ enum ComponentPictures {
             Component("dream-welcome", width: 760) { dream(DreamProject(root: "/work/acme-shop"), report: nil) },
             Component("dream-page", width: 920) { dream(dreamt) },
             Component("dream-open", width: 920) { dream(dreamt, open: dreamt.accepted.last?.id) },
-            Component("dream-narrow", width: 660) { dream(dreamt, open: dreamt.waiting.last?.id) },
-            Component("dream-quiet", width: 920) { dream(calm) },
+            Component("dream-narrow", width: 660) { dream(dreamt, open: dreamt.waiting.last?.id, ago: 2) },
+            Component("dream-quiet", width: 920) { dream(calm, ago: 2) },
             Component("buttons", width: 260) {
                 HStack(spacing: 8) {
                     Button("Allow") {}.buttonStyle(TellurionButtonStyle(prominent: true))
@@ -319,9 +319,13 @@ enum ComponentPictures {
         return run
     }
 
-    private static func dream(_ project: DreamProject, report: DreamReport? = worked, open: UUID? = nil) -> some View {
-        DreamPage(project: project, report: report, projects: ["/work/other"], thinker: .sonnet, act: .init(), open: open)
+    /// `ago`: how many seconds before the picture's own clock the last dream was. The clock
+    /// isn't the Mac's, so "Last dream 1 second ago" doesn't depend on how long drawing took.
+    private static func dream(_ project: DreamProject, report: DreamReport? = worked, open: UUID? = nil, ago: TimeInterval = 1) -> some View {
+        DreamPage(project: project, report: report, projects: ["/work/other"], now: lastDream.addingTimeInterval(ago), thinker: .sonnet, act: .init(), open: open)
     }
+
+    private static let lastDream = Date(timeIntervalSince1970: 1_798_600_000)
 
     private static let calm: DreamProject = {
         var project = dreamt
@@ -351,7 +355,7 @@ enum ComponentPictures {
                       state: .accepted, accepted: date.addingTimeInterval(Double(proof.sinceSessions)), proof: proof, again: again)
         }
         var project = DreamProject(root: "/work/acme-shop", nightlySince: date)
-        project.dreams = [DreamRecord(date: Date(), sessions: 14, moments: 9, ideas: 3, thinker: "Claude Sonnet", dollars: 0.03)]
+        project.dreams = [DreamRecord(date: lastDream, sessions: 14, moments: 9, ideas: 3, thinker: "Claude Sonnet", dollars: 0.03)]
         project.ideas = [
             taken(.rule, "Run the type check before saying it's done", DreamProof(before: 6, beforeSessions: 14, since: 0, sinceSessions: 11)),
             taken(.habit, "Start a new session after about twenty messages", DreamProof(before: 21, beforeSessions: 18, since: 4, sinceSessions: 9)),
