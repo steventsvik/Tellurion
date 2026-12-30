@@ -10,12 +10,20 @@ extension DecepticonWorkspaceTests {
     private final class Calls: @unchecked Sendable {
         private let lock = NSLock()
         private var kept: [[String]] = []
+        private var up = false
+        /// Whether `status` answers with a service that runs.
+        var running: Bool {
+            get { lock.withLock { up } }
+            set { lock.withLock { up = newValue } }
+        }
         var all: [[String]] { lock.withLock { kept } }
         var verbs: [String] { all.compactMap(\.first) }
         func answer(_ given: [String]) -> ProcessRunner.Output? {
             let arguments = given.filter { $0 != "--no-update" }
             lock.withLock { kept.append(arguments) }
-            return ProcessRunner.Output(status: 0, stdout: Data((arguments.first == "status" ? "[]" : "").utf8), stderr: Data())
+            var text = ""
+            if arguments.first == "status" { text = running ? #"[{"Service":"litellm","State":"running"}]"# : "[]" }
+            return ProcessRunner.Output(status: 0, stdout: Data(text.utf8), stderr: Data())
         }
     }
 
@@ -123,8 +131,9 @@ extension DecepticonWorkspaceTests {
             let hours = TimeInterval(DecepticonFake.form("slow").hours)
             #expect(started.until == DecepticonFake.fixedNow.addingTimeInterval(2 * 3600 + hours * 3600))
             #expect(lab.scope("slow"))
-            // The scope is on disk before any service starts, as before.
-            #expect(lab.calls.verbs == ["status", "serve"])
+            // The scope is on disk before any service starts, as before. After a download the
+            // services are asked about once more.
+            #expect(lab.calls.verbs == ["status", "status", "serve"])
             let told = steps.withLock { $0 }
             #expect(told.first == DecepticonImages.progress(done: 0, of: 6))
             #expect(told.dropFirst().first == "Writing the limits…")
@@ -157,6 +166,42 @@ extension DecepticonWorkspaceTests {
             #expect(!lab.scope("stopped") && !lab.folder("stopped"))
             #expect(lab.env == Self.untouched)
             #expect(lab.calls.verbs == ["status"])
+        }
+    }
+
+    @Test func servicesStartedDuringTheDownloadStopTheLaunch() async throws {
+        try await withLab { lab in
+            // Free when the launch began; something else starts them while the images come.
+            DecepticonWorkspace.imagesOverride = { began, _ in
+                began()
+                lab.calls.running = true
+                return .pulled
+            }
+            let result = await lab.bringUp("taken")
+            #expect(message(result) == DecepticonWorkspace.servicesRunning)
+            #expect(!lab.scope("taken") && !lab.folder("taken"))
+            #expect(lab.env == Self.untouched)
+            // Asked before the download and again after it, and nothing else.
+            #expect(lab.calls.verbs == ["status", "status"])
+        }
+    }
+
+    @Test func servicesStartedDuringTheDownloadAreStoppedWhenTheUserSaidSo() async throws {
+        try await withLab { lab in
+            DecepticonWorkspace.imagesOverride = { began, _ in
+                began()
+                lab.calls.running = true
+                return .pulled
+            }
+            let home = lab.home
+            let result = await Task.detached {
+                DecepticonWorkspace.bringUp(DecepticonFake.form("stops-them"), home: home, stoppingServices: true)
+            }.value
+            _ = try result.get()
+            // Found running only at the second look, and stopped before `serve`, with the
+            // scope already on disk.
+            #expect(lab.calls.verbs == ["status", "status", "stop", "serve"])
+            #expect(lab.scope("stops-them"))
         }
     }
 

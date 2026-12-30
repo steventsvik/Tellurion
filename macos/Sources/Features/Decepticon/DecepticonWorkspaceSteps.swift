@@ -210,7 +210,7 @@ extension DecepticonWorkspace {
         guard let status = launcher(["status", "--json"], timeout: 20) else {
             return .failure(.init(message: DecepticonPin.notPinnedText))
         }
-        let running = status.ok && parseServices(status.text).contains(where: \.running)
+        var running = status.ok && parseServices(status.text).contains(where: \.running)
         guard !running || stoppingServices else { return .failure(.init(message: servicesRunning)) }
         // Before anything of the engagement exists, and before its time is written down: a
         // download that fails or is stopped leaves nothing behind and has used none of it.
@@ -225,6 +225,15 @@ extension DecepticonWorkspace {
         case .present, .pulled:
             guard !stopAsked else { return .failure(.init(message: DecepticonImages.cancelledText)) }
             downloaded = outcome == .pulled
+        }
+        // A download can last an hour: whether the services are free is asked again after
+        // one, before anything is written. Something else may have started them meanwhile.
+        if downloaded {
+            guard let again = launcher(["status", "--json"], timeout: 20) else {
+                return .failure(.init(message: DecepticonPin.notPinnedText))
+            }
+            running = again.ok && parseServices(again.text).contains(where: \.running)
+            guard !running || stoppingServices else { return .failure(.init(message: servicesRunning)) }
         }
         // A name taken while the download ran is found here, not after the scope is half made.
         guard !DecepticonScope.exists(name: name, home: home) else {
