@@ -85,6 +85,28 @@ final class DecepticonWorkspace: ObservableObject {
 
     private init() {}
 
+    #if TELLURION_TEST_HOOKS
+    /// For tests, which share this one model: waits until nothing an earlier test began is
+    /// still at work, here or on its way back to the main thread, then forgets what the
+    /// looks so far found. Without it, a look begun in one test asks the next test's stand-in
+    /// launcher, and the state one test reached is where the next begins.
+    func startOver() async {
+        // Work that ends may begin more (a launch that ends takes a look): a few rounds.
+        for _ in 0..<3 {
+            Self.queue.sync(flags: .barrier) {}
+            await withCheckedContinuation { done in DispatchQueue.main.async { done.resume() } }
+        }
+        state = .unknown
+        services = []
+        engagements = []
+        misses = 0
+        statusAlert = nil
+        docker = .unknown
+        stackProblem = nil
+        doctorSummary = nil
+    }
+    #endif
+
     var polling: Bool { pollTimer != nil }
     var watching: Bool { watchTimer != nil }
 

@@ -181,6 +181,8 @@ struct DecepticonWorkspaceTests {
     /// Puts the stand-ins in, gives the test home a `.env`, and takes it all back afterwards.
     private func withStandIns(featureOn: Bool = true, _ body: (World) async throws -> Void) async throws {
         let model = DecepticonWorkspace.shared
+        // Nothing of the test before is still at work when this one's stand-ins go in.
+        await model.startOver()
         let recorder = Recorder()
         let fake = try DecepticonFake()
         var consoles: [String?] = [], notes: [String] = []
