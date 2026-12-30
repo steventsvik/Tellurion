@@ -96,5 +96,10 @@ class CommandLine(unittest.TestCase):
         self.assertEqual(self.say(""), "true\n")
 
 
+class Probe(unittest.TestCase):
+    def test_the_probe_fails_on_purpose(self):
+        self.fail("A probe: this script test fails on purpose.")
+
+
 if __name__ == "__main__":
     unittest.main()
