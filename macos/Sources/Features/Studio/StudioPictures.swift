@@ -59,13 +59,22 @@ struct StudioPicture: View {
     }()
     static let mostKept: CGFloat = 300
 
-    static func small(_ url: URL, _ longest: CGFloat) -> CGImage? {
-        guard longest <= mostKept else { return read(url, longest) }
+    /// Where small pictures are kept, and how one is read. The app's is the cache above, which
+    /// may let go of anything it holds when memory is short; a test brings its own, to see
+    /// what is asked of it.
+    struct Keeping {
+        var find: (NSString) -> CGImage? = { StudioPicture.kept.object(forKey: $0) }
+        var keep: (CGImage, NSString, Int) -> Void = { StudioPicture.kept.setObject($0, forKey: $1, cost: $2) }
+        var read: (URL, CGFloat) -> CGImage? = StudioPicture.read
+    }
+
+    static func small(_ url: URL, _ longest: CGFloat, keeping: Keeping = Keeping()) -> CGImage? {
+        guard longest <= mostKept else { return keeping.read(url, longest) }
         let changed = (try? FileManager.default.attributesOfItem(atPath: url.path))?[.modificationDate] as? Date
         let key = "\(Int(longest)) \(changed?.timeIntervalSince1970 ?? 0) \(url.path)" as NSString
-        if let found = kept.object(forKey: key) { return found }
-        guard let made = read(url, longest) else { return nil }
-        kept.setObject(made, forKey: key, cost: made.bytesPerRow * made.height)
+        if let found = keeping.find(key) { return found }
+        guard let made = keeping.read(url, longest) else { return nil }
+        keeping.keep(made, key, made.bytesPerRow * made.height)
         return made
     }
 

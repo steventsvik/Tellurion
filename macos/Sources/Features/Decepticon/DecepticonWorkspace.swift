@@ -37,7 +37,7 @@ final class DecepticonWorkspace: ObservableObject {
     /// anyway after its wait (release 2.2.2 asks so about every shell command) is listed in
     /// the window with its buttons and doesn't call for the user.
     @Published private(set) var approvals: [DecepticonApprovals.Request] = [] {
-        didSet { DecepticonNeeds.shared.set(approvals.filter { $0.silence != .runs }.count) }
+        didSet { if !still { DecepticonNeeds.shared.set(approvals.filter { $0.silence != .runs }.count) } }
     }
     /// What a look said about Docker.
     @Published private(set) var docker: DecepticonDocker.Standing = .unknown
@@ -81,9 +81,44 @@ final class DecepticonWorkspace: ObservableObject {
     nonisolated(unsafe) static var downloadOverride: (@Sendable (URL) -> Result<URL, HookInstaller.Failure>)?
     static var consoleOverride: ((String?) -> Void)?
     static var notifyOverride: ((String, String) -> Void)?
+
+    /// What a component picture shows. Whatever isn't given is as it is before the first look.
+    struct Picture {
+        var state: State
+        var page: Page = .overview
+        var services: [Service] = []
+        var run: Run?
+        var approvals: [DecepticonApprovals.Request] = []
+        var engagements: [Engagement] = []
+        var docker: DecepticonDocker.Standing = .unknown
+        var form = DecepticonLaunch()
+        var stackProblem: String?
+        var doctorSummary: String?
+        var alert: String?
+    }
+
+    /// A model of its own that holds a picture and nothing else. It is never the app's: it
+    /// looks for nothing, runs nothing, and the count under Needs you stays as it was.
+    init(picture: Picture) {
+        still = true
+        state = picture.state
+        page = picture.page
+        services = picture.services
+        run = picture.run
+        approvals = picture.approvals
+        engagements = picture.engagements
+        docker = picture.docker
+        form = picture.form
+        stackProblem = picture.stackProblem
+        doctorSummary = picture.doctorSummary
+        alert = picture.alert
+    }
     #endif
 
-    private init() {}
+    /// True only for a component picture's model, which a window never starts looking.
+    private let still: Bool
+
+    private init() { still = false }
 
     #if TELLURION_TEST_HOOKS
     /// For tests, which share this one model: waits until nothing an earlier test began is
@@ -114,6 +149,7 @@ final class DecepticonWorkspace: ObservableObject {
 
     /// The window opened. The first look, and the regular ones after it, start here.
     func attach() {
+        guard !still else { return }
         Self.queue.async { DecepticonEnvironment.removeOldCopy() }
         loadRun()
         poll()
