@@ -136,9 +136,27 @@ extension DecepticonWorkspace {
         return Date()
     }
 
-    nonisolated static let tookTooLong = "Starting Decepticon's services took longer than the engagement's time limit, so its authorized time is over and nothing was run. Launch it again: what had to be downloaded is here now."
+    nonisolated static let tookTooLong = "Starting Decepticon's services took longer than the engagement's time limit, so its authorized time is over and nothing was run. Its images were here before that time began, so a download wasn't the reason: Run Decepticon's Diagnostics shows what the services wait for."
+    /// The same, when this launch downloaded the images first: the start after a first
+    /// download is the slow one, and the next is not.
+    nonisolated static let tookTooLongAfterDownload = "Starting Decepticon's services took longer than the engagement's time limit, so its authorized time is over and nothing was run. This was their first start after the images were downloaded, which is the slowest one. Launch it again."
+
+    /// Set when the user stops a launch's download; looked at by the download as it runs.
+    nonisolated static let downloadStopped = OSAllocatedUnfairLock(initialState: false)
+
+    /// The images `serve` needs, before a launch writes anything. With the launcher stood
+    /// in for by a test, Docker is not asked either.
+    nonisolated static func images(began: () -> Void, step: (String) -> Void) -> DecepticonImages.Outcome {
+        #if TELLURION_TEST_HOOKS
+        if let imagesOverride { return imagesOverride(began, step) }
+        if runnerOverride != nil { return .present }
+        #endif
+        return DecepticonImages.ready(cancelled: { downloadStopped.withLock { $0 } }, began: began, step: step)
+    }
 
     /// The launch, in order: the launcher's pin and the files beside it, the services' state,
+    /// the images the services run from (downloaded now if they aren't here, so that a long
+    /// download is not on the engagement's time),
     /// Tellurion's keys in `.env`, the engagement's folder with its scope file, services
     /// stopped if they run and the user said so (so the containers read the new limits),
     /// `serve` for this engagement, then the run itself, and last a look that the scope file
@@ -146,7 +164,7 @@ extension DecepticonWorkspace {
     /// the pinned one and the services are known to be free, and the scope is on disk before
     /// any service starts. Blocks; off the main thread.
     nonisolated static func bringUp(_ form: DecepticonLaunch, home: URL = DecepticonEnvironment.home,
-                                    stoppingServices: Bool = false,
+                                    stoppingServices: Bool = false, downloading: () -> Void = {},
                                     step: (String) -> Void = { _ in }) -> Result<Started, DecepticonSession.Failure> {
         // Asked again here: this is what a caller that skipped `launch()` would reach.
         guard form.launchProblems.isEmpty else {
@@ -163,6 +181,20 @@ extension DecepticonWorkspace {
         }
         let running = status.ok && parseServices(status.text).contains(where: \.running)
         guard !running || stoppingServices else { return .failure(.init(message: servicesRunning)) }
+        // Before anything of the engagement exists, and before its time is written down: a
+        // download that fails or is stopped leaves nothing behind and has used none of it.
+        let downloaded: Bool
+        switch images(began: downloading, step: step) {
+        case .present: downloaded = false
+        case .pulled: downloaded = true
+        case .cancelled: return .failure(.init(message: DecepticonImages.cancelledText))
+        case .failed(let message): return .failure(.init(message: message))
+        }
+        // A name taken while the download ran is found here, not after the scope is half made.
+        guard !DecepticonScope.exists(name: name, home: home) else {
+            return .failure(.init(message: "An engagement named “\(name)” already has a scope."))
+        }
+        step("Writing the limits…")
         // The scope is the form's own lists, the ones shown beside the authorization box.
         let targets = form.targets, exclusions = form.exclusions
         let written: DecepticonScope.Written
@@ -186,12 +218,12 @@ extension DecepticonWorkspace {
                 return ended(complaint(stop, otherwise: "Decepticon's services couldn't be stopped."))
             }
         }
-        step("Starting Decepticon's services. The first time, this downloads several gigabytes…")
+        step("Starting Decepticon's services…")
         let serve = launcher(["serve", "--engagement", name], timeout: 3600)
         guard serve?.ok == true else {
             return ended(complaint(serve, otherwise: "Decepticon's services didn't start."))
         }
-        guard clock() < written.until else { return ended(tookTooLong) }
+        guard clock() < written.until else { return ended(downloaded ? tookTooLongAfterDownload : tookTooLong) }
         guard DecepticonScope.holds(written, name: name, home: home) else {
             return .failure(.init(message: scopeChanged(name)))
         }

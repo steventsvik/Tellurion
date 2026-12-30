@@ -29,6 +29,9 @@ final class DecepticonWorkspace: ObservableObject {
     @Published private(set) var doctorSummary: String?
     @Published private(set) var checking = false
     @Published private(set) var stopping = false
+    /// A launch is downloading images: the one part of a launch that can be stopped, since
+    /// nothing of the engagement exists yet.
+    @Published private(set) var downloading = false
     @Published private(set) var installing = false
     /// What a launch is doing now. Nil when none is under way.
     @Published private(set) var launchStep: String?
@@ -79,6 +82,9 @@ final class DecepticonWorkspace: ObservableObject {
     /// What the time is, for a launch.
     nonisolated(unsafe) static var clockOverride: (@Sendable () -> Date)?
     nonisolated(unsafe) static var downloadOverride: (@Sendable (URL) -> Result<URL, HookInstaller.Failure>)?
+    /// In place of asking Docker for the images: given what to call when a download begins
+    /// and with each step of it.
+    nonisolated(unsafe) static var imagesOverride: (@Sendable (() -> Void, (String) -> Void) -> DecepticonImages.Outcome)?
     static var consoleOverride: ((String?) -> Void)?
     static var notifyOverride: ((String, String) -> Void)?
     #endif
@@ -393,17 +399,34 @@ final class DecepticonWorkspace: ObservableObject {
         let form = self.form
         self.form = form.afterLaunch()
         alert = nil
-        launchStep = "Writing the limits…"
+        launchStep = "Looking for Decepticon's images…"
+        Self.downloadStopped.withLock { $0 = false }
         Self.queue.async { [weak self] in
-            let result = Self.bringUp(form, stoppingServices: stoppingServices) { step in
-                DispatchQueue.main.async { self?.launchStep = step }
-            }
+            let result = Self.bringUp(form, stoppingServices: stoppingServices, downloading: {
+                DispatchQueue.main.async { self?.downloading = true }
+            }, step: { step in
+                // The download is over once any later step is reached.
+                let download = step.hasPrefix(DecepticonImages.progressPrefix)
+                DispatchQueue.main.async {
+                    self?.launchStep = step
+                    if !download { self?.downloading = false }
+                }
+            })
             DispatchQueue.main.async { self?.finishLaunch(form, result) }
         }
     }
 
+    /// Stops a launch's download of images. Nothing else of a launch is stopped by this:
+    /// once the download is over it does nothing.
+    func stopDownload() {
+        guard downloading else { return }
+        Self.downloadStopped.withLock { $0 = true }
+        launchStep = "Stopping the download…"
+    }
+
     private func finishLaunch(_ form: DecepticonLaunch, _ result: Result<Started, DecepticonSession.Failure>) {
         launchStep = nil
+        downloading = false
         poll()
         loadEngagements()
         switch result {

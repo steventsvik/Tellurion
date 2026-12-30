@@ -86,8 +86,10 @@ enum DecepticonImages {
         return String(words[1])
     }
 
+    static let progressPrefix = "Downloading Decepticon's images"
+
     static func progress(done: Int, of total: Int) -> String {
-        "Downloading Decepticon's images, several gigabytes the first time: \(done) of \(total) are here. "
+        progressPrefix + ", several gigabytes the first time: \(done) of \(total) are here. "
             + "The engagement's time hasn't begun…"
     }
 

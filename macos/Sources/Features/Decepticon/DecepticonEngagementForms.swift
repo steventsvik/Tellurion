@@ -62,6 +62,11 @@ struct DecepticonNewEngagement: View {
                     if let step = model.launchStep {
                         ProgressView().controlSize(.small)
                         Text(step).font(Tellurion.font(.label)).foregroundColor(Tellurion.muted)
+                            .fixedSize(horizontal: false, vertical: true)
+                        if model.downloading {
+                            Button("Stop Download") { model.stopDownload() }
+                                .buttonStyle(TellurionButtonStyle())
+                        }
                     }
                 }
             }

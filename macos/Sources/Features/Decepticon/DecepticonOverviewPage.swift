@@ -33,6 +33,11 @@ extension DecepticonWorkspaceView {
                         HStack(spacing: 10) {
                             ProgressView().controlSize(.small)
                             Text(step).font(Tellurion.font(.label)).foregroundColor(Tellurion.text)
+                                .fixedSize(horizontal: false, vertical: true)
+                            if model.downloading {
+                                Button("Stop Download") { model.stopDownload() }
+                                    .buttonStyle(TellurionButtonStyle())
+                            }
                         }
                         .padding(14)
                         .tellurionPanel(fill: Tellurion.raised)
