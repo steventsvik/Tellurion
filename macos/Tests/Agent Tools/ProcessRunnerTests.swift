@@ -5,15 +5,8 @@ import Testing
 /// Running a program to the end (ProcessRunner): large output on either pipe, large input,
 /// and a program that never finishes.
 struct ProcessRunnerTests {
-    private func shell(_ script: String) -> Process {
-        let process = Process()
-        process.executableURL = URL(fileURLWithPath: "/bin/sh")
-        process.arguments = ["-c", script]
-        return process
-    }
-
     @Test func collectsOutputAndStatus() {
-        let result = ProcessRunner.run(shell("printf out; printf err >&2; exit 3"), timeout: 10)
+        let result = ProcessRunner.run(TestShell.process("printf out; printf err >&2; exit 3"), timeout: 10)
         #expect(result.status == 3)
         #expect(result.text == "out")
         #expect(result.errorText == "err")
@@ -26,7 +19,7 @@ struct ProcessRunnerTests {
     @Test func thePipesAreClosedWhenItEnds() throws {
         let missing = Process()
         missing.executableURL = URL(fileURLWithPath: "/nowhere/at-all")
-        for process in [shell("printf out; printf err >&2"), missing] {
+        for process in [TestShell.process("printf out; printf err >&2"), missing] {
             _ = ProcessRunner.run(process, input: Data("in".utf8), timeout: 10)
             for side in [process.standardOutput, process.standardError] {
                 let pipe = try #require(side as? Pipe)
@@ -42,7 +35,7 @@ struct ProcessRunnerTests {
         let endings: [(String, TimeInterval, Int)] = [("trap '' TERM; while :; do sleep 0.1; done", 0.3, 100), ("yes | head -c 300000; yes | head -c 300000 >&2", 60, 10),
                                                       ("exit 0", 60, 100), ("sleep 5 & exit 0", 60, 100)]
         for (script, limit, most) in endings {
-            let process = shell(script)
+            let process = TestShell.process(script)
             let result = ProcessRunner.run(process, input: Data(count: 300_000), timeout: limit, maxOutput: most)
             #expect(result.timedOut == (limit < 1) && result.truncated == (most == 10), "\(script)")
             for side in [process.standardOutput, process.standardError] {
@@ -57,7 +50,7 @@ struct ProcessRunnerTests {
     /// one to the end and then the other would wait forever.
     @Test func aLotOfErrorOutputBeforeOutputDoesNotBlock() {
         let script = "head -c 300000 /dev/zero | tr '\\0' e >&2; head -c 300000 /dev/zero | tr '\\0' o"
-        let result = ProcessRunner.run(shell(script), timeout: 30)
+        let result = ProcessRunner.run(TestShell.process(script), timeout: 30)
         #expect(result.status == 0)
         #expect(!result.timedOut)
         #expect(result.stdout.count == 300_000)
@@ -79,14 +72,14 @@ struct ProcessRunnerTests {
 
     @Test func aProgramThatIgnoresItsInputIsFine() {
         let input = Data(repeating: 0x61, count: 400_000)
-        let result = ProcessRunner.run(shell("printf done"), input: input, timeout: 30)
+        let result = ProcessRunner.run(TestShell.process("printf done"), input: input, timeout: 30)
         #expect(result.status == 0)
         #expect(result.text == "done")
     }
 
     @Test func aProgramThatNeverFinishesIsStopped() {
         let started = Date()
-        let result = ProcessRunner.run(shell("printf before; exec sleep 60"), timeout: 0.5)
+        let result = ProcessRunner.run(TestShell.process("printf before; exec sleep 60"), timeout: 0.5)
         #expect(result.timedOut)
         #expect(!result.ok)
         #expect(result.text == "before")
@@ -96,7 +89,7 @@ struct ProcessRunnerTests {
     /// A program that exits but leaves something running with its pipes open isn't waited for.
     @Test func whatAProgramLeavesRunningIsNotWaitedFor() {
         let started = Date()
-        let result = ProcessRunner.run(shell("sleep 15 & printf started"), timeout: 20)
+        let result = ProcessRunner.run(TestShell.process("sleep 15 & printf started"), timeout: 20)
         #expect(result.status == 0)
         #expect(!result.timedOut)
         #expect(result.text == "started")
@@ -113,12 +106,12 @@ struct ProcessRunnerTests {
 
     @Test func theEventTokenIsNotPassedOn() {
         if ProcessInfo.processInfo.environment[EventToken.environmentKey] == nil { EventToken.install() }
-        let result = ProcessRunner.run(shell("printf '%s' \"${\(EventToken.environmentKey):-none}\""), timeout: 10)
+        let result = ProcessRunner.run(TestShell.process("printf '%s' \"${\(EventToken.environmentKey):-none}\""), timeout: 10)
         #expect(result.text == "none")
     }
 
     @Test func standardErrorCanBeDiscarded() {
-        let result = ProcessRunner.run(shell("printf err >&2; printf out"), timeout: 10, discardingError: true)
+        let result = ProcessRunner.run(TestShell.process("printf err >&2; printf out"), timeout: 10, discardingError: true)
         #expect(result.text == "out")
         #expect(result.stderr.isEmpty)
     }

@@ -5,15 +5,8 @@ import Testing
 /// Ceilings on work whose size the app doesn't choose: what a program writes
 /// (ProcessRunner), and files that pile up (StoredFile.removeFiles).
 struct BoundsTests {
-    private func shell(_ script: String) -> Process {
-        let process = Process()
-        process.executableURL = URL(fileURLWithPath: "/bin/sh")
-        process.arguments = ["-c", script]
-        return process
-    }
-
     @Test func outputUnderTheCeilingIsKeptWhole() async {
-        let result = await Task.detached { ProcessRunner.run(self.shell("printf 'hello'; printf 'oops' 1>&2"), timeout: 10, maxOutput: 100) }.value
+        let result = await Task.detached { ProcessRunner.run(TestShell.process("printf 'hello'; printf 'oops' 1>&2"), timeout: 10, maxOutput: 100) }.value
         #expect(result.ok)
         #expect(result.text == "hello")
         #expect(result.errorText == "oops")
@@ -23,7 +16,7 @@ struct BoundsTests {
     @Test func outputPastTheCeilingIsCutAndSaidToBe() async {
         // Two megabytes written, a thousand bytes kept; the program still runs to its end.
         let script = "head -c 2000000 /dev/zero | tr '\\0' 'a'; echo done 1>&2"
-        let result = await Task.detached { ProcessRunner.run(self.shell(script), timeout: 20, maxOutput: 1000) }.value
+        let result = await Task.detached { ProcessRunner.run(TestShell.process(script), timeout: 20, maxOutput: 1000) }.value
         #expect(result.status == 0)
         #expect(!result.timedOut)
         #expect(result.stdout.count == 1000)
@@ -33,7 +26,7 @@ struct BoundsTests {
 
     @Test func eachOutputHasItsOwnCeiling() async {
         let script = "head -c 5000 /dev/zero | tr '\\0' 'e' 1>&2; printf 'ok'"
-        let result = await Task.detached { ProcessRunner.run(self.shell(script), timeout: 20, maxOutput: 100) }.value
+        let result = await Task.detached { ProcessRunner.run(TestShell.process(script), timeout: 20, maxOutput: 100) }.value
         #expect(result.text == "ok")
         #expect(result.stderr.count == 100)
         #expect(result.truncated)
