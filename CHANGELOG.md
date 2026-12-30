@@ -6,6 +6,8 @@ What changed in each Tellurion (formerly GhosttyEXTREME) release. Work in progre
 
 ## Unreleased
 
+- **Decepticon finds Docker when Tellurion is started from the Dock or Finder.** Its services, status and diagnostics said nothing or failed there, because Decepticon looks for the `docker` command by name and an app started that way isn't told where Homebrew, Docker Desktop, OrbStack or Rancher Desktop keep it. Tellurion now tells Decepticon's launcher where those folders are. Started from a terminal, it worked before and is unchanged.
+
 ## 2.10.0
 
 - **Dark Side: the security tools have their own page in Settings.** **ARTEX Pentest** and **Decepticon** moved out of **Models** and **Review and safety** to a new page, **Dark Side**, at the end of the list. Both are off until you switch them on there. Each row says what the tool does, that it is for authorized testing only, and what turning it off does (ARTEX's services stop; Decepticon asks first). Nothing else changed: a tool you had on is still on, one you had off is still off, each has its own switch and there is none for all of them, and a switch still only shows the tool in Tellurion, downloading, installing and starting nothing. Every test still asks for its target, its scope and your authorization. The welcome window no longer lists these tools, and searching Settings for "security" or "pentest" finds them.

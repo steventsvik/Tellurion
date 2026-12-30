@@ -49,6 +49,18 @@ enum DecepticonDocker {
         ]
     }
 
+    /// The folders Docker's command, and the helpers it calls, are kept in. An app started
+    /// from the Dock or Finder is given `/usr/bin:/bin:/usr/sbin:/sbin` and none of these, and
+    /// Decepticon's launcher finds Docker by its name alone, so the launcher is given them
+    /// (`DecepticonEnvironment.path`). Docker Desktop's own folder is last: its command is
+    /// linked into one of the others, and its credential helper is only there.
+    static func commandFolders(home: String) -> [String] {
+        [
+            "/usr/local/bin", "/opt/homebrew/bin", home + "/.docker/bin", home + "/.orbstack/bin", home + "/.rd/bin",
+            "/Applications/Docker.app/Contents/Resources/bin",
+        ]
+    }
+
     /// Whether anything listens on the socket at `path`. It connects and hangs up at once.
     static func listens(_ path: String) -> Bool {
         var address = sockaddr_un()
