@@ -64,6 +64,26 @@ enum ComponentPictures {
         ArtexStepsBar(flow: ArtexFlow(), destination: .overview) { _ in }.frame(width: width)
     }
 
+    /// Decepticon's window on one of its pages, from a state made up here: nothing of
+    /// Decepticon's is installed, read or started.
+    /// 700 points is the window as it opens; a taller one shows a long page to its end.
+    private static func decepticon(_ picture: DecepticonWorkspace.Picture, height: CGFloat = 700) -> some View {
+        DecepticonWorkspaceView(model: DecepticonWorkspace(picture: picture)).frame(width: 980, height: height)
+    }
+
+    private static var decepticonRunning: DecepticonWorkspace.Picture {
+        let started = Date(timeIntervalSince1970: 1_798_000_000)
+        let service = { DecepticonWorkspace.Service(name: $0, state: "running", health: $1) }
+        return .init(state: .running, services: [service("litellm", "healthy"), service("langgraph", "healthy"), service("neo4j", "starting")],
+                     run: .init(name: "acme-shop", thread: "thread-1", started: started, deadline: started.addingTimeInterval(7200)),
+                     engagements: [.init(name: "acme-shop", ready: true), .init(name: "old-portal", ready: false)], docker: .running)
+    }
+
+    private static func decepticonAsk(_ id: String, _ tool: String, _ arguments: String, _ silence: DecepticonApprovals.Silence) -> DecepticonApprovals.Request {
+        DecepticonApprovals.Request(id: id, agent: "recon", tool: tool, reason: "Needed for the next step of the plan.", arguments: arguments,
+                                    created: Date(timeIntervalSince1970: 1_798_000_000), timeout: 300, silence: silence)
+    }
+
     private static func titleBar(_ room: TitleBarTools.Room) -> some View {
         TitleBarTools(controller: nil, fixedRoom: room)
     }
@@ -85,6 +105,45 @@ enum ComponentPictures {
             Component("artex-steps-narrow", width: 724) { artexSteps(700) },
             Component("artex-steps-smallest", width: 384) { artexSteps(360) },
             Component("artex-steps-window", width: 1204) { artexSteps(1180) },
+            Component("decepticon-install", width: 1004) { decepticon(.init(state: .notInstalled, docker: .missing)) },
+            Component("decepticon-other-launcher", width: 1004) { decepticon(.init(state: .otherLauncher, docker: .stopped)) },
+            Component("decepticon-needs-files", width: 1004) {
+                decepticon(.init(state: .needsFiles, docker: .running, stackProblem: "docker-compose.yml is not the release's file."))
+            },
+            Component("decepticon-needs-setup", width: 1004) { decepticon(.init(state: .needsSetup, docker: .running)) },
+            Component("decepticon-stopped", width: 1004) { decepticon(.init(state: .installed, docker: .running)) },
+            Component("decepticon-run", width: 1004) { decepticon(decepticonRunning) },
+            Component("decepticon-run-asks", width: 1004) {
+                var picture = decepticonRunning
+                picture.approvals = [decepticonAsk("a", "bash", "nmap -sV app.example.test", .runs), decepticonAsk("b", "dump_credentials", "", .refuses)]
+                picture.alert = "The run could not be stopped. Trying again in 20 seconds."
+                return decepticon(picture, height: 1000)
+            },
+            Component("decepticon-new-engagement", width: 1004) {
+                var picture = decepticonRunning
+                picture.run = nil
+                picture.page = .new
+                picture.form.name = "acme-shop"
+                picture.form.target = "https://app.example.test"
+                picture.form.goal = "Find an authorization flaw and prove it"
+                return decepticon(picture, height: 1500)
+            },
+            Component("decepticon-engagements", width: 1004) {
+                var picture = decepticonRunning
+                picture.page = .engagements
+                return decepticon(picture)
+            },
+            Component("decepticon-console", width: 1004) {
+                var picture = decepticonRunning
+                picture.page = .console
+                return decepticon(picture)
+            },
+            Component("decepticon-diagnostics", width: 1004) {
+                var picture = decepticonRunning
+                picture.page = .diagnostics
+                picture.doctorSummary = "All checks passed."
+                return decepticon(picture)
+            },
             Component("title-bar-full", width: 560) { titleBar(.full) },
             Component("title-bar-short", width: 560) { titleBar(.short) },
             Component("title-bar-icon", width: 560) { titleBar(.icon) },
@@ -153,8 +212,8 @@ enum ComponentPictures {
             Component("dream-welcome", width: 760) { dream(DreamProject(root: "/work/acme-shop"), report: nil) },
             Component("dream-page", width: 920) { dream(dreamt) },
             Component("dream-open", width: 920) { dream(dreamt, open: dreamt.accepted.last?.id) },
-            Component("dream-narrow", width: 660) { dream(dreamt, open: dreamt.waiting.last?.id) },
-            Component("dream-quiet", width: 920) { dream(calm) },
+            Component("dream-narrow", width: 660) { dream(dreamt, open: dreamt.waiting.last?.id, ago: 2) },
+            Component("dream-quiet", width: 920) { dream(calm, ago: 2) },
             Component("buttons", width: 260) {
                 HStack(spacing: 8) {
                     Button("Allow") {}.buttonStyle(TellurionButtonStyle(prominent: true))
@@ -319,9 +378,13 @@ enum ComponentPictures {
         return run
     }
 
-    private static func dream(_ project: DreamProject, report: DreamReport? = worked, open: UUID? = nil) -> some View {
-        DreamPage(project: project, report: report, projects: ["/work/other"], thinker: .sonnet, act: .init(), open: open)
+    /// `ago`: how many seconds before the picture's own clock the last dream was. The clock
+    /// isn't the Mac's, so "Last dream 1 second ago" doesn't depend on how long drawing took.
+    private static func dream(_ project: DreamProject, report: DreamReport? = worked, open: UUID? = nil, ago: TimeInterval = 1) -> some View {
+        DreamPage(project: project, report: report, projects: ["/work/other"], now: lastDream.addingTimeInterval(ago), thinker: .sonnet, act: .init(), open: open)
     }
+
+    private static let lastDream = Date(timeIntervalSince1970: 1_798_600_000)
 
     private static let calm: DreamProject = {
         var project = dreamt
@@ -351,7 +414,7 @@ enum ComponentPictures {
                       state: .accepted, accepted: date.addingTimeInterval(Double(proof.sinceSessions)), proof: proof, again: again)
         }
         var project = DreamProject(root: "/work/acme-shop", nightlySince: date)
-        project.dreams = [DreamRecord(date: Date(), sessions: 14, moments: 9, ideas: 3, thinker: "Claude Sonnet", dollars: 0.03)]
+        project.dreams = [DreamRecord(date: lastDream, sessions: 14, moments: 9, ideas: 3, thinker: "Claude Sonnet", dollars: 0.03)]
         project.ideas = [
             taken(.rule, "Run the type check before saying it's done", DreamProof(before: 6, beforeSessions: 14, since: 0, sinceSessions: 11)),
             taken(.habit, "Start a new session after about twenty messages", DreamProof(before: 21, beforeSessions: 18, since: 4, sinceSessions: 9)),

@@ -11,19 +11,13 @@ struct StoredFileLoadingTests {
         var name: String
     }
 
-    private func scratch() throws -> URL {
-        let url = FileManager.default.temporaryDirectory.appendingPathComponent("stored-load-\(UUID().uuidString)", isDirectory: true)
-        try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
-        return url
-    }
-
     private func copies(of file: URL) throws -> [String] {
         try FileManager.default.contentsOfDirectory(atPath: file.deletingLastPathComponent().path)
             .filter { $0.hasPrefix(file.lastPathComponent + ".unreadable-") }.sorted()
     }
 
     @Test func aMissingFileIsMissing() throws {
-        let root = try scratch()
+        let root = try ScratchFolder.make("stored-load")
         defer { try? FileManager.default.removeItem(at: root) }
         let file = root.appendingPathComponent("items.json")
         guard case .missing = StoredFile.load([Item].self, from: file, what: "test", log: log) else {
@@ -34,7 +28,7 @@ struct StoredFileLoadingTests {
     }
 
     @Test func aGoodFileLoads() throws {
-        let root = try scratch()
+        let root = try ScratchFolder.make("stored-load")
         defer { try? FileManager.default.removeItem(at: root) }
         let file = root.appendingPathComponent("items.json")
         try Data(#"[{"name":"a"},{"name":"b"}]"#.utf8).write(to: file)
@@ -43,7 +37,7 @@ struct StoredFileLoadingTests {
     }
 
     @Test func anUnreadableFileIsMovedAsideWithItsContents() throws {
-        let root = try scratch()
+        let root = try ScratchFolder.make("stored-load")
         defer { try? FileManager.default.removeItem(at: root) }
         let file = root.appendingPathComponent("items.json")
         let damaged = Data(#"[{"name":"a"},{"na"#.utf8)
@@ -60,7 +54,7 @@ struct StoredFileLoadingTests {
     }
 
     @Test func onlyTheNewestFewCopiesAreKept() throws {
-        let root = try scratch()
+        let root = try ScratchFolder.make("stored-load")
         defer { try? FileManager.default.removeItem(at: root) }
         let file = root.appendingPathComponent("items.json")
         for n in 0..<(StoredFile.unreadableCopiesKept + 3) {
@@ -76,7 +70,7 @@ struct StoredFileLoadingTests {
     }
 
     @Test func twoCopiesInTheSameSecondAreBothKept() throws {
-        let root = try scratch()
+        let root = try ScratchFolder.make("stored-load")
         defer { try? FileManager.default.removeItem(at: root) }
         let file = root.appendingPathComponent("items.json")
         try Data("one".utf8).write(to: file)
@@ -87,7 +81,7 @@ struct StoredFileLoadingTests {
     }
 
     @Test func aListSkipsItemsItCannotDecodeAndKeepsACopy() throws {
-        let root = try scratch()
+        let root = try ScratchFolder.make("stored-load")
         defer { try? FileManager.default.removeItem(at: root) }
         let file = root.appendingPathComponent("items.json")
         let mixed = Data(#"[{"name":"a"},{"title":"no name"},7,{"name":"b"}]"#.utf8)
@@ -99,7 +93,7 @@ struct StoredFileLoadingTests {
     }
 
     @Test func aListWithNothingWrongKeepsNoCopy() throws {
-        let root = try scratch()
+        let root = try ScratchFolder.make("stored-load")
         defer { try? FileManager.default.removeItem(at: root) }
         let file = root.appendingPathComponent("items.json")
         try Data(#"[{"name":"a"}]"#.utf8).write(to: file)

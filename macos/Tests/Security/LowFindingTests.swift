@@ -4,14 +4,8 @@ import Testing
 
 /// Smaller holes closed after the second security pass, one test each.
 struct LowFindingTests {
-    private func folder() throws -> URL {
-        let url = FileManager.default.temporaryDirectory.appendingPathComponent("low-\(UUID().uuidString)")
-        try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
-        return url
-    }
-
     @Test func aProjectFileThatWouldRunIsNotOpened() throws {
-        let folder = try folder()
+        let folder = try ScratchFolder.make("low")
         defer { try? FileManager.default.removeItem(at: folder) }
         let notes = folder.appendingPathComponent("notes.txt")
         try Data("hello".utf8).write(to: notes)
@@ -42,7 +36,7 @@ struct LowFindingTests {
     }
 
     @Test func aSkillFileIsReadOnlyAsAPlainFileAndOnlyItsStart() throws {
-        let folder = try folder()
+        let folder = try ScratchFolder.make("low")
         defer { try? FileManager.default.removeItem(at: folder) }
         let file = folder.appendingPathComponent("SKILL.md")
         try Data(String(repeating: "a", count: SkillInventory.mostSkillText + 500).utf8).write(to: file)

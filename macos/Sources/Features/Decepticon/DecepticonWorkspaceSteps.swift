@@ -37,26 +37,86 @@ extension DecepticonWorkspace {
         return .success(())
     }
 
-    /// Fetches `url` to a temporary file. Blocks: off the main thread.
-    nonisolated static func download(_ url: URL) -> Result<URL, HookInstaller.Failure> {
+    /// How one try at a download ended.
+    enum Fetch: Equatable {
+        case fetched(URL)
+        /// The server answered with this status and no file.
+        case refused(Int)
+        /// No answer: what the system said (no network, a timeout, a name not found).
+        case failed(String)
+
+        /// Worth another try: nothing came back, or the server said to come back (it was
+        /// busy, or asked for fewer requests). A file that isn't there stays not there.
+        var passing: Bool {
+            switch self {
+            case .fetched: return false
+            case .refused(let status): return status == 408 || status == 429 || status >= 500
+            case .failed: return true
+            }
+        }
+    }
+
+    /// How often a download is tried, and how long is waited before each further try.
+    nonisolated static let downloadTries = 3
+    nonisolated static let downloadWait: TimeInterval = 2
+
+    /// What couldn't be downloaded, where from and why, for the page.
+    nonisolated static func downloadProblem(_ url: URL, _ fetch: Fetch, tries: Int) -> String {
+        let what = "Couldn't download \(url.lastPathComponent) of Decepticon \(DecepticonPin.version) from \(url.host ?? "its server")"
+        let again = tries > 1 ? " Tried \(tries) times." : ""
+        switch fetch {
+        case .fetched: return what + "."
+        case .refused(404): return what + ": it isn't there (HTTP 404). The release may have been changed or withdrawn." + again
+        case .refused(let status): return what + ": the server answered HTTP \(status)." + again
+        case .failed(let why): return what + ". " + DecepticonText.plain(why, limit: 200) + again
+        }
+    }
+
+    /// Fetches `url` to a temporary file: up to `tries` times when a try ends in something
+    /// that can pass, with a short wait before each further one. Blocks: off the main thread.
+    nonisolated static func download(_ url: URL, tries: Int = downloadTries, wait: TimeInterval = downloadWait,
+                                     once: (URL) -> Fetch = fetchOnce) -> Result<URL, HookInstaller.Failure> {
         #if TELLURION_TEST_HOOKS
         if let downloadOverride { return downloadOverride(url) }
         #endif
+        var made = 0
+        var last = Fetch.failed("The download didn't finish.")
+        while made < max(1, tries) {
+            if made > 0, wait > 0 { Thread.sleep(forTimeInterval: wait * Double(made)) }
+            made += 1
+            last = once(url)
+            if case .fetched(let file) = last { return .success(file) }
+            if !last.passing { break }
+        }
+        return .failure(HookInstaller.Failure(message: downloadProblem(url, last, tries: made)))
+    }
+
+    /// One try. Blocks.
+    nonisolated static func fetchOnce(_ url: URL) -> Fetch {
         let done = DispatchSemaphore(value: 0)
         let kept = FileManager.default.temporaryDirectory.appendingPathComponent("decepticon-\(UUID().uuidString)")
-        let outcome = OSAllocatedUnfairLock<Result<URL, HookInstaller.Failure>>(
-            initialState: .failure(HookInstaller.Failure(message: "The download didn't finish.")))
+        let outcome = OSAllocatedUnfairLock<Fetch>(initialState: .failed("The download didn't finish."))
         let configuration = URLSessionConfiguration.ephemeral
         configuration.timeoutIntervalForResource = 600
         let task = URLSession(configuration: configuration).downloadTask(with: url) { file, response, error in
             defer { done.signal() }
-            guard let file, (response as? HTTPURLResponse)?.statusCode == 200,
-                  (try? FileManager.default.moveItem(at: file, to: kept)) != nil else {
-                let why = error?.localizedDescription ?? "GitHub didn't have the file."
-                outcome.withLock { $0 = .failure(HookInstaller.Failure(message: "Couldn't download Decepticon \(DecepticonPin.version). \(why)")) }
-                return
+            let status = (response as? HTTPURLResponse)?.statusCode
+            let result: Fetch
+            if let error {
+                result = .failed(error.localizedDescription)
+            } else if let status, status != 200 {
+                result = .refused(status)
+            } else if let file, status == 200 {
+                do {
+                    try FileManager.default.moveItem(at: file, to: kept)
+                    result = .fetched(kept)
+                } catch {
+                    result = .failed("The downloaded file couldn't be kept. \(error.localizedDescription)")
+                }
+            } else {
+                result = .failed("The server sent no file.")
             }
-            outcome.withLock { $0 = .success(kept) }
+            outcome.withLock { $0 = result }
         }
         task.resume()
         done.wait()

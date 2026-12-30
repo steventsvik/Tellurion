@@ -28,7 +28,6 @@
     "macos/Sources/Features/Board/SketchCanvas.swift": 1,
     "macos/Sources/Features/Glasses/GlassesProtocol.swift": 1,
     "macos/Sources/Features/Localhost/LocalhostSessions.swift": 1,
-    "macos/Sources/Features/Orchestrator/ClassicOrchestrators.swift": 1,
     "macos/Sources/Features/Pentest/ArtexPentestModel.swift": 1,
     "macos/Sources/Features/QuickTerminal/QuickTerminalController.swift": 1,
     "macos/Sources/Features/Skills/SkillsViews.swift": 1,

@@ -3,12 +3,6 @@ import Foundation
 import Testing
 @testable import Ghostty
 
-private func scratchFolder() throws -> URL {
-    let folder = FileManager.default.temporaryDirectory.appendingPathComponent("teams-\(UUID().uuidString)", isDirectory: true)
-    try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-    return folder
-}
-
 private typealias Member = SavedTeam.Member
 private typealias Opening = SavedTeamOpening
 
@@ -19,7 +13,7 @@ private func team(_ members: [Member] = [], folder: String = "/work/app") -> Sav
 /// What's kept of a saved team, and what's thrown out of one read from its file.
 struct SavedTeamRecordTests {
     @Test func aTeamComesBackFromItsFileAsItWasSaved() throws {
-        let file = try scratchFolder().appendingPathComponent("teams.json")
+        let file = try ScratchFolder.make("teams").appendingPathComponent("teams.json")
         var controls = OrchestratorControls()
         controls.reviewsPlan = true
         let saved = SavedTeam(name: "Review", manager: "Ada", folder: "/work/app", goal: "Ship it", turns: 20,
@@ -79,7 +73,7 @@ struct SavedTeamRecordTests {
 
     @Test func aMemberLeftOutOfAGoodTeamLeavesACopyOfTheFile() throws {
         func copies(_ members: String) throws -> Int {
-            let folder = try scratchFolder()
+            let folder = try ScratchFolder.make("teams")
             let file = folder.appendingPathComponent("teams.json")
             let json = "[{\"id\":\"\(UUID().uuidString)\",\"name\":\"Good\",\"folder\":\"/w\",\"members\":[\(members)]}]"
             try Data(json.utf8).write(to: file)
@@ -103,7 +97,7 @@ struct SavedTeamRecordTests {
     }
 
     @Test func oneBrokenTeamDoesNotLoseTheOthersAndTheFileIsKept() throws {
-        let folder = try scratchFolder()
+        let folder = try ScratchFolder.make("teams")
         let file = folder.appendingPathComponent("teams.json")
         let good = UUID().uuidString
         let json = """
@@ -122,7 +116,7 @@ struct SavedTeamRecordTests {
     }
 
     @Test func aFileThatIsNotAListIsSetAsideAndTheListStartsEmpty() throws {
-        let folder = try scratchFolder()
+        let folder = try ScratchFolder.make("teams")
         let file = folder.appendingPathComponent("teams.json")
         try Data("{ not json".utf8).write(to: file)
         #expect(SavedTeamStore(file: file).load().isEmpty)
@@ -131,13 +125,13 @@ struct SavedTeamRecordTests {
     }
 
     @Test func noFileIsAnEmptyListAndNothingIsWritten() throws {
-        let folder = try scratchFolder()
+        let folder = try ScratchFolder.make("teams")
         #expect(SavedTeamStore(file: folder.appendingPathComponent("teams.json")).load().isEmpty)
         #expect(try FileManager.default.contentsOfDirectory(atPath: folder.path).isEmpty)
     }
 
     @Test func twoTeamsWithOneIdAreOneTeam() throws {
-        let file = try scratchFolder().appendingPathComponent("teams.json")
+        let file = try ScratchFolder.make("teams").appendingPathComponent("teams.json")
         let store = SavedTeamStore(file: file)
         var twin = team()
         twin.name = "Twin"
@@ -151,7 +145,7 @@ struct SavedTeamRecordTests {
 /// The list of saved teams: saving, renaming, duplicating, deleting.
 struct SavedTeamListTests {
     private func setups() throws -> (SavedTeamList, SavedTeamStore) {
-        let store = SavedTeamStore(file: try scratchFolder().appendingPathComponent("teams.json"))
+        let store = SavedTeamStore(file: try ScratchFolder.make("teams").appendingPathComponent("teams.json"))
         return (SavedTeamList(store: store), store)
     }
 
@@ -230,7 +224,7 @@ struct SavedTeamListTests {
 
     @Test func aListThatCannotBeWrittenStaysAsItWas() throws {
         // The "file" is inside something that isn't a folder, so writing fails.
-        let blocker = try scratchFolder().appendingPathComponent("blocker")
+        let blocker = try ScratchFolder.make("teams").appendingPathComponent("blocker")
         try Data().write(to: blocker)
         let setups = SavedTeamList(store: SavedTeamStore(file: blocker.appendingPathComponent("teams.json")))
         #expect(setups.save(team()) == nil)
@@ -379,7 +373,7 @@ struct SavedTeamOpeningTests {
     }
 
     @Test func aRenamedTabIsStillItsMembersAfterARelaunch() throws {
-        let store = SavedTeamStore(file: try scratchFolder().appendingPathComponent("teams.json"))
+        let store = SavedTeamStore(file: try ScratchFolder.make("teams").appendingPathComponent("teams.json"))
         let setups = SavedTeamList(store: store)
         let setup = try #require(setups.save(team([Member(program: "claude", name: "Otto"), Member(program: "claude", name: "Cy")])))
         let otto = UUID(), cy = UUID()
@@ -588,7 +582,7 @@ struct SavedTeamLibraryTests {
     }
 
     private func fixture(installed: Set<String>? = ["claude"], choices: UserDefaults? = nil) throws -> Fixture {
-        let scratch = try scratchFolder()
+        let scratch = try ScratchFolder.make("teams")
         let store = SavedTeamStore(file: scratch.appendingPathComponent("teams.json"))
         let setups = SavedTeamList(store: store)
         let all = ClassicOrchestrators(store: ClassicOrchestratorStore(file: scratch.appendingPathComponent("orchestrators.json")), choices: choices)

@@ -6,8 +6,7 @@ import Testing
 /// restore doesn't pass for a whole one.
 struct TurnCheckpointRestoreTests {
     private func scratch() throws -> URL {
-        let url = FileManager.default.temporaryDirectory.appendingPathComponent("restore-\(UUID().uuidString)", isDirectory: true)
-        try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
+        let url = try ScratchFolder.make("restore")
         // Real paths, as git reports them.
         return URL(fileURLWithPath: AgentChangeWatcher.realPath(url.path))
     }

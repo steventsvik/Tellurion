@@ -7,12 +7,6 @@ import Testing
 struct OrchestratorPlanTests {
     typealias Step = OrchestratorPlan.Step
 
-    private func scratch() throws -> URL {
-        let url = FileManager.default.temporaryDirectory.appendingPathComponent("plan-\(UUID().uuidString)", isDirectory: true)
-        try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
-        return url
-    }
-
     @MainActor private func settle(_ brain: OrchestratorBrain) async {
         for _ in 0..<100 where brain.busy { try? await Task.sleep(nanoseconds: 100_000_000) }
     }
@@ -86,7 +80,7 @@ struct OrchestratorPlanTests {
     // MARK: In a run's file
 
     @Test func aPlanIsKeptAsProposedAndThenAsApproved() throws {
-        let folder = try scratch()
+        let folder = try ScratchFolder.make("plan")
         defer { try? FileManager.default.removeItem(at: folder) }
         let header = OrchestratorRun.Header(id: UUID(), goal: "Ship it", project: "/work/app", engine: "claude", model: nil, started: Date())
         let journal = OrchestratorJournal(header, in: folder)
@@ -105,7 +99,7 @@ struct OrchestratorPlanTests {
     // MARK: In the brain
 
     @Test @MainActor func nothingIsDoneUntilThePlanIsApproved() async throws {
-        let folder = try scratch()
+        let folder = try ScratchFolder.make("plan")
         defer { try? FileManager.default.removeItem(at: folder) }
         let (host, ada) = reviewing()
         let brain = OrchestratorBrain(host: host, id: host.id)
@@ -180,7 +174,7 @@ struct OrchestratorPlanTests {
     }
 
     @Test @MainActor func aPlanThatWaitedThroughAQuitIsStillWaiting() async throws {
-        let folder = try scratch()
+        let folder = try ScratchFolder.make("plan")
         defer { try? FileManager.default.removeItem(at: folder) }
         let header = OrchestratorRun.Header(id: UUID(), goal: "Ship it", project: "/work/app", engine: "claude", model: nil, started: Date())
         let journal = OrchestratorJournal(header, in: folder)

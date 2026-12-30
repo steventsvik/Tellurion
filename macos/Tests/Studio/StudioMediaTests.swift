@@ -7,13 +7,6 @@ import Testing
 
 /// The Studio's own tools for pictures, sound, films and scans, on things made here.
 @Suite(.ownThreads) struct StudioMediaTests {
-    private func withFolder(_ work: (URL) throws -> Void) throws {
-        let folder = FileManager.default.temporaryDirectory.resolvingSymlinksInPath().appendingPathComponent("studio-\(UUID().uuidString)")
-        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        defer { try? FileManager.default.removeItem(at: folder) }
-        try work(folder)
-    }
-
     private func plain(_ color: CIColor, _ width: CGFloat, _ height: CGFloat) -> CIImage { CIImage(color: color).cropped(to: CGRect(x: 0, y: 0, width: width, height: height)) }
 
     /// The color at a point, from the lower left, 0 to 255.
@@ -35,7 +28,7 @@ import Testing
     }
 
     @Test func picturesAreCroppedEnlargedAndKept() throws {
-        try withFolder { folder in
+        try ScratchFolder.with("studio") { folder in
             let wide = plain(.red, 400, 100)
             for shape in StudioProject.Shape.allCases {
                 let part = StudioImage.cropped(wide, to: shape), size = shape.size(1600)
@@ -85,7 +78,7 @@ import Testing
     }
 
     @Test func aSoundIsTrimmedAndFaded() throws {
-        try withFolder { folder in
+        try ScratchFolder.with("studio") { folder in
             let file = folder.appendingPathComponent("a.wav"), out = folder.appendingPathComponent("b.wav")
             try StudioSound.write([[Float](repeating: 0.4, count: 44_100)], to: file)
             try StudioSound.trimmed(file, .init(from: 0.25, to: 0.75, fadeIn: 0.1, fadeOut: 0.1, level: true), into: out)
@@ -107,7 +100,7 @@ import Testing
 
     /// Longer than what's held at once, and longer than ten minutes.
     @Test func aLongSoundIsTrimmedWhereYouSay() throws {
-        try withFolder { folder in
+        try ScratchFolder.with("studio") { folder in
             let file = folder.appendingPathComponent("long.wav"), out = folder.appendingPathComponent("b.wav"), count = 8000 * 660
             // Quiet until the last minute; the right side is always silent.
             let left = (0..<count).map { Float($0 < 8000 * 600 ? 0.1 : 0.5) }
@@ -142,7 +135,7 @@ import Testing
     // MARK: Files
 
     @Test func aCopyIsSavedWhole() throws {
-        try withFolder { folder in
+        try ScratchFolder.with("studio") { folder in
             let file = folder.appendingPathComponent("a.png"), to = folder.appendingPathComponent("-my “copy”.png")
             try Data("new".utf8).write(to: file)
             try Data("old".utf8).write(to: to)
@@ -154,17 +147,54 @@ import Testing
         }
     }
 
+    /// What `StudioPicture.small` keeps and reads, counted. The app keeps small pictures in a
+    /// cache that may drop any of them when memory is short, so a test that asked that cache
+    /// for the same picture twice failed now and then; this table drops nothing.
+    private final class Kept {
+        var pictures: [NSString: CGImage] = [:]
+        var costs: [Int] = []
+        var reads: [String] = []
+
+        var keeping: StudioPicture.Keeping {
+            StudioPicture.Keeping(find: { self.pictures[$0] },
+                                  keep: { self.pictures[$1] = $0; self.costs.append($2) },
+                                  read: { self.reads.append("\($0.lastPathComponent) \(Int($1))"); return StudioPicture.read($0, $1) })
+        }
+    }
+
     @Test func aSmallPictureIsReadOnce() throws {
-        try withFolder { folder in
+        try ScratchFolder.with("studio") { folder in
             let file = folder.appendingPathComponent("a.png")
             try StudioImage.save(plain(.red, 640, 360), to: file)
-            let first = try #require(StudioPicture.small(file, 160))
-            #expect(first.width == 160 && StudioPicture.small(file, 160) === first && StudioPicture.small(file, 80) !== first)
-            #expect(StudioPicture.small(file, 1000) !== StudioPicture.small(file, 1000))
+            let kept = Kept()
+            let first = try #require(StudioPicture.small(file, 160, keeping: kept.keeping))
+            #expect(first.width == 160 && StudioPicture.small(file, 160, keeping: kept.keeping) === first)
+            #expect(kept.reads == ["a.png 160"] && kept.costs == [first.bytesPerRow * first.height])
+            // Another size is another picture, read once too.
+            #expect(StudioPicture.small(file, 80, keeping: kept.keeping) !== first && StudioPicture.small(file, 80, keeping: kept.keeping)?.width == 80)
+            #expect(kept.reads == ["a.png 160", "a.png 80"])
+            // A large one is read each time, and not kept.
+            #expect(StudioPicture.small(file, 1000, keeping: kept.keeping) !== StudioPicture.small(file, 1000, keeping: kept.keeping))
+            #expect(kept.reads == ["a.png 160", "a.png 80", "a.png 1000", "a.png 1000"] && kept.pictures.count == 2)
             // Another picture under the same name.
             try StudioImage.save(plain(.blue, 100, 360), to: file)
             try FileManager.default.setAttributes([.modificationDate: Date(timeIntervalSince1970: 1)], ofItemAtPath: file.path)
-            #expect(StudioPicture.small(file, 160)?.height == 160)
+            #expect(StudioPicture.small(file, 160, keeping: kept.keeping)?.height == 160)
+            #expect(StudioPicture.small(file, 160, keeping: kept.keeping)?.height == 160)
+            #expect(kept.reads.count == 5 && kept.pictures.count == 3)
+            // One that can't be read is asked for again each time, and nothing is kept for it.
+            #expect(StudioPicture.small(folder.appendingPathComponent("gone.png"), 160, keeping: kept.keeping) == nil)
+            #expect(kept.reads.last == "gone.png 160" && kept.pictures.count == 3)
+        }
+    }
+
+    /// The app's own keeping: its cache is asked, and a picture comes back either way. Whether
+    /// it is the very same one is up to the cache, so that isn't checked here.
+    @Test func theAppsOwnKeepingAnswers() throws {
+        try ScratchFolder.with("studio") { folder in
+            let file = folder.appendingPathComponent("a.png")
+            try StudioImage.save(plain(.red, 640, 360), to: file)
+            #expect(StudioPicture.small(file, 160)?.width == 160 && StudioPicture.small(file, 160)?.width == 160)
             #expect(StudioPicture.small(folder.appendingPathComponent("gone.png"), 160) == nil)
         }
     }
@@ -181,7 +211,7 @@ import Testing
     }
 
     @Test func aPictureThatWouldFillTheMemoryIsRefused() throws {
-        try withFolder { folder in
+        try ScratchFolder.with("studio") { folder in
             let file = folder.appendingPathComponent("a.png")
             try claims(8).write(to: file)
             #expect(try StudioImage.load(file).extent.width == 8)
@@ -208,7 +238,7 @@ import Testing
     }
 
     @Test func aFilmIsMadeOfPicturesClipsAndMusic() throws {
-        try withFolder { folder in
+        try ScratchFolder.with("studio") { folder in
             try StudioImage.save(plain(.red, 640, 360), to: folder.appendingPathComponent("red.png"))
             try StudioImage.save(plain(.blue, 200, 900), to: folder.appendingPathComponent("blue.png"))
             try StudioSound.write(StudioSound.play(.init(seconds: 0.7, layers: [.init(wave: .sine)])), to: folder.appendingPathComponent("tune.wav"))
@@ -246,7 +276,7 @@ import Testing
     // MARK: Scans
 
     @Test func photosAreTakenFromFoldersAndFilms() throws {
-        try withFolder { folder in
+        try ScratchFolder.with("studio") { folder in
             let from = folder.appendingPathComponent("from"), to = folder.appendingPathComponent("photos")
             try FileManager.default.createDirectory(at: from, withIntermediateDirectories: true)
             for name in ["a.JPG", "b.png"] { try StudioImage.save(plain(.red, 20, 20), to: from.appendingPathComponent(name)) }

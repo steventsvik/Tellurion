@@ -184,11 +184,33 @@ enum DecepticonEnvironment {
         return values
     }
 
-    /// The environment for a launcher run by Tellurion: the app's, without its tokens.
+    /// The PATH an app is given when it isn't started from a shell.
+    static let barePath = "/usr/bin:/bin:/usr/sbin:/sbin"
+
+    /// `current` with the folders Docker's command is kept in put first: those that are on
+    /// this Mac and aren't in it already. A PATH that has them, such as a terminal's, comes
+    /// back as it was, in its own order.
+    static func path(_ current: String?, userHome: String = NSHomeDirectoryForUser(NSUserName()) ?? NSHomeDirectory(),
+                     exists: (String) -> Bool = DecepticonEnvironment.isFolder) -> String {
+        let current = (current?.isEmpty == false ? current : nil) ?? barePath
+        let have = Set(current.split(separator: ":").map(String.init))
+        let added = DecepticonDocker.commandFolders(home: userHome).filter { !have.contains($0) && exists($0) }
+        return (added + [current]).joined(separator: ":")
+    }
+
+    static func isFolder(_ path: String) -> Bool {
+        var folder: ObjCBool = false
+        return FileManager.default.fileExists(atPath: path, isDirectory: &folder) && folder.boolValue
+    }
+
+    /// The environment for a launcher run by Tellurion: the app's, without its tokens, and
+    /// with a PATH Docker can be found on however the app was started.
     static func process(base: [String: String] = ProcessInfo.processInfo.environment,
-                        home: URL = DecepticonEnvironment.home, testCopy: Bool = TestHooks.home != nil) -> [String: String] {
+                        home: URL = DecepticonEnvironment.home, testCopy: Bool = TestHooks.home != nil,
+                        path: (String?) -> String = { DecepticonEnvironment.path($0) }) -> [String: String] {
         var environment = EventToken.scrubbed(base)
         for name in withheld { environment.removeValue(forKey: name) }
+        environment["PATH"] = path(environment["PATH"])
         return environment.merging(additions(home: home, testCopy: testCopy)) { $1 }
     }
 
