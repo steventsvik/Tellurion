@@ -4,18 +4,12 @@ import Testing
 
 /// An orchestrator's run as it's kept on disk: added to line by line, and read back whole.
 struct OrchestratorRunTests {
-    private func scratch() throws -> URL {
-        let url = FileManager.default.temporaryDirectory.appendingPathComponent("runs-\(UUID().uuidString)", isDirectory: true)
-        try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
-        return url
-    }
-
     private func header(_ goal: String = "Ship the login fix", project: String = "/work/app", started: Date = Date(timeIntervalSince1970: 1_800_000_000)) -> OrchestratorRun.Header {
         OrchestratorRun.Header(id: UUID(), goal: goal, project: project, engine: "claude", model: "opus", started: started)
     }
 
     @Test func aRunIsReadBackAsItWasWritten() throws {
-        let folder = try scratch()
+        let folder = try ScratchFolder.make("runs")
         defer { try? FileManager.default.removeItem(at: folder) }
         let header = header()
         let start = header.started
@@ -41,7 +35,7 @@ struct OrchestratorRunTests {
     }
 
     @Test func aRunWithNoEndWasCutShortAndCarryingOnReopensIt() throws {
-        let folder = try scratch()
+        let folder = try ScratchFolder.make("runs")
         defer { try? FileManager.default.removeItem(at: folder) }
         let header = header()
         let journal = OrchestratorJournal(header, in: folder)
@@ -63,7 +57,7 @@ struct OrchestratorRunTests {
     }
 
     @Test @MainActor func aFinishedRunStaysFinishedWhateverHappensAfter() async throws {
-        let folder = try scratch()
+        let folder = try ScratchFolder.make("runs")
         defer { try? FileManager.default.removeItem(at: folder) }
         let host = FakeOrchestratorHost()
         let ada = host.wire("Ada", kind: .claude)
@@ -89,7 +83,7 @@ struct OrchestratorRunTests {
     }
 
     @Test func whatSomeoneElseWroteIsCutToSize() throws {
-        let folder = try scratch()
+        let folder = try ScratchFolder.make("runs")
         defer { try? FileManager.default.removeItem(at: folder) }
         let id = UUID()
         let long = String(repeating: "x", count: 50_000)
@@ -125,7 +119,7 @@ struct OrchestratorRunTests {
     }
 
     @Test func aProjectsRunsAreListedNewestFirstAndOldOnesGo() throws {
-        let folder = try scratch()
+        let folder = try ScratchFolder.make("runs")
         defer { try? FileManager.default.removeItem(at: folder) }
         let day: TimeInterval = 86_400, now = Date()
         let old = header("old", started: now.addingTimeInterval(-3 * day)), new = header("new", started: now.addingTimeInterval(-day))
@@ -157,7 +151,7 @@ struct OrchestratorRunTests {
     }
 
     @Test @MainActor func aCommandIsKeptAsItIsWorkedOn() async throws {
-        let folder = try scratch()
+        let folder = try ScratchFolder.make("runs")
         defer { try? FileManager.default.removeItem(at: folder) }
         let host = FakeOrchestratorHost()
         _ = host.wire("Claude Code", kind: .claude)
@@ -182,7 +176,7 @@ struct OrchestratorRunTests {
     }
 
     @Test @MainActor func howItEndedIsWrittenWhenItsKnown() async throws {
-        let folder = try scratch()
+        let folder = try ScratchFolder.make("runs")
         defer { try? FileManager.default.removeItem(at: folder) }
         let host = FakeOrchestratorHost()
         let brain = OrchestratorBrain(host: host, id: host.id)
@@ -212,7 +206,7 @@ struct OrchestratorRunTests {
     // MARK: Coming back
 
     @Test @MainActor func aRunCutShortComesBackAndCarriesOn() async throws {
-        let folder = try scratch()
+        let folder = try ScratchFolder.make("runs")
         defer { try? FileManager.default.removeItem(at: folder) }
         // What a launch finds: a run with turns and a log, and nothing saying how it ended.
         let header = header()
@@ -247,7 +241,7 @@ struct OrchestratorRunTests {
     }
 
     @Test @MainActor func aFinishedRunComesBackAsItsLogOnly() throws {
-        let folder = try scratch()
+        let folder = try ScratchFolder.make("runs")
         defer { try? FileManager.default.removeItem(at: folder) }
         let header = header()
         let journal = OrchestratorJournal(header, in: folder)
@@ -263,7 +257,7 @@ struct OrchestratorRunTests {
     }
 
     @Test @MainActor func outOfTurnsItSaysSoInsteadOfCarryingOn() throws {
-        let folder = try scratch()
+        let folder = try ScratchFolder.make("runs")
         defer { try? FileManager.default.removeItem(at: folder) }
         let header = header()
         let journal = OrchestratorJournal(header, in: folder)

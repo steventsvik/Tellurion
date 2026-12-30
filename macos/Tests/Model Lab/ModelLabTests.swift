@@ -5,12 +5,6 @@ import Testing
 /// The Model Lab's own logic: reading a model's files, examples, a run's progress, and how
 /// its Python is set up. Nothing here starts Python or trains anything.
 struct ModelLabTests {
-    private func scratch() throws -> URL {
-        let url = FileManager.default.temporaryDirectory.appendingPathComponent("lab-\(UUID().uuidString)", isDirectory: true)
-        try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
-        return url
-    }
-
     /// A safetensors file with this description and no weights after it.
     private func weights(_ tensors: [String: (dtype: String, shape: [Int])], metadata: [String: String] = [:]) throws -> Data {
         var header: [String: Any] = ["__metadata__": metadata]
@@ -39,7 +33,7 @@ struct ModelLabTests {
     // MARK: A model's files
 
     @Test func aModelIsReadFromItsDescriptionAlone() throws {
-        let folder = try scratch()
+        let folder = try ScratchFolder.make("lab")
         defer { try? FileManager.default.removeItem(at: folder) }
         try model(in: folder)
         let read = try #require(LabModelReader.read(folder: folder.path, name: "org/tiny"))
@@ -51,7 +45,7 @@ struct ModelLabTests {
     }
 
     @Test func alikeLayersAreOneBlockRepeated() throws {
-        let folder = try scratch()
+        let folder = try ScratchFolder.make("lab")
         defer { try? FileManager.default.removeItem(at: folder) }
         try model(in: folder, layers: 12)
         let blocks = try #require(LabModelReader.read(folder: folder.path)).blocks
@@ -75,7 +69,7 @@ struct ModelLabTests {
     }
 
     @Test func packedWeightsAreCountedBackToFullSize() throws {
-        let folder = try scratch()
+        let folder = try ScratchFolder.make("lab")
         defer { try? FileManager.default.removeItem(at: folder) }
         try model(in: folder, layers: 2, bits: 4)
         let read = try #require(LabModelReader.read(folder: folder.path))
@@ -86,7 +80,7 @@ struct ModelLabTests {
     }
 
     @Test func aFileThatIsntWeightsIsNothing() throws {
-        let folder = try scratch()
+        let folder = try ScratchFolder.make("lab")
         defer { try? FileManager.default.removeItem(at: folder) }
         let file = folder.appendingPathComponent("model.safetensors")
         // A length that runs far past the file, then one that's absurd.
@@ -117,7 +111,7 @@ struct ModelLabTests {
         #expect(LabModelReader.fits([]) && LabModelReader.fits([0, .max]) && !LabModelReader.fits([.max, 0]) && !LabModelReader.fits([-1]))
 
         // A whole model of them is read and counted.
-        let folder = try scratch()
+        let folder = try ScratchFolder.make("lab")
         defer { try? FileManager.default.removeItem(at: folder) }
         try JSONSerialization.data(withJSONObject: ["model_type": "qwen2", "quantization": ["bits": 4]])
             .write(to: folder.appendingPathComponent("config.json"))
@@ -132,7 +126,7 @@ struct ModelLabTests {
     }
 
     @Test func aModelThatBringsItsOwnPythonIsNotAModelHere() throws {
-        let cache = try scratch()
+        let cache = try ScratchFolder.make("lab")
         defer { try? FileManager.default.removeItem(at: cache) }
         func snapshot(_ name: String) throws -> URL {
             let url = cache.appendingPathComponent("models--mlx-community--\(name)/snapshots/abc", isDirectory: true)
@@ -183,7 +177,7 @@ struct ModelLabTests {
     }
 
     @Test func downloadedModelsAreFoundInTheCache() throws {
-        let cache = try scratch()
+        let cache = try ScratchFolder.make("lab")
         defer { try? FileManager.default.removeItem(at: cache) }
         let snapshot = cache.appendingPathComponent("models--mlx-community--Tiny-4bit/snapshots/abc", isDirectory: true)
         try FileManager.default.createDirectory(at: snapshot, withIntermediateDirectories: true)
@@ -301,7 +295,7 @@ struct ModelLabTests {
         #expect(first.train.map(\.prompt) != other.train.map(\.prompt))
         #expect(Set(first.train.map(\.prompt)).isDisjoint(with: first.held.map(\.prompt)))
 
-        let folder = try scratch()
+        let folder = try ScratchFolder.make("lab")
         defer { try? FileManager.default.removeItem(at: folder) }
         #expect(LabDataset(name: "t", examples: many).write(to: folder))
         let lines = try String(contentsOf: folder.appendingPathComponent("train.jsonl"), encoding: .utf8).split(separator: "\n")

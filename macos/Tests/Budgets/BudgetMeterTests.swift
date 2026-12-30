@@ -39,12 +39,6 @@ struct BudgetMeterTests {
         return meter
     }
 
-    private func folder() throws -> URL {
-        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
-        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        return folder
-    }
-
     private func append(_ text: String, to file: URL) throws {
         if !FileManager.default.fileExists(atPath: file.path) { try Data().write(to: file) }
         let handle = try FileHandle(forWritingTo: file)
@@ -152,7 +146,7 @@ struct BudgetMeterTests {
     // MARK: Reading a growing file
 
     @Test func onlyAppendedLinesAreRead() throws {
-        let file = try folder().appendingPathComponent("session.jsonl")
+        let file = try ScratchFolder.make("budget-meter").appendingPathComponent("session.jsonl")
         try append(claude("msg_1") + "\n", to: file)
         var meter = TranscriptMeter(format: .claude)
         meter.read(file)
@@ -172,7 +166,7 @@ struct BudgetMeterTests {
     }
 
     @Test func aLineStillBeingWrittenWaitsForItsEnd() throws {
-        let file = try folder().appendingPathComponent("session.jsonl")
+        let file = try ScratchFolder.make("budget-meter").appendingPathComponent("session.jsonl")
         let second = claude("msg_2")
         let cut = second.index(second.startIndex, offsetBy: 80)
         try append(claude("msg_1") + "\n" + String(second[..<cut]), to: file)
@@ -187,7 +181,7 @@ struct BudgetMeterTests {
     }
 
     @Test func longLinesAreReadAcrossSmallChunks() throws {
-        let file = try folder().appendingPathComponent("session.jsonl")
+        let file = try ScratchFolder.make("budget-meter").appendingPathComponent("session.jsonl")
         try append(claude("msg_1") + "\n" + claude("msg_2") + "\n" + claude("msg_3"), to: file)
         var meter = TranscriptMeter(format: .claude)
         meter.read(file, chunk: 16)
@@ -196,7 +190,7 @@ struct BudgetMeterTests {
     }
 
     @Test func aFileThatShrinksIsReadFromTheStart() throws {
-        let file = try folder().appendingPathComponent("rollout.jsonl")
+        let file = try ScratchFolder.make("budget-meter").appendingPathComponent("rollout.jsonl")
         try append(codexModel("gpt-5.3-codex") + "\n" + codexTotals(input: 100_000, cached: 0, output: 2000) + "\n", to: file)
         var meter = TranscriptMeter(format: .codex)
         meter.read(file)
@@ -213,7 +207,7 @@ struct BudgetMeterTests {
     }
 
     @Test func aNewFileAtTheSamePathIsReadFromTheStart() throws {
-        let folder = try folder()
+        let folder = try ScratchFolder.make("budget-meter")
         let file = folder.appendingPathComponent("session.jsonl")
         try append(claude("msg_1") + "\n", to: file)
         var meter = TranscriptMeter(format: .claude)
@@ -235,7 +229,7 @@ struct BudgetMeterTests {
     }
 
     @Test func subagentsSpendAddsToTheSessions() throws {
-        let folder = try folder()
+        let folder = try ScratchFolder.make("budget-meter")
         let transcript = folder.appendingPathComponent("0198c5f2.jsonl")
         try append(claude("msg_1") + "\n", to: transcript)
         var session = SessionMeter(transcript: transcript, format: .claude)
@@ -259,7 +253,7 @@ struct BudgetMeterTests {
     // MARK: What a reported path can be
 
     @Test func onlyAnOrdinaryFileIsRead() throws {
-        let folder = try folder()
+        let folder = try ScratchFolder.make("budget-meter")
         defer { try? FileManager.default.removeItem(at: folder) }
         let file = folder.appendingPathComponent("session.jsonl")
         try append(claude("m1") + "\n", to: file)
@@ -280,7 +274,7 @@ struct BudgetMeterTests {
     }
 
     @Test func aLineWithNoEndIsLetGo() throws {
-        let folder = try folder()
+        let folder = try ScratchFolder.make("budget-meter")
         defer { try? FileManager.default.removeItem(at: folder) }
         let file = folder.appendingPathComponent("session.jsonl")
         try append(String(repeating: "x", count: 5000), to: file)

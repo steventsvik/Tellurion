@@ -6,8 +6,7 @@ import Testing
 /// in a scratch repository.
 struct AgentWorktreesTests {
     private func scratch() throws -> URL {
-        let url = FileManager.default.temporaryDirectory.appendingPathComponent("worktrees-\(UUID().uuidString)", isDirectory: true)
-        try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
+        let url = try ScratchFolder.make("worktrees")
         // Real paths, as git reports them.
         return URL(fileURLWithPath: try #require(ConflictPaths.real(url.path)))
     }
