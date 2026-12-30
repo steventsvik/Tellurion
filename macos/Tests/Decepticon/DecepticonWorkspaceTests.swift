@@ -95,8 +95,8 @@ struct DecepticonWorkspaceTests {
 
     // MARK: Looks
 
-    private typealias Look = DecepticonWorkspace.Look
-    private let up = [DecepticonWorkspace.Service(name: "litellm", state: "running", health: "healthy")]
+    typealias Look = DecepticonWorkspace.Look
+    let up = [DecepticonWorkspace.Service(name: "litellm", state: "running", health: "healthy")]
 
     @Test func theFirstLookWithoutALauncherShowsTheInstallPrompt() {
         let next = DecepticonWorkspace.after(Look(standing: .missing, setUp: false, services: nil), state: .unknown, services: [], misses: 0)
@@ -129,7 +129,7 @@ struct DecepticonWorkspaceTests {
 
     // MARK: With stand-ins
 
-    private final class Recorder: @unchecked Sendable {
+    final class Recorder: @unchecked Sendable {
         private let lock = NSLock()
         private var kept: [[String]] = []
         var hold: DispatchSemaphore?
@@ -170,7 +170,7 @@ struct DecepticonWorkspaceTests {
         }
     }
 
-    private struct World {
+    struct World {
         let model: DecepticonWorkspace
         let recorder: Recorder
         let fake: DecepticonFake
@@ -179,7 +179,7 @@ struct DecepticonWorkspaceTests {
     }
 
     /// Puts the stand-ins in, gives the test home a `.env`, and takes it all back afterwards.
-    private func withStandIns(featureOn: Bool = true, _ body: (World) async throws -> Void) async throws {
+    func withStandIns(featureOn: Bool = true, _ body: (World) async throws -> Void) async throws {
         let model = DecepticonWorkspace.shared
         let recorder = Recorder()
         let fake = try DecepticonFake()
@@ -226,12 +226,12 @@ struct DecepticonWorkspaceTests {
     }
 
     /// Waits for work that goes off the main thread and comes back.
-    private func until(_ what: String, _ condition: () -> Bool) async {
+    func until(_ what: String, _ condition: () -> Bool) async {
         for _ in 0..<1200 where !condition() { try? await Task.sleep(nanoseconds: 25_000_000) }
         #expect(condition(), "\(what)")
     }
 
-    private func settle() async { try? await Task.sleep(nanoseconds: 300_000_000) }
+    func settle() async { try? await Task.sleep(nanoseconds: 300_000_000) }
 
     @Test func stopWorksWhileALaunchIsInProgress() async throws {
         try await withStandIns { world in
@@ -527,7 +527,7 @@ struct DecepticonWorkspaceTests {
 
     // MARK: Saved engagements and the limits in .env
 
-    private func saved(_ name: String, env: String) throws -> (DecepticonWorkspace.Engagement, URL) {
+    func saved(_ name: String, env: String) throws -> (DecepticonWorkspace.Engagement, URL) {
         let folder = DecepticonEnvironment.home.appendingPathComponent("workspace/\(name)")
         try FileManager.default.createDirectory(at: folder.appendingPathComponent("plan"), withIntermediateDirectories: true)
         let scope: [String: Any] = ["machine_enforcement": ["in_scope": ["staging.example.com"], "out_of_scope": []]]
@@ -536,7 +536,7 @@ struct DecepticonWorkspaceTests {
         return (.init(name: name, ready: true), folder)
     }
 
-    private func env() throws -> String { try String(contentsOf: DecepticonEnvironment.file(), encoding: .utf8) }
+    func env() throws -> String { try String(contentsOf: DecepticonEnvironment.file(), encoding: .utf8) }
 
     @Test func anEngagementMadeOutsideTheFormOpensWithTheDefaultLimits() async throws {
         try await withStandIns { world in
@@ -957,7 +957,7 @@ struct DecepticonWorkspaceTests {
 
     // MARK: The release's files, and the scope Tellurion writes (2.2.2)
 
-    private func workspace(_ name: String) -> URL { DecepticonEnvironment.home.appendingPathComponent("workspace/\(name)") }
+    func workspace(_ name: String) -> URL { DecepticonEnvironment.home.appendingPathComponent("workspace/\(name)") }
 
     @Test func installPlacesTheLauncherTheTwoFilesAndTheVersion() async throws {
         try await withStandIns { world in
