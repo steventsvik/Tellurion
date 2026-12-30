@@ -86,16 +86,19 @@ struct DecepticonContractTests {
     }
 
     @Test func dockerIsMissingStoppedOrRunning() {
+        let desktop: Set = ["/Applications/Docker.app", "/usr/local/bin/docker"]
+        let orbstack: Set = ["/Applications/OrbStack.app", "/Users/someone/.orbstack/bin/docker"]
         #expect(standing() == .missing)
-        #expect(standing(installed: ["/Applications/Docker.app"]) == .stopped)
+        #expect(standing(installed: desktop) == .stopped)
         #expect(standing(installed: ["/opt/homebrew/bin/docker"]) == .stopped)
-        #expect(standing(installed: ["/Applications/Docker.app"], listening: ["/Users/someone/.docker/run/docker.sock"]) == .running)
-        #expect(standing(listening: ["/var/run/docker.sock"]) == .running)
-        #expect(standing(installed: ["/Applications/OrbStack.app"], listening: ["/Users/someone/.orbstack/run/docker.sock"]) == .running)
+        #expect(standing(installed: desktop, listening: ["/Users/someone/.docker/run/docker.sock"]) == .running)
+        #expect(standing(installed: ["/usr/local/bin/docker"], listening: ["/var/run/docker.sock"]) == .running)
+        #expect(standing(installed: orbstack, listening: ["/Users/someone/.orbstack/run/docker.sock"]) == .running)
         // The socket the user's own setting names.
-        #expect(standing(listening: ["/tmp/mine.sock"], environment: ["DOCKER_HOST": "unix:///tmp/mine.sock"]) == .running)
+        #expect(standing(installed: ["/usr/local/bin/docker"], listening: ["/tmp/mine.sock"],
+                         environment: ["DOCKER_HOST": "unix:///tmp/mine.sock"]) == .running)
         // A Docker somewhere else is not for this to judge, and nothing is said.
-        #expect(standing(environment: ["DOCKER_HOST": "tcp://10.0.0.9:2375"]) == .unknown)
+        #expect(standing(installed: ["/usr/local/bin/docker"], environment: ["DOCKER_HOST": "tcp://10.0.0.9:2375"]) == .unknown)
         #expect(DecepticonDocker.text(.unknown) == nil && DecepticonDocker.text(.running) == nil)
         #expect(DecepticonDocker.text(.missing) == DecepticonDocker.missingText)
         #expect(DecepticonDocker.text(.stopped) == DecepticonDocker.stoppedText)

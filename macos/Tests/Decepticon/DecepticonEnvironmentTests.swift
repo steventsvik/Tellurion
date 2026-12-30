@@ -112,7 +112,7 @@ struct DecepticonEnvironmentTests {
         let fake = try DecepticonFake()
         defer { fake.remove() }
         let base = ["GHOSTTY_EXTREME_EVENT_TOKEN": "t", "TELLURION_VENICE_TOKEN": "v", "PATH": "/usr/bin", "AUTO_UPDATE": "true"]
-        let environment = DecepticonEnvironment.process(base: base, home: fake.home, testCopy: false)
+        let environment = DecepticonEnvironment.process(base: base, home: fake.home, testCopy: false, path: { $0 ?? "" })
         #expect(environment["GHOSTTY_EXTREME_EVENT_TOKEN"] == nil)
         #expect(environment["TELLURION_VENICE_TOKEN"] == nil)
         #expect(environment["PATH"] == "/usr/bin")

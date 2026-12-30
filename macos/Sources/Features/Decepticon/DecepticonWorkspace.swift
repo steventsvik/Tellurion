@@ -49,6 +49,8 @@ final class DecepticonWorkspace: ObservableObject {
     private var watchTimer: Timer?
     private var pollInFlight = false
     private var misses = 0
+    /// The alert the last looks put up, so that only that one is taken down again.
+    private var statusAlert: String?
     private var notified = Set<String>()
     private var cancelling = false
     /// After a cancel that failed: how long until the next try, and when that is.
@@ -235,6 +237,8 @@ final class DecepticonWorkspace: ObservableObject {
         /// What `DecepticonStack.problem` said.
         var stackProblem: String?
         var docker: DecepticonDocker.Standing = .unknown
+        /// What the launcher said when `status` failed; nil when it answered or wasn't asked.
+        var said: String?
     }
 
     /// What the page shows after a look. An answer replaces what was shown; a look that got no
@@ -284,12 +288,30 @@ final class DecepticonWorkspace: ObservableObject {
         #endif
         look.stackProblem = look.standing == .pinned ? DecepticonStack.problem() : nil
         guard look.standing == .pinned, look.stackProblem == nil, look.setUp,
-              let status = launcher(["status", "--json"], timeout: 20), status.ok else { return look }
+              let status = launcher(["status", "--json"], timeout: 20) else { return look }
+        guard status.ok else {
+            look.said = statusProblem(status)
+            return look
+        }
         look.services = parseServices(status.text)
         return look
     }
 
-    static let unanswered = "Decepticon's services don't answer. Is Docker running?"
+    nonisolated static let unanswered = "Decepticon's services don't answer. Is Docker running?"
+    nonisolated static let statusFailed = "Decepticon couldn't say how its services are."
+
+    /// A failed `status`, in the launcher's own words where it had any.
+    nonisolated static func statusProblem(_ output: ProcessRunner.Output) -> String {
+        complaint(output, otherwise: statusFailed)
+    }
+
+    /// What to say when looks go unanswered; nil when there is nothing to say. Not on the
+    /// first miss, and not when the Docker line on the page already gives the reason. The
+    /// launcher's own words come before the guess about Docker.
+    nonisolated static func unansweredText(misses: Int, state: State, docker: DecepticonDocker.Standing, said: String?) -> String? {
+        guard misses >= 2, state == .installed, DecepticonDocker.text(docker) == nil else { return nil }
+        return said ?? unanswered
+    }
 
     func apply(_ look: Look) {
         let next = Self.after(look, state: state, services: services, misses: misses)
@@ -307,10 +329,12 @@ final class DecepticonWorkspace: ObservableObject {
             setRun(nil)
         }
         // Said by the Docker line on the page when Docker is known to be the reason.
-        if misses >= 2, state == .installed, DecepticonDocker.text(docker) == nil {
-            if alert == nil { alert = Self.unanswered }
-        } else if alert == Self.unanswered {
-            alert = nil
+        if let text = Self.unansweredText(misses: misses, state: state, docker: docker, said: look.said) {
+            if alert == nil || alert == statusAlert { alert = text }
+            statusAlert = text
+        } else {
+            if let shown = statusAlert, alert == shown { alert = nil }
+            statusAlert = nil
         }
     }
 
@@ -337,7 +361,7 @@ final class DecepticonWorkspace: ObservableObject {
                 guard let self else { return }
                 self.checking = false
                 // It exits nonzero when a required check fails, and still says which.
-                self.doctorSummary = output.map { Self.summary(of: $0.text) } ?? DecepticonPin.notPinnedText
+                self.doctorSummary = output.map { Self.summary(of: $0.text, running: self.state == .running) } ?? DecepticonPin.notPinnedText
             }
         }
     }
