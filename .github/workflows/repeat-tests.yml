@@ -1,0 +1,82 @@
+# Repeats the app's unit tests on dev, to find the ones that fail now and then.
+#
+# A test that races the clock passes most runs and fails somebody's pull request on a busy
+# runner. This runs them all five times, once a day and away from any pull request, says
+# which test failed in which round (ci-repeat-tests.sh), and keeps each round's log and
+# result bundle. Nothing is run again to make it pass: one failed round fails the run.
+#
+# A scheduled workflow is read from the default branch, so this starts once it is on custom;
+# what it tests is dev.
+name: Repeat the unit tests
+
+on:
+  schedule:
+    # 09:17 UTC, early morning in the Americas, when runners are easiest to get.
+    - cron: '17 9 * * *'
+  workflow_dispatch:
+    inputs:
+      rounds:
+        description: How many times to run the unit tests
+        default: '5'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: repeat-tests
+  cancel-in-progress: false
+
+jobs:
+  repeat:
+    name: Unit tests, several times over
+    runs-on: xcode-27
+    timeout-minutes: 180
+    env:
+      ZIG_GLOBAL_CACHE_DIR: ${{ github.workspace }}/.zig-global-cache
+      ZIG_LOCAL_CACHE_DIR: ${{ github.workspace }}/.zig-cache
+    steps:
+      # Actions are pinned to a commit, with the version it is beside it: a tag can be moved
+      # to other code, a commit can't. Dependabot proposes the updates (.github/dependabot.yml).
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: dev
+
+      # The core, as CI's own job builds it (ci.yml), from the same cache.
+      - name: Zig 0.17 from Homebrew
+        run: |
+          brew install zig
+          echo "$(brew --prefix zig)/bin" >> "$GITHUB_PATH"
+
+      - name: Restore the Zig core
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            macos/GhosttyKit.xcframework
+            .zig-global-cache
+            .zig-cache
+          key: ghosttykit-v2-${{ runner.os }}-${{ runner.arch }}-brew-zig0.17-${{ hashFiles('build.zig', 'build.zig.zon', 'src/**', 'pkg/**', 'include/**', 'vendor/**') }}
+          restore-keys: |
+            ghosttykit-v2-${{ runner.os }}-${{ runner.arch }}-brew-zig0.17-
+
+      - name: Build the Zig core
+        run: zig build -Dversion-string=0.0.0-ci -Doptimize=ReleaseFast -Dxcframework-target=native -Demit-macos-app=false
+
+      - name: The unit tests, several times over
+        env:
+          # The test host is the app itself; this keeps its prompts and hooks out of the
+          # runner's home and keeps its welcome window closed.
+          TEST_RUNNER_TELLURION_TEST_HOME: ${{ runner.temp }}/tellurion-home
+          LOGS: ${{ runner.temp }}/repeat-tests
+          ROUNDS: ${{ inputs.rounds || '5' }}
+        run: ./ci-repeat-tests.sh "$ROUNDS"
+
+      - name: Keep every round's log and results
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: repeat-tests
+          path: |
+            ${{ runner.temp }}/repeat-tests
+            !${{ runner.temp }}/repeat-tests/derived
+          if-no-files-found: ignore
+          retention-days: 14

@@ -1,10 +1,19 @@
 # Checks every pull request and every push to dev, custom and next.
 #
-# The first job runs the quick checks from CLAUDE.md: SwiftLint, the editor scripts, the
-# shell scripts, the Python files and the Codex hook's tests. The second builds the app and
-# runs its unit tests. That needs the Zig core (GhosttyKit.xcframework), whose ReleaseFast
-# build takes a long while, so the core is cached by its inputs and only rebuilt when
-# something under src/ (or the build files) changes.
+# The lint and script checks from CLAUDE.md (SwiftLint, the editor scripts, the phone and
+# glasses apps, the shell scripts, the Python files and their tests, the ratchets) are
+# ci-checks.sh. They run on macOS inside the job that builds the app, beside the build of the
+# Zig core, and have to pass before the app is built: one macOS runner to wait for, not two.
+# A job on Linux runs the ones that don't need a Mac, for an answer in a couple of minutes;
+# it is extra, and the macOS run is the check. The app job needs the Zig core
+# (GhosttyKit.xcframework), whose ReleaseFast build takes a long while, so what it builds is
+# cached by its inputs, and it is only built again when one of them changes: something under
+# src/ or the other folders the build reads, the build files, the Zig version, or Xcode.
+#
+# A pull request that changes nothing the macOS jobs could notice (Markdown files at the top
+# of the repository, and docs/) skips them: "What changed" decides, by ci_paths.py, and
+# anything it is not sure of runs everything. Pushes to dev, custom and next always run
+# everything, so a change that skipped them is still built and tested once it is merged.
 name: CI
 
 on:
@@ -25,75 +34,69 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  checks:
-    name: Lint and scripts
-    runs-on: macos-26
+  # An early answer, not the check: Linux has runners when macOS doesn't. It runs what
+  # ci-checks.sh can run without a Mac, and what it runs counts. SwiftLint, the shell scripts'
+  # syntax and the Python tests that need macOS's own tools are not run here; the macOS job
+  # below runs all of ci-checks.sh, these included, and is the check.
+  early:
+    name: Early checks on Linux
+    runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
       # Actions are pinned to a commit, with the version it is beside it: a tag can be moved
       # to other code, a commit can't. Dependabot proposes the updates (.github/dependabot.yml).
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - name: SwiftLint
-        # The runner image doesn't carry SwiftLint; this is the release used locally. The
-        # checksum is that release's portable_swiftlint.zip as GitHub lists it: change both
-        # together, so a download that isn't that file is never unpacked and run.
+      # The Node the macOS image runs the same tests with (ci-checks.sh prints it there).
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+
+      - name: The checks that don't need a Mac
+        run: ./ci-checks.sh --portable
+
+  # Whether the macOS jobs are needed. Only a pull request can skip them, and only when every
+  # file it changes is one ci_paths.py calls safe (its tests, test_ci_paths.py, are the rules).
+  # A push, a list GitHub would not give, or an answer that is not a plain "false" runs them.
+  changes:
+    name: What changed
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      mac: ${{ steps.decide.outputs.mac }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Decide whether the macOS jobs are needed
+        id: decide
         env:
-          SWIFTLINT_VERSION: 0.65.1
-          SWIFTLINT_SHA256: c1e429b0599cf1b516f369a2d9ec04eaf0e436f3c12b637df8851fa52ff694d0
+          GH_TOKEN: ${{ github.token }}
+          EVENT: ${{ github.event_name }}
+          PULL: ${{ github.event.pull_request.number }}
         run: |
-          set -euo pipefail
-          curl -fsSL --retry 3 -o "$RUNNER_TEMP/swiftlint.zip" \
-            "https://github.com/realm/SwiftLint/releases/download/$SWIFTLINT_VERSION/portable_swiftlint.zip"
-          echo "$SWIFTLINT_SHA256  $RUNNER_TEMP/swiftlint.zip" | shasum -a 256 -c -
-          mkdir -p "$RUNNER_TEMP/swiftlint"
-          unzip -q -o "$RUNNER_TEMP/swiftlint.zip" -d "$RUNNER_TEMP/swiftlint"
-          "$RUNNER_TEMP/swiftlint/swiftlint" version
-          cd macos && "$RUNNER_TEMP/swiftlint/swiftlint" lint --quiet
-
-      - name: Editor scripts
-        # One at a time: given several files, node checks only the first.
-        run: |
-          for f in macos/EditorWeb/*.js macos/EditorWebTests/*.js; do node --check "$f"; done
-          node --test macos/EditorWebTests/*.test.js
-
-      - name: Phone and glasses apps
-        run: |
-          for f in macos/PhoneWeb/*.js macos/PhoneWeb/test/*.mjs macos/PhoneWeb/glasses/*.js macos/PhoneWeb/glasses/test/*.js; do node --check "$f"; done
-          sh -n macos/PhoneWeb/glasses/pack/pack.sh
-          node --test macos/PhoneWeb/test/*.test.mjs macos/PhoneWeb/glasses/test/*.test.js
-
-      - name: Shell scripts
-        run: |
-          # Every script by its shebang: the hooks and commands in agent-hooks/, and the
-          # scripts at the root (release.sh is zsh).
-          for f in agent-hooks/* ./*.sh; do
-            [ -f "$f" ] || continue
-            case "$(head -n 1 "$f")" in
-              '#!/bin/bash'* | '#!/usr/bin/env bash'*) echo "bash -n $f"; bash -n "$f" ;;
-              '#!/bin/zsh'* | '#!/usr/bin/env zsh'*) echo "zsh -n $f"; zsh -n "$f" ;;
-            esac
-          done
-
-      - name: Python
-        run: |
-          set -euo pipefail
-          python3 -m py_compile agent-hooks/*.py
-          # Every test file there is, so a new one can't be left out: three at a time, the
-          # largest first, each one's output kept together. xargs fails if any of them did.
-          ls -S agent-hooks/test_*.py test_*.py | xargs -P 3 -I{} bash -c '
-            log="$RUNNER_TEMP/$(basename "$1").log"
-            status=0
-            python3 "$1" > "$log" 2>&1 || status=1
-            printf "%s\n%s\n" "== $1 (exit $status)" "$(cat "$log")"
-            exit "$status"
-          ' _ {}
-
-      - name: Ratchets
-        run: python3 ratchets.py
+          mac=true
+          if [ "$EVENT" = pull_request ]; then
+            # Both names of a renamed file, so a file moved out of the app is seen as the app's.
+            if files=$(gh api --paginate "repos/$GITHUB_REPOSITORY/pulls/$PULL/files?per_page=100" \
+                --jq '.[] | .filename, (.previous_filename // empty)'); then
+              printf '%s\n' "$files"
+              answer=$(printf '%s\n' "$files" | python3 ci_paths.py) || answer=true
+              [ "$answer" = false ] && mac=false
+            else
+              echo "GitHub did not list the files: everything runs."
+            fi
+          fi
+          echo "The macOS jobs are needed: $mac"
+          echo "mac=$mac" >> "$GITHUB_OUTPUT"
 
   build-and-test:
     name: Build and test the app
+    needs: changes
+    # Skipped only on a plain "false". If "What changed" failed or never ran, this runs.
+    if: ${{ !cancelled() && needs.changes.outputs.mac != 'false' }}
     # The Xcode 27 image, the toolchain the app is built with.
     runs-on: xcode-27
     timeout-minutes: 120
@@ -105,50 +108,171 @@ jobs:
       # to other code, a commit can't. Dependabot proposes the updates (.github/dependabot.yml).
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
+      # Started here and left running while the core is restored and built; "Lint and
+      # scripts" below waits for it. Its output is cut loose from this step so the step ends.
+      - name: Start the lint and script checks
+        run: |
+          # "|| status" so that a failed check still leaves its result: the step's shell
+          # stops at the first command that fails.
+          (
+            status=0
+            ./ci-checks.sh > "$RUNNER_TEMP/ci-checks.log" 2>&1 || status=$?
+            echo "$status" > "$RUNNER_TEMP/ci-checks.status"
+          ) > /dev/null 2>&1 < /dev/null &
+
       - name: Zig 0.17 from Homebrew
         # The same build CLAUDE.md uses; Ghostty 1.4 needs Zig 0.17.
         run: |
           brew install zig
           echo "$(brew --prefix zig)/bin" >> "$GITHUB_PATH"
 
-      - name: Restore the Zig core
-        id: core
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: |
-            macos/GhosttyKit.xcframework
-            .zig-global-cache
-            .zig-cache
-          key: ghosttykit-v2-${{ runner.os }}-${{ runner.arch }}-brew-zig0.17-${{ hashFiles('build.zig', 'build.zig.zon', 'src/**', 'pkg/**', 'include/**', 'vendor/**') }}
-          restore-keys: |
-            ghosttykit-v2-${{ runner.os }}-${{ runner.arch }}-brew-zig0.17-
-
+      # Before the cache, because the key names them: a core built by another Zig, against
+      # another Xcode and SDK, or on another runner image is never reused. The image is there
+      # for the tools the build takes from it without saying which: pandoc, which decides
+      # whether the man pages are written at all, and msgfmt, which makes the translations.
       - name: Toolchain
+        id: toolchain
         run: |
           xcodebuild -version
           xcrun --sdk macosx --show-sdk-version
           zig version
+          {
+            echo "zig=$(zig version)"
+            echo "xcode=$(xcodebuild -version | tr -s ' \n' '--' | sed 's/-*$//')"
+            echo "sdk=$(xcrun --sdk macosx --show-sdk-version)"
+            echo "image=${ImageOS:-}-${ImageVersion:-}"
+          } >> "$GITHUB_OUTPUT"
+          # GitHub's images say which they are. Where one doesn't, nothing is reused.
+          if [ -n "${ImageOS:-}" ] && [ -n "${ImageVersion:-}" ]; then
+            echo "Runner image: $ImageOS $ImageVersion"
+            echo "image-known=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "The runner does not say which image it is: the core is built."
+            echo "image-known=false" >> "$GITHUB_OUTPUT"
+          fi
 
-      # Always: the cache holds the xcframework and Zig's caches, so this is quick when it hits,
-      # and it is what writes zig-out/share (shell completions, themes, locales), which the
-      # app copies in as resources and the cache leaves out. The version is fixed because the
-      # commit's id is otherwise compiled in, and every commit would rebuild the whole core.
+      # What the core's build writes: the xcframework, and zig-out/share (shell completions,
+      # themes, locales), which the app copies in as resources. Zig's own caches are kept too,
+      # for the builds that do run. The key is everything the build depends on: the Zig, Xcode
+      # and SDK versions, the runner image, every folder the build files read, and this file,
+      # which has the build's flags. Only restored here; "Keep the Zig core" saves it.
+      - name: Restore the Zig core
+        id: core
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            macos/GhosttyKit.xcframework
+            zig-out
+            .zig-global-cache
+            .zig-cache
+          key: ghosttykit-v3-${{ runner.os }}-${{ runner.arch }}-zig${{ steps.toolchain.outputs.zig }}-${{ steps.toolchain.outputs.xcode }}-sdk${{ steps.toolchain.outputs.sdk }}-image${{ steps.toolchain.outputs.image }}-${{ hashFiles('build.zig', 'build.zig.zon', 'src/**', 'pkg/**', 'include/**', 'vendor/**', 'po/**', 'dist/**', 'images/**', 'valgrind.supp', '.github/workflows/ci.yml') }}
+          restore-keys: |
+            ghosttykit-v3-${{ runner.os }}-${{ runner.arch }}-zig${{ steps.toolchain.outputs.zig }}-
+
+      # Only an exact hit of that key is the core this tree would build, and only with its
+      # pieces there: the library itself, not only the folder, and the resources. A cache from
+      # an older key is a head start for Zig, not a result.
+      - name: Is the restored core this tree's
+        id: restored
+        run: |
+          build=true
+          library=$(find macos/GhosttyKit.xcframework -name '*.a' -size +1024k 2>/dev/null | head -n 1)
+          if [ "$HIT" = true ] && [ "$IMAGE_KNOWN" = true ] && [ -n "$library" ] \
+              && [ -f macos/GhosttyKit.xcframework/Info.plist ] && [ -d zig-out/share/ghostty ]; then
+            build=false
+          fi
+          echo "Exact hit: ${HIT:-false}. The core is built: $build"
+          echo "build=$build" >> "$GITHUB_OUTPUT"
+        env:
+          HIT: ${{ steps.core.outputs.cache-hit }}
+          IMAGE_KNOWN: ${{ steps.toolchain.outputs.image-known }}
+
+      # Not on an exact hit. Zig's own cache does not carry over to a new checkout: with every
+      # file restored and nothing changed it still compiled most of the core again, seven
+      # minutes of every run, and then wrote the same xcframework the cache already held.
+      # The version is fixed because the commit's id is otherwise compiled in, and every
+      # commit would be a different core.
       - name: Build the Zig core
-        run: zig build -Dversion-string=0.0.0-ci -Doptimize=ReleaseFast -Dxcframework-target=native -Demit-macos-app=false
+        if: ${{ steps.restored.outputs.build != 'false' }}
+        run: |
+          # What an older cache left is not this tree's: a file this build no longer writes
+          # must not be saved with it.
+          rm -rf zig-out macos/GhosttyKit.xcframework
+          zig build -Dversion-string=0.0.0-ci -Doptimize=ReleaseFast -Dxcframework-target=native -Demit-macos-app=false
 
+      # Saved here, as soon as it is built, not at the end of the job: nothing the lint, the
+      # app's build or the tests do in this folder afterwards can get into it, and a run whose
+      # tests fail still leaves the core for the next one. If this key is already kept (its
+      # cache had a piece missing), the save says so and the job goes on.
+      - name: Keep the Zig core
+        if: ${{ steps.restored.outputs.build != 'false' && steps.toolchain.outputs.image-known == 'true' }}
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            macos/GhosttyKit.xcframework
+            zig-out
+            .zig-global-cache
+            .zig-cache
+          key: ${{ steps.core.outputs.cache-primary-key }}
+
+      # All of ci-checks.sh, on macOS: this is the check, and nothing is built for a tree
+      # that fails it. It also runs when the core didn't build, so that is never all a run says.
+      - name: Lint and scripts
+        if: ${{ !cancelled() }}
+        run: |
+          for _ in $(seq 1 900); do
+            [ -f "$RUNNER_TEMP/ci-checks.status" ] && break
+            sleep 1
+          done
+          cat "$RUNNER_TEMP/ci-checks.log"
+          if [ ! -f "$RUNNER_TEMP/ci-checks.status" ]; then
+            echo "The checks were still running 15 minutes after the core was built."
+            exit 1
+          fi
+          exit "$(cat "$RUNNER_TEMP/ci-checks.status")"
+
+      # Two builds, as before: ReleaseLocal, which is launched below and is how the release is
+      # built, and Debug, which the unit tests need. They share no compiled code, but the
+      # ReleaseLocal compile is one process on one core for most of its time, so the Debug
+      # one runs beside it instead of after it. It has a derived-data folder of its own (two
+      # builds can't share one) and the same settings the unit tests' step gave it.
       - name: Build the app
         working-directory: macos
         run: |
+          DEBUG_LOG="$RUNNER_TEMP/debug-build.log"
+          xcodebuild -project Ghostty.xcodeproj -scheme Ghostty \
+            -derivedDataPath "$RUNNER_TEMP/derived-debug" \
+            SYMROOT="$PWD/build" ARCHS=arm64 ONLY_ACTIVE_ARCH=YES \
+            CODE_SIGN_IDENTITY=- CODE_SIGNING_REQUIRED=NO \
+            -only-testing:GhosttyTests build-for-testing > "$DEBUG_LOG" 2>&1 &
+          debug=$!
+          status=0
           xcodebuild -quiet -project Ghostty.xcodeproj -scheme Ghostty -configuration ReleaseLocal \
             SYMROOT="$PWD/build" ARCHS=arm64 ONLY_ACTIVE_ARCH=YES \
-            CODE_SIGN_IDENTITY=- CODE_SIGNING_REQUIRED=NO build
+            CODE_SIGN_IDENTITY=- CODE_SIGNING_REQUIRED=NO build || status=$?
+          if [ "$status" -ne 0 ]; then
+            kill "$debug" 2>/dev/null || true
+            exit "$status"
+          fi
+          echo "ReleaseLocal is built. Waiting for the Debug build the unit tests run."
+          wait "$debug" || status=$?
+          if [ "$status" -ne 0 ]; then
+            grep -E 'error:|\*\* ' "$DEBUG_LOG" | sort -u | tail -n 60 || true
+            echo "The end of the Debug build's log:"
+            tail -n 40 "$DEBUG_LOG"
+            exit "$status"
+          fi
+          grep -E '\*\* ' "$DEBUG_LOG" || true
 
-      # For the jobs below, which watch this build run on older macOS. A tar keeps the app's
-      # symbolic links and its signature, which an artifact's own zip would not.
+      # For the job below, which watches this build run on older macOS: on the pushes it runs
+      # for. A tar keeps the app's symbolic links and its signature, which an artifact's own
+      # zip would not.
       - name: Pack the app
+        if: ${{ github.event_name == 'push' && (github.ref == 'refs/heads/dev' || github.ref == 'refs/heads/custom') }}
         run: tar -C macos/build/ReleaseLocal -cf "$RUNNER_TEMP/Tellurion-app.tar" Ghostty.app
 
       - name: Keep the app for the launch tests
+        if: ${{ github.event_name == 'push' && (github.ref == 'refs/heads/dev' || github.ref == 'refs/heads/custom') }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: tellurion-app
@@ -164,6 +288,8 @@ jobs:
           TEST_RUNNER_TELLURION_TEST_HOME: ${{ runner.temp }}/tellurion-home
         run: |
           mkdir -p "$TEST_RUNNER_TELLURION_TEST_HOME"
+          # Nothing is compiled here: "Build the app" built what is tested, and no test runs
+          # while anything compiles.
           # One test at a time: all at once, a small Mac ran each so slowly that tests of how
           # long something takes failed, a different one each run.
           # The run's output is long, so it goes to a file and only the tests' own lines are
@@ -171,9 +297,11 @@ jobs:
           # running and where each test process is stuck are printed, and the run is stopped.
           LOG="$RUNNER_TEMP/unit-tests.log"
           xcodebuild -project Ghostty.xcodeproj -scheme Ghostty \
+            -derivedDataPath "$RUNNER_TEMP/derived-debug" \
             SYMROOT="$PWD/build" ARCHS=arm64 ONLY_ACTIVE_ARCH=YES \
             CODE_SIGN_IDENTITY=- CODE_SIGNING_REQUIRED=NO \
-            -parallel-testing-enabled NO -only-testing:GhosttyTests test > "$LOG" 2>&1 &
+            -parallel-testing-enabled NO -only-testing:GhosttyTests \
+            -resultBundlePath "$RUNNER_TEMP/unit-tests.xcresult" test-without-building > "$LOG" 2>&1 &
           run=$!
           (
             sleep 1800
@@ -197,6 +325,24 @@ jobs:
           tail -n 40 "$LOG"
           exit "$status"
 
+      # What a failed step printed is only its last lines. The whole of each log, and the
+      # tests' result bundle, which names every failed test and what it expected, are kept
+      # for two weeks, so a failure that doesn't happen again can still be read.
+      - name: Keep the logs of a failed run
+        if: ${{ failure() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: failure-logs
+          path: |
+            ${{ runner.temp }}/unit-tests.log
+            ${{ runner.temp }}/unit-tests.xcresult
+            ${{ runner.temp }}/stuck.txt
+            ${{ runner.temp }}/debug-build.log
+            ${{ runner.temp }}/ci-checks.log
+            ${{ runner.temp }}/test_*.py.log
+          if-no-files-found: ignore
+          retention-days: 14
+
 
   # The app is built for macOS 13 and later, but the jobs above only ever run it on the
   # newest. A lookup that never ended on macOS 15 (and grew the app to 77 GB) got through that
@@ -204,9 +350,15 @@ jobs:
   # the same size, and report no freeze or memory trouble about itself (launch-test.sh).
   # GitHub no longer hosts runners for macOS 13 or 14 (a macos-14 job is cancelled before it
   # starts), so 15 is the oldest this can reach: the version that lookup failed on.
+  #
+  # Only on pushes to dev and custom, not on pull requests: it waits for a second Mac, which
+  # a pull request then doesn't. The catch: a launch problem on macOS 15 is found after the
+  # change is merged to dev, not before. It is still found before a release, which is built
+  # from custom.
   launch-test:
     name: Launch on ${{ matrix.os }}
     needs: build-and-test
+    if: ${{ !cancelled() && needs.build-and-test.result == 'success' && github.event_name == 'push' && (github.ref == 'refs/heads/dev' || github.ref == 'refs/heads/custom') }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 15
     strategy:
