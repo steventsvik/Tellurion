@@ -79,6 +79,8 @@ final class DecepticonWorkspace: ObservableObject {
     /// What the time is, for a launch.
     nonisolated(unsafe) static var clockOverride: (@Sendable () -> Date)?
     nonisolated(unsafe) static var downloadOverride: (@Sendable (URL) -> Result<URL, HookInstaller.Failure>)?
+    /// Stands in for passing the control socket into Colima's machine.
+    nonisolated(unsafe) static var bridgeOverride: (@Sendable () -> String?)?
     static var consoleOverride: ((String?) -> Void)?
     static var notifyOverride: ((String, String) -> Void)?
 
@@ -234,6 +236,14 @@ final class DecepticonWorkspace: ObservableObject {
         process.arguments = arguments
         process.environment = DecepticonEnvironment.process()
         return ProcessRunner.run(process, timeout: timeout, maxOutput: 1 << 20)
+    }
+
+    /// After the services stopped: the forward of the control socket ends with them.
+    nonisolated static func endSocketBridge() {
+        #if TELLURION_TEST_HOOKS
+        if runnerOverride != nil { return }
+        #endif
+        DecepticonSocketBridge.stop()
     }
 
     nonisolated static func withoutUpdate(_ arguments: [String]) -> [String] {
@@ -715,6 +725,7 @@ final class DecepticonWorkspace: ObservableObject {
             // A run under way is cancelled first, so it doesn't pick up where it was.
             if let name { _ = Self.launcher(["cancel", name], timeout: 60) }
             let output = Self.launcher(["stop"], timeout: 300)
+            if output?.ok == true { Self.endSocketBridge() }
             DispatchQueue.main.async {
                 guard let self else { return }
                 self.stopping = false

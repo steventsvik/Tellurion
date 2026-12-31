@@ -6,6 +6,10 @@ What changed in each Tellurion (formerly GhosttyEXTREME) release. Work in progre
 
 ## Unreleased
 
+## 2.10.2
+
+- **Decepticon starts with Colima.** Launching an engagement with Colima as your Docker ended in "Decepticon's services didn't start", with `ops.sock: operation not supported` after it. Decepticon's agent service mounts a control socket from your Mac, and Colima's Linux machine can't see a socket in the folder it shares with the Mac, so that one service never started. Tellurion now passes the socket in itself before it starts Decepticon's services or opens a saved engagement: it mounts a private folder over the machine's own view of `~/.decepticon/run` (with the machine's `sudo`; the folder on your Mac is untouched) and leaves one `ssh` running, over the connection Colima sets up, that forwards the socket. Nothing is installed in the machine or changed in Colima's settings, a restart of Colima undoes it and the next start does it again, and **Stop Services** ends the forward. It is done only when the Docker in use is Colima's, read from Docker's own settings: with Docker Desktop, OrbStack or any other, nothing is run. If it can't be done, the launch stops and says why. Decepticon started by hand in a terminal while its services are down doesn't get this; start the engagement from Tellurion first.
+
 ## 2.10.1
 
 - **Decepticon finds Docker when Tellurion is started from the Dock or Finder.** Its services, status and diagnostics said nothing or failed there, because Decepticon looks for the `docker` command by name and an app started that way isn't told where Homebrew, Docker Desktop, OrbStack or Rancher Desktop keep it. Tellurion now tells Decepticon's launcher where those folders are. Started from a terminal, it worked before and is unchanged.
