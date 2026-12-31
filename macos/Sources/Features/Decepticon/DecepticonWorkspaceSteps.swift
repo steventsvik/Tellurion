@@ -186,6 +186,7 @@ extension DecepticonWorkspace {
                 return ended(complaint(stop, otherwise: "Decepticon's services couldn't be stopped."))
             }
         }
+        if let problem = socketBridge() { return ended(problem) }
         step("Starting Decepticon's services. The first time, this downloads several gigabytes…")
         let serve = launcher(["serve", "--engagement", name], timeout: 3600)
         guard serve?.ok == true else {
@@ -222,6 +223,17 @@ extension DecepticonWorkspace {
         }
     }
 
+    /// Before anything brings the services up, here or in the console: with Colima,
+    /// Decepticon's control socket is passed into its machine (see `DecepticonSocketBridge`).
+    /// Nil when that is done or isn't needed; otherwise why the services can't start.
+    nonisolated static func socketBridge() -> String? {
+        #if TELLURION_TEST_HOOKS
+        if let bridgeOverride { return bridgeOverride() }
+        if runnerOverride != nil { return nil }
+        #endif
+        return DecepticonSocketBridge.ensure()
+    }
+
     nonisolated static func scopeChanged(_ name: String) -> String {
         "The scope file of “\(name)” is no longer the one Tellurion wrote from the form: it is missing or was changed."
     }
@@ -238,6 +250,7 @@ extension DecepticonWorkspace {
         // `attach` in the console brings the services up when they are down, so this is
         // asked whether or not `serve` is run below.
         if let problem = DecepticonStack.problem(home: home, fresh: true) { return .failure(.init(message: problem)) }
+        if let problem = socketBridge() { return .failure(.init(message: problem)) }
         let repairs = DecepticonEnvironment.limits(home: home).repairs
         guard !repairs.isEmpty else { return .success(false) }
         guard let status = launcher(["status", "--json"], timeout: 20) else {
