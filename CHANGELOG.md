@@ -6,6 +6,8 @@ What changed in each Tellurion (formerly GhosttyEXTREME) release. Work in progre
 
 ## Unreleased
 
+## 2.10.1
+
 - **Decepticon finds Docker when Tellurion is started from the Dock or Finder.** Its services, status and diagnostics said nothing or failed there, because Decepticon looks for the `docker` command by name and an app started that way isn't told where Homebrew, Docker Desktop, OrbStack or Rancher Desktop keep it. Tellurion now tells Decepticon's launcher where those folders are. Started from a terminal, it worked before and is unchanged.
 - **Decepticon says when Docker's command is what's missing.** The Docker line on its Overview used to be satisfied when Docker answered. It now also looks for the `docker` command where Decepticon will, and says so when it isn't there, with the folders it looked in. A Mac with only Podman is told the same, since Decepticon asks for `docker` by name.
 - **Decepticon's failures are said in its own words.** When its services can't be asked about, the window shows what Decepticon's launcher answered instead of "Is Docker running?". **Run Decepticon's Diagnostics** lists each check that failed, with what it looked at and what Decepticon says to do, where it used to send you to the console; the one check that always fails while the services are stopped is marked as expected.
