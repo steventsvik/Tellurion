@@ -12,6 +12,8 @@
 # CI runs the whole of each check; this is the quick one to run before you push.
 set -u
 cd "$(dirname "$0")" || exit 2
+# shellcheck source=build-args.sh
+. ./build-args.sh
 
 base=origin/dev tests=0 build=0
 while [ $# -gt 0 ]; do
@@ -110,13 +112,14 @@ for file in ${changed[@]+"${changed[@]}"}; do
   case "$file" in ratchets.py|test_ratchets.py) step "Ratchet tests"; python3 test_ratchets.py 2>&1 | tail -1; ran "${PIPESTATUS[0]}" "test_ratchets.py"; break ;; esac
 done
 
-# The test suites for what changed: a changed test file's own suites, and the suite named
-# for a changed source file (Foo.swift is tested by FooTests).
+# The test suites for what changed: a changed test file's own suites, the suites it adds
+# tests to (a big suite is split over files that hold "extension FooTests"), and the suite
+# named for a changed source file (Foo.swift is tested by FooTests).
 suites=()
 for file in ${swift[@]+"${swift[@]}"}; do
   case "$file" in
     Tests/*) while IFS= read -r name; do suites+=("$name"); done \
-               < <(grep -oE '(struct|class) [A-Za-z0-9_]+Tests([^A-Za-z0-9_]|$)' "macos/$file" | sed -E 's/^[a-z]+ ([A-Za-z0-9_]+).*/\1/') ;;
+               < <(grep -oE '(struct|class|extension) [A-Za-z0-9_]+Tests([^A-Za-z0-9_]|$)' "macos/$file" | sed -E 's/^[a-z]+ ([A-Za-z0-9_]+).*/\1/') ;;
     Sources/*) name=$(basename "$file" .swift)Tests
                if grep -rqsE "(struct|class) $name([^A-Za-z0-9_]|\$)" macos/Tests; then suites+=("$name"); fi ;;
   esac
@@ -127,8 +130,8 @@ if [ ${#suites[@]} -gt 0 ]; then
   step "Unit tests for what changed: $(printf '%s\n' "${suites[@]}" | sort -u | tr '\n' ' ')"
   if [ "$tests" = 1 ]; then
     home=$(mktemp -d)
-    ( cd macos && TEST_RUNNER_TELLURION_TEST_HOME="$home" xcodebuild test -project Ghostty.xcodeproj -scheme Ghostty \
-        SYMROOT="$PWD/build" ARCHS=arm64 ONLY_ACTIVE_ARCH=YES "${only[@]}" 2>&1 \
+    ( cd macos && TEST_RUNNER_TELLURION_TEST_HOME="$home" xcodebuild test "${XCODE_APP[@]}" \
+        "${XCODE_PLACE[@]}" "${only[@]}" 2>&1 \
         | grep -E "failed on|error:|\*\* TEST" | sort -u | tail -20; exit "${PIPESTATUS[0]}" ); ran $? "unit tests"
   else
     echo "Not run. ./check.sh --tests runs them (a minute or more)."
@@ -137,8 +140,8 @@ fi
 
 if [ "$build" = 1 ]; then
   step "Build"
-  ( cd macos && xcodebuild -project Ghostty.xcodeproj -scheme Ghostty -configuration ReleaseLocal SYMROOT="$PWD/build" \
-      ARCHS=arm64 ONLY_ACTIVE_ARCH=YES build 2>&1 | grep -E "error:|\*\* BUILD" | sort -u | tail -20; exit "${PIPESTATUS[0]}" ); ran $? "build"
+  ( cd macos && xcodebuild "${XCODE_APP[@]}" -configuration ReleaseLocal \
+      "${XCODE_PLACE[@]}" build 2>&1 | grep -E "error:|\*\* BUILD" | sort -u | tail -20; exit "${PIPESTATUS[0]}" ); ran $? "build"
 fi
 
 echo

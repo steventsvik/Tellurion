@@ -113,19 +113,13 @@ struct FlightRuleTextTests {
 }
 
 struct FlightRuleStoreTests {
-    private func scratch() throws -> URL {
-        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("flight-rules-" + UUID().uuidString, isDirectory: true)
-        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        return folder
-    }
-
     private func hooksRules(_ url: URL) throws -> [[String: Any]] {
         let object = try JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [String: Any]
         return try #require(object?["rules"] as? [[String: Any]])
     }
 
     @Test func theHooksOnlyGetWhatIsInForce() throws {
-        let folder = try scratch()
+        let folder = try ScratchFolder.make("flight-rules")
         defer { try? FileManager.default.removeItem(at: folder) }
         let saved = folder.appendingPathComponent("saved.json"), hooks = folder.appendingPathComponent("rules.json")
         var store = FlightRuleStore(url: saved, hooks: hooks)
@@ -163,7 +157,7 @@ struct FlightRuleStoreTests {
     }
 
     @Test func aFileFromAnotherVersionStillLoads() throws {
-        let folder = try scratch()
+        let folder = try ScratchFolder.make("flight-rules")
         defer { try? FileManager.default.removeItem(at: folder) }
         let saved = folder.appendingPathComponent("saved.json")
         try Data(#"{"rules":[{"verdict":"ask","commands":["npm publish"],"later":true}]}"#.utf8).write(to: saved)
@@ -181,7 +175,7 @@ struct FlightRuleStoreTests {
     }
 
     @Test func rulesThatCouldNotBeReadAreSaidToBe() throws {
-        let folder = try scratch()
+        let folder = try ScratchFolder.make("flight-rules")
         defer { try? FileManager.default.removeItem(at: folder) }
         let saved = folder.appendingPathComponent("saved.json")
         try Data("{not json".utf8).write(to: saved)
@@ -198,7 +192,7 @@ struct FlightRuleStoreTests {
     }
 
     @Test func theListKeepsItsOrderThroughEdits() throws {
-        let folder = try scratch()
+        let folder = try ScratchFolder.make("flight-rules")
         defer { try? FileManager.default.removeItem(at: folder) }
         let rules = FlightRules(store: FlightRuleStore(url: folder.appendingPathComponent("saved.json"),
                                                        hooks: folder.appendingPathComponent("rules.json")))
@@ -218,7 +212,7 @@ struct FlightRuleStoreTests {
     }
 
     @Test func whatTheHooksDidIsReadNewestFirst() async throws {
-        let folder = try scratch()
+        let folder = try ScratchFolder.make("flight-rules")
         defer { try? FileManager.default.removeItem(at: folder) }
         let log = folder.appendingPathComponent("log.jsonl")
         let lines = (1...60).map {

@@ -5,12 +5,6 @@ import Testing
 /// A model made from nothing: how big it is, what it reads, and how its run is started
 /// and used. Nothing here starts Python or trains anything.
 struct LabScratchTests {
-    private func scratch() throws -> URL {
-        let url = FileManager.default.temporaryDirectory.appendingPathComponent("lab-scratch-\(UUID().uuidString)", isDirectory: true)
-        try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
-        return url.resolvingSymlinksInPath()
-    }
-
     /// A model the size and shape of a small real one: a token table and 24 alike layers.
     private func qwen(tied: Bool = true) -> LabModel {
         var model = LabModel(folder: "/models/qwen", name: "mlx-community/Qwen2.5-0.5B-Instruct-4bit")
@@ -113,9 +107,9 @@ struct LabScratchTests {
     // MARK: What it reads
 
     @Test func aFolderGivesItsTextAndNothingElse() throws {
-        let folder = try scratch()
+        let folder = try ScratchFolder.make("lab-scratch").resolvingSymlinksInPath()
         defer { try? FileManager.default.removeItem(at: folder) }
-        let outside = try scratch()
+        let outside = try ScratchFolder.make("lab-scratch").resolvingSymlinksInPath()
         defer { try? FileManager.default.removeItem(at: outside) }
         func write(_ name: String, _ data: Data) throws {
             let file = folder.appendingPathComponent(name)
@@ -185,7 +179,7 @@ struct LabScratchTests {
     }
 
     @Test func whatItReadsIsWrittenAsTextAndConversationsWithSomeHeldBack() throws {
-        let folder = try scratch()
+        let folder = try ScratchFolder.make("lab-scratch").resolvingSymlinksInPath()
         defer { try? FileManager.default.removeItem(at: folder) }
         let text = (0..<200).map { "Sentence \($0) of a long text that goes on and on." }.joined(separator: "\n")
         try Data(text.utf8).write(to: folder.appendingPathComponent("book.txt"))

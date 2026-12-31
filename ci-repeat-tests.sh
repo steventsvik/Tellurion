@@ -10,7 +10,8 @@
 #   e.g. ./ci-repeat-tests.sh 3 -only-testing:GhosttyTests/ExperimentRunnerTests
 #
 # The app is compiled once, in Debug, then tested each round without building, one test at
-# a time, as CI's own unit tests are. Set TEST_RUNNER_TELLURION_TEST_HOME to an empty folder
+# a time, as CI's own unit tests are: each round is ci-unit-tests.sh, the script CI's job
+# runs. Set TEST_RUNNER_TELLURION_TEST_HOME to an empty folder
 # first (CLAUDE.md); without it this stops. LOGS is where each round's log and result bundle
 # go (a new temporary folder unless set), DERIVED the build's derived-data folder.
 set -u
@@ -27,15 +28,12 @@ DERIVED=${DERIVED:-$LOGS/derived}
 mkdir -p "$LOGS" || exit 2
 # A round that is still going after this long has a test that never returned.
 LIMIT=${ROUND_LIMIT:-1800}
-build=(-project Ghostty.xcodeproj -scheme Ghostty -derivedDataPath "$DERIVED"
-       SYMROOT="$PWD/build" ARCHS=arm64 ONLY_ACTIVE_ARCH=YES CODE_SIGN_IDENTITY=- CODE_SIGNING_REQUIRED=NO)
-
-# Every unit test, unless the arguments name some.
-only=(-only-testing:GhosttyTests)
-case " $* " in *" -only-testing:"*) only=() ;; esac
+# shellcheck source=build-args.sh
+. ../build-args.sh
 
 echo "== Debug build for the tests"
-if ! xcodebuild "${build[@]}" -only-testing:GhosttyTests build-for-testing > "$LOGS/build.log" 2>&1; then
+if ! xcodebuild "${XCODE_APP[@]}" -derivedDataPath "$DERIVED" "${XCODE_TESTS[@]}" \
+    -only-testing:GhosttyTests build-for-testing > "$LOGS/build.log" 2>&1; then
   grep -E 'error:|\*\* ' "$LOGS/build.log" | sort -u | tail -n 60
   tail -n 40 "$LOGS/build.log"
   echo "The tests didn't build (log: $LOGS/build.log)."
@@ -62,24 +60,11 @@ while [ "$round" -le "$rounds" ]; do
   log=$LOGS/round-$round.log
   echo "== Round $round of $rounds"
   began=$(date +%s)
-  xcodebuild "${build[@]}" -parallel-testing-enabled NO ${only[@]+"${only[@]}"} "$@" \
-    -resultBundlePath "$LOGS/round-$round.xcresult" test-without-building > "$log" 2>&1 &
-  run=$!
-  (
-    sleep "$LIMIT"
-    kill -0 "$run" 2>/dev/null || exit 0
-    echo "Still running after $LIMIT seconds." >> "$log"
-    for stuck in $(pgrep -f 'build/Debug/.*/Contents/MacOS/' || true); do
-      sample "$stuck" 2 -file "$LOGS/round-$round-stuck-$stuck.txt" > /dev/null 2>&1 || true
-    done
-    kill "$run" 2>/dev/null || true
-  ) 2>/dev/null &
-  watch=$!
+  # Every unit test unless the arguments name some, one at a time, stopped and sampled
+  # (round-N-stuck-<process id>.txt) if it is still going after the limit.
   status=0
-  wait "$run" || status=$?
-  pkill -P "$watch" 2>/dev/null || true
-  kill "$watch" 2>/dev/null || true
-  wait "$watch" 2>/dev/null || true
+  DERIVED="$DERIVED" STUCK="$LOGS/round-$round-stuck" ROUND_LIMIT="$LIMIT" \
+    ../ci-unit-tests.sh "$log" "$LOGS/round-$round.xcresult" "$@" || status=$?
   seconds=$(( $(date +%s) - began ))
   names=$(failures "$log")
   if [ "$status" -eq 0 ]; then

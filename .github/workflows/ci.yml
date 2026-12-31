@@ -100,9 +100,6 @@ jobs:
     # The Xcode 27 image, the toolchain the app is built with.
     runs-on: xcode-27
     timeout-minutes: 120
-    env:
-      ZIG_GLOBAL_CACHE_DIR: ${{ github.workspace }}/.zig-global-cache
-      ZIG_LOCAL_CACHE_DIR: ${{ github.workspace }}/.zig-cache
     steps:
       # Actions are pinned to a commit, with the version it is beside it: a tag can be moved
       # to other code, a commit can't. Dependabot proposes the updates (.github/dependabot.yml).
@@ -120,100 +117,11 @@ jobs:
             echo "$status" > "$RUNNER_TEMP/ci-checks.status"
           ) > /dev/null 2>&1 < /dev/null &
 
-      - name: Zig 0.17 from Homebrew
-        # The same build CLAUDE.md uses; Ghostty 1.4 needs Zig 0.17.
-        run: |
-          brew install zig
-          echo "$(brew --prefix zig)/bin" >> "$GITHUB_PATH"
-
-      # Before the cache, because the key names them: a core built by another Zig, against
-      # another Xcode and SDK, or on another runner image is never reused. The image is there
-      # for the tools the build takes from it without saying which: pandoc, which decides
-      # whether the man pages are written at all, and msgfmt, which makes the translations.
-      - name: Toolchain
-        id: toolchain
-        run: |
-          xcodebuild -version
-          xcrun --sdk macosx --show-sdk-version
-          zig version
-          {
-            echo "zig=$(zig version)"
-            echo "xcode=$(xcodebuild -version | tr -s ' \n' '--' | sed 's/-*$//')"
-            echo "sdk=$(xcrun --sdk macosx --show-sdk-version)"
-            echo "image=${ImageOS:-}-${ImageVersion:-}"
-          } >> "$GITHUB_OUTPUT"
-          # GitHub's images say which they are. Where one doesn't, nothing is reused.
-          if [ -n "${ImageOS:-}" ] && [ -n "${ImageVersion:-}" ]; then
-            echo "Runner image: $ImageOS $ImageVersion"
-            echo "image-known=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "The runner does not say which image it is: the core is built."
-            echo "image-known=false" >> "$GITHUB_OUTPUT"
-          fi
-
-      # What the core's build writes: the xcframework, and zig-out/share (shell completions,
-      # themes, locales), which the app copies in as resources. Zig's own caches are kept too,
-      # for the builds that do run. The key is everything the build depends on: the Zig, Xcode
-      # and SDK versions, the runner image, every folder the build files read, and this file,
-      # which has the build's flags. Only restored here; "Keep the Zig core" saves it.
-      - name: Restore the Zig core
-        id: core
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: |
-            macos/GhosttyKit.xcframework
-            zig-out
-            .zig-global-cache
-            .zig-cache
-          key: ghosttykit-v3-${{ runner.os }}-${{ runner.arch }}-zig${{ steps.toolchain.outputs.zig }}-${{ steps.toolchain.outputs.xcode }}-sdk${{ steps.toolchain.outputs.sdk }}-image${{ steps.toolchain.outputs.image }}-${{ hashFiles('build.zig', 'build.zig.zon', 'src/**', 'pkg/**', 'include/**', 'vendor/**', 'po/**', 'dist/**', 'images/**', 'valgrind.supp', '.github/workflows/ci.yml') }}
-          restore-keys: |
-            ghosttykit-v3-${{ runner.os }}-${{ runner.arch }}-zig${{ steps.toolchain.outputs.zig }}-
-
-      # Only an exact hit of that key is the core this tree would build, and only with its
-      # pieces there: the library itself, not only the folder, and the resources. A cache from
-      # an older key is a head start for Zig, not a result.
-      - name: Is the restored core this tree's
-        id: restored
-        run: |
-          build=true
-          library=$(find macos/GhosttyKit.xcframework -name '*.a' -size +1024k 2>/dev/null | head -n 1)
-          if [ "$HIT" = true ] && [ "$IMAGE_KNOWN" = true ] && [ -n "$library" ] \
-              && [ -f macos/GhosttyKit.xcframework/Info.plist ] && [ -d zig-out/share/ghostty ]; then
-            build=false
-          fi
-          echo "Exact hit: ${HIT:-false}. The core is built: $build"
-          echo "build=$build" >> "$GITHUB_OUTPUT"
-        env:
-          HIT: ${{ steps.core.outputs.cache-hit }}
-          IMAGE_KNOWN: ${{ steps.toolchain.outputs.image-known }}
-
-      # Not on an exact hit. Zig's own cache does not carry over to a new checkout: with every
-      # file restored and nothing changed it still compiled most of the core again, seven
-      # minutes of every run, and then wrote the same xcframework the cache already held.
-      # The version is fixed because the commit's id is otherwise compiled in, and every
-      # commit would be a different core.
-      - name: Build the Zig core
-        if: ${{ steps.restored.outputs.build != 'false' }}
-        run: |
-          # What an older cache left is not this tree's: a file this build no longer writes
-          # must not be saved with it.
-          rm -rf zig-out macos/GhosttyKit.xcframework
-          zig build -Dversion-string=0.0.0-ci -Doptimize=ReleaseFast -Dxcframework-target=native -Demit-macos-app=false
-
-      # Saved here, as soon as it is built, not at the end of the job: nothing the lint, the
-      # app's build or the tests do in this folder afterwards can get into it, and a run whose
-      # tests fail still leaves the core for the next one. If this key is already kept (its
-      # cache had a piece missing), the save says so and the job goes on.
-      - name: Keep the Zig core
-        if: ${{ steps.restored.outputs.build != 'false' && steps.toolchain.outputs.image-known == 'true' }}
-        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: |
-            macos/GhosttyKit.xcframework
-            zig-out
-            .zig-global-cache
-            .zig-cache
-          key: ${{ steps.core.outputs.cache-primary-key }}
+      # Zig, then the core: restored when the cache has this tree's, built and saved when it
+      # hasn't. The key, the test for "this tree's" and the build's flags are in the action,
+      # which the daily repeat of the unit tests uses too.
+      - name: The Zig core
+        uses: ./.github/actions/zig-core
 
       # All of ci-checks.sh, on macOS: this is the check, and nothing is built for a tree
       # that fails it. It also runs when the core didn't build, so that is never all a run says.
@@ -239,17 +147,16 @@ jobs:
       - name: Build the app
         working-directory: macos
         run: |
+          # The arguments are build-args.sh's, the ones the local scripts use.
+          . ../build-args.sh
           DEBUG_LOG="$RUNNER_TEMP/debug-build.log"
-          xcodebuild -project Ghostty.xcodeproj -scheme Ghostty \
-            -derivedDataPath "$RUNNER_TEMP/derived-debug" \
-            SYMROOT="$PWD/build" ARCHS=arm64 ONLY_ACTIVE_ARCH=YES \
-            CODE_SIGN_IDENTITY=- CODE_SIGNING_REQUIRED=NO \
+          xcodebuild "${XCODE_APP[@]}" \
+            -derivedDataPath "$RUNNER_TEMP/derived-debug" "${XCODE_TESTS[@]}" \
             -only-testing:GhosttyTests build-for-testing > "$DEBUG_LOG" 2>&1 &
           debug=$!
           status=0
-          xcodebuild -quiet -project Ghostty.xcodeproj -scheme Ghostty -configuration ReleaseLocal \
-            SYMROOT="$PWD/build" ARCHS=arm64 ONLY_ACTIVE_ARCH=YES \
-            CODE_SIGN_IDENTITY=- CODE_SIGNING_REQUIRED=NO build || status=$?
+          xcodebuild -quiet "${XCODE_APP[@]}" -configuration ReleaseLocal \
+            "${XCODE_PLACE[@]}" "${XCODE_UNSIGNED[@]}" build || status=$?
           if [ "$status" -ne 0 ]; then
             kill "$debug" 2>/dev/null || true
             exit "$status"
@@ -280,50 +187,49 @@ jobs:
           retention-days: 3
 
       - name: Unit tests
-        working-directory: macos
         timeout-minutes: 40
         env:
           # The test host is the app itself; this keeps its prompts and hooks out of
           # the runner's home and keeps its welcome window closed.
           TEST_RUNNER_TELLURION_TEST_HOME: ${{ runner.temp }}/tellurion-home
         run: |
-          mkdir -p "$TEST_RUNNER_TELLURION_TEST_HOME"
           # Nothing is compiled here: "Build the app" built what is tested, and no test runs
-          # while anything compiles.
-          # One test at a time: all at once, a small Mac ran each so slowly that tests of how
-          # long something takes failed, a different one each run.
+          # while anything compiles. ci-unit-tests.sh is the run itself, the one the daily
+          # repeat uses too: one test at a time, and if it is still going after 30 minutes,
+          # something never returned: what is running and where each test process is stuck
+          # are printed, and the run is stopped.
           # The run's output is long, so it goes to a file and only the tests' own lines are
-          # shown. If it is still going after 30 minutes, something never returned: what is
-          # running and where each test process is stuck are printed, and the run is stopped.
+          # shown.
           LOG="$RUNNER_TEMP/unit-tests.log"
-          xcodebuild -project Ghostty.xcodeproj -scheme Ghostty \
-            -derivedDataPath "$RUNNER_TEMP/derived-debug" \
-            SYMROOT="$PWD/build" ARCHS=arm64 ONLY_ACTIVE_ARCH=YES \
-            CODE_SIGN_IDENTITY=- CODE_SIGNING_REQUIRED=NO \
-            -parallel-testing-enabled NO -only-testing:GhosttyTests \
-            -resultBundlePath "$RUNNER_TEMP/unit-tests.xcresult" test-without-building > "$LOG" 2>&1 &
-          run=$!
-          (
-            sleep 1800
-            kill -0 "$run" 2>/dev/null || exit 0
-            echo "Still running after 30 minutes."
-            ps -axo pid,etime,command | grep -E 'build/Debug|xctest|tailscale|git |jj ' | grep -v grep || true
-            for stuck in $(pgrep -f 'build/Debug/.*/Contents/MacOS/' || true); do
-              sample "$stuck" 2 -file "$RUNNER_TEMP/stuck.txt" > /dev/null 2>&1 || true
-              grep -E 'Thread_|ghostty\.debug\.dylib|GhosttyTests|semaphore|waitUntilExit|__ulock|psynch' "$RUNNER_TEMP/stuck.txt" \
-                | sed -E 's/^[ +!:|]*//' | cut -c1-240 | sed -n '1,900p' || true
-            done
-            kill "$run" 2>/dev/null || true
-          ) &
-          watch=$!
           status=0
-          wait "$run" || status=$?
-          pkill -P "$watch" 2>/dev/null || true
-          kill "$watch" 2>/dev/null || true
+          DERIVED="$RUNNER_TEMP/derived-debug" STUCK="$RUNNER_TEMP/stuck" \
+            ./ci-unit-tests.sh "$LOG" "$RUNNER_TEMP/unit-tests.xcresult" || status=$?
           grep -E '(Test|Suite) .*(started|passed|failed|skipped)|error:|Executed|\*\* TEST|recorded an issue' "$LOG" | tail -n 300 || true
           echo "The end of the log:"
           tail -n 40 "$LOG"
           exit "$status"
+
+      # The step above shows the last lines of its log, about 150 of some 2,400 tests, so a
+      # run could not say which suite or test is slow, or how much of the step is not tests.
+      # This reads the result bundle and the log and puts the parts of the step, the slowest
+      # suites and the slowest tests on the run's page; every suite and test goes into the
+      # artifact below. It only reports (ci_test_times.py): no test is run or judged here,
+      # and after a failed or stopped run it says what it can.
+      - name: Where the unit tests' time went
+        if: ${{ !cancelled() }}
+        run: |
+          python3 ci_test_times.py --results "$RUNNER_TEMP/unit-tests.xcresult" \
+            --log "$RUNNER_TEMP/unit-tests.log" --out "$RUNNER_TEMP/unit-test-times" \
+            | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Keep the unit tests' times
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: unit-test-times
+          path: ${{ runner.temp }}/unit-test-times
+          if-no-files-found: ignore
+          retention-days: 14
 
       # What a failed step printed is only its last lines. The whole of each log, and the
       # tests' result bundle, which names every failed test and what it expected, are kept
@@ -336,7 +242,7 @@ jobs:
           path: |
             ${{ runner.temp }}/unit-tests.log
             ${{ runner.temp }}/unit-tests.xcresult
-            ${{ runner.temp }}/stuck.txt
+            ${{ runner.temp }}/stuck-*.txt
             ${{ runner.temp }}/debug-build.log
             ${{ runner.temp }}/ci-checks.log
             ${{ runner.temp }}/test_*.py.log

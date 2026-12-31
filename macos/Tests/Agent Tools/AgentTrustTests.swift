@@ -36,14 +36,8 @@ struct AgentTrustTests {
         #expect(reason(home + "/.ghostty-extreme/races/1/a", worktreeOf: home, projectTrusted: true) == nil)
     }
 
-    private func scratch() throws -> URL {
-        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("agent-trust-\(UUID().uuidString)")
-        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        return folder
-    }
-
     @Test func recordsClaudeTrustAndKeepsTheRest() throws {
-        let store = try scratch().appendingPathComponent(".claude.json")
+        let store = try ScratchFolder.make("agent-trust").appendingPathComponent(".claude.json")
         // Not set up: nothing is created.
         #expect(!AgentTrust.trustClaude("/p/new", in: store))
         #expect(!FileManager.default.fileExists(atPath: store.path))
@@ -81,7 +75,7 @@ struct AgentTrustTests {
     }
 
     @Test func recordsCodexTrustOnce() throws {
-        let store = try scratch().appendingPathComponent("config.toml")
+        let store = try ScratchFolder.make("agent-trust").appendingPathComponent("config.toml")
         #expect(!AgentTrust.trustCodex("/p/new", in: store))
 
         let original = "model = \"gpt\"\n\n[projects.\"/p/old\"]\ntrust_level = \"trusted\"\n\n[projects.\"/p/asked\"]\ntrust_level = \"untrusted\""

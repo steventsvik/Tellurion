@@ -7,13 +7,6 @@ import Testing
 /// What a scene, a maker, a download and a file on disk can't do. A shell script stands in for
 /// Blender, inside the Studio's own sandbox, so nothing here starts the real one.
 @Suite(.serialized, .ownThreads) struct StudioSafetyTests {
-    private func withFolder(_ work: (URL) throws -> Void) throws {
-        let folder = FileManager.default.temporaryDirectory.resolvingSymlinksInPath().appendingPathComponent("studio-\(UUID().uuidString)")
-        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        defer { try? FileManager.default.removeItem(at: folder) }
-        try work(folder)
-    }
-
     private func text(_ url: URL) -> String? { try? String(contentsOf: url, encoding: .utf8) }
     private func exists(_ url: URL) -> Bool { FileManager.default.fileExists(atPath: url.path) }
 
@@ -57,7 +50,7 @@ import Testing
         try #require(openpty(&main, &side, nil, nil, nil) == 0)
         defer { close(main); close(side) }
         let terminal = String(cString: ttyname(side)), domain = "com.example.studio-test-\(UUID().uuidString)", home = NSHomeDirectory()
-        try withFolder { root in
+        try ScratchFolder.with("studio") { root in
             let secret = root.appendingPathComponent("secret")
             try Data("s".utf8).write(to: secret)
             let info = try run(tries([
@@ -75,7 +68,7 @@ import Testing
     }
 
     @Test func onlyBlenderIsStarted() throws {
-        try withFolder { root in
+        try ScratchFolder.with("studio") { root in
             let info = try run("echo '{\"ok\":true}' > \"$TMPDIR/info.json\"", in: root, sandbox: StudioBlender.sandbox)
             #expect(info.ok == nil && info.error?.contains("without drawing anything") == true, "\(info)")
         }
@@ -84,7 +77,7 @@ import Testing
     /// A scene can write in the folder Blender keeps its graphics code in. If it swaps that for
     /// a link, the next scene must not get to write where the link leads.
     @Test func aLinkLeftForTheNextSceneLeadsNowhere() throws {
-        try withFolder { root in
+        try ScratchFolder.with("studio") { root in
             let outside = root.appendingPathComponent("outside")
             try FileManager.default.createDirectory(at: outside.appendingPathComponent("scripts"), withIntermediateDirectories: true)
             let plant = tries([("wrote", "echo x > \"$HOME/planted\"")])
@@ -98,7 +91,7 @@ import Testing
     }
 
     @Test func nothingOfOneSceneRunsInAnothers() throws {
-        try withFolder { root in
+        try ScratchFolder.with("studio") { root in
             _ = try run("mkdir -p \"$HOME/user/scripts/startup\" \"$HOME/user/config\" \"$HOME/user/cache\"\necho x > \"$HOME/user/scripts/startup/a.py\"\necho x > \"$HOME/user/cache/kernels\"\n", in: root)
             let user = root.appendingPathComponent("studio/blender/user")
             #expect(exists(user.appendingPathComponent("scripts/startup/a.py")))
@@ -108,7 +101,7 @@ import Testing
     }
 
     @Test func whatAnEarlierSceneLeftIsntTaken() throws {
-        try withFolder { root in
+        try ScratchFolder.with("studio") { root in
             #expect(try run("echo '{\"ok\":true}' > \"$TMPDIR/info.json\"", in: root).ok == true)
             #expect(try run("", in: root).ok == nil)
             // Its folder swapped for a link, now and for the next time.
@@ -123,7 +116,7 @@ import Testing
     }
 
     @Test func aScenesWordsAreCutShort() throws {
-        try withFolder { root in
+        try ScratchFolder.with("studio") { root in
             let info = try run("printf '{\"error\":\"%05000d\",\"camera\":\"%0500d\"}' 0 0 > \"$TMPDIR/info.json\"", in: root)
             #expect(info.error?.count == StudioBlender.errorLimit && info.camera?.count == 80)
             #expect(try run("echo nonsense > \"$TMPDIR/info.json\"", in: root).error?.contains("without drawing anything") == true)
@@ -131,7 +124,7 @@ import Testing
     }
 
     @Test func stoppingEndsABlenderAndOneThatWaits() throws {
-        try withFolder { root in
+        try ScratchFolder.with("studio") { root in
             let first = StudioRun(), second = StudioRun(), ended = DispatchGroup(), before = Date()
             var infos: [StudioBlender.Info?] = [nil, nil]
             for (index, handle) in [first, second].enumerated() {
@@ -189,19 +182,19 @@ import Testing
     }
 
     @Test func aMistakeIsFixedAndTheFirstPictureLookedOver() throws {
-        try withFolder { root in
+        try ScratchFolder.with("studio") { root in
             try turn(["bad 1", "good", nil], in: root, render: blender) { made, asked in
                 #expect(made.answer.problem == nil && made.asset?.draft == true && made.asset?.cameras == ["View"] && made.told)
                 #expect(asked.count == 3 && asked[1].contains("NameError: bad 1") && asked[2].contains("art director"))
                 #expect(abs((made.answer.dollars ?? 0) - 0.3) < 0.001)
             }
         }
-        try withFolder { root in
+        try ScratchFolder.with("studio") { root in
             try turn(["bad 1", "bad 2", "bad 3", "good"], in: root, render: blender) { made, asked in
                 #expect(made.asset == nil && made.answer.problem?.contains("bad 3") == true && asked.count == 3)
             }
         }
-        try withFolder { root in
+        try ScratchFolder.with("studio") { root in
             try turn([nil], in: root, render: blender) { made, asked in
                 #expect(made.asset == nil && made.answer.problem == nil && made.answer.text == "Answer 0" && asked.count == 1)
             }
@@ -209,14 +202,14 @@ import Testing
     }
 
     @Test func oneMessageHasOneBudget() throws {
-        try withFolder { root in
+        try ScratchFolder.with("studio") { root in
             try turn(["bad 1", "bad 2", "good"], dollars: 1.2, in: root, render: blender) { made, asked in
                 #expect(asked.count == 2 && asked[0].contains("--max-budget-usd 2.00") && asked[1].contains("--max-budget-usd 0.80"))
                 #expect(made.answer.problem?.contains("limit of $2") == true && abs((made.answer.dollars ?? 0) - 2.4) < 0.001)
             }
         }
         // Nothing is left for a look at it: the picture and the answer stand.
-        try withFolder { root in
+        try ScratchFolder.with("studio") { root in
             try turn(["good"], dollars: 1.99, in: root, render: blender) { made, asked in
                 #expect(asked.count == 1 && made.asset != nil && made.answer.problem == nil && made.answer.text == "Answer 0" && made.answer.dollars == 1.99)
             }
@@ -224,7 +217,7 @@ import Testing
     }
 
     @Test func aWorkFolderThatIsALinkIsMadeAgain() throws {
-        try withFolder { root in
+        try ScratchFolder.with("studio") { root in
             let outside = root.appendingPathComponent("outside"), folder = root.appendingPathComponent("p"), work = folder.appendingPathComponent("work")
             for part in [outside, folder] { try FileManager.default.createDirectory(at: part, withIntermediateDirectories: true) }
             try Data("mine".utf8).write(to: outside.appendingPathComponent("result.png"))
@@ -250,7 +243,7 @@ import Testing
     // MARK: On disk
 
     @Test func onlyWhatTheStudioCouldHaveWrittenIsLoaded() throws {
-        try withFolder { root in
+        try ScratchFolder.with("studio") { root in
             var project = StudioProject(kind: .image, name: "One")
             project.assets = [StudioAsset(file: "001-a.png", title: "a"), StudioAsset(file: "../../x.png", title: "b"), StudioAsset(file: "002-b.png", title: "c", script: "/etc/hosts"),
                               StudioAsset(file: ".hidden", title: "d"), StudioAsset(file: "", title: "e")]
@@ -267,7 +260,7 @@ import Testing
     }
 
     @Test func nothingHalfMadeIsLeft() throws {
-        try withFolder { root in
+        try ScratchFolder.with("studio") { root in
             let id = UUID(), files = StudioStore.folder(id, root: root).appendingPathComponent("files"), made = root.appendingPathComponent("a.png")
             try FileManager.default.createDirectory(at: files, withIntermediateDirectories: true)
             try Data("x".utf8).write(to: made)
@@ -284,7 +277,7 @@ import Testing
     }
 
     @Test func oddNamesComeInPlain() throws {
-        try withFolder { root in
+        try ScratchFolder.with("studio") { root in
             let folder = root.appendingPathComponent("p")
             for name in ["-rf.png", "a'b\"; $(id) `x`.png", "..  ...png", "Ünï — 写真.PNG", String(repeating: "long ", count: 40) + ".png"] {
                 let file = root.appendingPathComponent(name)

@@ -3,12 +3,6 @@ import Testing
 @testable import Ghostty
 
 struct AgentImportSourcesTests {
-    private func folder() throws -> URL {
-        let url = FileManager.default.temporaryDirectory.appendingPathComponent("agent-sources-" + UUID().uuidString, isDirectory: true)
-        try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
-        return url
-    }
-
     @Test func anAgentFileIsReadApart() {
         let file = AgentImports.agentFile("""
             ---
@@ -31,13 +25,13 @@ struct AgentImportSourcesTests {
     }
 
     @Test func claudeCodeSubagentsAreFoundByTheirOwnName() throws {
-        let root = try folder()
+        let root = try ScratchFolder.make("agent-sources")
         defer { try? FileManager.default.removeItem(at: root) }
         try Data("---\nname: code-reviewer\ndescription: Reviews a change for bugs.\n---\nYou review code.\napi_key: made-up-for-this-test\n".utf8)
             .write(to: root.appendingPathComponent("reviewer.md"))
         try Data("---\nname: bad name; rm -rf ~\n---\nNo.".utf8).write(to: root.appendingPathComponent("bad.md"))
         try Data("Not an agent".utf8).write(to: root.appendingPathComponent("notes.txt"))
-        let project = try folder()
+        let project = try ScratchFolder.make("agent-sources")
         defer { try? FileManager.default.removeItem(at: project) }
         let own = project.appendingPathComponent(".claude/agents", isDirectory: true)
         try FileManager.default.createDirectory(at: own, withIntermediateDirectories: true)
@@ -55,7 +49,7 @@ struct AgentImportSourcesTests {
     }
 
     @Test func openCodeAgentsAreFoundByTheirFile() throws {
-        let root = try folder()
+        let root = try ScratchFolder.make("agent-sources")
         defer { try? FileManager.default.removeItem(at: root) }
         try Data("---\ndescription: Plans work without changing files.\nmode: primary\n---\nYou plan.".utf8)
             .write(to: root.appendingPathComponent("planner.md"))

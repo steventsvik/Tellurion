@@ -41,6 +41,10 @@ node --check macos/EditorWeb/*.js            # editor scripts
 
 New Swift files are picked up automatically (synchronized folders); no project edits needed.
 
+The scripts and CI take the app's `xcodebuild` arguments from `build-args.sh`, and CI and the
+daily repeat run the unit tests through `ci-unit-tests.sh`; change a flag there, not in each
+caller. `release.sh` keeps its own build line on purpose.
+
 Before pushing, `./check.sh` checks only what you changed: keys and personal paths, the
 ratchets, SwiftLint on your Swift files, your scripts' syntax, and the script tests if `agent-hooks/` changed. `--tests`
 adds the unit test suites for the files you changed, `--build` the app build.
