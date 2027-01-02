@@ -2,11 +2,11 @@
   <img src="images/readme/banner.png" alt="Tellurion: the macOS terminal built for coding agents" width="100%">
 </p>
 
-<h2 align="center">Run a team of coding agents without losing track of any of them</h2>
+<h2 align="center">A native Mac terminal for running a team of coding agents</h2>
 
 <p align="center">
-  Tellurion is a free macOS terminal that shows what Claude Code, Codex and your other agents are doing, live,<br>
-  and tells you the moment one needs you. Your agents, your plans, your Mac.
+  Know what Claude Code, Codex and every other agent is doing, and the moment one needs you.<br>
+  Built on Ghostty. Free, open source, no account.
 </p>
 
 <h3 align="center"><a href="https://github.com/steventsvik/Tellurion/releases/latest">Download for macOS</a> &nbsp;·&nbsp; <a href="https://steventsvik.github.io/Tellurion/">Website</a> &nbsp;·&nbsp; <a href="https://steventsvik.github.io/Tellurion/guide/">Guide</a></h3>
